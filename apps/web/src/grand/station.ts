@@ -376,8 +376,32 @@ function exits(k: Kit) {
     // Glass canopy with the exit's name.
     const cw = (EXIT_W.hole[0] + EXIT_W.hole[1]) / 2;
     for (const u of [e.u0 + 0.3, mid, e.u1 - 0.3]) for (const w of EXIT_W.hole) k.box(M.steel, 0x4d565b, u, 1.75, w, 0.18, 3.5, 0.18);
-    k.box(M.steel, 0x4d565b, mid, 3.55, cw, 13, 0.18, 16.6); k.box(L, 0xfff2dc, mid, 3.44, cw, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.44, cw - 5, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.44, cw + 5, 11, 0.03, 0.3);
+    k.box(M.steel, 0x4d565b, mid, 3.55, cw, 13, 0.18, 16.6); k.box(L, 0xfff2dc, mid, 3.41, cw, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.41, cw - 5, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.41, cw + 5, 11, 0.03, 0.3);
     const dir = up ? 1 : -1;
+    // The stair and the two escalators open onto separate bands of raised warning tiles.
+    for (const width of [EXIT_W.stair, EXIT_W.up, EXIT_W.down]) {
+      const count = Math.floor((width[1] - width[0]) / 0.3);
+      for (let i = 0; i < count; i++) for (const dist of [0.55, 0.85]) {
+        const u = e.head + dir * dist, w = (width[0] + width[1]) / 2 + (i - (count - 1) / 2) * 0.3;
+        k.box(M.rough, 0xe6ab13, u, 0.014, w, 0.295, 0.012, 0.295);
+        for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++)
+          k.rod(M.paint, 0xffd54b, u + 0.055 * a, 0.022, w + 0.055 * b, 0.014, 0.006);
+      }
+    }
+    const stair = (EXIT_W.stair[0] + EXIT_W.stair[1]) / 2;
+    for (let i = 0; i < 24; i++) {
+      const u = e.head + dir * (1.15 + 0.3 * i);
+      k.box(M.rough, 0xe6ab13, u, 0.014, stair, 0.295, 0.012, 0.295);
+      for (const ridge of [-0.095, -0.032, 0.032, 0.095])
+        k.box(M.paint, 0xffd54b, u, 0.022, stair + ridge, 0.265, 0.006, 0.028);
+    }
+    // Stainless edges and support ribs under the street canopy.
+    for (const w of EXIT_W.hole) {
+      k.box(M.steel, 0xbabec2, mid, 1.02, w, 12.1, 0.045, 0.34);
+      k.box(M.steel, 0x909ba1, mid, 3.46, w, 12.9, 0.24, 0.24);
+    }
+    for (let i = -5; i <= 5; i++)
+      k.box(M.steel, 0x879198, mid + i * 1.1, 3.46, cw, 0.065, 0.06, 15.6);
     k.box(M.dark, 0x23292d, e.head + dir * 0.5, 3.95, cw, 0.3, 1.1, 13); k.sign(e.head + dir * 0.66, 3.95, cw, 12.6, 0.95, dir * Math.PI / 2, `exit-${e.id}`, jr([{ ja: `新宿駅 ${e.ja}`, en: `Shinjuku Station  ${e.en}`, tag: "JR", color: "#3b9e3f" }, { ja: "東西自由通路", en: "East–West Free Passage", exit: true, arrow: "↓" }]), { lit: 1.2 });
   }
 }

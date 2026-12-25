@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { beforeAll, describe, expect, it } from "vitest";
-import departments from "../../../../stations/shinjuku/data/department-stores.json";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
-import surface from "../../../../stations/shinjuku/data/surface.json";
-import city from "../../../../stations/shinjuku/data/survey-city.json";
-import { Nav, type Spot } from "./nav.ts";
+import { GUIDE_REACH, Nav, type Spot } from "./nav.ts";
 import { S, TRACKS, buildNav, places, storeDoors, trackNo } from "./plan.ts";
-import { blocksFrom } from "./blocks.ts";
+import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
 let nav: Nav;
-beforeAll(() => { nav = new Nav(); buildNav(nav, blocksFrom(departments.buildings, surface.buildings, city.buildings)); });
+beforeAll(() => { nav = new Nav(); buildNav(nav, cityBlocks()); });
 
 /** Walk a route with the player's own movement, not the planner's lattice. */
-function walk(from: string, to: string): number | null {
+function walk(from: string, to: string, reach = 0.12): number | null {
   const a = spots.get(from)!.at, b = spots.get(to)!.at, path = nav.route(S, a, b);
   if (!path) return null;
-  const p: Spot = { ...path[0]! };
-  for (const q of path.slice(1)) for (let i = 0; i < 4000 && Math.hypot(q.x - p.x, q.z - p.z) > 0.12; i++) {
+  const p: Spot = { ...a };
+  for (const q of path.slice(1)) for (let i = 0; Math.hypot(q.x - p.x, q.z - p.z) > reach; i++) {
+    if (i === 4000) return null;
     const d = Math.hypot(q.x - p.x, q.z - p.z), k = Math.min(0.2, d) / d;
     nav.move(p, (q.x - p.x) * k, (q.z - p.z) * k);
   }
@@ -34,7 +32,37 @@ describe("grand Shinjuku plan", () => {
     expect(walk(`track-${no}`, "south-gate")).toBeLessThan(2.5);
   });
   it.each(["west-plaza", "west-gate", "south-gate"])("walks from the east plaza to %s", id => { expect(walk("east-plaza", id)).toBeLessThan(2.5); });
-  it.each(doors.map((d, i) => `door-${d.id}${i > 10 ? "-b1" : ""}`))("walks from the station to %s", id => { expect(walk("passage", id)).toBeLessThan(2.5); });
+  const added = ["door-shinjuku-marui-men", "door-takashimaya-shinjuku-south"];
+  it("offers thirteen distinct street/deck doors and both B1 approaches", () => {
+    const ids = places(doors).map(p => p.id).filter(id => id.startsWith("door-"));
+    expect(ids.filter(id => id.endsWith("-b1")).sort()).toEqual(["door-keio-shinjuku-b1", "door-lumine-est-shinjuku-b1"]);
+    expect(ids.filter(id => !id.endsWith("-b1")).sort()).toEqual([...rollout.stores.map(s => `door-${s.id}`), ...added].sort());
+  });
+  it.each(doors.map(d => `door-${d.id}${d.level === "B1" ? "-b1" : ""}`))("walks from the station to %s", id => { expect(walk("passage", id)).toBeLessThan(2.5); });
+  it.each(added)("walks the guide from the east plaza to %s and back", id => {
+    expect(spots.get(id)?.at.y).toBe(0);
+    expect(walk("east-plaza", id, 0.35)).toBeLessThan(2.5);
+    expect(walk(id, "east-plaza", 0.35)).toBeLessThan(2.5);
+  });
+  it.each(TRACKS.filter(t => t.dest).map(t => t.no))("faces an open door when choosing track %i on the map", no => {
+    const t = trackNo(no), { at, face } = spots.get(`track-${no}`)!;
+    const walkForward = () => {
+      const p = { ...at };
+      for (let i = 0; i < 16; i++) nav.move(p, -Math.sin(face) * 0.155, -Math.cos(face) * 0.155);
+      return nav.at(p.x, p.z, p.y)?.floor.zone;
+    };
+    expect(walkForward()).toBe("platform");
+    t.state.open = true;
+    try { expect(walkForward()).toBe(`train-${no}`); }
+    finally { t.state.open = false; }
+  });
+
+  it("rounds the edge of the south deck on the walk to and from Lumine 2", () => {
+    for (const from of ["passage", "east-plaza"]) {
+      expect(walk(from, "door-lumine-2-shinjuku", GUIDE_REACH)).toBeLessThan(2.5);
+      expect(walk("door-lumine-2-shinjuku", from, GUIDE_REACH)).toBeLessThan(2.5);
+    }
+  });
   it("lets riders board only while the doors are open", () => {
     for (const no of [15, 8, 7, 4]) {
       const t = trackNo(no), [x, z] = S.to(t.u - t.side * 3, t.wc + 2.5), side = S.to(t.side * 3.2, 0), o = S.to(0, 0);

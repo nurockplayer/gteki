@@ -80,9 +80,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        does not establish route access or accessibility.
        Shinjuku surroundings: stations/shinjuku/data/survey-city.json holds
        bldg bases from tiles 53394525, 53394526, 53394535 and 53394536 (simplified
-       footprints rounded to 0.1 m, source base heights kept) and is used only in
-       the survey comparison; it takes the default credit above, not the
-       flattened-base credit, which stays with the street-level surface layer.
+       footprints rounded to 0.1 m, source base heights kept). The survey
+       comparison uses those heights and the default credit above.
+       Grand Shinjuku uses the flattened-base credit. Its street view combines
+       those footprints and the Shinjuku surface and store data with additional
+       LOD1 building outlines, heights and road polygons from tiles 53394526
+       and 53394536 (apps/web/src/grand/east-district.json and marui-men.json).
+       Store matches and entrances for Marui Men and Times Square South are
+       illustrative. No PLATEAU textures or road attributes are included.
        Five building names in stations/shinjuku/scene/surveyCityNames.ts come
        from the source gml:name labels. GTEki's code licence covers the
        original code in that file.

@@ -1001,7 +1001,6 @@ newObservation	function	apps/web/src/field/submission.ts
 nowJst	function	apps/web/src/field/submission.ts
 Outline	interface	apps/web/src/grand/blocks.ts
 blocksFrom	function	apps/web/src/grand/blocks.ts
-filler	function	apps/web/src/grand/blocks.ts
 City	interface	apps/web/src/grand/city.ts
 Faces	class	apps/web/src/grand/city.ts
 Look	interface	apps/web/src/grand/city.ts
@@ -1011,6 +1010,8 @@ figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
+modeledStores	const	apps/web/src/grand/frontages.ts
+ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
 Finish	type	apps/web/src/grand/kit.ts
 G	type	apps/web/src/grand/kit.ts
@@ -1027,10 +1028,13 @@ lamp	const	apps/web/src/grand/kit.ts
 material	function	apps/web/src/grand/kit.ts
 seeded	function	apps/web/src/grand/kit.ts
 text	function	apps/web/src/grand/kit.ts
-TokyoSpot	type	apps/web/src/grand/main.ts
+arrival	function	apps/web/src/grand/links.ts
+rideOf	function	apps/web/src/grand/links.ts
+tokyoHref	const	apps/web/src/grand/links.ts
 BODY	const	apps/web/src/grand/nav.ts
 Floor	interface	apps/web/src/grand/nav.ts
 Frame	class	apps/web/src/grand/nav.ts
+GUIDE_REACH	const	apps/web/src/grand/nav.ts
 Nav	class	apps/web/src/grand/nav.ts
 P2	type	apps/web/src/grand/nav.ts
 Spot	interface	apps/web/src/grand/nav.ts
@@ -1117,16 +1121,10 @@ kindOf	function	apps/web/src/grand/store.ts
 label	const	apps/web/src/grand/store.ts
 outline	function	apps/web/src/grand/store.ts
 planFloor	function	apps/web/src/grand/store.ts
+roofView	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
-B1_SPAWN	const	apps/web/src/grand/tokyo.ts
-T	const	apps/web/src/grand/tokyo.ts
-Tokyo	interface	apps/web/src/grand/tokyo.ts
-buildTokyo	function	apps/web/src/grand/tokyo.ts
-meshNav	function	apps/web/src/grand/tokyo.ts
-tokyoNav	function	apps/web/src/grand/tokyo.ts
-tokyoTrack	const	apps/web/src/grand/tokyo.ts
 Consist	interface	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
@@ -1282,6 +1280,7 @@ coldOpenPair	function	apps/web/src/ui/firstRun.ts
 demoPair	function	apps/web/src/ui/firstRun.ts
 markFirstRunDone	function	apps/web/src/ui/firstRun.ts
 shouldShowFirstRun	function	apps/web/src/ui/firstRun.ts
+grandReturn	function	apps/web/src/ui/grandReturn.ts
 GuideCard	interface	apps/web/src/ui/guideCard.ts
 countdownCard	function	apps/web/src/ui/guideCard.ts
 escalatorArrow	function	apps/web/src/ui/guideCard.ts

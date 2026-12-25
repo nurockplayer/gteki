@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import floorsFile from "../../../../stations/shinjuku/data/depato-floors.json";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
-import { Faces, figure, flat, outward } from "./city.ts";
+import { modeledStores } from "./frontages.ts";
+import { type City, figure, flat, outward } from "./city.ts";
 import { Kit, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { Frame, Nav, inside, type P2 } from "./nav.ts";
 import { POSE, People, route, type Person } from "./people.ts";
@@ -15,17 +16,31 @@ import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts"
 import { THEMES } from "./themes.ts";
 
 interface Tenant { ja: string; en?: string; category?: string }
-export interface FloorRow { level: string; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
+export interface FloorRow { level: string; order: number; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
-export const floorsOf = (id: string): FloorRow[] => RAW.find(s => s.id === id)!.floors;
-export const storeIds = RAW.map(s => s.id);
+const sites = [...rollout.stores, ...modeledStores];
+const directory = new Map(RAW.map(({ id, floors }) => {
+  const rows = [...floors];
+  // The guide lists a single tenant for the full span of 1F–5F.
+  // https://www.takashimaya.co.jp/shinjuku/timessquare/
+  if (id === "takashimaya-shinjuku-south") {
+    for (let order = 2; order <= 5; order++) {
+      const level = `${order}F`;
+      rows.push({ ...floors[0]!, order, level, label: { ja: `南館 ${level}`, en: `South Building ${level}` } });
+    }
+  }
+  return [id, rows.sort((a, b) => a.order - b.order)] as const;
+}));
+export const floorsOf = (id: string): FloorRow[] => directory.get(id)!;
+export const storeIds = [...directory.keys()];
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
 const TRADE: Record<string, string> = { cosmetics: "化粧品・雑貨", "food-hall": "食品", womens: "婦人服", mens: "紳士服", living: "リビング", kids: "ベビー・こども", restaurants: "レストラン", accessories: "服飾雑貨", sweets: "菓子", rooftop: "屋上", other: "ファッション・雑貨" };
 export const label = (f: FloorRow) => { const s = f.label.ja.split(" / ")[0]!; return /^(キッズ|ショップ・サービス|\d+F)$/.test(s) || s.length > 26 ? (s.length > 26 ? s.slice(0, 25) + "…" : TRADE[f.category] ?? "ショップ") : s; };
 
 const H = 4.6, C = 3.4, RUN = 4.2;
-export type Kind = "cosmetics" | "food" | "sweets" | "grocery" | "womens" | "mens" | "shoes" | "jewelry" | "living" | "kids" | "dining" | "cafe" | "books" | "gadget" | "character" | "service" | "salon" | "kimono" | "sports" | "flowers";
+export type Kind = "cosmetics" | "food" | "sweets" | "grocery" | "womens" | "mens" | "shoes" | "jewelry" | "living" | "kids" | "dining" | "cafe" | "books" | "gadget" | "character" | "service" | "salon" | "kimono" | "sports" | "flowers" | "theatre";
 const RULES: [RegExp, Kind][] = [
+  [/サザンシアター/, "theatre"], [/ハーレーダビッドソン/, "mens"],
   [/ビックカメラ|ノジマ|家電|電話|スマホ|スマート|ガチャ|ゲーム/, "gadget"], [/書籍|書店|洋書|文具|ステーショナリー|紀伊國屋|ブック/, "books"], [/アニメ|キャラクター|ホビー|玩具|タイガース|鉄道|音楽|イラスト/, "character"],
   [/フラワー|園芸/, "flowers"], [/カフェ|喫茶|コーヒー|珈琲|ティー|茶(?!器)/, "cafe"], [/呉服|和装|きもの|袴/, "kimono"], [/ネイル|サロン|ヘアー|エステ|美容|リラク|整体|まつげ|アイブロウ|スパ/, "salon"],
   [/化粧品|コスメ|フレグランス|ビューティ|スキンケア|メイク|香水/, "cosmetics"], [/ベビー|こども|子供|キッズ|ランドセル/, "kids"], [/宝飾|時計|ジュエリー|メガネ|アイウェア|アクセサリー|喫煙具/, "jewelry"],
@@ -43,18 +58,17 @@ export function kindOf(t: Tenant | undefined, f: FloorRow, seed = 0): Kind {
 const DEPTH: Record<string, number> = { cosmetics: 5.2, "food-hall": 4.6, sweets: 4.6, restaurants: 7.4 }, WIDE: Record<string, [number, number]> = { cosmetics: [5, 8], "food-hall": [4.4, 7], sweets: [4.4, 7], restaurants: [7, 11] };
 
 export interface Booth { names: Tenant[]; x: number; z: number; w: number; d: number; a: number; kind: Kind; wall?: boolean; stand: { x: number; z: number; face: number } }
-export interface FloorPlan { id: string; index: number; row: FloorRow; ring: P2[]; core: P2; booths: Booth[]; nav: Nav; roof: boolean; exit: { x: number; z: number; face: number } | null; up: boolean; down: boolean; rows: number[]; box: [number, number, number, number] }
+export interface FloorPlan { id: string; index: number; row: FloorRow; ring: P2[]; core: P2; booths: Booth[]; nav: Nav; roof: boolean; exit: { x: number; z: number; face: number } | null; up: boolean; down: boolean; above?: number; below?: number; rows: number[]; box: [number, number, number, number] }
 
 /** The store's outline on its own axes, centred, with +w toward the street door where there is one. */
-export function outline(id: string): { ring: P2[]; to: (p: P2) => P2 } {
-  const row = rollout.stores.find(s => s.id === id);
-  const raw = (row?.footprint ?? [[0, 0], [38, 0], [38, 28], [0, 28]]) as unknown as P2[];
+export function outline(id: string): { ring: P2[]; to: (p: P2) => P2; angle: number } {
+  const raw = sites.find(s => s.id === id)!.footprint as unknown as P2[];
   let best = 0, ang = 0;
   raw.forEach((p, i) => { const q = raw[(i + 1) % raw.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > best) { best = l; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
   const c = Math.cos(-ang), s = Math.sin(-ang), spin = (p: P2): P2 => [p[0] * c - p[1] * s, p[0] * s + p[1] * c], r = raw.map(spin);
   const x0 = Math.min(...r.map(p => p[0])), x1 = Math.max(...r.map(p => p[0])), z0 = Math.min(...r.map(p => p[1])), z1 = Math.max(...r.map(p => p[1])), mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   const to = (p: P2): P2 => { const q = spin(p); return [q[0] - mx, q[1] - mz]; };
-  return { ring: outward(raw.map(to)), to };
+  return { ring: outward(raw.map(to)), to, angle: ang };
 }
 const O = new Frame(0, 0, 0);
 export function planFloor(id: string, index: number): FloorPlan {
@@ -64,7 +78,12 @@ export function planFloor(id: string, index: number): FloorPlan {
   // The core sits as near the middle as the outline allows.
   let core: P2 = [0, 0], near = Infinity;
   for (let x = box[0]; x < box[1]; x++) for (let z = box[2]; z < box[3]; z++) { const d = x * x + z * z; if (d < near && holds(x - 5.4, x + 3, z - RUN, z + RUN, 3)) { near = d; core = [x, z]; } }
-  const up = index < all.length - 1, down = index > 0, [cx, cz] = core, well = O.rect(cx + 0.7, cx + 2.3, cz - RUN, cz + RUN), rise = O.rect(cx - 2.4, cx - 0.6, cz - RUN, cz + RUN);
+  // NEWoMan has four directory areas at 2F. All share the same adjacent
+  // levels. The directory can still take a visitor to any area on that floor.
+  const stops = all.map((_, i) => i).filter(i => all[i - 1]?.level !== all[i]!.level);
+  const current = stops.findIndex(i => all[i]!.level === row.level);
+  const above = stops[current + 1], below = stops[current - 1], up = above !== undefined, down = below !== undefined;
+  const [cx, cz] = core, well = O.rect(cx + 0.7, cx + 2.3, cz - RUN, cz + RUN), rise = O.rect(cx - 2.4, cx - 0.6, cz - RUN, cz + RUN);
   // No floor under the rising belt: a walker keeps to the nearest surface and would never leave it.
   nav.floor({ id: "floor", zone: "floor", poly: ring, a: 0, b: 0, c: 0, holes: [...(down ? [well] : []), ...(up ? [rise] : [])] }); nav.ring(ring, 0, 3);
   // Escalators: up on the west side climbing toward +z, down on the east side falling toward -z.
@@ -73,9 +92,9 @@ export function planFloor(id: string, index: number): FloorPlan {
   nav.block(O, cx - 5.4, cx - 2.4, cz - RUN, cz + RUN, 0, 3); nav.line(O, cx - 0.6, cz - RUN, cx - 0.6, cz + RUN, -H, H); nav.line(O, cx + 0.7, cz - RUN, cx + 0.7, cz + RUN, -H, 1.1); nav.line(O, cx + 2.3, cz - RUN, cx + 2.3, cz + RUN, -H, 1.1); nav.line(O, cx - 2.4, cz + RUN, cx + 2.3, cz + RUN, 0, down ? 0 : 1.1); nav.line(O, cx - 2.4, cz + RUN, cx - 0.6, cz + RUN, 0, 1.6);
   if (!down) nav.block(O, cx + 0.7, cx + 2.3, cz - RUN, cz + RUN, 0, 1.1); else nav.line(O, cx + 0.7, cz - RUN, cx + 2.3, cz - RUN, 0, 1.1);
   if (!up) nav.line(O, cx - 2.4, cz - RUN, cx - 0.6, cz - RUN, 0, 1.6);
-  const door = rollout.stores.find(s => s.id === id)?.entrance;
+  const door = sites.find(s => s.id === id)!.entrance;
   let exit: FloorPlan["exit"] = null;
-  if (door && (row.level === door.level || (row.level === "B1" && /lumine-est|keio/.test(id))) && !exit) { const p = to(door.point as unknown as P2), q = to([door.point[0]! + door.inward[0]!, door.point[1]! + door.inward[1]!]), n: P2 = [q[0] - p[0], q[1] - p[1]]; for (let d = 1.4; d < 9 && !exit; d += 0.4) { const x = p[0] + n[0] * d, z = p[1] + n[1] * d; if (inside(ring, x, z) && nav.clear(x, z, 0, 0.6)) exit = { x, z, face: Math.atan2(-n[0], -n[1]) }; } }
+  if (row.level === door.level || (row.level === "B1" && /lumine-est|keio/.test(id))) { const p = to(door.point as unknown as P2), q = to([door.point[0]! + door.inward[0]!, door.point[1]! + door.inward[1]!]), n: P2 = [q[0] - p[0], q[1] - p[1]]; for (let d = 1.4; d < 9 && !exit; d += 0.4) { const x = p[0] + n[0] * d, z = p[1] + n[1] * d; if (inside(ring, x, z) && nav.clear(x, z, 0, 0.6)) exit = { x, z, face: Math.atan2(-n[0], -n[1]) }; } }
   let booths: Booth[] = [], rows: number[] = [];
   const lay = (D: number, m: number, A: number) => {
     booths = []; rows = []; const [w0, w1] = WIDE[row.category] ?? [6, 9.5], pitch = 2 * D + A, wMin = m < 2.7 ? Math.min(w0, 4.6) : w0, wMax = m < 2.7 ? Math.min(w1, 7) : w1;
@@ -96,26 +115,40 @@ export function planFloor(id: string, index: number): FloorPlan {
     }
   };
   /** Shops against the outer wall, clear of the rows already laid and the aisle in front of them. */
-  const along = (laid: readonly Booth[] = []) => {
+  const along = (laid: readonly Booth[] = [], clearance = 0.05) => {
     const list: Booth[] = [], D = 3.9, cells: P2[][] = laid.map(b => { const s = Math.sin(b.a), c = Math.cos(b.a), at = (x: number, z: number): P2 => [b.x + x * c + z * s, b.z - x * s + z * c]; return [at(-b.w / 2 - 1.6, 2.6), at(b.w / 2 + 1.6, 2.6), at(b.w / 2 + 1.6, -b.d), at(-b.w / 2 - 1.6, -b.d)]; }), hits = (pts: P2[]) => pts.some(([x, z]) => !inside(ring, x, z) || (x > cx - 5.4 - 1.9 && x < cx + 2.3 + 1.9 && z > cz - RUN - 2.4 && z < cz + RUN + 2.4) || (exit && Math.hypot(x - exit.x, z - exit.z) < 3) || cells.some(c => inside(c, x, z)));
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < 4.4) return; const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = tz, nz = -tx, a = Math.atan2(nx, nz);
-      for (let s = 0.25; s + 4.2 <= len;) { let done = false; for (const [w, d] of [[6.4, D], [5.2, D], [4.2, D], [5.2, 2.9], [4.2, 2.9]] as const) { if (s + w > len) continue; const at = (u: number, v: number): P2 => [p[0] + tx * (s + u) + nx * v, p[1] + tz * (s + u) + nz * v], pts: P2[] = []; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) pts.push(at((w * u) / 6, 0.12 + ((d + 1.5) * v) / 6)); if (hits(pts)) continue; const f = at(w / 2, d + 0.08); list.push({ names: [], x: f[0], z: f[1], w: w - 0.08, d, a, kind: "womens", wall: true, stand: { x: f[0] + nx * 0.8, z: f[1] + nz * 0.8, face: a } }); cells.push([at(0, 0), at(w, 0), at(w, d + 0.05), at(0, d + 0.05)]); s += w; done = true; break; } if (!done) s += 0.5; } });
+      for (let s = 0.25; s + 4.2 <= len;) { let done = false; for (const [w, d] of [[6.4, D], [5.2, D], [4.2, D], [5.2, 2.9], [4.2, 2.9]] as const) { if (s + w > len) continue; const at = (u: number, v: number): P2 => [p[0] + tx * (s + u) + nx * v, p[1] + tz * (s + u) + nz * v], pts: P2[] = []; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) pts.push(at((w * u) / 6, 0.12 + ((d + 1.5) * v) / 6)); if (hits(pts)) continue; const f = at(w / 2, d + 0.08); list.push({ names: [], x: f[0], z: f[1], w: w - 0.08, d, a, kind: "womens", wall: true, stand: { x: f[0] + nx * 0.8, z: f[1] + nz * 0.8, face: a } }); cells.push([at(0, 0), at(w, 0), at(w, d + clearance), at(0, d + clearance)]); s += w; done = true; break; } if (!done) s += 0.5; } });
     return list;
   };
-  if (!roof) {
-    // Small floors take shallower shops and a narrower walk along the wall.
-    const D = DEPTH[row.category] ?? 6.2; let best: [Booth[], number[]] = [[], []];
-    for (const [d, m, a] of [[D, 2.7, 3], [4.6, 2.2, 2.8], [3.8, 1.7, 2.6]] as const) { lay(Math.min(D, d), m, a); if (booths.length > best[0].length) best = [booths, rows]; if (booths.length >= 8) break; }
-    [booths, rows] = best;
-    // Too small for rows: line the walls instead, facing the escalators.
-    if (booths.length < 8) { const edge = along(); if (edge.length > booths.length) { booths = edge; rows = []; } } else booths = [...booths, ...along(booths)];
+  if (roof) {
+    // The roof directory also offers a walk to each named facility. Keep a clear
+    // approach at the perimeter before laying out the planters and practice greens.
+    const sites = along([], 2.4);
+    booths = row.tenants.map((tenant, i) => ({
+      ...sites[i]!, names: [tenant],
+      kind: /ゴルフ/.test(row.label.ja) ? "sports" : /BBQ/.test(tenant.ja) ? "dining" : "flowers",
+    }));
+  } else {
+    if (modeledStores.some(s => s.id === id)) {
+      // On these narrow floors keep a continuous aisle around the core and
+      // reserve each booth's approach before turning the next corner.
+      booths = along([], 2.4);
+    } else {
+      // Small floors take shallower shops and a narrower walk along the wall.
+      const D = DEPTH[row.category] ?? 6.2; let best: [Booth[], number[]] = [[], []];
+      for (const [d, m, a] of [[D, 2.7, 3], [4.6, 2.2, 2.8], [3.8, 1.7, 2.6]] as const) { lay(Math.min(D, d), m, a); if (booths.length > best[0].length) best = [booths, rows]; if (booths.length >= 8) break; }
+      [booths, rows] = best;
+      // Too small for rows: line the walls instead, facing the escalators.
+      if (booths.length < 8) { const edge = along(); if (edge.length > booths.length) { booths = edge; rows = []; } } else booths = [...booths, ...along(booths)];
+    }
     // Ground each tenant: many share a booth when the guide lists more names than booths, big ones take several.
     booths.sort((p, q) => Math.round((p.z - q.z) / 2) || p.x - q.x);
     const n = row.tenants.length, b = booths.length;
     const sorted = [...row.tenants].map(t => ({ t, k: kindOf(t, row, hash(t.ja)) })).sort((p, q) => p.k.localeCompare(q.k));
     booths.forEach((s, i) => { const from = n >= b ? Math.floor((i * n) / b) : Math.floor((i * n) / Math.max(1, b)), to2 = n >= b ? Math.floor(((i + 1) * n) / b) : from + 1; const mine = sorted.slice(from, to2); s.names = mine.map(q => q.t); s.kind = mine[0]?.k ?? kindOf(undefined, row, Math.floor(rnd() * 4)); });
   }
-  return { id, index, row, ring, core, booths, nav, roof, exit, up, down, rows, box };
+  return { id, index, row, ring, core, booths, nav, roof, exit, up, down, above, below, rows, box };
 }
 
 const M = { steel: material("metal", { metal: 0.85, rough: 0.3 }), paint: material("plain", { rough: 0.45 }), rough: material("plain", { rough: 0.95 }), wood: material("wood", { rough: 0.45 }), marble: material("marble", { rough: 0.16 }), gloss: material("plain", { rough: 0.12 }), leaf: material("grass", { rough: 0.95 }), ceil: material("ceiling", { rough: 0.9 }), tile: material("tile", { rough: 0.25 }) };
@@ -164,7 +197,7 @@ function fit(k: Kit, nav: Nav, b: Booth, i: number, theme: (typeof THEMES)[strin
 
   // Shell: floor, back wall, fins, soffit and fascia.
   const enclosed = kind === "dining" || kind === "salon" || kind === "service", counter = kind === "food" || kind === "sweets", open = kind === "cosmetics" || counter;
-  const floorOf = kind === "dining" || kind === "cafe" || kind === "books" || kind === "living" ? material("wood", { rough: 0.45 }) : kind === "kids" || kind === "service" || (i % 3 === 0 && !open) ? material("carpet", { rough: 0.98 }) : open ? null : i % 3 === 1 ? material("wood", { rough: 0.4 }) : material("tile", { rough: 0.24 });
+  const floorOf = kind === "theatre" ? material("carpet", { rough: 0.98 }) : kind === "dining" || kind === "cafe" || kind === "books" || kind === "living" ? material("wood", { rough: 0.45 }) : kind === "kids" || kind === "service" || (i % 3 === 0 && !open) ? material("carpet", { rough: 0.98 }) : open ? null : i % 3 === 1 ? material("wood", { rough: 0.4 }) : material("tile", { rough: 0.24 });
   if (floorOf) k.box(floorOf, floorOf === material("carpet", { rough: 0.98 }) ? (kind === "kids" ? 0x9cc3b4 : theme.carpet) : floorOf === material("tile", { rough: 0.24 }) ? 0xd9d3c8 : theme.wood, 0, 0.006, -d / 2, w - 0.1, 0.012, d);
   const paint = kind === "kids" ? pick([0xf6e2b8, 0xcfe6e4, 0xf3d3d3]) : kind === "mens" ? new THREE.Color(theme.wall).multiplyScalar(0.55).getHex() : kind === "gadget" ? 0xe9edf0 : i % 4 === 2 ? theme.wood : tone, wallMat = i % 4 === 2 && kind !== "kids" ? M.wood : M.paint;
   k.box(wallMat, paint, 0, C / 2, -d + 0.07, w, C, 0.12); hit(-w / 2, w / 2, -d, -d + 0.14, 3);
@@ -218,6 +251,49 @@ function fit(k: Kit, nav: Nav, b: Booth, i: number, theme: (typeof THEMES)[strin
       if (kind === "flowers") for (let q = 0; q < 16; q++) { const x = -w / 2 + 0.6 + (q % 8) * ((w - 1.2) / 7), z = q < 8 ? -0.5 : back + 0.3; k.put("cone", M.steel, 0xaab2b4, x, 0.2, z, 0.3, 0.4, 0.3, 0, Math.PI); k.put("leaf", M.leaf, 0x4f7a44, x, 0.55, z, 0.42, 0.44, 0.42); for (let c = 0; c < 6; c++) k.put("ball", M.rough, col[q % 5]!, x + Math.cos(c) * 0.13, 0.72 + (c % 3) * 0.05, z + Math.sin(c) * 0.13, 0.1, 0.1, 0.1); }
       else for (let q = 0; q < 3; q++) { const x = -w / 4 + (q * w) / 4; k.rod(M.steel, 0x3a3a3a, x, C - 0.35, -1.5, 0.006, 0.7); k.put("cone", soft, 0xffd9a0, x, C - 0.78, -1.5, 0.36, 0.24, 0.36); }
       shelf(-w * 0.2, back, w * 0.5, 2.2, 0, col, 0.22, 5); till(w * 0.29, -d + 1.4); break;
+    }
+    case "theatre": {
+      // One auditorium seen through an open proscenium, with a ticket desk, poster cases
+      // and paired lobby doors along the remaining sides of the floor.
+      const gold = 0xc8a162, velvet = 0x761829, rear = -d + 0.18;
+      k.box(M.wood, 0x39221c, 0, 1.4, rear, w - 0.16, 2.8, 0.06);
+      if (i === 0) {
+        k.box(M.wood, theme.wood, 0, 0.17, rear + 0.56, w - 0.24, 0.34, 1.08);
+        k.box(warm, 0xffd492, 0, 0.27, rear + 1.11, w - 0.33, 0.035, 0.02);
+        for (let j = 0; j < 32; j++) {
+          const x = (j / 31 - 0.5) * (w - 0.44);
+          k.rod(M.rough, j % 2 ? velvet : 0x9e2b3b, x, 1.51, rear + 0.18, w / 48, 2.36);
+        }
+        for (const side of [-1, 1]) {
+          k.box(M.steel, gold, side * (w / 2 - 0.16), 1.5, rear + 0.52, 0.09, 2.9, 0.72);
+          for (let j = 0; j < 3; j++) {
+            const x = side * (0.65 + j * 0.56), z = rear + 1.88;
+            if (x * side > w / 2 - 0.4) break;
+            k.box(M.rough, velvet, x, 0.46, z, 0.49, 0.14, 0.5);
+            k.box(M.rough, velvet, x, 0.7, z + 0.22, 0.5, 0.78, 0.13, 0, 0.13);
+            k.rod(M.steel, 0x1c1c20, x, 0.2, z, 0.06, 0.4);
+            hit(x - 0.25, x + 0.25, z - 0.25, z + 0.34);
+          }
+        }
+        hit(-w / 2, w / 2, -d, rear + 1.1);
+      } else if (i % 3 === 1) {
+        for (const s of [-1, 0, 1]) {
+          const x = s * w * 0.27;
+          k.box(M.steel, gold, x, 1.6, rear + 0.06, 0.98, 1.42, 0.04);
+          const j = (i + s) % 12;
+          k.sign(x, 1.6, rear + 0.09, 0.91, 1.35, 0, `programme-${j}`, poster(j), { density: 170 });
+        }
+        if (i === 1) { till(0, -1.1); staff(0, -1.8, POSE.serve); }
+        else { bench(k, 0, 0, -1.4, 0, 3); hit(-0.86, 0.86, -1.7, -1.1); }
+      } else {
+        for (const side of [-1, 1]) {
+          k.box(M.rough, velvet, side * 0.55, 1.15, rear + 0.06, 1.08, 2.3, 0.05);
+          k.rod(M.steel, gold, side * 0.14, 1.06, rear + 0.15, 0.022, 0.88);
+          k.box(warm, 0xffdb93, side * 1.36, 1.67, rear + 0.08, 0.09, 0.62, 0.12);
+        }
+        hit(-1.1, 1.1, -d, rear + 0.12, 2.3);
+      }
+      break;
     }
     case "books": case "gadget": case "character": {
       const col = kind === "gadget" ? [0x1d2126, 0x3b434a, 0xe8ecee, 0x2d62b8, 0xc92a2a] : kind === "books" ? [0x8b2f2f, 0x2f4f7a, 0xe9dfc8, 0x3f6b4b, 0xd8a13a, 0x2a2a30, 0xf3f1ea, 0x7a5a86] : POP;
@@ -299,8 +375,19 @@ function core(k: Kit, p: FloorPlan, theme: (typeof THEMES)[string], all: FloorRo
   // Floor guide on both ends.
   const guide: Draw = (g, w, h) => { g.fillStyle = theme.paper; g.fillRect(0, 0, w, h); const ink = theme.brand === "#ffffff" || theme.brand === theme.paper ? "#222" : theme.brand; g.fillStyle = ink; g.fillRect(0, 0, w, 150); text(g, `${theme.ja}　フロアガイド`, 50, 78, 62, theme.paper, { weight: 700, max: w - 100 }); const st = (h - 180) / all.length; [...all].reverse().forEach((f, i) => { const y = 165 + st * (i + 0.5), here = f === p.row; if (here) { g.fillStyle = ink; g.fillRect(20, y - st / 2 + 3, w - 40, st - 6); } const c = here ? theme.paper : "#24282c"; text(g, f.level, 55, y, st * 0.56, c, { weight: 800, max: 130 }); text(g, label(f), 210, y, st * 0.42, c, { max: w - 260 }); }); };
   k.in(cx - 3.9, 0, cz + RUN + 0.02, 0, () => { k.box(M.steel, theme.metal, 0, 1.55, 0, 2.2, 2.5, 0.06); k.sign(0, 1.55, 0.04, 2.1, 2.4, 0, "guide", guide, { density: 400 }); }); k.in(cx - 3.9, 0, cz - RUN - 0.02, Math.PI, () => { k.box(M.steel, theme.metal, 0, 1.55, 0, 2.2, 2.5, 0.06); k.sign(0, 1.55, 0.04, 2.1, 2.4, 0, "guide", guide, { density: 400 }); });
-  const above = all[p.index + 1], below = all[p.index - 1], way = (s: string, f: FloorRow): Draw => (g, w, h) => { g.fillStyle = "#20262b"; g.fillRect(0, 0, w, h); text(g, `${s} ${f.level}`, 40, h * 0.5, h * 0.6, "#ffd400", { weight: 800 }); text(g, label(f), 420, h * 0.5, h * 0.4, "#fff", { max: 550 }); };
+  const above = p.above === undefined ? undefined : all[p.above], below = p.below === undefined ? undefined : all[p.below];
+  const way = (s: string, f: FloorRow): Draw => (g, w, h) => { g.fillStyle = "#20262b"; g.fillRect(0, 0, w, h); text(g, `${s} ${f.level}`, 40, h * 0.5, h * 0.6, "#ffd400", { weight: 800 }); text(g, label(f), 420, h * 0.5, h * 0.4, "#fff", { max: 550 }); };
   if (above) hang(k, cx - 1.5, 2.85, cz - RUN - 0.5, 1.9, 0.36, Math.PI, "to-up", way("▲", above), C); if (below) hang(k, cx + 1.5, 2.85, cz + RUN + 0.5, 1.9, 0.36, 0, "to-down", way("▼", below), C);
+}
+
+/** Match the angle and origin used to place this store's floors. The city owns the shared meshes. */
+export function roofView(id: string, city: City) {
+  const { angle, to } = outline(id), [x, z] = to([0, 0]);
+  const view = city.fromRoof(rollout.stores.find(s => s.id === id)!.buildingId);
+  view.rotation.y = angle;
+  view.position.x = x;
+  view.position.z = z;
+  return view;
 }
 
 function garden(p: FloorPlan, theme: (typeof THEMES)[string], k: Kit, root: THREE.Group, crowd: Person[], spawn: Interior["spawn"], low: boolean, floorMesh: (ring: P2[], holes: P2[][], y: number, mat: THREE.Material, color: number, turn?: boolean) => void): Interior {
@@ -308,7 +395,49 @@ function garden(p: FloorPlan, theme: (typeof THEMES)[string], k: Kit, root: THRE
   floorMesh(p.ring, [O.rect(cx + 0.7, cx + 2.3, cz - RUN, cz + RUN)], 0, material("wood", { rough: 0.6 }), 0xa58462);
   core(k, p, theme, all); k.box(M.paint, theme.wall, cx - 1.5, C + 0.1, cz, 9, 0.2, RUN * 2 + 1.4);
   p.ring.forEach((a, i) => { const b = p.ring[(i + 1) % p.ring.length]!, l = Math.hypot(b[0] - a[0], b[1] - a[1]), ry = Math.atan2(b[0] - a[0], b[1] - a[1]), x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2; if (l < 0.3) return; k.box(material("granite", { rough: 0.6 }), 0xb9b5ab, x, 0.35, z, 0.5, 0.7, l, ry); k.box(glass(), 0xcfe0e4, x, 1.4, z, 0.04, 1.4, l, ry); k.box(M.steel, 0x9aa2a6, x, 2.12, z, 0.08, 0.06, l, ry); for (let q = 0; q < l / 2; q++) k.box(M.steel, 0x9aa2a6, a[0] + ((b[0] - a[0]) * q * 2) / l, 1.4, a[1] + ((b[1] - a[1]) * q * 2) / l, 0.06, 1.5, 0.06, ry); });
-  const free = (x: number, z: number, m: number) => [[-m, -m], [m, -m], [m, m], [-m, m]].every(([a, b]) => inside(p.ring, x + a! * 1.5, z + b! * 1.5)) && !(x > cx - 8 - m && x < cx + 5 + m && Math.abs(z - cz) < RUN + 3 + m);
+  // Put the garden kiosks on the rim with their names facing the path from the lifts.
+  for (const b of p.booths) k.in(b.x, 0, b.z, b.a, () => {
+    const w = b.w - 0.4, face = new Frame(b.x, b.z, b.a);
+    const color = b.kind === "sports" ? 0x214e40 : b.kind === "dining" ? 0x873726 : 0x406044;
+    for (const side of [-1, 1]) {
+      const x = side * (w / 2 - 0.08);
+      k.rod(M.steel, 0x453e34, x, 1.24, -0.18, 0.055, 2.48);
+      p.nav.block(face, x - 0.06, x + 0.06, -0.24, -0.12, 0, 2.5);
+    }
+    for (let j = 0; j < 11; j++) {
+      k.box(M.rough, j % 2 ? 0xe6d9b9 : color, (j - 5) * w / 11, 2.65, -1.2, w / 11, 0.045, 2.5, 0, 0.16);
+    }
+    k.box(M.wood, theme.wood, 0, 2.3, -0.12, w, 0.46, 0.12);
+    k.sign(0, 2.3, -0.04, w - 0.12, 0.39, 0, `garden-${b.names[0]!.ja}`, board(b.names, "", "#f7f1dd", "#183931", ""), { density: 165 });
+    if (b.kind === "sports") {
+      k.box(M.leaf, 0x40704c, 0, 0.02, -1.42, w - 0.4, 0.04, 2.37);
+      for (let j = 0; j < 6; j++) {
+        const x = -0.52 + j * 0.2;
+        k.rod(M.steel, 0xd6d8d9, x, 0.63, -1.98, 0.015, 1.12, -0.18);
+        k.box(M.steel, 0x363a3b, x + 0.05, 0.12, -1.88, 0.15, 0.08, 0.055);
+        k.put("ball", M.paint, 0xffffff, x, 0.07, -0.85, 0.05, 0.05, 0.05);
+      }
+      k.box(M.wood, theme.wood, 0, 0.82, -2.06, 1.58, 0.08, 0.14);
+      p.nav.block(face, -0.8, 0.8, -2.2, -1.85, 0, 1.2);
+    } else if (b.kind === "dining") {
+      k.box(M.steel, 0x393a3c, 0, 0.46, -1.36, 1.5, 0.92, 0.65);
+      k.box(M.rough, 0x923421, 0, 0.93, -1.36, 1.35, 0.04, 0.52);
+      for (let j = -8; j <= 8; j++) k.box(M.steel, 0x17191a, j * 0.08, 0.96, -1.36, 0.02, 0.025, 0.62);
+      p.nav.block(face, -0.75, 0.75, -1.7, -1.02, 0, 1);
+      crowd.push({ x: face.to(0, -2.2)[0], y: 0, z: face.to(0, -2.2)[1], ry: b.a + Math.PI, pose: POSE.serve, speed: 1 });
+    } else {
+      k.box(M.wood, theme.wood, 0, 0.33, -1.35, w - 0.6, 0.66, 0.8);
+      for (let j = -3; j <= 3; j++) {
+        const x = j * (w - 1.2) / 7;
+        k.put("cone", M.rough, 0xae6240, x, 0.82, -1.35, 0.3, 0.31, 0.3, 0, Math.PI);
+        k.put("leaf", M.leaf, 0x4c7235, x, 1.08, -1.35, 0.38, 0.41, 0.38);
+        for (const side of [-1, 1]) k.put("ball", M.rough, j % 2 ? 0xf8c965 : 0xc84063, x + side * 0.09, 1.22, -1.25, 0.15, 0.14, 0.15);
+      }
+      p.nav.block(face, -w / 2 + 0.3, w / 2 - 0.3, -1.75, -0.95, 0, 1.3);
+    }
+  });
+  const free = (x: number, z: number, m: number) => !p.booths.some(b => Math.hypot(x - b.x, z - b.z) < 5 + m)
+    && [[-m, -m], [m, -m], [m, m], [-m, m]].every(([a, b]) => inside(p.ring, x + a! * 1.5, z + b! * 1.5)) && !(x > cx - 8 - m && x < cx + 5 + m && Math.abs(z - cz) < RUN + 3 + m);
   for (let x = x0 + 4; x < x1; x += 8) for (let z = z0 + 4; z < z1; z += 8) {
     const px = x + r() * 1.2, pz = z + r() * 1.2; if (!free(px, pz, 2.2)) continue;
     if (golf) { k.box(M.leaf, 0x5f9a4a, px, 0.05, pz, 7.4, 0.1, 7.4); if ((x + z) % 3 < 1) { k.rod(M.steel, 0xf0f0ee, px, 1, pz, 0.015, 2); k.box(M.rough, 0xc92a2a, px + 0.2, 1.85, pz, 0.4, 0.26, 0.01); } continue; }
@@ -319,9 +448,6 @@ function garden(p: FloorPlan, theme: (typeof THEMES)[string], k: Kit, root: THRE
     if (r() > 0.5) { k.rod(M.steel, 0x3b4246, px + 3.2, 1.6, pz, 0.04, 3.2); k.put("ball", warm, 0xffe3b0, px + 3.2, 3.3, pz, 0.34, 0.34, 0.34); }
   }
   for (let i = 0; i < 3; i++) if (free(cx - 9 + i * 1.1, cz + RUN + 3.4, 0.4)) { vending(k, cx - 9 + i * 1.1, 0, cz + RUN + 3.4, Math.PI, i); p.nav.block(O, cx - 9.5 + i * 1.1, cx - 8.5 + i * 1.1, cz + RUN + 3, cz + RUN + 3.8, 0, 2); }
-  // A plain skyline: masses only, not the mapped city.
-  const f = new Faces(); for (let i = 0; i < 190; i++) { const a = r() * 6.283, d = 90 + r() * 420, x = Math.cos(a) * d, z = Math.sin(a) * d, w = 12 + r() * 20, h = 18 + r() * 30 + (r() > 0.86 ? 90 * r() : 0) + (x < -120 && r() > 0.6 ? 90 : 0), y = -42, ring = outward([[x - w / 2, z - w / 2], [x + w / 2, z - w / 2], [x + w / 2, z + w / 2], [x - w / 2, z + w / 2]]), look = { color: [0x9a9ea0, 0xb5ada0, 0x7f8a92, 0xc3bcb0][i % 4]!, p: [3.6, 2.4, 0.6, 0.5] as [number, number, number, number], style: i % 3, lit: 0.5, shop: 0 }; ring.forEach((q, j) => f.wall(q, ring[(j + 1) % 4]!, y, y + h, look, r(), y + h)); const v = ring.map(q => new THREE.Vector3(q[0], y + h, q[1])), up = new THREE.Vector3(0, 1, 0), uv = ring.map(q => [q[0], q[1]] as [number, number]); f.tri([v[0]!, v[1]!, v[2]!], up, [uv[0]!, uv[1]!, uv[2]!], look, 0.5, 999); f.tri([v[0]!, v[2]!, v[3]!], up, [uv[0]!, uv[2]!, uv[3]!], look, 0.5, 999); }
-  root.add(f.mesh());
   root.add(k.build()); root.add(movingSteps(0.55)); const people = new People(crowd, low, 5); root.add(people.group);
   return { group: root, plan: p, people, spawn, lift: [cx - 5.4, cz], update: dt => people.update(dt) };
 }

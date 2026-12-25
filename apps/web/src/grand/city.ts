@@ -7,7 +7,9 @@ import polygonClipping from "polygon-clipping";
 import departments from "../../../../stations/shinjuku/data/department-stores.json";
 import surface from "../../../../stations/shinjuku/data/surface.json";
 import survey from "../../../../stations/shinjuku/data/survey-city.json";
-import { blocksFrom, filler } from "./blocks.ts";
+import { blocksFrom } from "./blocks.ts";
+import east from "./east-district.json";
+import maruiMen from "./marui-men.json";
 import { Kit, clock, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { inside, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, Y, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
@@ -155,6 +157,8 @@ const vertical = (s: string, bg: string): Draw => (g, w, h) => {
   const n = s.length, step = (h - 300) / n; [...s].forEach((c, i) => text(g, c, w / 2, 150 + step * (i + 0.5), Math.min(720, step * 0.92), dark ? "#14181b" : "#fff", { align: "center", weight: 800 }));
 };
 const STORE_LOOK: Record<string, Look> = {
+  "9c5db9af": { color: 0x424650, p: [4.45, 3, 0.78, 0.55], style: 2, lit: 0.7, shop: 0 },
+  "2bfa431f": { color: 0xc6b098, p: [4.8, 4, 0.5, 0.45], style: 4, lit: 0.6, shop: 0 },
   eeca0e71: { color: 0xc9b795, p: [4.6, 3.6, 0.5, 0.6], style: 4, lit: 0.72, shop: 0 }, "4437dbf7": { color: 0x4d443b, p: [4.6, 5, 0.4, 0.5], style: 3, lit: 0.4, shop: 0 },
   "5c2afdef": { color: 0x8c8a84, p: [4.2, 3, 0.8, 0.45], style: 2, lit: 0.7, shop: 0 }, "6c808c9c": { color: 0xdedad0, p: [4.5, 2.4, 0.5, 0.4], style: 3, lit: 0.3, shop: 0 },
   c2144cb0: { color: 0xcdb7a2, p: [4.8, 4, 0.42, 0.42], style: 0, lit: 0.55, shop: 0 }, "0d92c4c0": { color: 0xeceae4, p: [4.1, 3.2, 0.7, 0.5], style: 2, lit: 0.8, shop: 0 },
@@ -163,8 +167,10 @@ const STORE_LOOK: Record<string, Look> = {
 };
 const code = (id: string) => id.slice(5, 13);
 
-export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D }
-export function cityBlocks(doors: readonly Door[]): Block[] { const real = blocksFrom(departments.buildings, surface.buildings, survey.buildings); return [...real, ...filler(real, surface.roads.map(r => r.rings[0]!.map(p => [p[0]!, -p[1]!] as P2)), doors)]; }
+export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D; fromRoof(id: string): THREE.Group }
+export function cityBlocks(): Block[] {
+  return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
+}
 
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
   const root = new THREE.Group(); root.name = "city";
@@ -196,7 +202,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       continue;
     }
     const tall = b.h > 45, k = seed * 7.13 % 1, tones = tall ? [0x8b969c, 0xa8aeb0, 0x6e7a82, 0xb8b2a6] : [0xb9b1a4, 0xa39a8e, 0xc9c6bf, 0x8e8a86, 0xa98f7c, 0x9aa3a6, 0xd3cbbb, 0x7d7672];
-    const look: Look = { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
+    const look: Look = STORE_LOOK[code(b.id)] ?? { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
     ring.forEach((p, i) => faces.wall(p, ring[(i + 1) % ring.length]!, 0, b.h, look, seed, b.h));
     const v2 = ring.map(p => new THREE.Vector2(p[0], p[1]));
     for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) { const q = t.map(i => new THREE.Vector3(ring[i]![0], b.h, ring[i]![1])); faces.tri(q, new THREE.Vector3(0, 1, 0), q.map(p => [p.x, p.z]), { ...look, color: 0x85868a }, seed, b.h); }
@@ -207,7 +213,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       if (k > 0.5) kit.rod(M.rough, 0xbfc3c4, cx + s * 0.8, b.h + 1.3, cz, 0.9, 2.6);
       for (let i = 0; i < 3; i++) if (inside(ring, cx - s + i * 1.6, cz + s)) kit.box(M.rough, 0xc9ccca, cx - s + i * 1.6, b.h + 0.5, cz + s, 1.2, 1, 0.9);
     }
-    if (near && b.h > 10 && !low) ring.forEach((p, i) => {
+    if (!STORE_LOOK[code(b.id)] && near && b.h > 10 && !low) ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), r = seeded(hash(b.id) + i);
       if (len < 5 || r() > 0.62 || inCorridor(p[0], p[1])) return;
       const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = -tz, nz = tx, n = 1 + Math.floor(r() * 2);
@@ -220,14 +226,15 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       }
     });
   }
-  root.add(faces.mesh());
+  const facades = faces.mesh();
+  root.add(facades);
 
   // Ground and roads.
   const stone = new THREE.Mesh(flat(GROUND, holes, 0), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
   const tint = (m: THREE.Mesh, c: number) => { const n = m.geometry.getAttribute("position").count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); m.geometry.setAttribute("color", new THREE.BufferAttribute(a, 3)); const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.onBeforeCompile = (m.material as THREE.MeshStandardMaterial).onBeforeCompile; const key = (m.material as THREE.MeshStandardMaterial).customProgramCacheKey() + "-vc"; mat.customProgramCacheKey = () => key; mat.vertexColors = true; m.material = mat; };
   tint(stone, 0xb2aea5); const marks = streets(stone.material as THREE.MeshStandardMaterial, blocks); root.add(stone);
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];
-  for (const r of surface.roads) {
+  for (const r of [...surface.roads, ...east.roads]) {
     const ring = r.rings[0]!.map(p => [p[0]!, -p[1]!] as [number, number]); roads.push(ring);
     try { for (const poly of polygonClipping.difference([ring], ...cut)) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012)); } catch { /* a degenerate source ring draws nothing */ }
   }
@@ -276,7 +283,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   // Trees, lamps and lit windows along the stores; nothing within reach of a door.
   const people: P2[] = [];
   for (const b of blocks) {
-    if (!shells.has(b.id)) continue;
+    if (!STORE_LOOK[code(b.id)]) continue;
     const ring = outward(b.ring), lifted = code(b.id) === "df40b0c1", look = STORE_LOOK[code(b.id)]!;
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < 5 || lifted) return;
@@ -305,8 +312,55 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       kit.box(M.marble, t.stone, 0, H / 2 + 0.3, 0.05, W + 1.4, H + 0.6, 0.3); kit.box(M.paint, 0x8a7a66, 0, H / 2, 0.21, W - 0.3, H - 0.15, 0.02); kit.sign(0, H / 2, 0.235, W - 0.35, H - 0.2, 0, `lobby-${b1}`, lobby, { density: 90, lit: 0.9 });
       for (let i = 0; i < 4; i++) { const u = (i - 1.5) * (W / 4.1); kit.box(glass(), 0xd9ecee, u, H / 2, 0.42, W / 4.3, H - 0.2, 0.03); kit.box(M.steel, t.metal, u - W / 8.4, H / 2, 0.42, 0.07, H, 0.09); kit.rod(M.steel, t.metal, u + (i % 2 ? -1 : 1) * W * 0.09, 1.1, 0.52, 0.018, 1); }
       kit.box(M.steel, t.metal, W / 2 - 0.05, H / 2, 0.42, 0.08, H, 0.09); kit.box(M.rough, 0x2c2a2a, 0, 0.012, 1.3, W * 0.7, 0.02, 1.5);
+      // The name over the canopy disappears on the last few steps. Repeat the short
+      // name on the safety band of the glass, between the pull handles.
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * (W / 4.1);
+        kit.sign(x, 1.32, 0.448, W / 4.5, 0.15, 0, `glass-${d.id}`, (g, w, h) => {
+          g.fillStyle = t.paper; g.fillRect(0, 0, w, h);
+          g.fillStyle = t.brand; g.fillRect(0, h - 5, w, 5);
+          text(g, t.short, w / 2, h / 2, h * 0.59, t.brand, { align: "center", max: w * 0.58 });
+        }, { density: 185 });
+      }
       if (b1) { kit.box(M.marble, t.ink, 0, H + 0.24, 0.3, W + 1.2, 0.46, 0.14); kit.sign(0, H + 0.24, 0.38, 5.2, 0.42, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
-      kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8); for (const e of [-0.6, 0.1, 0.8]) kit.box(warm, 0xfff0d2, 0, H + 0.48, 1.4 + e, W + 1.2, 0.02, 0.16); kit.box(M.marble, t.ink, 0, H + 1.06, 2.62, W + 2.2, 1.1, 0.18); kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
+      const isetan = d.id.startsWith("isetan-"), classic = isetan || d.id.startsWith("takashimaya-");
+      const marui = d.id.startsWith("shinjuku-marui-"), timber = d.id.startsWith("lumine-") || d.id === "newoman-shinjuku";
+      kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8);
+      if (classic) {
+        // Fluted stone piers and a stepped, brass-edged marquee.
+        for (const side of [-1, 1]) {
+          const x = side * (W / 2 + 0.34);
+          kit.box(M.marble, t.stone, x, 1.98, 0.35, 0.75, 3.96, 0.54);
+          for (const s of [-1, 0, 1]) kit.box(M.steel, t.metal, x + s * 0.17, 1.92, 0.65, 0.058, 3.25, 0.1);
+          for (const y of [0.18, 3.68]) kit.box(M.marble, t.stone, x, y, 0.38, 0.9, 0.35, 0.72);
+        }
+        for (let i = 0; i < 3; i++) {
+          kit.box(M.steel, t.metal, 0, H + 0.35 + i * 0.07, 2.55 + i * 0.08, W + 1.8 + i * 0.25, 0.067, 0.28);
+          kit.box(M.marble, t.stone, 0, H + 1.64 + i * 0.11, 2.58, W + 2 - i * (isetan ? 1.45 : 0.32), 0.109, 0.26);
+        }
+        for (let i = -5; i <= 5; i++) for (const z of [1, 1.98]) kit.rod(warm, 0xffe2b5, i * 0.73, H + 0.465, z, 0.085, 0.055);
+      } else if (timber) {
+        // The fashion halls have slatted soffits and fine vertical light bars.
+        for (let i = -17; i <= 17; i++) kit.box(M.wood, t.wood, i * 0.26, H + 0.41, 1.46, 0.12, 0.18, 2.32);
+        for (const x of [-3.25, -1.17, 1.17, 3.25]) kit.box(warm, 0xffe9c9, x, H + 0.41, 1.46, 0.073, 0.095, 2.28);
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          kit.box(i === 2 ? warm : M.wood, i === 2 ? 0xffecc9 : t.wood, side * (3.62 + 0.18 * i), 1.9, 0.5, 0.085, 3.8, 0.49, side * 0.18);
+        }
+      } else {
+        for (const z of [0.8, 1.5, 2.2]) kit.box(warm, 0xfff1db, 0, H + 0.48, z, W + 1.2, 0.02, 0.16);
+        if (marui) {
+          for (const side of [-1, 1]) {
+            kit.box(M.paint, t.ink, side * 3.92, 1.99, 0.42, 0.72, 3.98, 0.62);
+            for (let j = 0; j < 3; j++) kit.box(j === 1 ? warm : M.paint, j === 1 ? 0xfff7ec : t.accent, side * 3.92, 1.8 + j * 0.32, 0.74, 0.81, 0.09, 0.032, 0, 0, side * 0.6);
+          }
+          kit.box(M.paint, t.accent, 0, H + 0.54, 2.73, W + 2.2, 0.14, 0.09);
+        } else {
+          // Colour bands run around the projecting eaves at the west exit.
+          for (const y of [0.38, 0.55]) kit.box(M.paint, t.accent, 0, H + y, 2.75, W + 2.4, 0.09, 0.15);
+        }
+      }
+      kit.box(M.marble, t.ink, 0, H + 1.06, 2.62, W + 2.2, 1.1, 0.18);
+      kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
       kit.in(W / 2 + 1.6, d.y ? 9 : 11, 1, Math.PI / 2, () => { kit.box(M.steel, 0x2b3034, 0, 0, 0, 1.7, 9.4, 0.4); for (const e of [0, Math.PI]) kit.sign(0, 0, e ? -0.21 : 0.21, 1.5, 9.2, e, `side-${d.id}`, (g, w, h) => { g.fillStyle = t.paper; g.fillRect(0, 0, w, h); g.fillStyle = t.brand; g.fillRect(0, 0, w, 420); g.fillRect(0, h - 200, w, 200); const s = t.short, st = (h - 900) / s.length; [...s].forEach((c, i) => text(g, c, w / 2, 500 + st * (i + 0.5), Math.min(700, st * 0.9), t.brand, { align: "center", weight: 800 })); }, { density: 60, lit: 1.2 }); });
       for (const e of [-1, 1]) { kit.box(M.marble, t.stone, e * (W / 2 + 1.2), 0.35, 1.7, 0.9, 0.7, 0.9); kit.put("leaf", M.leaf, 0x47623a, e * (W / 2 + 1.2), 1.2, 1.7, 1, 1.2, 1); }
     });
@@ -347,7 +401,17 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
     fleet.instanceMatrix.needsUpdate = true;
   };
   update(0);
-  return { group: root, update, blocks, screen };
+  // Reuse the street meshes and GPU buffers. A roof sits just above its own highest point,
+  // including the penthouse where the measured roof height excludes it.
+  function fromRoof(id: string) {
+    const view = new THREE.Group();
+    view.add(facades.clone(), stone.clone(), road.clone());
+    let top = 0;
+    for (const face of shells.get(id)!.surfaces) for (const p of face.rings[0]!) top = Math.max(top, p[2]!);
+    view.position.y = -top - 0.04;
+    return view;
+  }
+  return { group: root, update, blocks, screen, fromRoof };
 }
 
 /** What shows through the doors: a lit hall in perspective, with counters and passers-by. */

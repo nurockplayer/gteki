@@ -1,80 +1,135 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// The grand Shinjuku page (apps/web/grand.html). World time is stepped by hand, so software rendering does not set the
-// pace: only the opening frame is drawn. Checks the flow, never the look or the frame rate.
-type State = { world: string; busy: boolean; zone?: string; options: string[] };
+// Keep the real keyboard, controls, collision and navigation. Step the world clock
+// between interactions so a slow software renderer doesn't stretch a 600 m walk.
 test.use({ viewport: { width: 640, height: 360 } });
 
-async function open(page: Page, query: string) {
-  await page.goto(`/grand.html?q=low&${query}`, { waitUntil: "commit" });
-  await page.waitForFunction(() => { const g = (window as any).grand; return g && g.state().world && !g.state().busy; }, null, { timeout: 120_000, polling: 200 });
-  await page.evaluate(() => (window as any).grand.stage.renderer.setAnimationLoop(null));
+// The flow tests drive the clock. Pause the Grand scene as soon as boot finishes,
+// before software WebGL can queue frames and stall the next page navigation.
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    if (!location.pathname.endsWith("/grand.html")) return;
+    const watcher = new MutationObserver(() => {
+      if (!document.querySelector(".boot.off")) return;
+      watcher.disconnect();
+      (window as any).grand.stage.renderer.setAnimationLoop(null);
+    });
+    watcher.observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  });
+});
+
+async function ready(page: Page) {
+  await page.waitForSelector(".boot.off", { state: "attached", timeout: 120_000 });
+  return page.evaluate(() => {
+    const g = (window as any).grand;
+    g.step(0);
+    return g.state();
+  });
 }
-const state = (page: Page): Promise<State> => page.evaluate(() => (window as any).grand.state());
-/** Steps the world until `test` (source of a function of the state) holds, for at most `seconds` of world time. */
-const until = (page: Page, test: string, seconds: number): Promise<boolean> => page.evaluate(async ([test, seconds]) => {
-  const g = (window as any).grand, holds = (0, eval)(`(${test})`), nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
-  const settle = async () => { do await nap(20); while (g.state().busy); g.step(0); };
-  await settle();
-  for (let t = 0; t < seconds; t += 0.05) { if (holds(g.state())) return true; g.step(0.05); if (g.state().busy) await settle(); }
-  await settle();
-  return holds(g.state());
-}, [test, seconds] as const);
 
-test("walks into a Chūō train, rides to Tokyo, and shops in Isetan", async ({ page }) => {
-  const errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
-  await open(page, "at=track-8");
-  expect((await state(page)).zone).toBe("platform");
+async function advance(page: Page, seconds: number, stop: "board" | "door" | "guide" | "swap") {
+  return page.evaluate(({ seconds, stop }) => {
+    const g = (window as any).grand;
+    for (let i = 0; i < seconds * 20; i++) {
+      const s = g.state();
+      if (s.busy || (stop === "guide" && !s.path) || (stop === "board" && s.zone?.startsWith("train-")) ||
+        (stop === "door" && s.options[0]?.startsWith("進入"))) break;
+      g.step(.05);
+    }
+    return g.state();
+  }, { seconds, stop });
+}
 
-  // Stand level with the open doors, then in by the W key alone.
-  await page.evaluate(() => { const g = (window as any).grand; g.traffic().stand(g.track(8)); });
-  let boarded = false;
-  for (let i = 0; i < 24 && !boarded; i++) {
-    await page.evaluate((i) => {
-      const w = window as any, g = w.grand, t = g.track(8); w.start ??= g.S.from(g.me.x, g.me.z); g.traffic().stand(t);
-      const along = w.start[1] + i * 0.4, [x, z] = g.S.to(w.start[0], along), [tx, tz] = g.S.to(t.u, along); g.put(x, g.me.y, z, Math.atan2(x - tx, z - tz));
-    }, i);
-    await page.keyboard.down("w"); boarded = await until(page, "s => s.zone?.startsWith('train-')", 1.6); await page.keyboard.up("w");
+async function settled(page: Page) {
+  await page.waitForFunction(() => !(window as any).grand.state().busy, null, { polling: 100 });
+  return page.evaluate(() => { const g = (window as any).grand; g.step(0); return g.state(); });
+}
+
+for (const [no, line, destination, back] of [[8, "chuo", "tokyo", 12], [15, "yamanote", "ikebukuro", 14]] as const) {
+  test(`board track ${no}, open Explorer ${destination} and ride back to Shinjuku`, async ({ page }) => {
+    const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
+    await page.goto("/grand.html?q=low", { waitUntil: "commit" });
+    await ready(page);
+    await page.locator(".open").click();
+    const row = page.locator(".list .row").filter({ has: page.locator("i", { hasText: new RegExp(`^${no}$`) }) });
+    await row.getByRole("button", { name: no === 8 ? "帶路" : "直接前往" }).click();
+    if (no === 8) await advance(page, 240, "guide");
+    const platform = await settled(page);
+    expect(platform).toMatchObject({ world: "shinjuku", zone: "platform", path: 0 });
+    if (platform.options.length) {
+      expect(platform.options[0]).toContain(`叫 ${no} 番線`);
+      await page.keyboard.press("e");
+    }
+    // No repositioning at the platform. Walk forward from where the map left the rider.
+    await page.keyboard.down("w");
+    expect((await advance(page, 2, "board")).zone).toBe(`train-${no}`);
+    await page.keyboard.up("w");
+    await page.keyboard.press("e");
+    await advance(page, 3, "swap");
+    expect((await settled(page)).world).toBe(`ride:${line}-${destination}`);
+
+    await page.keyboard.press("e");
+    await advance(page, 6, "swap");
+    await page.waitForURL(url => url.pathname === "/index.html" && url.searchParams.get("station") === destination &&
+      url.searchParams.get("via") === "grand", { waitUntil: "commit", timeout: 60_000 });
+    await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { polling: 250, timeout: 120_000 });
+    await expect(page.locator(".station-select")).toHaveValue(destination);
+    const link = page.locator(".grand-return a");
+    await expect(link).toHaveAttribute("href", `./grand.html?ride=${line}-shinjuku`);
+    await link.click({ timeout: 60_000 });
+    expect((await ready(page)).world).toBe(`ride:${line}-shinjuku`);
+    await page.keyboard.press("e");
+    await advance(page, 6, "swap");
+    expect(await settled(page)).toMatchObject({ world: "shinjuku", zone: "platform" });
+    await expect(page.locator(".toast")).toContainText(`${back} 番線`);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("the two new department stores have guided street walks and matching exits", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/grand.html?q=low", { waitUntil: "commit" });
+  await ready(page);
+  for (const [id, name] of [["shinjuku-marui-men", "新宿マルイ メン"], ["takashimaya-shinjuku-south", "タイムズスクエア 南館"]] as const) {
+    await page.locator(".open").click();
+    await page.locator(".tabs button", { hasText: "百貨" }).click();
+    await expect(page.locator(".list .row")).toHaveCount(13);
+    await page.locator(".list .row", { hasText: name }).getByRole("button", { name: "帶路" }).click();
+    const arrival = await advance(page, 400, "guide");
+    expect(arrival.path).toBe(0);
+    expect(arrival.options[0]).toContain(name);
+    await page.locator(".prompt .main").click();
+    expect((await settled(page)).world).toMatch(new RegExp(`^store:${id}:`));
+    await expect(page.locator(".where b")).toHaveText("1F");
+    await page.locator(".prompt button", { hasText: "走出百貨" }).click();
+    expect((await settled(page)).options[0]).toContain(name);
+    if (id === "shinjuku-marui-men") {
+      await page.locator(".open").click();
+      await page.locator(".tabs button", { hasText: "車站" }).click();
+      await page.locator(".list .row", { hasText: "東西自由通路" }).getByRole("button", { name: "直接前往" }).click();
+      expect((await settled(page)).zone).toBe("b1");
+    }
   }
-  expect(boarded).toBe(true);
-  expect(await until(page, "s => s.world === 'ride:chuo-tokyo' && s.options.length > 0", 90)).toBe(true);
-  await page.keyboard.press("e");
-  expect(await until(page, "s => s.world === 'tokyo'", 60)).toBe(true);
-
-  await page.evaluate(() => (window as any).grand.at("door-isetan-shinjuku-main"));
-  await page.keyboard.down("w"); expect(await until(page, "s => s.options[0]?.startsWith('進入')", 5)).toBe(true); await page.keyboard.up("w");
-  await page.keyboard.press("e");
-  expect(await until(page, "s => s.world.startsWith('store:isetan-shinjuku-main:')", 5)).toBe(true);
-  const ground = (await state(page)).world;
-  await page.evaluate(() => { const g = (window as any).grand, [x, z] = g.plan().core; g.guide({ x: x - 1.5, y: 3, z: z + 1.3 }, true); });
-  expect(await until(page, `s => s.world !== '${ground}'`, 120)).toBe(true);
-
-  // A real click: the canvas once covered every control.
-  await page.locator(".open").click();
-  await expect(page.locator(".tabs button[aria-selected=true]")).toHaveText("樓層");
-  await page.evaluate(() => (window as any).grand.at("south-gate"));
-  await expect(page.locator(".panel.on")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
-test("hands over to the Ikebukuro page and rides back", async ({ page }) => {
-  await open(page, "ride=yamanote-ikebukuro");
-  await until(page, "s => s.options.length > 0", 3);
-  await page.route("**/index.html?*", (route) => route.fulfill({ contentType: "text/html", body: "<title>handed over</title>" }));
+test("walk into Isetan, take the escalator and open the floor directory", async ({ page }) => {
+  const errors: string[] = []; page.on("pageerror", e => errors.push(e.message));
+  await page.goto("/grand.html?q=low&at=door-isetan-shinjuku-main", { waitUntil: "commit" });
+  await ready(page);
+  await page.keyboard.down("w");
+  expect((await advance(page, 5, "door")).options[0]).toMatch(/^進入.*伊勢丹/);
+  await page.keyboard.up("w");
   await page.keyboard.press("e");
-  const arrived = page.waitForURL(/index\.html\?station=ikebukuro&via=grand$/, { timeout: 60_000 });
-  await page.evaluate(() => { const g = (window as any).grand; setInterval(() => { for (let i = 0; i < 20; i++) g.step(0.05); }, 10); });
-  await arrived;
-  await page.unroute("**/index.html?*");
-  // Only the link matters here; other specs load the station itself.
-  await page.route("**/assets/**", (route) => route.abort());
-  await page.reload({ waitUntil: "commit" });
-  const back = page.locator('a[href*="grand.html?ride=ikebukuro"]');
-  await expect(back).toBeVisible();
-  const search = new URL((await back.getAttribute("href"))!, page.url()).search.slice(1);
-  await page.unroute("**/assets/**");
-  await open(page, search);
-  await until(page, "s => s.options.length > 0", 3);
-  await page.keyboard.press("e");
-  expect(await until(page, "s => s.world === 'shinjuku' && s.zone === 'platform'", 60)).toBe(true);
+  const ground = (await settled(page)).world;
+  expect(ground).toMatch(/^store:isetan-shinjuku-main:/);
+  await page.evaluate(() => { const g = (window as any).grand, [x, z] = g.plan().core; g.guide({ x: x - 1.5, y: 3, z: z + 1.3 }, true); });
+  await advance(page, 120, "swap");
+  expect((await settled(page)).world).not.toBe(ground);
+  await page.locator(".open").click();
+  await expect(page.locator(".tabs button[aria-selected=true]")).toHaveText("樓層");
+  await page.locator(".list .row", { has: page.locator("i", { hasText: /^1F$/ }) }).getByRole("button", { name: "前往" }).click();
+  expect((await settled(page)).world).toBe(ground);
+  await expect(page.locator(".panel.on")).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
