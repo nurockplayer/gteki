@@ -46,8 +46,11 @@ function rides(walk: Walk) {
   return merged;
 }
 
+/** One 60 Hz frame of the shot, from the cat: distance and height in metres, heading, pitch and lens in degrees. */
+interface Frame { s: number; distance: number; height: number; heading: number; pitch: number; lens: number }
+
 /** Rides from 5 m before the head at `headS` to `toS`, and samples what the lens is near and what stands before the cat. */
-function film(walk: Walk, headS: number, aspect: number, toS: number, every = 0.5) {
+function film(walk: Walk, headS: number, aspect: number, toS: number, every = 0.5, trace: Frame[] = []) {
   const state = Object.assign(Object.create(Explorer.prototype), {
     stairsFraming: { progress: 0, weight: 0 }, stairsLens: false, previewNext: true, escalatorProgress: 0, escalatorWeight: 0, escalatorAxis: new THREE.Vector3(0, 0, -1),
     pos: new THREE.Vector3(), avatar: new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.5)), camera: new THREE.PerspectiveCamera(55, aspect, NEAR, 2000),
@@ -69,6 +72,9 @@ function film(walk: Walk, headS: number, aspect: number, toS: number, every = 0.
     state.placeCamera(1 / 60);
     step = Math.max(step, camera.position.distanceTo(previous));
     previous.copy(camera.position);
+    const forward = camera.getWorldDirection(new THREE.Vector3());
+    trace.push({ s: state.guide.s - headS, distance: camera.position.distanceTo(pos), height: camera.position.y - pos.y,
+      heading: THREE.MathUtils.radToDeg(Math.atan2(forward.x, -forward.z)), pitch: THREE.MathUtils.radToDeg(Math.asin(forward.y)), lens: camera.fov });
     if (state.guide.s < next) { if (state.guide.s < headS - 3) step = 0; continue; }
     next += every;
     camera.updateMatrixWorld();
@@ -186,17 +192,45 @@ describe.each([["desktop", DESKTOP], ["phone", PHONE]] as const)("guided down pa
     const samples = film(walk(), headS, aspect, headS + 5);
     const log = report(samples);
     expectClear(samples);
-    // The treads carry the lens 0.0083 m a frame; sinking past the floor may add as much again, less than a walking step.
-    expect(Math.max(...samples.filter((x) => x.s > 0.3).map((x) => x.step)), `lens travel on the treads\n${log}`).toBeLessThan(0.0165);
+    // The treads carry the lens 0.0083 m a frame, and it rides along without rising or sinking of its own.
+    expect(Math.max(...samples.filter((x) => x.s > 0.3).map((x) => x.step)), `lens travel on the treads\n${log}`).toBeLessThan(0.0105);
     // Handrails, guards and slab edges in front of the cat. A phone's narrow frame sees few of them.
     const share = (from: number) => Math.max(...samples.filter((x) => x.s >= from).map((x) => x.share));
-    if (device === "phone") expect(share(-3), `share before the cat\n${log}`).toBeLessThan(0.12);
+    if (device === "phone") expect(share(-3), `share before the cat\n${log}`).toBeLessThan(0.05);
     else {
-      // The well's guards flank the lens until it sinks past the floor.
-      expect(share(-3), `share before the cat\n${log}`).toBeLessThan(0.47);
+      // The ride's own handrails and the edge of the well flank the lens until it has passed under the floor.
+      expect(share(-3), `share before the cat\n${log}`).toBeLessThan(0.38);
       const middle = film(walk(), (headS + toS) / 2 + 3, aspect, (headS + toS) / 2 + 0.4);
       expect(share(3.5), `share before the cat past the head, against the middle of the ride\n${log}`).toBeLessThan(middle[0]!.share + 0.03);
     }
+  }, 60_000);
+});
+
+/** Fastest speed (per second) and sharpest change of speed between two frames (per second, in one frame) of each value. */
+function motion(frames: Frame[]) {
+  const speed = (key: keyof Frame) => frames.slice(1).map((f, i) => {
+    const d = f[key] - frames[i]![key];
+    return (key === "heading" ? ((d + 540) % 360) - 180 : d) * 60;
+  });
+  return Object.fromEntries((["distance", "height", "heading", "pitch", "lens"] as const).map((key) => {
+    const v = speed(key);
+    return [key, { from: frames[0]![key], to: frames.at(-1)![key], low: Math.min(...frames.map((f) => f[key])), high: Math.max(...frames.map((f) => f[key])),
+      fastest: Math.max(...v.map(Math.abs)), jerk: Math.max(...v.slice(1).map((x, i) => Math.abs(x - v[i]!))) }];
+  })) as Record<"distance" | "height" | "heading" | "pitch" | "lens", { from: number; to: number; low: number; high: number; fastest: number; jerk: number }>;
+}
+
+describe.each([["desktop", DESKTOP], ["phone", PHONE]] as const)("closing in on the head, %s", (_, aspect) => {
+  it.each([["Shinjuku B1", 0], ["Shinjuku B4", 1]] as const)("%s: the lens does not open and shut again, and no part of the move starts abruptly", (name, index) => {
+    const { fromS: headS } = rides(shinjuku.down)[index]!, frames: Frame[] = [];
+    film(shinjuku.down, headS, aspect, headS + 1.5, 9, frames);
+    const near = motion(frames.filter((f) => f.s >= -1.5));
+    const log = `${name}\n${Object.entries(near).map(([k, v]) => `${k}: ${Object.entries(v).map(([n, x]) => `${n} ${x.toFixed(3)}`).join(", ")}`).join("\n")}`;
+    expect(near.lens.high - near.lens.from, log).toBeLessThan(2);
+    expect(near.lens.jerk, log).toBeLessThan(2);
+    expect(near.pitch.jerk, log).toBeLessThan(8);
+    expect(near.heading.jerk, log).toBeLessThan(12);
+    expect(near.height.jerk, log).toBeLessThan(0.05);
+    expect(near.distance.jerk, log).toBeLessThan(0.15);
   }, 60_000);
 });
 
