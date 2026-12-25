@@ -59,7 +59,8 @@ describe("station geometry lifetime", () => {
     // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): +140 B.
     // 2026-12-25 JST: 318 outer stringer faces beside the stairs (#1235): +44,520 B.
     // Same day: the drawn side wall and handrail on the open side of the flight e:1cc1c5… (#1235): +9,312 B.
-    expect(result.bytes).toBe(17868028);
+    // 2026-12-26 JST: one lintel height per landing opening (#2378): 18 wall pieces fewer, -2,520 B.
+    expect(result.bytes).toBe(17865508);
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -77,7 +78,8 @@ describe("station geometry lifetime", () => {
     // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
     // 2026-12-25 JST: the stringers beside the stairs have two faces, and e:1cc1c5… its side wall (#1235) (previous hash 17b8a5cd…).
-    expect(result.geometryHash).toBe("fe580a84f1c46c56f267b00292082c51c6ccc3380c13ddfe766ccd088089dc50");
+    // 2026-12-26 JST: one lintel height per landing opening (#2378) changes B1 and B5 wall pieces and the shaft faces beside them (previous hash fe580a84…).
+    expect(result.geometryHash).toBe("92b8b14ddc8067f7025b8923f6cbac5bfeefafdc823db9556b151834e2e6b4ca");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the
