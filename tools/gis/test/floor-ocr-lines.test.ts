@@ -76,6 +76,13 @@ it('joins without a directory only what stands as close as letters do', () => {
   expect(texts([[at('花屋', 100, 40), at('薬局', 141, 40, { top: 106 })]])).toEqual(['花屋', '薬局']);
 });
 
+it('joins nothing without a directory where another reading lies across the joint or two pieces claim the next', () => {
+  const pieces = [at('喫茶', 100, 40), at('コトリ', 142, 60)];
+  expect(texts([pieces])).toEqual(['喫茶コトリ']);
+  expect(texts([pieces, [at('茶ユ', 122, 40)]])).toEqual(['喫茶', '茶ユ', 'コトリ']);
+  expect(texts([pieces, [at('花屋リリー', 41, 100)]])).toEqual(['花屋リリー', '喫茶', 'コトリ']);
+});
+
 it('keeps neighbouring shops apart, even where one reading runs across them', () => {
   const shops = [at('花屋リリー', 100, 100), at('麦の音', 202, 60)], across = at('花屋リリー 麦の音', 100, 162, { confidence: 1 });
   for (const passes of [[shops], [shops, [across]], [[across], shops]]) expect(recomposeLines(passes, ['花屋リリー', '麦の音'])).toEqual(shops);
@@ -95,6 +102,8 @@ it('leaves a name open when the line may go on or its pieces fit two names', () 
   const row = [at('喫茶', 100, 40), at('コトリ', 146, 60), at('本店', 212, 40)];
   expect(texts([row], ['喫茶コトリ'])).toEqual(['喫茶', 'コトリ', '本店']);
   expect(texts([row], ['喫茶コトリ', 'コトリ本店'])).toEqual(['喫茶', 'コトリ', '本店']);
+  // Nor does it help that one of the two names stands closer together.
+  expect(texts([[row[0], row[1], at('本店', 226, 40)]], ['喫茶コトリ', 'コトリ本店'])).toEqual(['喫茶', 'コトリ', '本店']);
   expect(texts([row], ['喫茶コトリ', '喫茶コトリ本店'])).toEqual(['喫茶コトリ本店']);
   expect(texts([row], ['喫茶コトリ', '本店'])).toEqual(['喫茶コトリ', '本店']);
 });
