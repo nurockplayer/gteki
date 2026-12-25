@@ -326,6 +326,70 @@ function fit(k: Kit, nav: Nav, b: Booth, i: number, theme: (typeof THEMES)[strin
   }
 }
 
+/** Freestanding displays in the two wide entrance halls. Positions are in each
+ * building's own frame, clear of the loop around the escalators and the wall shops. */
+function displays(k: Kit, p: FloorPlan, theme: (typeof THEMES)[string]) {
+  const mens = p.id === "shinjuku-marui-men" && p.row.level === "1F";
+  const home = p.id === "takashimaya-shinjuku-south" && p.row.tenants[0]?.ja === "ニトリ";
+  if (!mens && !home) return;
+  const sites: P2[] = mens ? [[7, 7], [7, 0], [7, -7], [-12, -6]] : [[12, 0], [18, 0], [-12, 0], [-18, 0]];
+  sites.forEach(([u, v], i) => {
+    const x = p.core[0] + u, z = p.core[1] + v, a = mens ? 0 : Math.PI;
+    const frame = new Frame(x, z, a);
+    p.nav.block(frame, -1.75, 1.75, -1.05, 1.05, 0, 1.6);
+    k.in(x, 0, z, a, () => {
+      k.box(M.wood, theme.wood, 0, 0.06, 0, 3.5, 0.12, 2.1);
+      k.box(warm, 0xffdfb2, 0, 0.07, 0, 3.51, 0.02, 2.11);
+      if (mens) {
+        // Wardrobe rail, dressed mannequin and neatly folded layers.
+        const coat = MENS[i]!;
+        figure(k, -1.12, 0.12, 0.12, coat, -0.28);
+        for (const side of [-1, 1]) k.rod(M.steel, theme.metal, 0.38 + side, 1, -0.55, 0.025, 1.76);
+        k.box(M.steel, theme.metal, 0.38, 1.87, -0.55, 2.05, 0.04, 0.04);
+        for (let j = 0; j < 15; j++) k.put("garment", M.rough, MENS[(i + Math.floor(j / 5)) % MENS.length]!,
+          -0.48 + j * 0.123, 1.39, -0.55, 0.065, 0.94, 0.49, -0.12);
+        k.box(M.wood, theme.wood, 0.38, 0.48, 0.42, 2, 0.72, 0.8);
+        for (let j = 0; j < 4; j++) for (let h = 0; h <= 4 - j % 2; h++)
+          k.box(M.rough, MENS[(j + i + 2) % MENS.length]!, -0.32 + j * 0.46, 0.87 + h * 0.06, 0.42, 0.39, 0.058, 0.47);
+        return;
+      }
+
+      // Furnish a room on each plinth, with a different mix facing the aisle on each floor.
+      const fabric = SEASON[(i + 2 * p.index) % SEASON.length]!, wood = i % 2 ? 0x73513b : 0xc99463;
+      const table = (x: number, z: number, width: number, depth: number, height: number) => {
+        k.box(M.wood, wood, x, height - 0.035, z, width, 0.07, depth);
+        for (const s of [-1, 1]) for (const t of [-1, 1])
+          k.box(M.wood, wood, x + s * (width / 2 - 0.08), (height + 0.05) / 2, z + t * (depth / 2 - 0.08), 0.065, height - 0.19, 0.065);
+      };
+      const lounge = (i + p.index) % 2 === 0;
+      if (lounge) {
+        k.box(M.rough, fabric, -0.35, 0.34, -0.46, 2.36, 0.42, 0.93);
+        k.box(M.rough, fabric, -0.35, 0.74, -0.83, 2.36, 0.65, 0.2, 0, -0.12);
+        for (const s of [-1, 1]) {
+          k.box(M.rough, fabric, -0.35 + s * 1.08, 0.58, -0.46, 0.2, 0.35, 0.93);
+          k.box(M.rough, 0xf8ead5, -0.35 + s * 0.7, 0.77, -0.6, 0.45, 0.43, 0.15, 0, -0.24, s * 0.18);
+        }
+        table(-0.35, 0.55, 1.28, 0.62, 0.56);
+        for (let j = 0; j < 3; j++) k.box(M.paint, SEASON[j]!, -0.52, 0.58 + j * 0.04, 0.57, 0.31, 0.038, 0.21, j * 0.1);
+      } else {
+        table(-0.25, 0, 1.94, 0.9, 0.87);
+        for (const s of [-1, 1]) for (const t of [-1, 1]) {
+          const seat = -0.25 + s * 0.54;
+          table(seat, t * 0.69, 0.48, 0.5, 0.57);
+          k.box(M.rough, fabric, seat, 0.8, t * 0.92, 0.48, 0.55, 0.075);
+          k.rod(M.gloss, 0xfff9e9, seat, 0.89, t * 0.24, 0.155, 0.035);
+          k.rod(M.gloss, fabric, seat + 0.23, 0.935, t * 0.19, 0.045, 0.13);
+        }
+      }
+      k.rod(M.wood, wood, 1.3, 0.15, -0.52, 0.27, 0.06);
+      k.rod(M.steel, 0x4a433e, 1.3, 0.96, -0.52, 0.025, 1.58);
+      k.rod(soft, 0xffe0ad, 1.3, 1.71, -0.52, 0.32, 0.44);
+      k.put("cone", M.marble, 0xe7e0d2, 1.22, 0.37, 0.53, 0.51, 0.5, 0.51, 0, Math.PI);
+      for (let j = -2; j <= 2; j++) k.put("leaf", M.leaf, j % 2 ? 0x607d47 : 0x425b3c, 1.22 + j * 0.09, 0.78, 0.53, 0.22, 0.68, 0.29, j, 0, -j * 0.32);
+    });
+  });
+}
+
 export interface Interior { group: THREE.Group; plan: FloorPlan; people: People; spawn: Record<"lift" | "up" | "down" | "door", { x: number; z: number; face: number }>; lift: P2; update(dt: number): void }
 export function buildFloor(id: string, index: number, low: boolean): Interior {
   const p = planFloor(id, index), theme = THEMES[id]!, all = floorsOf(id), root = new THREE.Group(), k = new Kit("floor", undefined, 24), [cx, cz] = p.core, crowd: Person[] = [], r = seeded(hash(id) * 3 + index);
@@ -355,6 +419,7 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
   // Clad columns stand on the spines, where two shops meet.
   for (const b of p.booths) if (b.a === 0) { k.box(M.marble, theme.stone, b.x - b.w / 2, C / 2, b.z - b.d, 0.72, C, 0.72); }
   core(k, p, theme, all);
+  displays(k, p, theme);
   if (p.exit) k.in(p.exit.x, 0, p.exit.z, p.exit.face + Math.PI, () => { k.in(0, 0, -1.3, 0, () => {
     k.box(M.marble, theme.stone, 0, C / 2, -0.12, 7.6, C, 0.14); k.box(soft, 0xbfd0e0, 0, 1.4, -0.03, 6, 2.8, 0.02); for (let q = 0; q < 4; q++) { k.box(glass(), 0xd9ecee, -2.25 + q * 1.5, 1.4, 0.1, 1.44, 2.8, 0.03); k.box(M.steel, theme.metal, -3 + q * 1.5, 1.4, 0.1, 0.08, 2.8, 0.1); k.rod(M.steel, theme.metal, -2.25 + q * 1.5 + (q % 2 ? -0.5 : 0.5), 1.1, 0.18, 0.016, 0.9); } k.box(M.steel, theme.metal, 3, 1.4, 0.1, 0.08, 2.8, 0.1);
     k.sign(0, 3.05, 0.02, 5, 0.42, 0, "exit", (g, w, h) => { g.fillStyle = "#ffd400"; g.fillRect(0, 0, w, h); text(g, "出口　Exit", w / 2, h / 2, h * 0.62, "#14181b", { align: "center", weight: 800 }); }); k.box(M.rough, 0x3a3532, 0, 0.01, 1.2, 5.4, 0.02, 1.8); }); });

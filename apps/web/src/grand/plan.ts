@@ -228,17 +228,22 @@ export const COLUMNS: P2[] = [
 
 /** Named spots for the map, the guide and the tests: [x, z] just off the thing itself. */
 export interface Place { id: string; ja: string; zh: string; at: { x: number; y: number; z: number }; face: number }
-export function places(doors: readonly Door[]): Place[] {
+export function places(doors: readonly Door[], portrait = false): Place[] {
   const spot = (id: string, ja: string, zh: string, u: number, w: number, y: number, fu: number, fw: number): Place => {
     const [x, z] = S.to(u, w), [x2, z2] = S.to(u + fu, w + fw);
     return { id, ja, zh, at: { x, y, z }, face: Math.atan2(-(x2 - x), -(z2 - z)) };
   };
   return [
-    spot("east-plaza", "東口駅前広場", "東口廣場", 134, -50, 0, -1, 0),
-    spot("west-plaza", "西口地上", "西口地上", -120, -50, 0, 1, 0),
+    // On narrow screens look diagonally across the east plaza. The corner
+    // building hides the station name if we back straight down this street.
+    portrait ? spot("east-plaza", "東口駅前広場", "東口廣場", 145.5, -53, 0, -21, 4.3)
+      : spot("east-plaza", "東口駅前広場", "東口廣場", 134, -50, 0, -1, 0),
+    portrait ? spot("west-plaza", "西口地上", "西口地上", -133.5, -48.7, 0, 1, 0)
+      : spot("west-plaza", "西口地上", "西口地上", -120, -50, 0, 1, 0),
     spot("passage", "東西自由通路", "東西自由通路", 40, -48, Y.b1, -1, 0),
     // Leave room for the full nine-metre sign on a portrait screen.
-    spot("east-gate", "東改札", "東改札", 27, -50, Y.b1, 0, 1),
+    // Look past the column at (28, -43) towards the middle of the gate.
+    spot("east-gate", "東改札", "東改札", 21.5, -50, Y.b1, 5.5, 16.5),
     spot("west-gate", "西改札", "西改札", -28, -50, Y.b1, 0, 1),
     spot("south-gate", "南改札", "南改札", 25, 134, Y.south, 0, -1),
     ...TRACKS.map(t => {
