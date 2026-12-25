@@ -15,12 +15,12 @@ if (flowOnly) test.use({ video: "off" });
 const ride = (page: Page) => page.locator(".rail-ride");
 const action = (page: Page) => page.locator(".rail-ride-sheet > button");
 
-async function fps(page: Page, ms = 2000): Promise<number> {
-  return page.evaluate((ms) => new Promise<number>((done) => {
+async function fps(page: Page, ms = 2000, minFrames = 1): Promise<number> {
+  return page.evaluate(([ms, minFrames]) => new Promise<number>((done) => {
     let n = 0; const t0 = performance.now();
-    const step = () => { n++; if (performance.now() - t0 < ms) requestAnimationFrame(step); else done((n * 1000) / (performance.now() - t0)); };
+    const step = () => { n++; if (n < minFrames || performance.now() - t0 < ms) requestAnimationFrame(step); else done((n * 1000) / (performance.now() - t0)); };
     requestAnimationFrame(step);
-  }), ms);
+  }), [ms, minFrames] as const);
 }
 
 async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to: string, flowOnly = false) {
@@ -29,6 +29,8 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   const shot = async (name: string) => {
     if (!flowOnly) await page.screenshot({ path: shotPath(testInfo, `${tag}-${name}.png`) });
   };
+  // Pause only the background station during the ride. Resume before the real Exit click.
+  if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await page.locator(".rail-launch").click();
   await page.locator(`.ride-card[data-to="${to}"]`).click();
   await expect(ride(page)).toBeVisible();
@@ -53,7 +55,7 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   await shot(`4-${last}`);
   const arrivedUrl = page.url();
   if (last === "arrived") {
-    if (flowOnly) await hooks.simulate(page, 1 / 60);
+    if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(false));
     await action(page).click(rideClick);
   }
   await expect(ride(page)).toHaveCount(0, { timeout: 10_000 });
@@ -62,10 +64,10 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   await shot(`5-after-exit`);
   // The player can walk on after the ride: real key presses (W, then A), as on a keyboard, from the spawn point.
   const p0 = await hooks.avatar(page);
-  await page.locator("canvas").first().click({ position: { x: 5, y: 5 } }).catch(() => {});
+  // Do not move focus after Exit. A stuck walk loop or a button swallowing W/A must fail here.
   for (const key of ["w", "a"]) {
     await page.keyboard.down(key);
-    if (flowOnly) await hooks.simulate(page, 1.2);
+    if (flowOnly) await fps(page, 1200, 20); // Wait for real frames even on a slow software renderer.
     else await page.waitForTimeout(1200);
     await page.keyboard.up(key);
   }
@@ -161,8 +163,6 @@ for (const [round, stops] of [
   // Use the real reduced-motion ride there. Phone CI still exercises the animated cabin.
   if (flowOnly && testInfo.project.name === "desktop-chromium") await page.emulateMedia({ reducedMotion: "reduce" });
   await openStation(page, "tokyo");
-  // Pause only the background station. The train runs on its own animation loop.
-  if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   const legs = [];
   for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!, flowOnly));
   save(testInfo, `rail-ride-${tag}.json`, { project: testInfo.project.name, legs, diag });
