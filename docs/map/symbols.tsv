@@ -451,6 +451,8 @@ targetFov	function	apps/web/src/explorer/followCamera.ts
 viewDirection	function	apps/web/src/explorer/followCamera.ts
 FollowShadowInfo	interface	apps/web/src/explorer/followShadow.ts
 followShadow	function	apps/web/src/explorer/followShadow.ts
+createGateNotice	function	apps/web/src/explorer/gateNotice.ts
+jrGateText	const	apps/web/src/explorer/gateNotice.ts
 R	const	apps/web/src/explorer/geometry.ts
 ROUTE_CHEVRON_PITCH_OVERVIEW	const	apps/web/src/explorer/geometry.ts
 ROUTE_CHEVRON_PITCH_WALK	const	apps/web/src/explorer/geometry.ts
@@ -3520,12 +3522,16 @@ Hit	interface	tools/gis/src/floor-landmarks-match.ts
 Sample	interface	tools/gis/src/floor-landmarks-match.ts
 findSymbols	function	tools/gis/src/floor-landmarks-match.ts
 floorLandmarks	function	tools/gis/src/floor-landmarks.ts
+Arbitration	interface	tools/gis/src/floor-ocr-lines.ts
+arbitrate	function	tools/gis/src/floor-ocr-lines.ts
+recomposeLines	const	tools/gis/src/floor-ocr-lines.ts
 Box	type	tools/gis/src/floor-ocr-regions.ts
 Line	interface	tools/gis/src/floor-ocr-regions.ts
 Seen	interface	tools/gis/src/floor-ocr-regions.ts
 fold	const	tools/gis/src/floor-ocr-regions.ts
 joinRegions	function	tools/gis/src/floor-ocr-regions.ts
 regionsOf	function	tools/gis/src/floor-ocr-regions.ts
+readScales	function	tools/gis/src/floor-ocr-scales.ts
 scoreHtml	function	tools/gis/src/floor-ocr-score-html.ts
 MIN_IOU	const	tools/gis/src/floor-ocr-score-pairs.ts
 Pair	interface	tools/gis/src/floor-ocr-score-pairs.ts
