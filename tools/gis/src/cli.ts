@@ -35,6 +35,7 @@ import { floorRegister } from './floor-register.js';
 import { floorLandmarks } from './floor-landmarks.js';
 import { floorOcr } from './floor-ocr.js';
 import { floorOcrScore } from './floor-ocr-score.js';
+import { floorRegions } from './floor-regions.js';
 import { osmCoverage } from './osm-coverage.js';
 
 const MAX_REPAIR_BATCHES = 16;
@@ -49,7 +50,7 @@ async function main() {
   if(batches!==undefined&&(command!=='station-build'||!/^[1-9]\d*$/.test(batches)||Number(batches)>MAX_REPAIR_BATCHES))throw new Error(`--repair-batches is for station-build and takes a whole number from 1 to ${MAX_REPAIR_BATCHES}`);
   if(values.multiscale&&command&&command!=='floor-ocr')throw new Error('--multiscale is for floor-ocr only');
   if(command !== 's03-private-seam')ensurePrivateStore();
-  if(values.help || !command){console.log('station-build <profile.json> <source.gml|archive.zip> [--viewer] [--repair-batches 1..16] | station-shells <station-build-output-dir> <manifest.json> | floor-register <station-build-output-dir> <manifest.json> | floor-landmarks <samples.json> | floor-ocr <ocr.json> [--multiscale] | floor-ocr-score <ocr.json> <truth.json> <ocr-report.json> | sources | acquire <source_id...> [--all] [--offline] | inspect-citygml <source_id> | frame-from-envelope <source_id> <frame_id> | crs-roundtrip <frame_id> | citygml-to-glb <source_id> --frame <frame_id> [--bbox-local minE,minN,maxE,maxN] [--ids id1,id2] [--max-polygons N] | station-frame <station> [frame_id] [--vertical per_feature_ground] | context-glb <station> [--radius M] [--exit-radius M] [--merge none|kind|tiles:<size_m>] [--variant high|low] [--kinds bldg,tran] [--sources id1,id2] | context-overlay <station> [--radius M] [--exit-radius M] [--kinds station,railway,border] [--clip-radius M|0|none] [--no-glb] | context-landmarks <station> [--radius M] | s03-transform-check | s03-positions | s03-paths [--crs <label>] | s03-nav-graph | s03-nav-graph-route --run <run_id> --held-diagnostic [--from <poi_id> --to <poi_id>] | s03-nav-graph-publish --run <run_id> --publish | s03-private-seam --run <run_id> --out <file> --private-tier [--drape] | s03-levels --out <file> --private-tier | osm-coverage <station> | inspect-network <source_id> | inspect-poi <source_id> | csv-profile <source_id[:doc_id]...> [--out docs/gis/research/<file>.md] | check-literals (alias check-poi-literals) | literals-report | scrub-literals <path...> | inspect-vintages | rights-report | overlap | gap-packet');return;}
+  if(values.help || !command){console.log('station-build <profile.json> <source.gml|archive.zip> [--viewer] [--repair-batches 1..16] | station-shells <station-build-output-dir> <manifest.json> | floor-register <station-build-output-dir> <manifest.json> | floor-landmarks <samples.json> | floor-ocr <ocr.json> [--multiscale] | floor-ocr-score <ocr.json> <truth.json> <ocr-report.json> | floor-regions <ocr.json> <ocr-report.json> | sources | acquire <source_id...> [--all] [--offline] | inspect-citygml <source_id> | frame-from-envelope <source_id> <frame_id> | crs-roundtrip <frame_id> | citygml-to-glb <source_id> --frame <frame_id> [--bbox-local minE,minN,maxE,maxN] [--ids id1,id2] [--max-polygons N] | station-frame <station> [frame_id] [--vertical per_feature_ground] | context-glb <station> [--radius M] [--exit-radius M] [--merge none|kind|tiles:<size_m>] [--variant high|low] [--kinds bldg,tran] [--sources id1,id2] | context-overlay <station> [--radius M] [--exit-radius M] [--kinds station,railway,border] [--clip-radius M|0|none] [--no-glb] | context-landmarks <station> [--radius M] | s03-transform-check | s03-positions | s03-paths [--crs <label>] | s03-nav-graph | s03-nav-graph-route --run <run_id> --held-diagnostic [--from <poi_id> --to <poi_id>] | s03-nav-graph-publish --run <run_id> --publish | s03-private-seam --run <run_id> --out <file> --private-tier [--drape] | s03-levels --out <file> --private-tier | osm-coverage <station> | inspect-network <source_id> | inspect-poi <source_id> | csv-profile <source_id[:doc_id]...> [--out docs/gis/research/<file>.md] | check-literals (alias check-poi-literals) | literals-report | scrub-literals <path...> | inspect-vintages | rights-report | overlap | gap-packet');return;}
   const requireArg=(index:number):string=>{if(!args[index])throw new Error(`Missing argument ${index+1} for ${command}`);return args[index];};
   const writesReports=['inspect-citygml','frame-from-envelope','station-frame','crs-roundtrip','citygml-to-glb','inspect-network','inspect-poi','inspect-vintages','rights-report','literals-report','scrub-literals','overlap','gap-packet'].includes(command)||(command==='acquire'&&!values.offline)||(command==='csv-profile'&&values.out!==undefined);
   if(writesReports&&process.env.GTEKI_GIS_REAL_RUN!=='1')await invalidateRealRunReceipt(`gis ${positionals.join(' ')}`);
@@ -85,6 +86,11 @@ async function main() {
     case 'floor-ocr-score': {
       if (args.length !== 3 || Object.keys(values).length) throw new Error('floor-ocr-score <ocr.json> <truth.json> <ocr-report.json>');
       result = await floorOcrScore(args[0], args[1], args[2]);
+      break;
+    }
+    case 'floor-regions': {
+      if (args.length !== 2 || Object.keys(values).length) throw new Error('floor-regions <ocr.json> <ocr-report.json>');
+      result = await floorRegions(args[0], args[1]);
       break;
     }
     case 'sources': result=loadSources();break;
