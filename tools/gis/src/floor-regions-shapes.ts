@@ -176,6 +176,17 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
   }
   const insideCaption = (box: Box) => isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3]));
   const candidates = new Map<Part, string[]>();
+  // Scan each vertical run of a hole from its lower boundary. The first pixel can be an
+  // antialiased fringe with no part of its own. Never cross the surrounding part into a neighbour.
+  const hasFill = (hole: Edge, id: number) => {
+    let found = false;
+    follow(labels, width, hole.start, bottom => {
+      for (let at = bottom - width; !found && labels[at] !== id; at -= width) {
+        found = candidates.has(parts[labels[at] - 1]);
+      }
+    });
+    return found;
+  };
   for (const part of traced.reverse()) {
     const { box, holes, dark, id } = part;
     // Measure connected walls as one component. Leave every room-sized opening out of the wall
@@ -186,7 +197,7 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     const letter = dark && insideCaption(box) && meanWidth({ ...part, holes: openings }) < LEAST_DARK_WIDTH;
     // A label can span several rooms. A fill already traced inside the rim is evidence of an opening
     // even when the entire hole is inside a caption. A glyph with no such fill is restored as ink.
-    const rooms = openings.filter(hole => candidates.has(parts[labels[hole.start - width] - 1]) || !insideCaption(hole.box));
+    const rooms = openings.filter(hole => !insideCaption(hole.box) || hasFill(hole, id));
     const rim = meanWidth({ ...part, holes: rooms }) < (dark ? LEAST_DARK_WIDTH : LEAST_WIDTH);
     const preserve = new Set(rim && !letter ? rooms : []);
     part.holes = holes.filter(hole => {

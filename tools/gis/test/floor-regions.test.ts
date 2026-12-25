@@ -369,6 +369,17 @@ it('preserves differently filled rooms sharing a light wall under a single line'
   expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([22 / 47, 22 / 47]);
 });
 
+it.each([INK, WHITE].map(rim => ({ rim })))('looks through antialiasing on the inside of a shared $rim wall', async ({ rim }) => {
+  const gray: Colour = [128, 128, 128];
+  const drawing = new Drawing(240, 80, [170, 170, 170]).fill(rect(30, 20, 207, 50), rim)
+    .fill(rect(33, 23, 117, 47), gray).fill(rect(120, 23, 204, 47), gray)
+    .fill(rect(34, 24, 116, 46), [255, 201, 201]).fill(rect(121, 24, 203, 46), [200, 220, 255]);
+  const result = await find(drawing, [['Lily', [33, 23, 171, 24]]], { ink: false });
+  expect(result.regions.map((r: Json) => r.area)).toEqual([1804, 1804]);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([1804 / 4104, 1804 / 4104]);
+});
+
 it('leaves a caption on open paper unassigned even when its glyph encloses a large counter', async () => {
   const drawing = new Drawing(220, 110).fill(rect(45, 30, 85, 70), INK).fill(rect(48, 33, 82, 67), WHITE);
   const result = await find(drawing, [['ロビー', [45, 30, 130, 40]]], { ink: false });
