@@ -18,14 +18,22 @@ Updated: 2026-12-25 15:00 JST. This page says where the live state is kept. It h
 
 ## Order of work
 
-Owner decision, 2026-12-25 JST: finishing the project comes first.
+Owner decisions, 2026-12-25 JST. Finishing the project comes first.
 
-1. Make the `?next=1` look the default ([#2255](https://github.com/nurockplayer/gteki/issues/2255)) and fix the stutter ([#2162](https://github.com/nurockplayer/gteki/issues/2162), [#2165](https://github.com/nurockplayer/gteki/issues/2165)).
+**Direction**
+
+- **Quality:** the look and detail built from the Yamanote work onward is the standard. Versions from before it are phased out step by step, and some are dropped without further work. Don't polish or fix an old version that is due to go.
+- **Escalators:** make the ride shorter to watch while everything stays true to reality. Length, slope and step speed are not changed.
+- **Passages:** close off as few as possible.
+
+**Order**
+
+1. Make the newer look the default ([#2255](https://github.com/nurockplayer/gteki/issues/2255)), starting with Ikebukuro, and fix the stutter ([#2162](https://github.com/nurockplayer/gteki/issues/2162), [#2165](https://github.com/nurockplayer/gteki/issues/2165)).
 2. Connect places that search finds but no route reaches: exits, gates, toilets.
 3. Crowd variety, wall detail, and an Ikebukuro opening that starts in the scene.
 4. Tokyo and Shibuya ([#2400](https://github.com/nurockplayer/gteki/pull/2400), then [#2404](https://github.com/nurockplayer/gteki/pull/2404)) merge after step 1.
 
-On hold by the Owner: the Oedo line's Shinjuku station. The v1.0 journey runs through it, so its failing rows (J10, J11) wait too, and step 1 starts with Ikebukuro.
+On hold: the Oedo line's Shinjuku station, except its escalator ride. The v1.0 journey runs through that station, so its failing rows (J10, J11) wait too.
 
 ## Rules that do not change
 
