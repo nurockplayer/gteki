@@ -4,7 +4,7 @@ export function feedbackUrl(raw: string): string {
   const url = new URL(source.origin + source.pathname);
   for (const key of ["station", "from", "to", "lang", "next"]) {
     const value = source.searchParams.get(key);
-    if (value !== null && (key !== "next" || value === "1")) url.searchParams.set(key, value);
+    if (value !== null && (key !== "next" || value === "0" || value === "1")) url.searchParams.set(key, value);
   }
   return url.href;
 }

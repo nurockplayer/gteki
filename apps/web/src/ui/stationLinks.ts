@@ -26,18 +26,18 @@ export function landingFor(params: URLSearchParams): LandingStation | null {
   return jump === null && !params.has("open") ? "ikebukuro" : null;
 }
 
-/** A full-page link to a station's landing, optionally in the `next=1` preview. */
+/** A full-page link to a station's landing in the next walk (`next=1`, the default) or the old one (`next=0`). */
 export function landingHref(station: LandingStation, lang: string, preview: boolean, hash = ""): string {
   const p = new URLSearchParams({ station });
-  if (preview) p.set("next", "1");
+  p.set("next", preview ? "1" : "0");
   if (station === "ikebukuro") p.set("jump", "central");
   p.set("lang", lang);
   return `?${p}${hash}`;
 }
 
 /** The Explorer home: the default Ikebukuro landing in the current language. Never the rally. */
-export function homeHref(lang: string): string {
-  return `./?${new URLSearchParams({ lang })}`;
+export function homeHref(lang: string, next = true): string {
+  return `./?${new URLSearchParams({ lang, ...(next ? {} : { next: "0" }) })}`;
 }
 
 /**

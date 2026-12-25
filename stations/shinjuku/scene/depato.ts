@@ -337,6 +337,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
     const approach = waypoints.map((point, i) => streetNode(ids[i]!, point));
     const detached = detachedDoorApproach ? [streetNode(row.entrance.outsideNode, detachedDoorApproach)] : [];
     const route = [{ ...exit, position: { ...exit.position, z: exit.renderZ ?? exit.position.z } }, ...approach];
+    // Drawn, never routed (#2255): no public source gives this walk, so the store stays search-only.
     const evidence = { sourceIds: [row.sourceTile], checkedDate: row.entrance.checkedAt.slice(0, 10),
       method: "Authored preview walk at modeled street grade, fitted to PLATEAU context" };
     const edges = approach.map((to, i): Edge => {
@@ -345,7 +346,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
       return { id: `${from.id}__${to.id}`, from: from.id, to: to.id, direction: "both", mode: "walk",
         lengthM: stableHypot(b.x - a.x, b.y - a.y, b.z! - a.z!), geometry: [a, b],
         paid: false, crossesFareBoundary: false, wheelchair: null, steps: false, hours: null,
-        closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: evidence };
+        closed: false, verification: "geometry_only", geometryEvidence: evidence, accessEvidence: null };
     });
     const withInterior = depatoBundle({
       ...current, nodes: [...current.nodes, ...approach, ...detached], edges: [...current.edges, ...edges],
@@ -380,7 +381,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
         attributes: { ...edge.attributes, deferredScene: true } };
     }), pois: withInterior.pois.map((p): Poi => p.id === row.poiId
       ? { ...p, floorId: goal.floorId, displayPosition: { ...door.position, z: row.entrance.elevation + 1.3 },
-        connectorNodeIds: [goal.id], ...(detachedDoorApproach ? { notes: [...p.notes ?? [],
+        connectorNodeIds: [], ...(detachedDoorApproach ? { notes: [...p.notes ?? [],
           { at: "modeled_end", lang: "ja", text: `入口は${ja} 約${distance}m（未整備区間）` },
           { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
         ] } : {}) } : p) };

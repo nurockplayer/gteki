@@ -90,7 +90,7 @@ export interface ExplorerOptions {
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
   strayCamera?: boolean;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk (src/next.ts). */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -470,7 +470,7 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk. */
   readonly previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };

@@ -38,9 +38,9 @@ describe("first-screen landings", () => {
   });
 
   it("links each station to its landing, keeping language, preview and stamps", () => {
-    expect(landingHref("shinjuku", "ja", false)).toBe("?station=shinjuku&lang=ja");
+    expect(landingHref("shinjuku", "ja", false)).toBe("?station=shinjuku&next=0&lang=ja");
     expect(landingHref("shinjuku", "en", true)).toBe("?station=shinjuku&next=1&lang=en");
-    expect(landingHref("ikebukuro", "en", false)).toBe("?station=ikebukuro&jump=central&lang=en");
+    expect(landingHref("ikebukuro", "en", false)).toBe("?station=ikebukuro&next=0&jump=central&lang=en");
     expect(landingHref("ikebukuro", "ja", true, "#stamps=13")).toBe("?station=ikebukuro&next=1&jump=central&lang=ja#stamps=13");
     for (const href of [landingHref("shinjuku", "ja", true), landingHref("ikebukuro", "en", false)]) {
       expect(landingFor(q(href.slice(1)))).not.toBeNull();
@@ -49,6 +49,7 @@ describe("first-screen landings", () => {
 
   it("sends home to the Explorer, never the rally", () => {
     expect(homeHref("en")).toBe("./?lang=en");
+    expect(homeHref("en", false)).toBe("./?lang=en&next=0");
     expect(homeHref("ja")).not.toMatch(/play=|tour=/);
   });
 

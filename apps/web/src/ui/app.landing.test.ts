@@ -66,7 +66,7 @@ function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja"
     setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), startPlayablePresentation: vi.fn(),
   };
   app.explorer = explorer;
-  app.layout(new URL(location.href).searchParams.get("next") === "1");
+  app.layout(new URL(location.href).searchParams.get("next") !== "0");
   for (const name of ["refreshAll", "renderIdentity", "renderCredit", "renderSpawnChips", "positionSearchFilters"])
     vi.spyOn(app as unknown as Record<string, () => void>, name).mockImplementation(() => {});
   vi.spyOn(app.ui.minimap, "setStation").mockImplementation(() => {});
@@ -215,8 +215,8 @@ describe("first-screen HUD", () => {
   });
 
   it.each([
-    ["verified", "/?station=ikebukuro&jump=central&lang=en", false],
-    ["preview", "/?station=ikebukuro&next=1&jump=central&lang=en", true],
+    ["old walk", "/?station=ikebukuro&next=0&jump=central&lang=en", false],
+    ["default", "/?station=ikebukuro&jump=central&lang=en", true],
   ] as const)("lands on Ikebukuro's Central gate pose with the planner folded and no route (%s)", async (_name, url, previewNext) => {
     const { app, root, entries, explorer, raf } = mount(url, "ikebukuro", "en");
     explorer.previewNext = previewNext;
@@ -372,21 +372,21 @@ describe("first-screen HUD", () => {
     const { root } = mount(url, "shinjuku", lang);
     const links = [...root.querySelectorAll<HTMLAnchorElement>(".topbar .station-switch a.station-switch-link")];
     expect(links.map((a) => [a.dataset.station, a.textContent, a.getAttribute("href"), a.getAttribute("aria-current")])).toEqual([
-      ["shinjuku", shinjuku, `?station=shinjuku&lang=${lang}`, "page"],
-      ["ikebukuro", ikebukuro, `?station=ikebukuro&jump=central&lang=${lang}`, null],
+      ["shinjuku", shinjuku, `?station=shinjuku&next=1&lang=${lang}`, "page"],
+      ["ikebukuro", ikebukuro, `?station=ikebukuro&next=1&jump=central&lang=${lang}`, null],
     ]);
     const preview = $<HTMLAnchorElement>(root, ".topbar a.layer-preview");
     expect(preview.hidden).toBe(false);
     expect(preview.textContent).toBe(layer);
-    expect(preview.dataset.on).toBe("0");
-    expect(preview.getAttribute("href")).toBe(`?station=shinjuku&next=1&lang=${lang}`);
-    expect(preview.getAttribute("aria-label")).toBe(layer);
+    expect(preview.dataset.on).toBe("1");
+    expect(preview.getAttribute("href")).toBe(`?station=shinjuku&next=0&lang=${lang}`);
+    expect(preview.getAttribute("aria-label")).toBe(`${layer} — ${lang === "ja" ? "終了して標準マップへ" : "leave, back to verified map"}`);
     expect($(root, ".cold-open .primary").hidden).toBe(false);
     expect($(root, ".cold-open").dataset.station).toBe("shinjuku");
     // Search & route leads; the map and the guide (.primary) follow in display and Tab order, each named by its full text.
     const buttons = [...root.querySelectorAll<HTMLButtonElement>(".cold-open button")];
-    expect(buttons.map((b) => b.className)).toEqual(["cold-open-search", "cold-open-overview", "primary", "store-atlas-open"]);
-    for (const b of buttons) {
+    expect(buttons.map((b) => b.className)).toEqual(["journal-link", "cold-open-search", "cold-open-overview", "primary", "store-atlas-open"]);
+    for (const b of buttons.slice(1)) {
       const label = $(b, ".hud-label");
       expect(b.getAttribute("aria-label")).toBe(label.textContent);
       expect(label.dataset.short).toMatch(/\S/);
@@ -400,11 +400,19 @@ describe("first-screen HUD", () => {
     const { root } = mount("/?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro", "en");
     const preview = $<HTMLAnchorElement>(root, "a.layer-preview");
     expect(preview.dataset.on).toBe("1");
-    expect(preview.getAttribute("href")).toBe("?station=ikebukuro&jump=central&lang=en");
+    expect(preview.getAttribute("href")).toBe("?station=ikebukuro&next=0&jump=central&lang=en");
     expect(preview.getAttribute("aria-label")).toBe("JR & stores · Preview — leave, back to verified map");
     expect($<HTMLAnchorElement>(root, 'a.station-switch-link[data-station="shinjuku"]').getAttribute("href")).toBe("?station=shinjuku&next=1&lang=en");
     // The preview layer alone is not a rally visit.
     expect(root.querySelectorAll("a.jy-play")).toHaveLength(0);
+  });
+
+  it("keeps the old walk in every address it writes", () => {
+    const { root } = mount("/?station=ikebukuro&next=0&jump=central&lang=en&returnLang=en", "ikebukuro", "en");
+    expect($<HTMLAnchorElement>(root, "a.layer-preview").dataset.on).toBe("0");
+    expect($<HTMLAnchorElement>(root, "a.layer-preview").getAttribute("href")).toBe("?station=ikebukuro&next=1&jump=central&lang=en");
+    for (const a of root.querySelectorAll<HTMLAnchorElement>("a.station-switch-link, a.logo, a.jy-play, .landmark-picker a"))
+      expect(new URL(a.href).searchParams.get("next"), a.className).toBe("0");
   });
 
   it("sends the logo home and keeps the rally link out of the normal app", () => {

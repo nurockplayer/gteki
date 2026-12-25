@@ -1,4 +1,4 @@
-import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
@@ -68,6 +68,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
+import { nextRequested } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
@@ -384,7 +385,7 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    const previewNext = params.get("next") === "1";
+    const previewNext = nextRequested(params);
     const inspecting = params.get("inspect") === "1";
     const inspectedView = inspecting && params.has("view");
     const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to") && !inspectedView;
@@ -901,12 +902,13 @@ export class App {
       [t.landmarkPicker.shinjuku, "station=shinjuku"],
       [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
     ];
-    if (new URLSearchParams(location.search).get("next") === "1") {
+    const next = nextRequested(new URLSearchParams(location.search));
+    if (next) {
       places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
+      link.href = `?${query}${next ? "" : "&next=0"}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -981,11 +983,13 @@ export class App {
 
   private setGameLinks() {
     const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
-    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("returnLang") === "zh" ? "zh" : this.s.lang;
+    const next = nextRequested(params), old: Record<string, string> = next ? {} : { next: "0" };
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play")) {
-      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
+      a.href = "./?" + new URLSearchParams({ play, lang, ...old }) + rallyFragment();
     }
-    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang) + rallyFragment();
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang, next) + rallyFragment();
     this.renderStationSwitch();
   }
 
@@ -995,7 +999,7 @@ export class App {
     const nav = this.root.querySelector<HTMLElement>(".station-switch");
     const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
     if (!nav || !layer) return;
-    const preview = new URLSearchParams(location.search).get("next") === "1";
+    const preview = nextRequested(new URLSearchParams(location.search));
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
@@ -1044,8 +1048,9 @@ export class App {
   private updateCrossingLink(): void {
     const key = this.s.entry?.key;
     if (!isLandingStation(key)) return;
-    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
-    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate" }) + rallyFragment();
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("returnLang") === "zh" ? "zh" : this.s.lang;
+    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate", ...(nextRequested(params) ? {} : { next: "0" }) }) + rallyFragment();
     this.toRally.textContent = lang === "zh" ? "山手線 · 走回月台 →"
       : lang === "ja" ? "山手線 · ホームへ歩く →" : "Walk to Yamanote →";
   }
@@ -3115,8 +3120,11 @@ export class App {
     const b = this.stationReady ? this.s.loaded?.bundle : undefined;
     if (!b) return;
     const a = this.explorer.avatarEnu;
+    // Preview geometry is drawn but not routable: starting on one of its nodes would find no route at all (#2255).
+    const usable = new Set(b.edges.filter((e) => this.s.router?.isTraversable(e, DEFAULT_PROFILE)).flatMap((e) => [e.from, e.to]));
     let best: { id: string; d: number } | null = null;
     for (const n of b.nodes) {
+      if (!usable.has(n.id)) continue;
       const z = n.position.z ?? n.renderZ ?? b.floors.find((f) => f.id === n.floorId)?.renderElevationM ?? 0;
       if (Math.abs(z - a.z) > 2.5) continue;
       const d = Math.hypot(n.position.x - a.x, n.position.y - a.y);

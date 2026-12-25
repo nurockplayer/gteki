@@ -86,7 +86,7 @@ const STREET_RUNS: readonly { nodes: readonly string[]; left: readonly number[];
 
 /**
  * The street runs present in a `?next=1` bundle, as `buildCrowd` input to append to `crowdEdges`. A run is
- * all or nothing. Every leg must be an open, verified walk edge that the preview added (absent from `base`), with
+ * all or nothing. Every leg must be an open, drawn-only (`geometry_only`) walk edge that the preview added (absent from `base`), with
  * no `deferredScene` flag, and a finite height at every authored point. A station node on it needs a known height from
  * `nodeZ`: undefined means its scene metadata has none and omits the run, while a known 0 is street level and kept. The lane must leave shoulder room
  * (`shoulderRoom`). The run must also start where Exit 1 or a kept run reaches. Nodes at the same
@@ -111,7 +111,7 @@ export function previewStreetCrowd(
   const lanes: Record<string, Lane> = {};
   for (const run of STREET_RUNS) {
     const legs = run.nodes.slice(1).map((to, i) => preview.edges.find((e) => e.from === run.nodes[i] && e.to === to &&
-      !added.has(e.id) && e.mode === "walk" && e.verification === "verified" && !e.closed && !e.attributes?.deferredScene &&
+      !added.has(e.id) && e.mode === "walk" && e.verification === "geometry_only" && !e.closed && !e.attributes?.deferredScene &&
       e.geometry?.length === 2));
     if (legs.some((e) => !e)) continue;
     const points = [legs[0]!.geometry![0]!, ...legs.map((e) => e!.geometry![1]!)];

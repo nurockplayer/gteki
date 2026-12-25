@@ -78,7 +78,7 @@ describe("shinjuku preview street walkers", () => {
     for (const change of [
       () => null,
       (e: Edge) => ({ ...e, mode: "stairs" as const }),
-      (e: Edge) => ({ ...e, verification: "geometry_only" as const }),
+      (e: Edge) => ({ ...e, verification: "unverified" as const }),
       (e: Edge) => ({ ...e, closed: true }),
       (e: Edge) => ({ ...e, attributes: { ...e.attributes, deferredScene: true } }),
       // A leg without an authored height is dropped, not walked at street 0.
@@ -90,7 +90,7 @@ describe("shinjuku preview street walkers", () => {
     const publicLeg = preview.edges[legIndex(...trunk)]!;
     expect(previewStreetCrowd(preview, { ...base, edges: [...base.edges, publicLeg] }, nodeZ).edges).toEqual([]);
     // A broken branch leaves the trunk and the other branch.
-    expect(ends(`${ANNEX}approach-14`, `${ANNEX}approach-15`, (e) => ({ ...e, verification: "geometry_only" })))
+    expect(ends(`${ANNEX}approach-14`, `${ANNEX}approach-15`, (e) => ({ ...e, verification: "unverified" })))
       .toEqual([`${MAIN}approach-11`, `${MAIN}street`]);
   });
 
