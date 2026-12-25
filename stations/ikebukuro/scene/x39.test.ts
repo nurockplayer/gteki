@@ -21,7 +21,7 @@ it("keeps the x39 lower turn visible beside the upper landing", async () => {
   try {
     // Renderer coordinates from the main phone golden camera and the lower turn.
     const camera = new THREE.Vector3(176.473, 34.875, 181.675);
-    const lowerTurn = new THREE.Vector3(172.83, 29.84, 178.51);
+    const lowerTurn = new THREE.Vector3(172.83, 29.3, 178.51);
     const ray = new THREE.Raycaster(camera, lowerTurn.clone().sub(camera).normalize(), 0, camera.distanceTo(lowerTurn) + 0.01);
     const meshes: THREE.Mesh[] = [];
     scene.root.traverseVisible(object => {
@@ -237,6 +237,40 @@ it("closes the x39 enclosure and slab edge in the golden view", async () => {
     const panels = stairView.intersectObject(enclosure).filter(hit => hit.object instanceof THREE.Mesh
       && hit.object.material instanceof THREE.Material && hit.object.material.transparent);
     expect(panels.map(hit => hit.point.toArray()), "translucent panels over the upper flight").toEqual([]);
+  } finally {
+    scene.dispose?.();
+  }
+}, 30_000);
+
+it("shows the surveyed 29.30 m floor beside the lower landing and closes the step up to the slab", async () => {
+  const bundle = await loadBundle("stations/ikebukuro");
+  const scene = await loadScene("ikebukuro", bundle, "low", false);
+  try {
+    const ray = new THREE.Raycaster(), visible: THREE.Mesh[] = [];
+    scene.root.traverseVisible(o => { if (o instanceof THREE.Mesh && ray.layers.test(o.layers)) visible.push(o); });
+    const ground = explorerTargets(scene.walkable, [], []).ground;
+    const down = new THREE.Vector3(0, -1, 0);
+    for (const [x, y] of [[172.6, -178.5], [172.5, -179.2], [172.8, -179.65]] as const) {
+      ray.set(new THREE.Vector3(x, 31, -y), down);
+      for (const [name, targets] of [["seen", visible], ["walked", ground]] as const) {
+        const height = castAll(ray, targets)[0]?.point.y ?? NaN;
+        expect.soft(Math.abs(height - 29.3), `${name} floor at ${x}, ${y}: ${height}`).toBeLessThan(0.02);
+      }
+    }
+    // The surveyed edge between the floor and our slab, west and south, in ENU. Look at it from 0.3 m inside the floor.
+    const enclosure = scene.root.getObjectByName("ikebukuro-exit-stair-enclosures")!;
+    const edge = [[172.402, -178.31], [172.447, -178.665], [172.281, -178.687], [172.407, -179.839], [172.9, -179.78]] as const;
+    for (let i = 1; i < edge.length; i++) {
+      const [x0, y0] = edge[i - 1]!, [x1, y1] = edge[i]!, length = Math.hypot(x1 - x0, y1 - y0);
+      const inward = new THREE.Vector3(-(y1 - y0) / length, 0, -(x1 - x0) / length);
+      for (const t of [0.1, 0.5, 0.9]) for (const height of [29.32, 29.57, 29.82]) {
+        const point = new THREE.Vector3(x0 + (x1 - x0) * t, height, -(y0 + (y1 - y0) * t));
+        ray.set(point.clone().addScaledVector(inward, 0.3), inward.clone().negate());
+        const hit = castAll(ray, visible)[0];
+        expect.soft(hit?.point.distanceTo(point), `step face at ${point.toArray()}`).toBeLessThan(0.02);
+        expect.soft(hit?.object.uuid, `stone edge at ${point.toArray()}`).toBe(enclosure.uuid);
+      }
+    }
   } finally {
     scene.dispose?.();
   }
