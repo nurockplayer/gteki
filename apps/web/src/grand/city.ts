@@ -311,8 +311,55 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       kit.box(M.marble, t.stone, 0, H / 2 + 0.3, 0.05, W + 1.4, H + 0.6, 0.3); kit.box(M.paint, 0x8a7a66, 0, H / 2, 0.21, W - 0.3, H - 0.15, 0.02); kit.sign(0, H / 2, 0.235, W - 0.35, H - 0.2, 0, `lobby-${b1}`, lobby, { density: 90, lit: 0.9 });
       for (let i = 0; i < 4; i++) { const u = (i - 1.5) * (W / 4.1); kit.box(glass(), 0xd9ecee, u, H / 2, 0.42, W / 4.3, H - 0.2, 0.03); kit.box(M.steel, t.metal, u - W / 8.4, H / 2, 0.42, 0.07, H, 0.09); kit.rod(M.steel, t.metal, u + (i % 2 ? -1 : 1) * W * 0.09, 1.1, 0.52, 0.018, 1); }
       kit.box(M.steel, t.metal, W / 2 - 0.05, H / 2, 0.42, 0.08, H, 0.09); kit.box(M.rough, 0x2c2a2a, 0, 0.012, 1.3, W * 0.7, 0.02, 1.5);
+      // The name over the canopy disappears on the last few steps. Repeat the short
+      // name on the safety band of the glass, between the pull handles.
+      for (let i = 0; i < 4; i++) {
+        const x = (i - 1.5) * (W / 4.1);
+        kit.sign(x, 1.32, 0.448, W / 4.5, 0.15, 0, `glass-${d.id}`, (g, w, h) => {
+          g.fillStyle = t.paper; g.fillRect(0, 0, w, h);
+          g.fillStyle = t.brand; g.fillRect(0, h - 5, w, 5);
+          text(g, t.short, w / 2, h / 2, h * 0.59, t.brand, { align: "center", max: w * 0.58 });
+        }, { density: 185 });
+      }
       if (b1) { kit.box(M.marble, t.ink, 0, H + 0.24, 0.3, W + 1.2, 0.46, 0.14); kit.sign(0, H + 0.24, 0.38, 5.2, 0.42, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
-      kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8); for (const e of [-0.6, 0.1, 0.8]) kit.box(warm, 0xfff0d2, 0, H + 0.48, 1.4 + e, W + 1.2, 0.02, 0.16); kit.box(M.marble, t.ink, 0, H + 1.06, 2.62, W + 2.2, 1.1, 0.18); kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
+      const isetan = d.id.startsWith("isetan-"), classic = isetan || d.id.startsWith("takashimaya-");
+      const marui = d.id.startsWith("shinjuku-marui-"), timber = d.id.startsWith("lumine-") || d.id === "newoman-shinjuku";
+      kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8);
+      if (classic) {
+        // Fluted stone piers and a stepped, brass-edged marquee.
+        for (const side of [-1, 1]) {
+          const x = side * (W / 2 + 0.34);
+          kit.box(M.marble, t.stone, x, 1.98, 0.35, 0.75, 3.96, 0.54);
+          for (const s of [-1, 0, 1]) kit.box(M.steel, t.metal, x + s * 0.17, 1.92, 0.65, 0.058, 3.25, 0.1);
+          for (const y of [0.18, 3.68]) kit.box(M.marble, t.stone, x, y, 0.38, 0.9, 0.35, 0.72);
+        }
+        for (let i = 0; i < 3; i++) {
+          kit.box(M.steel, t.metal, 0, H + 0.35 + i * 0.07, 2.55 + i * 0.08, W + 1.8 + i * 0.25, 0.067, 0.28);
+          kit.box(M.marble, t.stone, 0, H + 1.64 + i * 0.11, 2.58, W + 2 - i * (isetan ? 1.45 : 0.32), 0.109, 0.26);
+        }
+        for (let i = -5; i <= 5; i++) for (const z of [1, 1.98]) kit.rod(warm, 0xffe2b5, i * 0.73, H + 0.465, z, 0.085, 0.055);
+      } else if (timber) {
+        // The fashion halls have slatted soffits and fine vertical light bars.
+        for (let i = -17; i <= 17; i++) kit.box(M.wood, t.wood, i * 0.26, H + 0.41, 1.46, 0.12, 0.18, 2.32);
+        for (const x of [-3.25, -1.17, 1.17, 3.25]) kit.box(warm, 0xffe9c9, x, H + 0.41, 1.46, 0.073, 0.095, 2.28);
+        for (const side of [-1, 1]) for (let i = 0; i < 4; i++) {
+          kit.box(i === 2 ? warm : M.wood, i === 2 ? 0xffecc9 : t.wood, side * (3.62 + 0.18 * i), 1.9, 0.5, 0.085, 3.8, 0.49, side * 0.18);
+        }
+      } else {
+        for (const z of [0.8, 1.5, 2.2]) kit.box(warm, 0xfff1db, 0, H + 0.48, z, W + 1.2, 0.02, 0.16);
+        if (marui) {
+          for (const side of [-1, 1]) {
+            kit.box(M.paint, t.ink, side * 3.92, 1.99, 0.42, 0.72, 3.98, 0.62);
+            for (let j = 0; j < 3; j++) kit.box(j === 1 ? warm : M.paint, j === 1 ? 0xfff7ec : t.accent, side * 3.92, 1.8 + j * 0.32, 0.74, 0.81, 0.09, 0.032, 0, 0, side * 0.6);
+          }
+          kit.box(M.paint, t.accent, 0, H + 0.54, 2.73, W + 2.2, 0.14, 0.09);
+        } else {
+          // Colour bands run around the projecting eaves at the west exit.
+          for (const y of [0.38, 0.55]) kit.box(M.paint, t.accent, 0, H + y, 2.75, W + 2.4, 0.09, 0.15);
+        }
+      }
+      kit.box(M.marble, t.ink, 0, H + 1.06, 2.62, W + 2.2, 1.1, 0.18);
+      kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
       kit.in(W / 2 + 1.6, d.y ? 9 : 11, 1, Math.PI / 2, () => { kit.box(M.steel, 0x2b3034, 0, 0, 0, 1.7, 9.4, 0.4); for (const e of [0, Math.PI]) kit.sign(0, 0, e ? -0.21 : 0.21, 1.5, 9.2, e, `side-${d.id}`, (g, w, h) => { g.fillStyle = t.paper; g.fillRect(0, 0, w, h); g.fillStyle = t.brand; g.fillRect(0, 0, w, 420); g.fillRect(0, h - 200, w, 200); const s = t.short, st = (h - 900) / s.length; [...s].forEach((c, i) => text(g, c, w / 2, 500 + st * (i + 0.5), Math.min(700, st * 0.9), t.brand, { align: "center", weight: 800 })); }, { density: 60, lit: 1.2 }); });
       for (const e of [-1, 1]) { kit.box(M.marble, t.stone, e * (W / 2 + 1.2), 0.35, 1.7, 0.9, 0.7, 0.9); kit.put("leaf", M.leaf, 0x47623a, e * (W / 2 + 1.2), 1.2, 1.7, 1, 1.2, 1); }
     });
