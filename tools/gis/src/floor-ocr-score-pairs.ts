@@ -81,10 +81,16 @@ function settle(group: Candidate[]): Candidate[] {
 
 /** One-to-one pairs in the order of `truth`. Where several choices are equally good, the order of the two lists decides. */
 export function pairBoxes(truth: Box[], readings: Box[]): Pair[] {
-  const candidates: Candidate[] = [];
+  const candidates: Pair[] = [];
   truth.forEach((box, t) => readings.forEach((other, reading) => {
     const iou = overlap(box, other);
-    if (iou >= MIN_IOU) candidates.push({ truth: t, reading, iou, weight: Math.round(iou * 1e9) });
+    if (iou >= MIN_IOU) candidates.push({ truth: t, reading, iou });
   }));
+  return pairOverlaps(candidates);
+}
+
+/** Same assignment for boxes and masks. Each caller supplies the eligible edges and its own IoU cutoff. */
+export function pairOverlaps(edges: Pair[]): Pair[] {
+  const candidates = edges.map(edge => ({ ...edge, weight: Math.round(edge.iou * 1e9) }));
   return groupsOf(candidates).flatMap(settle).map(({ truth, reading, iou }) => ({ truth, reading, iou })).sort((a, b) => a.truth - b.truth);
 }

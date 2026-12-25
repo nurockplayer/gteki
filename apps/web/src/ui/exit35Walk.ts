@@ -8,6 +8,7 @@ import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTu
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
 import { guidePaceSpans } from "../explorer/guidePace.ts";
+import { jrGateText } from "../explorer/gateNotice.ts";
 import { strings, type Lang } from "../i18n.ts";
 
 type Point = PolylinePoint;
@@ -167,6 +168,11 @@ export class Exit35Walk {
   private get destination() { return this.back ? this.origin : this.stop ?? exit35; }
   private get boarding() { return this.arrived && !!this.leg.ride; }
   get location() { return this.arrived && !this.boarding ? this.destination : undefined; }
+
+  /** On a line through a gate the card gives the ticket message itself, also to someone walking it by hand. */
+  get coversGate() {
+    return this.leg.route.crossesFareBoundary && nearest(this.leg.points, this.explorer.avatarEnu).gap <= 1.5;
+  }
 
   private atWestStop() {
     const here = this.location;
@@ -364,7 +370,7 @@ export class Exit35Walk {
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
-      : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : step?.mode === "gate" ? jrGateText[this.lang()]
       : aquarium && step?.mode === "escalator" ? (this.back ? (ja ? "B1へ下る" : "Ride down to B1") : (ja ? "1Fへ上る" : "Ride up to 1F"))
       : (seibu || aquarium) && turn ? turn
       : seibu && here.y < -207 ? (this.back ? (ja ? "連絡通路へ" : "Back to the passage") : (ja ? "別館 · 書店の奥へ" : "Annex · Continue into the bookshop"))

@@ -673,6 +673,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .station-switch-link[aria-current="page"] { background: #ffffff1c; color: #fff; font-weight: 700; }
 /* Understated line colours: Toei Oedo magenta for the Exit 1 landing, JR green for the Central gates. */
 .station-switch-link[data-station="shinjuku"] { --station-line: #d0498f; }
+.station-switch-link[data-station="tokyo"] { --station-line: #c8563c; }
+.station-switch-link[data-station="shibuya"] { --station-line: #9acd32; }
 .station-switch-link[data-station="ikebukuro"] { --station-line: #4fae6a; }
 .station-switch-line { flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--station-line); opacity: .45; }
 .station-switch-link[aria-current="page"] .station-switch-line { opacity: 1; }
@@ -1220,6 +1222,8 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-width: 720px) {
   .exit35 { top: calc(var(--topbar-bottom, 85px) + 6px); bottom: auto; left: 10px; width: calc(100% - 20px); padding: 10px; }
   .on-exit35 .minimap { display: none !important; }
+  /* The card takes the toast's band here, so a message sits just below it. */
+  .on-exit35 .toast { top: calc(var(--exit35-bottom, 250px) + 8px); width: max-content; max-width: calc(100% - 20px); }
 }
 @media (max-height: 650px) {
   .cold-open:has(.exit35-entry) { display: grid; grid-template-columns: 1fr 1fr 1fr; width: min(390px,calc(100% - 20px)); }

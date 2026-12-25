@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it } from "vitest";
-import { DRAFT, WAITING, decideScope, needsFullRun, pickRun, verdict } from "./ci-scope.mjs";
+import { DRAFT, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
 
 const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true };
 const NOTHING = { full: false, golden: false, ikebukuro: false, shinjuku: false };
@@ -83,6 +83,25 @@ describe("which browser jobs run", () => {
     expect(pr([])).toEqual(EVERYTHING);
     expect(pr(["docs/ci-limits.md"], { changedFiles: 3001 })).toEqual(EVERYTHING);
     expect(pr([], { files: null })).toEqual({ ...EVERYTHING, unreadable: true });
+  });
+});
+
+describe("whether a PR runs the Store floors spec (#2383)", () => {
+  const selected = (file, base = "main") => runsStoreAtlas({ event: "pull_request", base, files: [{ filename: file }], changedFiles: 1 });
+
+  it("does when it changes the spec or the store directory code", () => {
+    expect(selected("tests/e2e/specs/35-store-atlas.spec.ts")).toBe(true);
+    expect(selected("apps/web/src/explorer/storeAtlas.ts")).toBe(true);
+    expect(selected("apps/web/src/ui/storeAtlasPanel.ts")).toBe(true);
+  });
+
+  it("does not when it changes something else", () => {
+    expect(selected("docs/ci-limits.md")).toBe(false);
+    expect(selected("stations/ikebukuro/scene/sunshine.ts")).toBe(false);
+  });
+
+  it("does for any file on a PR to another branch, whose green would outlive a retarget to main", () => {
+    expect(selected("stations/ikebukuro/scene/sunshine.ts", "claude/feature")).toBe(true);
   });
 });
 

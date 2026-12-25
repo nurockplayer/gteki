@@ -18,13 +18,20 @@ concurrency:
 permissions:
   contents: read
 
+# A stalled git fetch gives up after a minute and actions/checkout retries it (#2441).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   root-test:
-    runs-on: ubuntu-latest
+    # Arm, because its four cores run four workers at full speed. On ubuntu-latest four workers save little and time out.
+    runs-on: ubuntu-24.04-arm
     # The complete suite and station checks reached 20 min on the hosted runner (PR #2295).
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
         with:
           # The navmesh ratchet compares a PR merge commit with its base parent.
           fetch-depth: 2
@@ -84,5 +91,5 @@ jobs:
       - name: Ikebukuro signage drift (#1009)
         run: bash stations/ikebukuro/pipeline/fetch_sources.sh && python3 -I stations/ikebukuro/pipeline/extract_plateau_ubld.py data-cache/ikebukuro/53394576_ubld_6697_op.gml stations/ikebukuro/build/ubld_enu.json && python3 -I stations/ikebukuro/pipeline/build_signage.py --check
 
-      # Default suites only; two workers fit the runner.
-      - run: pnpm vitest run --maxWorkers=2
+      # Default suites only. The longer limits keep a slow runner from failing tests that take 4-7 s here.
+      - run: pnpm vitest run --maxWorkers=4 --testTimeout=15000 --hookTimeout=30000
