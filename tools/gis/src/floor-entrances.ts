@@ -83,15 +83,20 @@ function openings(regions: Regions, { width,height,data }: Pixels, matchesFill: 
   return found;
 }
 
-export async function floorEntrances(manifestPath:string, reportPath:string) {
-  const inputs = await readInputs(manifestPath);
+export async function entranceCandidates(inputs: Awaited<ReturnType<typeof readInputs>>, reportPath:string) {
   const {candidates,matchesFill} = await detectRegions(inputs,reportPath);
   const plan = classifyRegions(candidates,inputs.pixels);
   const entrances = openings(plan.regions,inputs.pixels,matchesFill);
+  return {...plan,format:'floor-entrances/1',entrances};
+}
+
+export async function floorEntrances(manifestPath:string, reportPath:string) {
+  const result = await entranceCandidates(await readInputs(manifestPath),reportPath);
+  const {entrances,floorId} = result;
   const store = ensurePrivateStore(), parent = join(store,'out','floor-entrances');
   await mkdir(parent,{recursive:true});
   await assertPathWithinStore(store,parent);
   const output = await mkdtemp(join(parent,'plan-'));
-  await writeJson(join(output,'entrances.json'),{...plan,format:'floor-entrances/1',entrances});
-  return {output,floorId:plan.floorId,entrances:entrances.length,shopsWithOpenings:new Set(entrances.map(e => e.shopId)).size};
+  await writeJson(join(output,'entrances.json'),result);
+  return {output,floorId,entrances:entrances.length,shopsWithOpenings:new Set(entrances.map(e => e.shopId)).size};
 }

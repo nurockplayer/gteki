@@ -842,6 +842,39 @@ no evidence. Plans with thin breaks, diagonals, symbols across the gap, open fro
 fills or unlabelled concourses need manual checking. Missing ink can mimic a door. Neither a candidate
 nor its absence establishes access, direction, accessibility or closure. Never route through these pixels.
 
+### Blind shop entrance evaluation
+
+Keep the annotator separate from recognition. Give them only the exact geometry-authorized PNG and
+`ocr.json`. Open [floor-entrances-truth.html](floor-entrances-truth.html) from disk. Mark the two jambs of
+**every visible shop opening**, along the centre of the wall stroke, once per opening even on the same
+shop. Either direction works, including diagonal openings. Do not mark exits or passage intersections.
+Use original pixel-edge coordinates, zoom or type integer endpoints. A plan with no openings can be
+attested complete. Use a new edition when correcting labels.
+
+Save and resume `entrance-draft.json` before leaving. Changes clear the declarations. Confirm coverage
+and unseen predictions for `entrance-truth.json` (final). If predictions were seen, confirm only coverage
+and export `entrance-control.json`. Blindness is self-declared. Freeze the file before running detection.
+Keep controls separate from held-out material. No independent accuracy estimate follows from a demo.
+
+```sh
+pnpm --dir tools/gis gis floor-entrances-score /private/ocr.json /private/entrance-truth.json /private/ocr-report.json /private/entrances.json
+```
+
+The last path is optional. The scorer always validates the manifest, image, directory and OCR report,
+regenerates openings and checks any supplied candidate file for exact agreement. It rejects drafts,
+incomplete declarations, mismatched hashes and duplicate or degenerate segments. The private output
+directory contains `score.json` and an offline `score.html`. Click a missing, extra or paired ID to
+highlight the segment against detected outlines. The source image is not copied into the report.
+
+The long centreline of each candidate box is compared to the mark in either direction. Require an
+angle within 15 degrees and projected overlap along the candidate of at least half the longer length.
+At each inclusive 4, 8 and 16 pixel tolerance **both** endpoint distances must qualify. Maximize the
+number of one-to-one pairs, then minimize the sum of their largest endpoint distances. The report gives
+precision, recall and F1 over all candidates and marks, plus Euclidean midpoint displacement and
+absolute length difference for matched pairs only. Undefined ratios and means are null. Distances are
+source pixels, so compare like resolutions. Nearby parallel openings can be confused. This measures
+geometry only and establishes neither shop identity nor permission to pass.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
