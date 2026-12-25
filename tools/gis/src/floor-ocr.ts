@@ -9,7 +9,9 @@ import { mkdir, mkdtemp, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { PNG } from 'pngjs';
 import { assertPathWithinStore, ensurePrivateStore, writeJson } from './common.js';
-import { fold, joinRegions, regionsOf, type Box, type Seen } from './floor-ocr-regions.js';
+import { recomposeLines } from './floor-ocr-lines.js';
+import { fold, joinRegions, regionsOf, type Box, type Line, type Seen } from './floor-ocr-regions.js';
+import { readScales } from './floor-ocr-scales.js';
 import { readTextOffline } from './floor-ocr-vision.js';
 
 const PIXELS = 40e6;
@@ -138,11 +140,23 @@ export async function readInputs(manifestPath: string) {
   return { manifestSha256: digest(text), floorId, plan, directory, pixels, shops };
 }
 
+type Printed = { engine: Reading['engine']; printed: Line[] };
+async function readOnce(pixels: Pixels, readText: ReadText): Promise<Printed> {
+  const regions = regionsOf(pixels.width, pixels.height), { engine, regions: seen } = await readText(pixels, regions);
+  return { engine, printed: joinRegions(regions, seen) };
+}
+/** One list of lines from several scales. Pieces may be joined to a name of these shops. */
+async function readMultiscale(pixels: Pixels, readText: ReadText, shops: ReturnType<typeof readShops>): Promise<Printed> {
+  const { engine, passes } = await readScales(pixels, readText);
+  const names = shops.flatMap(({ shop: { name_ja, latin_names } }) => [name_ja, ...latin_names]);
+  return { engine: { ...engine, name: `${engine.name}, recomposed lines` }, printed: recomposeLines(passes, names) };
+}
+
 /** Write ocr-report.json to a new private directory. The plan and the directory are only read. */
-export async function floorOcr(manifestPath: string, readText: ReadText = readTextOffline) {
+export async function floorOcr(manifestPath: string, readText: ReadText = readTextOffline, { multiscale = false } = {}) {
   const { manifestSha256, floorId, plan, directory, pixels, shops } = await readInputs(manifestPath);
-  const regions = regionsOf(plan.width, plan.height), { engine, regions: seen } = await readText(pixels, regions);
-  const lines = joinRegions(regions, seen).map(({ text, box, confidence }, i) => ({ id: `line-${i + 1}`, text, box, confidence, ...suggest(text, shops) }));
+  const { engine, printed } = multiscale ? await readMultiscale(pixels, readText, shops) : await readOnce(pixels, readText);
+  const lines = printed.map(({ text, box, confidence }, i) => ({ id: `line-${i + 1}`, text, box, confidence, ...suggest(text, shops) }));
 
   const store = ensurePrivateStore(), parent = join(store, 'out', 'floor-ocr');
   await mkdir(parent, { recursive: true });
