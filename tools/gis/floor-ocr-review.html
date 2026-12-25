@@ -215,7 +215,7 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
       <h2 id="next-title">下載之後</h2>
       <ol>
         <li>把 ocr.json、PNG 原檔和用到的 directory.json 放在 repo 以外的同一個資料夾。PNG 和名錄不要改名或重新存檔，否則找不到檔案或 SHA-256 不符。一個樓層用一份 ocr.json。</li>
-        <li>在這台 Mac 的 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-ocr /絕對路徑/ocr.json</code>。辨識在本機離線進行。</li>
+        <li>在這台 Mac 的 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-ocr /絕對路徑/ocr.json</code>。辨識在本機離線進行。小字漏讀或店名被拆開時，可在指令最後加上 <code>--multiscale</code>，再以 2 倍和 3 倍放大讀取，並重組文字行。這樣同樣離線，但比較慢，大圖尤其明顯。重組不一定正確，可能把兩個標示併成一行，也可能仍把一個店名拆開，所以每一行都要對照原圖人工核對。</li>
         <li>指令會在私人 store 寫出新的 ocr-report.json。到步驟 2 選這份報告，和原圖對照。</li>
       </ol>
     </section>
