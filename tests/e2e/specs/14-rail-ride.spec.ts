@@ -157,6 +157,9 @@ for (const [round, stops] of [
 ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
   test.setTimeout(420_000);
   const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
+  // Desktop SwiftShader cannot draw the moving cabin fast enough for the train clock.
+  // Use the real reduced-motion ride there. Phone CI still exercises the animated cabin.
+  if (flowOnly && testInfo.project.name === "desktop-chromium") await page.emulateMedia({ reducedMotion: "reduce" });
   await openStation(page, "tokyo");
   // Pause only the background station. The train runs on its own animation loop.
   if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
