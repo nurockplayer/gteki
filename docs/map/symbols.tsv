@@ -3522,6 +3522,9 @@ xlsxRecords	function	tools/gis/src/csv-profile.ts
 BboxLocal	type	tools/gis/src/filters.ts
 assertBboxLocal	function	tools/gis/src/filters.ts
 parseBboxLocal	function	tools/gis/src/filters.ts
+floorEntrancesScore	function	tools/gis/src/floor-entrances-score.ts
+scoreOpenings	function	tools/gis/src/floor-entrances-score.ts
+entranceCandidates	function	tools/gis/src/floor-entrances.ts
 floorEntrances	function	tools/gis/src/floor-entrances.ts
 Box	type	tools/gis/src/floor-landmarks-match.ts
 Grey	interface	tools/gis/src/floor-landmarks-match.ts
