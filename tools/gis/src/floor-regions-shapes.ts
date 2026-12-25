@@ -175,7 +175,7 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     } else part.holes.push(edge);
   }
   const insideCaption = (box: Box) => isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3]));
-  const wide: Part[] = [];
+  const candidates = new Map<Part, string[]>();
   for (const part of traced.reverse()) {
     const { box, holes, dark, id } = part;
     // Measure connected walls as one component. Leave every room-sized opening out of the wall
@@ -184,8 +184,9 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     // A thin sign stroke can itself enclose a large counter (ロ). Measure its width with the counter
     // excluded, but restore narrow strokes (e.g. white H on navy) before classifying the background.
     const letter = dark && insideCaption(box) && meanWidth({ ...part, holes: openings }) < LEAST_DARK_WIDTH;
-    // A single label may span several openings of the same dark wall. Judge that wall as a whole.
-    const rooms = dark ? openings : openings.filter(hole => !insideCaption(hole.box));
+    // A label can span several rooms. A fill already traced inside the rim is evidence of an opening
+    // even when the entire hole is inside a caption. A glyph with no such fill is restored as ink.
+    const rooms = openings.filter(hole => candidates.has(parts[labels[hole.start - width] - 1]) || !insideCaption(hole.box));
     const rim = meanWidth({ ...part, holes: rooms }) < (dark ? LEAST_DARK_WIDTH : LEAST_WIDTH);
     const preserve = new Set(rim && !letter ? rooms : []);
     part.holes = holes.filter(hole => {
@@ -194,9 +195,9 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
       fill(id, hole.start - width);
       return false;
     });
-    if (!letter && areaOf(part) >= LEAST_AREA && meanWidth(part) >= LEAST_WIDTH) wide.push(part);
+    if (!letter && areaOf(part) >= LEAST_AREA && meanWidth(part) >= LEAST_WIDTH) candidates.set(part, []);
   }
-  const doubts = new Map<Part, string[]>(wide.map(part => [part, []]));
+  const wide = [...candidates.keys()];
 
   /** Parts that were taken for letters of another part have no pixels left. */
   const owner = ({ outer }: Part) => parts[labels[outer!.start] - 1];
@@ -223,13 +224,13 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     const mean = meanWidth(part), encloses = enclosed.get(part)!.length > 0, [, , w, h] = part.outer!.box;
     return part.dark && (mean < LEAST_DARK_WIDTH || encloses) || encloses && mean < 0.02 * Math.min(w, h);
   };
-  for (const part of wide) if (owner(part) !== part) doubts.get(owner(part))?.push('文字外另有緊貼的外框，可能是標籤，也可能是獨立的小區域');
+  for (const part of wide) if (owner(part) !== part) candidates.get(owner(part))?.push('文字外另有緊貼的外框，可能是標籤，也可能是獨立的小區域');
 
   const places = found.filter(({ part }) => !isLine(part)).sort((a, b) => a.part.outer!.start - b.part.outer!.start);
   const index = new Map(places.map(({ part }, i) => [part.id, i]));
   return {
     shapes: places.map(({ part, outer, holes }) => {
-      const area = areaOf(part), reasons = [...new Set(doubts.get(part))], inner = enclosed.get(part)!.filter(other => !isLine(other)).length;
+      const area = areaOf(part), reasons = [...new Set(candidates.get(part))], inner = enclosed.get(part)!.filter(other => !isLine(other)).length;
       if (inner > 1 || inner > 0 && part.outer!.area > 2 * area) reasons.push('圍住其他區域，可能是通道或底圖');
       if (part.noEdge > 0.1 * lengthOf(part)) reasons.push('顏色漸變，部分邊界在圖上看不到');
       return { outer, holes, area, doubts: reasons };

@@ -360,6 +360,15 @@ it('preserves both openings under one caption spanning a shared wall', async () 
   expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([84 / 171, 84 / 171]);
 });
 
+it('preserves differently filled rooms sharing a light wall under a single line', async () => {
+  const drawing = new Drawing(100, 70, [140, 140, 140]).fill(rect(20, 20, 73, 40), WHITE)
+    .fill(rect(23, 23, 45, 37), [255, 200, 200]).fill(rect(48, 23, 70, 37), [200, 220, 255]);
+  const result = await find(drawing, [['Lily', [23, 23, 47, 14]]], { ink: false });
+  expect(result.regions.map((r: Json) => r.area)).toEqual([308, 308]);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([22 / 47, 22 / 47]);
+});
+
 it('leaves a caption on open paper unassigned even when its glyph encloses a large counter', async () => {
   const drawing = new Drawing(220, 110).fill(rect(45, 30, 85, 70), INK).fill(rect(48, 33, 82, 67), WHITE);
   const result = await find(drawing, [['ロビー', [45, 30, 130, 40]]], { ink: false });
