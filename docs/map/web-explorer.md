@@ -208,6 +208,8 @@ Shinjuku rail preview (2026-11-26 JST): `stations/shinjuku/scene/rail-registry.t
 
 Landing poses (2026-12-23 JST). Bare `/` and `?station=ikebukuro` open at Ikebukuro JR Central 2 (`c_g2`). An explicit `?station=shinjuku` opens at Shinjuku gate 1 on B1. Both layers use `landingFor` in `apps/web/src/ui/stationLinks.ts` and `openStation()` in `apps/web/src/ui/app.ts`; the preview's own `openingPose` applies only to a fresh non-landing opening. Explicit `from`/`to`/`open=search`/`jump=sunshine` URLs keep their old views. See [[web-ui]].
 
+Loading-card lift (2026-12-25 JST): `apps/web/src/ui/bootCard.ts` decides it in the frame loop of `apps/web/src/ui/app.ts`, at the latest 3 s after the walk starts. With `?next=1`, a piece the walker's position requests (rail lanes, hero-zone light, Shinjuku's poster walk data) calls `SceneContext.holdLift`, and the card waits for it within that limit. `Explorer.cardUp` keeps the cat standing until the lift.
+
 Shinjuku episode preview (2026-12-01 JST): cold open starts the scene's optional playable presentation on the animation frame after the controls appear. Other entries start it after the explorer renders in a playable mode. Shinjuku imports `stations/shinjuku/gteki/shinjuku-episode.ts` there for `?next=1`. Its Exit 1 commuter shares crowd geometry and has independent joints and a hand-mounted mat. Ambient walkers use their existing bypass for the staged commuter, who has no ambient responder slot.
 
 Shinjuku department-store preview (2026-11-28 JST): `stations/shinjuku/scene/depato.ts` attaches storefront openings and street walk supports with the base shell. Interior floors and connectors use their own modeled collision and mount within 32 m of the entrance.

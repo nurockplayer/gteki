@@ -162,7 +162,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
       object.material = Array.isArray(object.material) ? object.material.map(clone) : clone(object.material);
     });
     mixer = new THREE.AnimationMixer(gltf.scene);
-    let hold: "sit" | null = null;
+    let hold: "sit" | "idle" | null = null;
     let catPose: CatPose | null = null;
     let poseSeconds = 0;
     let rubSide = 1;
