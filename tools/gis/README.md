@@ -570,9 +570,70 @@ Check every line against the plan. These limits showed in tests with synthetic p
 - No scan was measured. Expect noise, blur, skew and compression to cost letters.
 - An empty list only means that nothing was read.
 
+If small lettering is missing or names come out in pieces, add `--multiscale`, before or after the manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json --multiscale
+```
+
+This also reads the plan enlarged 2 and 3 times and makes one list of all readings. It is offline as well and writes
+the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
+[readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
+
+- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
+  declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
+  `confidence` is no higher than that of the least sure piece.
+- Where two scales read a whole name such as コトリ 本店 and only one splits it, the whole line stays, even if the
+  directory lists コトリ alone. The line is then plain `text`, and コトリ is not suggested for it. Signs of two
+  neighbouring labels, such as a wide gap or another label in between, still keep them apart.
+- This is not always right. Two labels can end up in one line, one name can stay in pieces, and a larger scale can
+  misread a letter. Check every line by hand, also the `suggested` ones.
+- `engine.name` ends with the scales that were read and `recomposed lines`, such as `1x/2x/3x, recomposed lines`.
+  Very large plans leave out 3x, or both larger scales.
+
 Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
 A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
 separately and use the registration below.
+
+#### Readings behind the lines
+
+`--multiscale` keeps what each scale read in `ocr-candidates.json`, in the same private directory as `ocr-report.json`.
+The report itself keeps its format, and `floor-ocr-score` needs only the report. The first fields are:
+
+```json
+{
+  "format": "floor-ocr-candidates/1", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false
+}
+```
+
+- `reportSha256` is the lowercase digest of the exact bytes of the report. A report that was edited or saved again no
+  longer belongs to the file.
+- `readings` lists every reading of every scale once: `scale` (1, 2 or 3), `text`, `box` in pixels of the original
+  image and `confidence` from 0 to 1. These are raw readings, not results. None has a status or a shop.
+- `decisions` has one entry for each line of the report: its `lineId`, a `reason` and `readingIndices`, which count from 0
+  in `readings` and include the readings that lost. A reading across two labels can be listed under both.
+
+| `reason` | Why the line reads as it does |
+| --- | --- |
+| `single` | There was only one reading |
+| `agreement` | Several scales read the same |
+| `confidence` | One reading was clearly surer |
+| `whole` | A whole line was kept instead of its fragments |
+| `directory` | Names of the declared scope supported it |
+| `joined` | It was put together from pieces |
+| `tie` | The readings disagree and none won, so the careful choice stays unresolved |
+
+The file is optional in step 2 of the review page. Choose it together with its report to see the other readings of a line.
+The page takes it only if the digest matches. Choosing a reading changes nothing but the text you are editing: the box
+stays, the line still waits for you to confirm it, and no shop is matched. Without the file the review works as before.
+
+- A letter that every scale misread has no correct candidate. Type what the plan shows.
+- All scales come from the same engine and the same pixels, so they can agree on a mistake. A `reason` is not a proof.
+- More readings do not make every plan better. Measure yours as described below.
+- The file has no local paths, but it holds the words of a private plan. Keep it outside Git and do not upload it. The
+  page reads it in the browser tab only.
 
 ### Measuring how well a plan was read
 
@@ -587,7 +648,8 @@ The order of the steps matters, because a person who has seen the readings tends
    digest of this file binds everything below, so any later change to it makes the annotation and the report useless.
 2. Open the [annotation page](floor-ocr-truth.html) from your disk and choose `ocr.json`, the PNG and, if the manifest
    names one, `directory.json`. Draw one box around each printed line and type what is printed there. Work from
-   the plan alone. Never copy from an `ocr-report.json` or a `reviewed-text.json`, which starts from the readings.
+   the plan alone. Never copy from an `ocr-report.json`, an `ocr-candidates.json` or a `reviewed-text.json`, which
+   starts from the readings.
 3. Mark all legible lines of the plan, or choose one rectangle as the area and mark all of them there. An area
    without any text is valid. A name that is printed in two places is two lines, and a name on two rows is two lines.
 4. For a shop, choose its record or, where the plan leaves it open, all records you would accept. A shop that is
