@@ -105,9 +105,10 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     built.dispose();
   }, 120_000);
 
+  // Checks materials, not the layout, so the layout may come from the cache.
   it("every mesh drawn with a vertex-colour material carries a colour attribute", () => {
     withCanvasStub(() => {
-      const built = buildStation(bundle, plan, { quality: "low" });
+      const built = buildStation(bundle, plan, { quality: "low", reuseLayout: true });
       const missing: string[] = [];
       built.root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
@@ -125,8 +126,9 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     const WALL_PROPS_VISUAL = '["MeshBasicMaterial","","ffffff",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=false';
     const stationVisual = { ...base.scene.low.visual };
     delete stationVisual[WALL_PROPS_VISUAL];
+    // The baked pass draws a freshly derived layout, the other reuses the cached layout; both must match the same digests.
     for (const useBakedSurface of [true, false]) {
-      const built = withCanvasStub(() => buildStation(bundle, plan, { quality: "low", useBakedSurface }));
+      const built = withCanvasStub(() => buildStation(bundle, plan, { quality: "low", reuseLayout: !useBakedSurface, useBakedSurface }));
       // The flag is set where the seed is chosen: the table was really used, or really not.
       expect(built.root.getObjectByName("surface-render-only")!.userData.bakedSurface, `table used, useBakedSurface=${useBakedSurface}`).toBe(useBakedSurface);
       expect(stationDigest(built), `useBakedSurface=${useBakedSurface}`).toEqual(base.station);
@@ -137,10 +139,17 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     }
   }, 120_000);
 
+  // Each `cached: false` below builds the whole layout, so the order lets one build answer for two rules.
   it("keys the cache by content: a changed bundle or plan never reuses the snapshot", () => {
+    // Without reuse nothing is written: the reuse request after it still builds.
     clearLayoutCache();
-    expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(false);
+    expect(prepareLayout(bundle, plan).cached).toBe(false);
+    // A snapshot built without the restricted-input check never serves a request that wants the check.
+    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(false);
+    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(true);
+    expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(false); // verified request: rebuilt and verified
     expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(true);
+    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(true); // verified serves unverified
     // An equal copy is the same content (a re-parsed bundle after reopen).
     expect(prepareLayout(structuredClone(bundle), structuredClone(plan), { reuse: true }).cached).toBe(true);
     const moved = { ...bundle, nodes: bundle.nodes.map((n, i) => (i ? n : { ...n, position: { ...n.position, x: n.position.x + 0.001 } })) };
@@ -148,17 +157,6 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     const level = plan.levels[0]!;
     const replanned = { ...plan, levels: [{ ...level, renderElevationM: level.renderElevationM + 0.001 }, ...plan.levels.slice(1)] };
     expect(prepareLayout(bundle, replanned, { reuse: true }).cached).toBe(false);
-    // A snapshot built without the restricted-input check never serves a request that wants the check.
-    clearLayoutCache();
-    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(false);
-    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(true);
-    expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(false); // verified request: rebuilt and verified
-    expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(true);
-    expect(prepareLayout(bundle, plan, { reuse: true, verifyGeneratedInput: false }).cached).toBe(true); // verified serves unverified
-    // Without reuse nothing is read or written.
-    clearLayoutCache();
-    expect(prepareLayout(bundle, plan).cached).toBe(false);
-    expect(prepareLayout(bundle, plan, { reuse: true }).cached).toBe(false);
   }, 120_000);
 
   it("restricted input hashing is a pure check: skipping it yields the same fences as verifying it", () => {
