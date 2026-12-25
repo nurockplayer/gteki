@@ -87,7 +87,7 @@ describe("which browser jobs run", () => {
 });
 
 describe("whether a PR runs the Store floors spec (#2383)", () => {
-  const selected = (file) => runsStoreAtlas({ event: "pull_request", files: [{ filename: file }], changedFiles: 1 });
+  const selected = (file, base = "main") => runsStoreAtlas({ event: "pull_request", base, files: [{ filename: file }], changedFiles: 1 });
 
   it("does when it changes the spec or the store directory code", () => {
     expect(selected("tests/e2e/specs/35-store-atlas.spec.ts")).toBe(true);
@@ -98,6 +98,10 @@ describe("whether a PR runs the Store floors spec (#2383)", () => {
   it("does not when it changes something else", () => {
     expect(selected("docs/ci-limits.md")).toBe(false);
     expect(selected("stations/ikebukuro/scene/sunshine.ts")).toBe(false);
+  });
+
+  it("does for any file on a PR to another branch, whose green would outlive a retarget to main", () => {
+    expect(selected("stations/ikebukuro/scene/sunshine.ts", "claude/feature")).toBe(true);
   });
 });
 

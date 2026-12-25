@@ -45,9 +45,9 @@ export function decideScope({ event, base, draft, fork, labels, files, changedFi
   };
 }
 
-/** Whether the full set includes the Store floors spec: daily, by hand, and on a PR that changes it or the store directory. */
-export function runsStoreAtlas({ event, files, changedFiles }) {
-  if (event !== "pull_request" || files === null || files.length === 0 || files.length !== changedFiles) return true;
+/** Whether the full set includes the Store floors spec. Only a PR to main may skip it because of its files, as in decideScope. */
+export function runsStoreAtlas({ event, base, files, changedFiles }) {
+  if (event !== "pull_request" || base !== "main" || files === null || files.length === 0 || files.length !== changedFiles) return true;
   return files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean)
     .some((file) => under(STORE_ATLAS)(file) && !UNIT_TEST.test(file));
 }
