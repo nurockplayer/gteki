@@ -175,6 +175,9 @@ importers:
       earcut:
         specifier: 3.2.4
         version: 3.2.4
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       pngjs:
         specifier: 7.0.0
         version: 7.0.0
@@ -184,6 +187,9 @@ importers:
       saxes:
         specifier: 6.0.0
         version: 6.0.0
+      three:
+        specifier: 0.186.1
+        version: 0.186.1
       yaml:
         specifier: 2.9.1
         version: 2.9.1
@@ -816,6 +822,9 @@ packages:
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
 
+  three@0.186.1:
+    resolution: {integrity: sha512-blFeqb49wRCSGUGj7gtpfnSGHy2lwDk94RhUmS1c/hTby70kvChbWpkJ4Pm1390LqzzvTmzgXKHPEafJwCb8jA==}
+
   tinybench@6.2.2:
     resolution: {integrity: sha512-nIZ2N2dFpjBsg2hgitKu7mA+FvsIJuGJOwysRngmVRRmWgR/UyPjwJj8c/fT/dhm8EkHnF5EOogRf+0Z2qrimA==}
     engines: {node: '>=20.0.0'}
@@ -1341,6 +1350,8 @@ snapshots:
   source-map-js@1.2.2: {}
 
   std-env@4.3.0: {}
+
+  three@0.186.1: {}
 
   tinybench@6.2.2: {}
 

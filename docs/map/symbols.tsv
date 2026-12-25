@@ -3582,6 +3582,10 @@ detectRegions	function	tools/gis/src/floor-regions.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
 regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts
+hullOf	function	tools/gis/src/floor-register.ts
+place	const	tools/gis/src/floor-register.ts
+readRegistration	function	tools/gis/src/floor-register.ts
+floorShops	function	tools/gis/src/floor-shops.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
 gapPacket	function	tools/gis/src/gaps.ts
 missingEvidenceHolds	function	tools/gis/src/gaps.ts

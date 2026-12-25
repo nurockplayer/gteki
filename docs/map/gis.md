@@ -1,7 +1,7 @@
 ---
 area: gis
 owner: gteki-fa
-updated: 2026-12-25 JST
+updated: 2026-12-26 JST
 ---
 # GIS data factory (tools/gis)
 
@@ -27,6 +27,8 @@ Each build also writes a private `features.json` that maps triangle spans in the
 `floor-regions-classify` (`tools/gis/src/floor-regions-classify.ts`) adds shop, non-shop or review evidence to every region, using the scoped directory, whole public labels and paper-coloured holes. The region viewer filters these candidates. Supplying `region-classes.json` to the scorer adds separate retained and shop-only scores while keeping the baseline. Tests in `tools/gis/test/floor-regions-classify.test.ts`.
 
 `floor-entrances` (`tools/gis/src/floor-entrances.ts`) checks breaks in aligned wall strokes between classified shops and labelled passages. The region viewer displays the unverified pixel boxes in private `entrances.json`. No routes are added.
+
+`floor-shops` (`tools/gis/src/floor-shops.ts`) rebuilds shop floors, walls, closed candidate openings and collision segments from the original OCR inputs and explicit dimensions. Use a local scale or a fresh accepted floor registration. The optional offline `floor-shops-view.html` and `floor-shops-view.js` bundle loads the generated GLB and tests it with `stationGround`. No station data or routes are written.
 
 `tools/gis/floor-entrances-truth.html` records blind endpoint pairs without predictions. `floor-entrances-score` (`tools/gis/src/floor-entrances-score.ts`) reruns detection and reports matched geometry, misses and extras at three tolerances. Controls stay separate. Tests in `tools/gis/test/floor-entrances-score.test.ts`.
 
