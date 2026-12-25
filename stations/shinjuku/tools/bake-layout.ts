@@ -9,7 +9,7 @@ import { protectFareAndAccess } from "../scene/fare-fence.ts";
 import { contentKey } from "../scene/content-key.ts";
 import { encodeLayoutSnapshot } from "../scene/layout-codec.ts";
 import { deriveEscalatorShell } from "../scene/build.ts";
-import { layoutInputKey, type LayoutBake } from "../scene/layout-bake.ts";
+import { layoutInputKey, trimFascias, type LayoutBake } from "../scene/layout-bake.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const LAYOUT_BAKED_PATH = join(here, "../data/layout-baked.bin");
@@ -31,7 +31,7 @@ export function layoutBakedText(): string {
   const roomFill = roomFloorFill(layout, plan);
   const escalatorShell = deriveEscalatorShell(layout, bundle);
   return JSON.stringify({ inputKey: layoutInputKey(bundle, plan), sourceKey: layoutSourceKey(), verified: true,
-    snapshot: encodeLayoutSnapshot({ layout, protection, roomFill, escalatorShell }) } satisfies LayoutBake) + "\n";
+    snapshot: encodeLayoutSnapshot(trimFascias({ layout, protection, roomFill, escalatorShell })) } satisfies LayoutBake) + "\n";
 }
 export function bakeLayoutFile(check = false) {
   const text = layoutBakedText();
