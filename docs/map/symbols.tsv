@@ -525,6 +525,8 @@ GuideTierId	type	apps/web/src/explorer/guidePace.ts
 MIN_GUIDE_MPS	const	apps/web/src/explorer/guidePace.ts
 MIN_INSTRUCTION_S	const	apps/web/src/explorer/guidePace.ts
 PaceSpan	interface	apps/web/src/explorer/guidePace.ts
+RIDE_CUT	const	apps/web/src/explorer/guidePace.ts
+RideCut	interface	apps/web/src/explorer/guidePace.ts
 effectivePace	function	apps/web/src/explorer/guidePace.ts
 escalatorSpanAt	function	apps/web/src/explorer/guidePace.ts
 guideOnEscalator	function	apps/web/src/explorer/guidePace.ts
@@ -539,6 +541,8 @@ paceReadout	function	apps/web/src/explorer/guidePace.ts
 pacedDistance	function	apps/web/src/explorer/guidePace.ts
 pacedDuration	function	apps/web/src/explorer/guidePace.ts
 polylineLengthM	function	apps/web/src/explorer/guidePace.ts
+rideCuts	function	apps/web/src/explorer/guidePace.ts
+watchedDistance	function	apps/web/src/explorer/guidePace.ts
 GuideJump	interface	apps/web/src/explorer/guideSteps.ts
 GuideKeyAction	type	apps/web/src/explorer/guideSteps.ts
 GuideKeyEvent	interface	apps/web/src/explorer/guideSteps.ts

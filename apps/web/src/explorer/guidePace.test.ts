@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
-import { DEFAULT_GUIDE_TIER, GUIDE_TIERS, MIN_GUIDE_MPS, effectivePace, escalatorSpanAt, guideOnEscalator, guideOnStairs, guidePaceSpans, guideSpeedAt, guideStairCamera, guideTierSpeed, isGuideTier, MIN_INSTRUCTION_S, nextGuideTier, paceReadout, pacedDistance, pacedDuration, polylineLengthM, type GuideTierId, type PaceSpan } from "./guidePace.ts";
+import { DEFAULT_GUIDE_TIER, GUIDE_TIERS, MIN_GUIDE_MPS, effectivePace, escalatorSpanAt, guideOnEscalator, guideOnStairs, guidePaceSpans, guideSpeedAt, guideStairCamera, guideTierSpeed, isGuideTier, MIN_INSTRUCTION_S, nextGuideTier, paceReadout, pacedDistance, pacedDuration, polylineLengthM, rideCuts, watchedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
 import { strings } from "../i18n.ts";
 import { ESCALATOR_MPS } from "@gteki/scene-api";
 
@@ -317,5 +317,32 @@ describe("speed button labels", () => {
     const texts = (["walk", "run", "fast"] as const).map((tier) => label("en", tier).text);
     expect(texts).toEqual(["Walk ≈0.8 m/s", "Run ≈0.9 m/s", "Fast ≈1.7 m/s"]);
     expect(new Set((["walk", "run", "fast"] as const).map((tier) => label("en", tier).aria)).size).toBe(3);
+  });
+});
+
+describe("long escalator cut", () => {
+  const ride = (fromS: number, toS: number): PaceSpan => ({ fromS, toS, maxMps: ESCALATOR_MPS, scales: false, mode: "escalator" });
+
+  it("shows 8 m at each end of a long ride and skips whole steps between, at the real step speed", () => {
+    const spans = [ride(50, 70), ride(70, 91)]; // one 41 m ride in two pieces
+    const [cut, ...rest] = rideCuts(spans);
+    expect(rest).toEqual([]);
+    expect(cut!.fromS).toBe(58);
+    expect(91 - cut!.toS).toBeGreaterThanOrEqual(8 - 1e-6);
+    expect(91 - cut!.toS).toBeLessThan(8.4);
+    expect((cut!.toS - cut!.fromS) / 0.4).toBeCloseTo(Math.round((cut!.toS - cut!.fromS) / 0.4), 6);
+    expect(guideSpeedAt(60, "fast", spans)).toBe(ESCALATOR_MPS);
+  });
+
+  it("leaves short rides, stairs and separate rides alone", () => {
+    expect(rideCuts([ride(0, 24), { ...ride(30, 90), mode: "stairs" }])).toEqual([]);
+    expect(rideCuts([ride(0, 20), ride(25, 45)])).toEqual([]);
+  });
+
+  it("counts only the watched part of the ride in the countdown", () => {
+    const cuts = [{ fromS: 58, toS: 82.8 }];
+    expect(watchedDistance(50, 91, cuts)).toBeCloseTo(16.2, 6);
+    expect(watchedDistance(82.8, 91, cuts)).toBeCloseTo(8.2, 6);
+    expect(watchedDistance(50, 70, cuts)).toBeCloseTo(8, 6);
   });
 });

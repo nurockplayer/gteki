@@ -175,3 +175,33 @@ export function paceReadout(totalM: number, tier: GuideTierId, spans: readonly P
   const top = guideTierSpeed(tier).toFixed(1);
   return { pace, top, approx: pace !== top };
 }
+
+/**
+ * Owner 2026-12-25 JST: a long escalator is shorter to watch, but its length, slope and step speed stay real. So the
+ * guide shows the boarding and the landing and dissolves over the middle, as a film would. `stepM` is the steps' pitch:
+ * jumping whole steps keeps the rider's feet on a tread.
+ */
+export const RIDE_CUT = { overM: 24, headM: 8, tailM: 8, stepM: 0.4 } as const;
+
+/** A stretch of a ride the guide dissolves over: reaching `fromS` continues at `toS`. */
+export interface RideCut { fromS: number; toS: number }
+
+/** One cut for each escalator ride longer than RIDE_CUT.overM; a ride may arrive split into several spans. */
+export function rideCuts(spans: readonly PaceSpan[]): RideCut[] {
+  const rides: RideCut[] = [];
+  for (const { fromS, toS } of spans.filter((sp) => sp.mode === "escalator").sort((a, b) => a.fromS - b.fromS)) {
+    const last = rides.at(-1);
+    if (last && fromS - last.toS < 1e-6) last.toS = Math.max(last.toS, toS);
+    else rides.push({ fromS, toS });
+  }
+  return rides.filter((ride) => ride.toS - ride.fromS > RIDE_CUT.overM).map((ride) => {
+    const fromS = ride.fromS + RIDE_CUT.headM;
+    const steps = Math.floor((ride.toS - RIDE_CUT.tailM - fromS) / RIDE_CUT.stepM + 1e-9);
+    return { fromS, toS: fromS + steps * RIDE_CUT.stepM };
+  });
+}
+
+/** Metres of [s, toS) the visitor will watch, leaving out what a cut still ahead skips. */
+export function watchedDistance(s: number, toS: number, cuts: readonly RideCut[]): number {
+  return cuts.reduce((left, cut) => left - (s < cut.fromS ? Math.max(0, Math.min(toS, cut.toS) - cut.fromS) : 0), toS - s);
+}

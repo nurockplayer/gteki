@@ -36,6 +36,8 @@ button, input, select { font: inherit; color: inherit; }
 /* Own stacking context: CSS2DRenderer gives each label a z-index, which must stay under the UI layers. */
 .viewport { position: absolute; inset: 0; z-index: 0; }
 .gteki-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.ride-dissolve { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: ride-dissolve 700ms ease-in-out forwards; }
+@keyframes ride-dissolve { to { opacity: 0; } }
 @media (max-width: 720px), (pointer: coarse) {
   .gteki-canvas { filter: contrast(1.055) saturate(1.085); }
 }
