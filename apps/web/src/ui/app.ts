@@ -2333,12 +2333,19 @@ export class App {
   /** "Ride train": straight aboard with one destination, otherwise ask where to. */
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
-    const from = this.s.entry?.key ?? "";
-    const [{ railRides }, { openRidePicker }] = await Promise.all([import("./railRoutes.ts"), import("./ridePicker.ts")]);
+    const from = this.s.entry?.key ?? "", generation = this.openGeneration;
+    const modules = await Promise.all([import("./railRoutes.ts"), import("./ridePicker.ts")]).catch(() => null);
+    if (generation !== this.openGeneration || this.s.entry?.key !== from || !this.stationReady) return;
+    if (!modules) {
+      this.toast(this.s.lang === "ja" ? "電車のデモを読み込めませんでした。もう一度試すか、ページを再読み込みしてください。"
+        : "Couldn’t load the train demo. Try again or refresh the page.", 6000);
+      return;
+    }
+    const [{ railRides }, { openRidePicker }] = modules;
     // Only rides whose destination this build carries.
     const rides = railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
-    if (this.s.entry?.key === from && rides.length < 2) return void this.startRailRide(undefined, rides[0]);
-    if (this.s.entry?.key !== from || !this.stationReady || this.root.querySelector(".ride-picker")) return;
+    if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
+    if (this.root.querySelector(".ride-picker")) return;
     openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
   }
 
