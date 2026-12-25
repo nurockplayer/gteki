@@ -66,11 +66,14 @@ it.each(["routes", "picker"])("handles a missing %s chunk and opens the picker o
   const app = station();
   const chunk = missing === "routes" ? "./railRoutes.ts" : "./ridePicker.ts";
   vi.doMock(chunk, blocked);
+  // Resolve the queued mock before the two imports race in Promise.all.
+  await expect(missing === "routes" ? import("./railRoutes.ts") : import("./ridePicker.ts")).rejects.toThrow();
   await expect(app.chooseRailRide()).resolves.toBeUndefined();
   await vi.dynamicImportSettled();
   expect(app.toast.mock.calls[0]?.[0]).toMatch(/電車.*再読み込み/);
   expect(document.querySelector(".ride-picker")).toBeNull();
   vi.doUnmock(chunk);
+  if (missing === "picker") await import("./ridePicker.ts");
   await app.chooseRailRide();
   expect(document.querySelectorAll(".ride-picker .ride-card")).toHaveLength(2);
 });
