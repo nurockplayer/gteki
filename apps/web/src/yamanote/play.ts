@@ -474,7 +474,7 @@ el("credits").querySelector("summary")!.textContent = t(
 el("attribution").textContent = credit.attribution;
 el("motion").textContent =
   language === "zh"
-    ? "由 GTEki 貢獻者移除鬍鬚和貼圖、精簡網格、改用藍灰色頂點色，重建骨架並重新命名，新增耳骨、調整權重及製作動作。"
+    ? "由 GTEki 貢獻者改編骨架：依新製作的銀虎斑模型重新擺放關節，貼圖、權重和動作都重新製作，沒有使用原模型的外型和貼圖。"
     : credit.modification[language]!;
 for (const { label, href } of [credit.source, credit.author, credit.license]) {
   if (!href) continue;

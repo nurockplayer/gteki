@@ -1821,6 +1821,11 @@ export class Explorer {
         shadow.material.map!.repeat.x = 1.35;
         shadow.material.map!.offset.x = -0.175;
       }
+      if (this.catAvatar && this.previewNext) for (const { material } of [shadow, ...this.pawShadows]) {
+        // Blend among the opaque meshes, before the cat (renderOrder 2): the discs shade the floor, not the toes.
+        material.transparent = false;
+        material.blending = THREE.CustomBlending;
+      }
       this.avatarMarker = [shadow, ring, ...this.pawShadows];
       this.avatarMarkerGroup.add(...this.avatarMarker);
     }

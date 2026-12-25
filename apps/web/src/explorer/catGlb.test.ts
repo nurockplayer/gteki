@@ -90,16 +90,13 @@ describe("cat.glb (#854)", () => {
 
   it("weights every eye vertex to head (#1060)", () => {
     const primitive = json.meshes![0]!.primitives[0]!;
-    const colors = readAccessor(json, bin, primitive.attributes!.COLOR_0!);
+    const positions = readAccessor(json, bin, primitive.attributes!.POSITION!);
     const joints = readAccessor(json, bin, primitive.attributes!.JOINTS_0!);
     const weights = readAccessor(json, bin, primitive.attributes!.WEIGHTS_0!);
     const skinJoints = json.skins![0]!.joints;
-    const srgb = (channel: number): number => (channel <= 0.0031308 ? 12.92 * channel : 1.055 * channel ** (1 / 2.4) - 0.055) * 255;
-    const eyeColors = [[0xdf, 0xa5, 0x45], [0x14, 0x12, 0x10]];
-    const eyeVertices = colors.flatMap((color, index) => {
-      const rgb = color.slice(0, 3).map(srgb);
-      return eyeColors.some((target) => rgb.every((channel, i) => Math.abs(channel - target[i]!) <= 2)) ? [index] : [];
-    });
+    // The eyes are painted on the coat, so find them by place: 19.5 mm either side of the nose, 280 mm up, on the face.
+    const eyeVertices = positions.flatMap(([x, y, z], index) =>
+      Math.hypot(Math.abs(x!) - 0.0195, y! - 0.28) < 0.011 && z! < -0.11 ? [index] : []);
 
     expect(eyeVertices.length).toBeGreaterThan(0);
     for (const vertex of eyeVertices) {
@@ -110,7 +107,7 @@ describe("cat.glb (#854)", () => {
   });
 
   it("ships the locomotion clips and a finite positive walk/trot/run calibration", () => {
-    for (const name of ["idle", "sit", "walk", "trot", "run"]) expect(clips, name).toContain(name);
+    for (const name of ["idle", "sit", "sit_down", "stand_up", "walk", "trot", "run"]) expect(clips, name).toContain(name);
     const calib = nodes
       .map((n) => n.extras?.gteki_cat?.calib)
       .filter((c): c is Record<string, number> => Boolean(c));

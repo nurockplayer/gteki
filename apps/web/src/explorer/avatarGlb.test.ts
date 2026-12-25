@@ -488,6 +488,33 @@ it("plays start and stop once, then returns to the gait and idle", () => {
   expect(action("idle").isRunning()).toBe(true);
 });
 
+it("sits and rises through the optional one-shot clips, and walks straight out of a sit", () => {
+  const mixer = new THREE.AnimationMixer(new THREE.Group());
+  const clips = ["idle", "sit", "sit_down", "stand_up", "walk"].map((name) => new THREE.AnimationClip(name, 0.5, []));
+  const running = (name: string) => mixer.clipAction(clips.find((clip) => clip.name === name)!).isRunning();
+  let holding = true;
+  const update = catClips(mixer, clips, undefined, () => holding ? "sit" : null);
+  update(0, 0.1);
+  expect(running("sit_down")).toBe(true);
+  expect(running("sit")).toBe(false);
+  mixer.update(0.6);
+  update(0, 0.1);
+  expect(running("sit")).toBe(true);
+  holding = false;
+  update(0, 0.1);
+  expect(running("stand_up")).toBe(true);
+  mixer.update(0.6);
+  update(0, 0.1);
+  expect(running("idle")).toBe(true);
+  holding = true;
+  update(0, 0.1);
+  mixer.update(0.6);
+  update(0, 0.1);
+  holding = false;
+  update(0.4, 0.1);
+  expect(running("walk")).toBe(true);
+});
+
 it("uses turn lead with hysteresis and returns to the normal clip", async () => {
   const asset = catAvatarFixture();
   asset.animations.push(...["turn_l", "turn_r"].map((name) => new THREE.AnimationClip(name, 1, [])));

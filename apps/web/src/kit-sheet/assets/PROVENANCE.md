@@ -18,6 +18,6 @@ nice -n 15 blender -b --factory-startup -t 1 --python-exit-code 1 -P tools/blend
 tachi-run -- python3 -I tools/blender/validate_glb.py apps/web/src/kit-sheet/assets/{high,low}/*.glb
 ```
 
-Open `/kit-sheet.html` with `?tier=high` or `?tier=low` to select the GLBs. Both bays use the same metre scale and camera. The tabby reuses the shipped Fripouille model and its 0.345 m station height. Its attribution is in `NOTICE` under Cat protagonist base mesh.
+Open `/kit-sheet.html` with `?tier=high` or `?tier=low` to select the GLBs. Both bays use the same metre scale and camera. The tabby reuses the shipped `cat.glb` and its 0.345 m station height. Its attribution is in `NOTICE` entry 4.14.
 
 Central B1 preview contains the placements in `stations/ikebukuro/scene/central-kit-placements.json`. PLATEAU supplies the surveyed column footprints and shop opening through the station's existing extraction files. Ceiling recesses reuse the baked fixture grid and measured ceiling heights. The bands retain the exits and gates from the authored signs, with surveyed rod mounts and a 12° turn to point the lateral arrows along the concourse. The original station tactile pattern in `stations/ikebukuro/scene/central-tactile.ts` follows an orthogonal route between the surveyed B1 landings for exits 13 and 36 and the two JR Central gates.
