@@ -105,10 +105,9 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     built.dispose();
   }, 120_000);
 
-  // Checks materials, not the layout, so the layout may come from the cache.
   it("every mesh drawn with a vertex-colour material carries a colour attribute", () => {
     withCanvasStub(() => {
-      const built = buildStation(bundle, plan, { quality: "low", reuseLayout: true });
+      const built = buildStation(bundle, plan, { quality: "low" });
       const missing: string[] = [];
       built.root.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
@@ -126,9 +125,8 @@ describe("#72 load-cost changes leave collision and fence geometry byte-identica
     const WALL_PROPS_VISUAL = '["MeshBasicMaterial","","ffffff",null,null,1,false,0,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=false';
     const stationVisual = { ...base.scene.low.visual };
     delete stationVisual[WALL_PROPS_VISUAL];
-    // The baked pass draws a freshly derived layout, the other reuses the cached layout; both must match the same digests.
     for (const useBakedSurface of [true, false]) {
-      const built = withCanvasStub(() => buildStation(bundle, plan, { quality: "low", reuseLayout: !useBakedSurface, useBakedSurface }));
+      const built = withCanvasStub(() => buildStation(bundle, plan, { quality: "low", useBakedSurface }));
       // The flag is set where the seed is chosen: the table was really used, or really not.
       expect(built.root.getObjectByName("surface-render-only")!.userData.bakedSurface, `table used, useBakedSurface=${useBakedSurface}`).toBe(useBakedSurface);
       expect(stationDigest(built), `useBakedSurface=${useBakedSurface}`).toEqual(base.station);
