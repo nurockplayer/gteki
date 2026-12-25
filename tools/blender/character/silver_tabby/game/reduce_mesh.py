@@ -2,7 +2,7 @@
 # back under 5,000 triangles: take them from the flattest places; face, paws, whiskers and collar stay as they are
 import sys,numpy as np; from decimate import M_; from bones import G; from scipy.spatial import cKDTree; import bones as B
 S=B.S; idx=B.idx; HEEL=.52; goal=int(sys.argv[1]) if len(sys.argv)>1 else 4990; kf=float(sys.argv[2]) if len(sys.argv)>2 else 1.
-d=np.load(S+"mesh.npz"); v=G(d["v"]).astype(float); n=G(d["n"]); f=d["f"].astype(np.int64); w=np.load(S+"mesh-weights.npz")["w"]; part=d["part"]
+d=np.load(__import__("os").environ["CAT_SRC"]+"/mesh.npz"); v=G(d["v"]).astype(float); n=G(d["n"]); f=d["f"].astype(np.int64); w=np.load(__import__("os").environ["CAT_SRC"]+"/mesh-weights.npz")["w"]; part=d["part"]
 # round the end of the tail: split its few large faces once, new points on the curve the normals describe
 def rounder(v,n,f,uv,w,part):
     tl=w[:,idx["tail_06"]]>.35; ky=np.unique(np.round(v,2),axis=0,return_inverse=True)[1].ravel(); N=np.zeros((ky.max()+1,3)); fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]])

@@ -13,7 +13,7 @@ for k in list(pos):
     if k.endswith("_L"): x,y,z=pos[k]; pos[k[:-1]+"R"]=(-x,y,z)
 for i in range(6): pos[f"tail_0{i+1}"]=tail[i]
 end=dict(forepaw_L=(-25,8,-92),hindpaw_L=(-27,8,101),tail_06=tail[6],head=(0,285,-140),ear_L=(-39,343,-111)); end.update({k[:-1]+"R":(-v[0],v[1],v[2]) for k,v in list(end.items()) if k.endswith("_L")})
-o=np.load(S+"skeleton.npz"); names=[str(n) for n in o["names"]]; par=o["par"].tolist(); P=np.array([pos[n] for n in names],float); idx={n:i for i,n in enumerate(names)}
+o=np.load(__import__("os").environ["CAT_SRC"]+"/skeleton.npz"); names=[str(n) for n in o["names"]]; par=o["par"].tolist(); P=np.array([pos[n] for n in names],float); idx={n:i for i,n in enumerate(names)}
 follow=dict(root=None,spine_01="spine_02",spine_02="spine_03",spine_03="neck",neck="head"); 
 for s in "LR": follow.update({f"foreleg_shoulder_{s}":f"foreleg_upper_{s}",f"foreleg_upper_{s}":f"foreleg_lower_{s}",f"foreleg_lower_{s}":f"forepaw_{s}",f"hindleg_hip_{s}":f"hindleg_upper_{s}",f"hindleg_upper_{s}":f"hindleg_lower_{s}",f"hindleg_lower_{s}":f"hindpaw_{s}"})
 for i in range(1,6): follow[f"tail_0{i}"]=f"tail_0{i+1}"

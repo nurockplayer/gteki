@@ -6,7 +6,7 @@ d=open(src,"rb").read(); n=struct.unpack("<I",d[12:16])[0]; j=json.loads(d[20:20
 p=j["meshes"][0]["primitives"][0]; a=j["accessors"][p["attributes"]["POSITION"]]; v=j["bufferViews"][a["bufferView"]]; o=v.get("byteOffset",0)+a.get("byteOffset",0)
 assert not p.get("targets") and "byteStride" not in v; P=np.frombuffer(bytes(b[o:o+a["count"]*12]),"<f4").reshape(-1,3).astype(float)*1000
 ss=lambda lo,hi,x:(lambda t:t*t*(3-2*t))(np.clip((x-lo)/(np.asarray(hi)-lo),0,1)); X,Y,Z=np.abs(P[:,0]),P[:,1],P[:,2]
-A=np.load(__import__("os").environ["CAT_WORK"]+"/mouth.npy"); lz=np.interp(X,A[:,0],A[:,1])-2.2
+A=np.load(__import__("os").environ["CAT_SRC"]+"/mouth.npy"); lz=np.interp(X,A[:,0],A[:,1])-2.2
 U=np.interp(X,[0,2.4,5.7,8,9.3,10.4,13.5,15,17.2,22],[250.6,250.6,249.4,248.3,248.,246.9,247.,247.2,247.4,249.2])
 low=1-ss(U-.1,U+.5,Y); wh=(X>14)&(Z<lz+.2)                       # whisker cards beside the chin stay
 xo=19+np.clip(246-Y,0,12)*.75; side=1-ss(xo*.42,xo,X); back=1-ss(-138,-108,Z)

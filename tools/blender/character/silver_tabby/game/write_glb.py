@@ -12,7 +12,7 @@ def add(a,typ,ct,target=None,norm=False,mm=False):
     if mm: b=a.reshape(len(a),-1); d["min"]=[float(x) for x in b.min(0)]; d["max"]=[float(x) for x in b.max(0)]
     ac.append(d); return len(ac)-1
 at=dict(POSITION=add(((p+off)/1000).astype("<f4"),"VEC3",5126,34962,mm=True),NORMAL=add(n.astype("<f4"),"VEC3",5126,34962),TEXCOORD_0=add(uv.astype("<f4"),"VEC2",5126,34962),JOINTS_0=add(o.astype("u1"),"VEC4",5121,34962),WEIGHTS_0=add(q.astype("u1"),"VEC4",5121,34962,norm=True)); ind=add(i.astype("<u2"),"SCALAR",5123,34963)
-bd=bind.copy(); bd[:,:3,3]=(bd[:,:3,3]+off)/1000; ib=add(np.linalg.inv(bd).transpose(0,2,1).astype("<f4"),"MAT4",5126); im=io.BytesIO(); Image.open(S+"coat.png").convert("RGB").resize((1024,1024),Image.LANCZOS).save(im,"JPEG",quality=90,subsampling=0,optimize=True); B_+=b"\0"*(-len(B_)%4); bv.append(dict(buffer=0,byteOffset=len(B_),byteLength=len(im.getvalue()))); img=len(bv)-1; B_+=im.getvalue()
+bd=bind.copy(); bd[:,:3,3]=(bd[:,:3,3]+off)/1000; ib=add(np.linalg.inv(bd).transpose(0,2,1).astype("<f4"),"MAT4",5126); im=io.BytesIO(); Image.open(__import__("os").environ["CAT_SRC"]+"/coat.png").convert("RGB").resize((1024,1024),Image.LANCZOS).save(im,"JPEG",quality=90,subsampling=0,optimize=True); B_+=b"\0"*(-len(B_)%4); bv.append(dict(buffer=0,byteOffset=len(B_),byteLength=len(im.getvalue()))); img=len(bv)-1; B_+=im.getvalue()
 nodes=[]; lo=[bd[k] if par[k]<0 else np.linalg.inv(bd[par[k]])@bd[k] for k in range(30)]
 for k in range(30):
     d=dict(name=names[k],translation=[float(x) for x in lo[k][:3,3]],rotation=[float(x) for x in Ro.from_matrix(lo[k][:3,:3]).as_quat()]); ch=[c for c in range(30) if par[c]==k]
