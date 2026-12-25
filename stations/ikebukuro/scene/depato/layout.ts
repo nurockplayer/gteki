@@ -490,7 +490,9 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
       geometry: [a.position, b.position], paid: false, crossesFareBoundary: false, wheelchair: mode === "walk" || mode === "elevator", steps: mode === "escalator" || mode === "stairs",
       hours: null, closed: false, verification: fullStore ? "verified" : "geometry_only", geometryEvidence: mode === "elevator" && plan.input.tobuLift ? { ...evidence, method: `Public restaurant lift access: ${plan.input.tobuLift.source}; preview stops are illustrative` } : evidence, accessEvidence: fullStore ? access : null,
       ...(authoredSource ? { attributes: { deferredScene: true } } :
-        mode === "escalator" && odakyuOrKeio ? { attributes: { authoredStairwell: true } } : {}) });
+        // Sunshine City cuts its own floor and ceiling openings, including the stairs to 10F.
+        (mode === "escalator" || mode === "stairs") && (odakyuOrKeio || store.id.startsWith("sunshine-city-"))
+          ? { attributes: { authoredStairwell: true } } : {}) });
   };
   const halls = (level: string, bank: typeof plan.stair, suffix = "") => {
     const { x, from, to } = bank;

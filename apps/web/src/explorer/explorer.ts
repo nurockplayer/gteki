@@ -2083,7 +2083,7 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
+        tier: this.quality, recipe, replayCompatibleMeshes: this.replayCompatibleMeshes(station.key),
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -2202,6 +2202,10 @@ export class Explorer {
     this.phase = "ready";
     this.compass?.sync();
     return true;
+  }
+
+  private replayCompatibleMeshes(key: string): boolean {
+    return ((key === "shinjuku" || key === "ikebukuro") && this.previewNext) || this.astraSkin;
   }
 
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
@@ -2587,7 +2591,8 @@ export class Explorer {
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
-      this.framedFill,
+      // Use the tighter level fit in the short band above a phone route sheet.
+      this.framedFill ?? (sheetOpen && this.framedPts === this.routablePts ? 0.78 : undefined),
       OVERVIEW_OFFSET,
     );
     this.orbit.target.copy(pose.target);

@@ -3253,7 +3253,9 @@ export class App {
     this.endExitWalk();
     const { loaded } = this.s;
     const end = this.s.origin?.kind === "poi" ? this.s.origin.poi.id : null;
-    const walk = this.previewPoi && [end, this.s.destination?.id].includes(this.previewPoi) ? this.offeredWalk() : null;
+    // Ikebukuro's platform links (including the rally) request the illustrated paid-area walk directly.
+    const platform = loaded?.key === "ikebukuro" && this.s.destination?.category === "platform";
+    const walk = platform || (this.previewPoi && [end, this.s.destination?.id].includes(this.previewPoi)) ? this.offeredWalk() : null;
     this.onPreview = walk !== null;
     const { origin, destination } = walk ?? this.s;
     const { router = null, bundle = null } = (walk ? this.preview : loaded && { router: this.s.router, bundle: loaded.bundle }) ?? {};

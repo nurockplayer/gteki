@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import fs from "node:fs";
 import path from "node:path";
-import { createRouter } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE } from "@gteki/navigation";
 import { createSearchIndex } from "@gteki/search";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { afterEach, expect, it, vi } from "vitest";
@@ -12,6 +12,8 @@ import ikbPois from "../../../../stations/ikebukuro/gteki/pois.json" with { type
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
 import { previewBundle as ikebukuroPreview } from "../../../../stations/ikebukuro/gteki/scene.ts";
 import { previewBundle } from "../../../../stations/shinjuku/gteki/scene.ts";
+import { decodeRecipe } from "../explorer/cutRecipe.ts";
+import { stairwellWells, wellsSha256 } from "../explorer/stairwellCut.ts";
 import { publicBundle } from "../publicBundle.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { nextRequested } from "../next.ts";
@@ -209,4 +211,37 @@ it("keeps a preview link routable only with a public source, by its evidence", a
   expect(count("elevator")).toBeGreaterThan(0);
   // Authored walks, on the street, in the stores and in the JR paid area, name no source.
   expect(count("walk")).toBe(0);
+});
+
+it("Ikebukuro replays both baked tiers over the default walk's extra meshes", async () => {
+  const { Explorer } = await vi.importActual<typeof import("../explorer/explorer.ts")>("../explorer/explorer.ts");
+  const explorer = Object.assign(Object.create(Explorer.prototype), { previewNext: true, astraSkin: false });
+  const guide = await ikebukuroPreview(ikebukuro), router = createRouter(guide);
+  const wells = stairwellWells(guide, e => e.attributes?.deferredScene !== true && router.isTraversable(e, DEFAULT_PROFILE));
+  for (const tier of ["high", "low"]) {
+    const file = path.join(import.meta.dirname, `../../../../stations/ikebukuro/scene/stairwell-cut.${tier}.b64.txt`);
+    const recipe = decodeRecipe(new Uint8Array(Buffer.from(fs.readFileSync(file, "utf8"), "base64")));
+    expect(wellsSha256(wells)).toBe(recipe.wellsSha256);
+  }
+  expect(explorer.replayCompatibleMeshes("ikebukuro")).toBe(true);
+  explorer.previewNext = false;
+  expect(explorer.replayCompatibleMeshes("ikebukuro")).toBe(false);
+});
+
+it.each(["ja", "en"] as const)("Ikebukuro offers the marked platform 6 trip from the rally and avatar (%s)", async lang => {
+  const guide = await ikebukuroPreview(ikebukuro);
+  const { app, mark, explorer } = await open("ikebukuro", ikebukuro, guide, "jr-central-gate-1", "jr-platform-6", lang);
+  const check = () => {
+    expect(app.s.route?.ok).toBe(true);
+    expect(app.s.route.nodeIds.at(-1)).toBe("jr-platform-6");
+    expect(app.ui.sheet.querySelector(".card.route").textContent).toContain(mark);
+  };
+  check();
+  const hit = app.s.search.search(lang === "ja" ? "JY13" : "Platform 6", { lang, limit: 8 })
+    .find((h: { poi: { id: string } }) => h.poi.id === "jr-platform-6");
+  app.setDestination(hit.poi);
+  explorer.avatarEnu = guide.nodes.find(n => n.id === "g_jr_c1")!.position;
+  app.originFromAvatar();
+  expect(app.s.origin.kind).toBe("node");
+  check();
 });
