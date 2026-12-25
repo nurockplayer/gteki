@@ -22,7 +22,7 @@ import { wireIkebukuroFilmGrade } from "./film-grade-wiring.ts";
 import { BAY_PLATE_M, bayPlateLabels, paintBayPlate, paintShutter, SHUTTER_HOOD, SHUTTER_SLAT_M } from "../../shared/shuttered-bay.ts";
 import { buildShopStrip } from "./kit_shop_strip.ts";
 import { LANDMARK_FACADE, LANDMARK_SIGN } from "./landmark-style.ts";
-import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
+import { buildObservatoryArcade, observatoryArcadeBundle, observatoryArcadePlan, observatoryHall, observatoryLanding, sunshineGrade as grade, sunshinePoint as point } from "./sunshine-observatory-arcade.ts";
 import { buildFountainPlaza, fountainPlazaBundle, fountainPlazaShell } from "./sunshine-fountain-plaza.ts";
 import { buildSunshinePassage, passageCut } from "./sunshine-passage.ts";
 import { buildAlpaWay } from "./sunshine-alpa.ts";
@@ -125,6 +125,7 @@ export function sunshineLayouts() {
         ({ from: fromLevel, to, x: aisleX + dx, z: to === "60F" ? observatoryLanding.z : from + 18, label: { ja, en }, source })),
       ...(roof && { roof: { level: "10F", edgeX: aisleX + 6, label: { ja: `RF ${roof.label.ja}`, en: `RF ${roof.label.en}` } } }),
       circulation: { aisleX, from, to: from + 12 },
+      ...(site.id === "sunshine-city-60" && { passage: { level: "B1", ...observatoryHall } }),
       retailBounds: { left: aisleX - 11, right: aisleX + 11, front: from - 12, back: from + 28 },
       entrances: [{ level: "1F", point: [...doorPoint(site, 0)], outsideNode: site.id, inward: [-site.outward[0], -site.outward[1]] }],
     });
