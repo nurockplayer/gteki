@@ -300,6 +300,7 @@ export class RailRideDemo {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.root.remove();
-    if (this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();
+    // Restoring the ride button on arrival would send the next walking keys to that button.
+    if (this.stage !== "arrived" && this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();
   }
 }
