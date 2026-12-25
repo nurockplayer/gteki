@@ -1,0 +1,238 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>店舖入口盲標 · GTEki</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#142d41;font:16px/1.55 system-ui,"PingFang TC",sans-serif;overflow-wrap:anywhere}
+header{background:#112e44;color:#fff;padding:16px 3%;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2,p{margin:0}h1{font-size:1.23rem}h2{font-size:1.06rem}small,.hint{color:#506377;font-size:.88rem}
+header small{color:#a6e6dd;letter-spacing:.07em}main{max-width:1680px;margin:auto;padding:18px 3%}
+section,aside{background:white;border:1px solid #d6dfe5;border-radius:14px;padding:16px;min-width:0}
+#start{max-width:740px;margin:4vh auto;padding:clamp(16px,4vw,34px);display:grid;gap:18px}
+#work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+[hidden]{display:none!important}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stack{display:grid;gap:12px}.between{justify-content:space-between}
+label{display:block}button,input,select{font:inherit;max-width:100%;accent-color:#00675c}
+input:not([type=checkbox]),select{width:100%;display:block;border:1px solid #b8c7d1;border-radius:8px;padding:8px;background:#fff;color:inherit}
+button,input::file-selector-button{cursor:pointer;font:inherit;font-weight:550;color:#18364c;background:#fff;border:1px solid #b8c7d1;border-radius:8px;min-height:42px;padding:7px 12px}
+button:enabled:hover{background:#edf7f5;border-color:#048477}button.primary:enabled{color:white;background:#00675c;border-color:#00675c}
+button:disabled{color:#86939c;background:#f2f5f7;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ea9b2e}
+#viewport{overflow:auto;max-height:66vh;background:#dee6eb;border-radius:8px;border:1px solid #bccad3}
+#sheet{position:relative;margin:auto;cursor:crosshair}#image{background:white;display:block;width:100%;user-select:none}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+path,polyline,circle{vector-effect:non-scaling-stroke;stroke-width:2.5;stroke-linejoin:round;fill-rule:evenodd}
+path{stroke:#00665b;stroke-width:5;stroke-linecap:round}path.active{stroke:#164fc0}circle.end{stroke:#164fc0}
+polyline{fill:#ff9c20;fill-opacity:.18;stroke:#bd4a00}circle{fill:white;stroke:#bd4a00}
+#progress,#summary{font-variant-numeric:tabular-nums;font-weight:600}#count{color:#00675c}
+#status{color:#9a300d;background:#fff0e7;padding:10px;border-radius:8px;margin:0 auto 12px}#status:empty{display:none}
+.check{display:flex;align-items:flex-start;gap:9px;font-size:.94rem}.check input{flex:none;width:20px;height:20px;margin:2px 0}
+hr{border:none;border-top:1px solid #d6dfe5;width:100%;margin:2px 0}.coord{width:6.8em}
+@media(max-width:860px){#work{grid-template-columns:minmax(0,1fr)}#viewport{max-height:48vh}main{padding:10px}section,aside{padding:12px}header small{font-size:.77rem}}
+</style>
+</head>
+<body>
+<header><h1>GTEki　店舖入口盲標</h1><small>離線 · 僅限圖面像素</small></header>
+<main>
+<div role="alert" id="status"></div>
+<section id="start">
+<h2>從原圖開始</h2>
+<p>只用獲准擷取幾何的樓層圖。請先標完所有店舖入口，再看偵測結果。這個頁面不載入模型預測、不上傳、不自動儲存。</p>
+<label>樓層清單　<small>ocr.json</small><input id="manifest" type="file" accept=".json"></label>
+<label>原始圖檔　<small>PNG</small><input id="png" type="file" accept="image/png"></label>
+<label>接續草稿　<small>選填，僅接受本圖的 entrance-draft.json</small><input id="draft" type="file" accept=".json"></label>
+<button class="primary" id="open">核對圖檔並開始</button>
+</section>
+<div id="work" hidden>
+<section class="stack">
+<div class="row between"><h2 id="summary"></h2><div class="row"><button id="minus" aria-label="縮小">−</button><button id="fit">符合寬度</button><button id="plus" aria-label="放大">＋</button></div></div>
+<div class="row between"><span id="progress"></span><span id="pointer" class="hint"></span></div>
+<div id="viewport"><div id="sheet"><img id="image" draggable="false" alt="原始樓層圖"><svg id="draw" aria-label="入口中心線"></svg></div></div>
+<div class="row"><button id="cancel">取消繪製</button><button id="undo">復原操作</button></div>
+<p class="hint">沿牆線中心依次點選開口兩端，第二點即完成。每個開口各標一次，斜向也可。可放大並捲動，或輸入原圖像素座標。</p>
+<div class="row"><label class="coord">X<input id="x" type="number" min="0" step="1"></label><label class="coord">Y<input id="y" type="number" min="0" step="1"></label><button id="add">加入座標</button></div>
+<small id="credit"></small>
+</section>
+<aside class="stack">
+<div class="row between"><h2>已標入口</h2><span id="count"></span></div>
+<label>選取入口<select id="list"></select></label>
+<div id="measure" class="hint"></div>
+<div class="row"><button id="redraw">重畫</button><button id="remove">刪除</button></div>
+<p class="hint">藍色為選取的開口。標記所有清楚可辨的店舖入口，包括同店多門。勿標車站出口、電梯或共用走道。</p>
+<hr>
+<label>標註版本<input id="edition" type="text" value="v1" maxlength="100"></label>
+<button id="save">下載草稿</button>
+<label class="check"><input type="checkbox" id="complete">已逐區核對，標完圖上所有可辨識的店舖入口。</label>
+<label class="check"><input type="checkbox" id="blind">我在標註前及過程中都沒看過這張圖的模型結果。</label>
+<button id="final" class="primary">匯出盲標定稿</button>
+<button id="control">匯出非盲對照</button>
+<p class="hint" id="notice" role="status">離開前請先下載。草稿不計分，非盲對照會獨立標示。所有結果禁止用於導航。</p>
+</aside>
+</div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const requireThat = (ok,message) => { if (!ok) throw Error(message) };
+const text = v => typeof v==='string' && v.trim();
+const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+const parse = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+const flags = {geometry_status:'UNVERIFIED',navigation_use:'NOT_FOR_ROUTING',routable:false};
+let binding, width, height, entrances=[], selected=-1, points=[], editing=false, scale=1, historySteps=[];
+function error(message) { $('status').textContent=message; if(message) $('status').scrollIntoView({block:'nearest'}) }
+function keys(obj,names) { return obj && Object.keys(obj).sort().join('|')===names.split(' ').sort().join('|') }
+function point(p) { return Array.isArray(p) && p.length===2 && p.every(Number.isInteger) && p[0]>=0 && p[0]<=width && p[1]>=0 && p[1]<=height }
+function validate(list) {
+  const ids=new Set(), segments=new Set();
+  for(const e of list) {
+    requireThat(keys(e,'id a b') && text(e.id) && point(e.a) && point(e.b) && String(e.a)!==String(e.b),'請用圖內兩個不同的端點標記入口。');
+    const key=[String(e.a),String(e.b)].sort().join('/');
+    requireThat(!ids.has(e.id) && !segments.has(key),'編號或入口線段重複，請取消後重新選點。');
+    ids.add(e.id); segments.add(key);
+  }
+}
+// Keep the encoded raster orientation, even when the PNG contains an EXIF rotation.
+function raster(buf) {
+  const view=new DataView(buf), bytes=new Uint8Array(buf);
+  requireThat(buf.byteLength>=33 && view.getUint32(16)===width && view.getUint32(20)===height && !bytes[28],
+    '需要尺寸相符的非交錯 PNG。');
+  const parts=[bytes.subarray(0,8)];
+  for(let at=8;at+12<=buf.byteLength;) {
+    const end=at+12+view.getUint32(at);
+    requireThat(end<=buf.byteLength,'PNG 區塊不完整。');
+    const type=String.fromCharCode(...bytes.subarray(at+4,at+8));
+    if(['IHDR','PLTE','tRNS','IDAT','IEND'].includes(type)) parts.push(bytes.subarray(at,end));
+    if(type==='IEND') return new Blob(parts,{type:'image/png'});
+    at=end;
+  }
+  throw Error('PNG 檔案不完整。');
+}
+$('open').onclick=async()=>{
+  error('');
+  const [mf,pf,df]=['manifest','png','draft'].map(id=>$(id).files[0]);
+  for(const input of document.querySelectorAll('#start input, #open')) input.disabled=true;
+  try {
+    requireThat(mf && pf,'請選擇 ocr.json 和原圖。');
+    const bytes=await mf.arrayBuffer(), m=parse(bytes), p=m.plan;
+    requireThat(text(m.floorId) && /^\s*[^\s:][^:]*:.*\S/s.test(m.floorId) && p?.usage==='geometry' &&
+      [p.file,p.source,p.credit,p.license].every(text) && [p.width,p.height].every(n=>Number.isInteger(n)&&n>0) &&
+      p.width*p.height<=40000000 && keys(m,m.directory?'floorId plan directory':'floorId plan') &&
+      keys(p,'file source credit license usage width height sha256'),'需要允許幾何用途的 ocr.json，最大 4,000 萬像素。');
+    width=p.width; height=p.height;
+    const buf=await pf.arrayBuffer(), head=new Uint8Array(buf,0,8);
+    requireThat(String(head)==='137,80,78,71,13,10,26,10' && await sha(buf)===p.sha256,'PNG 格式或 SHA-256 與清單不符。');
+    binding={format:'floor-entrances-truth/1',floorId:m.floorId,manifestSha256:await sha(bytes),planSha256:p.sha256,...flags};
+    const draft=df && parse(await df.arrayBuffer());
+    if(df) {
+      requireThat(keys(draft,Object.keys(binding).join(' ')+' status edition entrances attested') && draft.status==='draft' &&
+        Object.entries(binding).every(([k,v])=>draft[k]===v) && draft.attested===null && text(draft.edition) && Array.isArray(draft.entrances),
+        '僅接受同一份清單和原圖的草稿。');
+      validate(draft.entrances);
+    }
+    const image=$('image'), url=URL.createObjectURL(raster(buf));
+    image.src=url;
+    try { await image.decode() } finally { URL.revokeObjectURL(url) }
+    requireThat(image.naturalWidth===width && image.naturalHeight===height,'圖面尺寸不符。');
+    entrances=draft?.entrances??[]; selected=entrances.length-1; $('edition').value=draft?.edition??'v1';
+    $('summary').textContent=m.floorId+'　'+width+' × '+height;
+    $('credit').textContent=[p.credit,p.license,p.source].join(' · ');
+    $('draw').setAttribute('viewBox',[0,0,width,height].join(' '));
+    $('x').max=width; $('y').max=height;
+    $('complete').checked=$('blind').checked=false;
+    $('start').hidden=true; $('work').hidden=false; render();
+  } catch(e) {
+    error(e instanceof SyntaxError?'清單或草稿不是有效的 JSON。':e.message);
+    for(const input of document.querySelectorAll('#start input, #open')) input.disabled=false;
+  }
+};
+function buttons() {
+  const open=points.length>0 || editing;
+  for(const id of ['redraw','remove','list']) $(id).disabled=open || selected<0;
+  $('cancel').disabled=!open; $('undo').disabled=open || !historySteps.length;
+  $('save').disabled=open || !text($('edition').value);
+  const incomplete=$('save').disabled || !$('complete').checked;
+  $('control').disabled=incomplete || $('blind').checked;
+  $('final').disabled=incomplete || !$('blind').checked;
+  $('complete').disabled=$('blind').disabled=open;
+}
+function render(changed=false) {
+  if(changed) {
+    $('complete').checked=$('blind').checked=false;
+    $('notice').textContent='標註已修改，請記得下載草稿。';
+  }
+  error('');
+  $('count').textContent=entrances.length+' 處';
+  const span=e=>Math.hypot(e.a[0]-e.b[0],e.a[1]-e.b[1]).toFixed(1)+' px';
+  $('list').replaceChildren(...entrances.map((e,i)=>new Option(e.id+'　寬 '+span(e),i)));
+  $('list').selectedIndex=selected;
+  const e=entrances[selected];
+  $('measure').textContent=e?'端點 ('+e.a.join(', ')+')　→　('+e.b.join(', ')+')':'尚無標註';
+  $('progress').textContent=(editing?'重畫 '+e.id:'新增入口')+'　·　'+(points.length?'選取另一端　起點 ('+points[0].join(', ')+')':'選取第一個端點');
+  $('sheet').style.width=(scale*100)+'%';
+  const svg=$('draw');
+  svg.replaceChildren();
+  function add(tag,props) {
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(props)) el.setAttribute(key,value);
+    svg.append(el);
+  }
+  const r=4*width/$('sheet').getBoundingClientRect().width;
+  entrances.forEach(({a,b},i)=>{
+    if(i===selected && editing) return;
+    add('path',{d:'M'+a+'L'+b,class:i===selected?'active':''});
+    if(i===selected) for(const [cx,cy] of [a,b]) add('circle',{cx,cy,r,class:'end'});
+  });
+  if(points.length) add('circle',{cx:points[0][0],cy:points[0][1],r});
+  buttons();
+}
+function append(p) {
+  if(!point(p)) return error('請輸入圖面範圍內的整數座標。');
+  if(!points.length) { points=[p];render(true);return }
+  const next=entrances.slice(), index=editing?selected:next.length;
+  let n=1;
+  while(next.some(e=>e.id==='E'+n)) n++;
+  next[index]={id:editing?entrances[selected].id:'E'+n,a:points[0],b:p};
+  commit(next,index);
+}
+function xy(e) {
+  const r=$('sheet').getBoundingClientRect();
+  return [Math.round((e.clientX-r.left)*width/r.width),Math.round((e.clientY-r.top)*height/r.height)];
+}
+$('sheet').onclick=e=>append(xy(e));
+$('sheet').onpointermove=e=>$('pointer').textContent=xy(e).join(', ')+' px';
+$('add').onclick=()=>append([$('x').valueAsNumber,$('y').valueAsNumber]);
+$('list').onchange=()=>{selected=$('list').selectedIndex;render()};
+$('plus').onclick=()=>{scale=Math.min(16,scale*1.5);render()};
+$('minus').onclick=()=>{scale=Math.max(.25,scale/1.5);render()};
+$('fit').onclick=()=>{scale=1;render()};
+$('redraw').onclick=()=>{editing=true;render(true)};
+$('cancel').onclick=()=>{editing=false;points=[];render(true)};
+function commit(next,index) {
+  try { validate(next) } catch(e) { error(e.message);return }
+  historySteps.push([entrances,selected]);
+  entrances=next; selected=index; points=[]; editing=false; render(true);
+}
+$('undo').onclick=()=>{[entrances,selected]=historySteps.pop(); render(true)};
+$('remove').onclick=()=>commit(entrances.filter((_,i)=>i!==selected),Math.min(selected,entrances.length-2));
+$('edition').oninput=()=>render(true);
+for(const id of ['blind','complete']) $(id).oninput=buttons;
+function save(status) {
+  const data={...binding,status,edition:$('edition').value.trim(),entrances,
+    attested:status==='draft'?null:{complete:true,blind:status==='final'}};
+  const a=document.createElement('a');
+  a.download=status==='draft'?'entrance-draft.json':status==='final'?'entrance-truth.json':'entrance-control.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
+  a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  $('notice').textContent='已要求下載 '+a.download+'，請確認檔案已保存。';
+}
+$('save').onclick=()=>save('draft');
+$('final').onclick=()=>save('final');
+$('control').onclick=()=>save('control');
+</script>
+</body>
+</html>

@@ -20,7 +20,12 @@ const UNIT_TEST = /^(apps\/[^/]+\/src|packages\/[^/]+\/src|stations|tools|tests\
 const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/field/shinjuku-route.md", "docs/assets/img/"];
 
 // The grand Shinjuku page. No other page imports it, so its own spec is all it needs; ci-scope.test.mjs holds that true.
-export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "apps/web/public/grand/", "tests/e2e/specs/44-grand.spec.ts"];
+export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "tests/e2e/specs/44-grand.spec.ts"];
+const isGrand = (file) => GRAND.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+const GRAND_SHARED = ["apps/web/src/ui/grandReturn.ts", "apps/web/src/ui/app.ts"];
+
+// The Store floors spec and the store directory code it drives (#2383).
+const STORE_ATLAS = ["tests/e2e/specs/35-store-atlas.spec.ts", "apps/web/src/explorer/storeAtlas", "apps/web/src/ui/storeAtlasPanel"];
 
 const under = (prefixes) => (file) => prefixes.some((prefix) => file.startsWith(prefix));
 const needsNoBrowser = (file) => (under(NO_BROWSER)(file) || UNIT_TEST.test(file)) && !under(BROWSER_DOCS)(file);
@@ -38,7 +43,7 @@ export function decideScope({ event, base, draft, fork, labels, files, changedFi
   const all = (test) => known && names.every(test);
   const nothing = { full: false, golden: false, ikebukuro: false, shinjuku: false, grand: false };
   if (all(needsNoBrowser)) return nothing;
-  if (all((file) => needsNoBrowser(file) || under(GRAND)(file))) return { ...nothing, grand: true };
+  if (all((file) => needsNoBrowser(file) || isGrand(file))) return { ...nothing, grand: true };
   // A fork's token may not re-run a workflow, so a fork cannot catch up later.
   const full = !draft || fork || labels.includes(FULL_LABEL);
   return {
@@ -46,8 +51,15 @@ export function decideScope({ event, base, draft, fork, labels, files, changedFi
     golden: true,
     ikebukuro: !all(under(["stations/shinjuku/"])),
     shinjuku: !all(under(["stations/ikebukuro/gteki/"])),
-    grand: names.some((file) => under(GRAND)(file) && !UNIT_TEST.test(file)) || (full && !known),
+    grand: names.some((file) => GRAND_SHARED.includes(file) || (isGrand(file) && !UNIT_TEST.test(file))) || (full && !known),
   };
+}
+
+/** Whether the full set includes the Store floors spec. Only a PR to main may skip it because of its files, as in decideScope. */
+export function runsStoreAtlas({ event, base, files, changedFiles }) {
+  if (event !== "pull_request" || base !== "main" || files === null || files.length === 0 || files.length !== changedFiles) return true;
+  return files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean)
+    .some((file) => under(STORE_ATLAS)(file) && !UNIT_TEST.test(file));
 }
 
 /** The commit status for a finished run; `results` maps each job id to its `needs.<id>.result`. */
@@ -92,7 +104,7 @@ function scope() {
       console.log(`::warning::could not read the pull request, running everything (gh exit ${error.status})`);
     }
   }
-  const decided = decideScope(input);
+  const decided = { ...decideScope(input), storeAtlas: runsStoreAtlas(input) };
   console.log(decided);
   fs.appendFileSync(process.env.GITHUB_OUTPUT, Object.entries(decided).map(([key, value]) => `${key}=${value}\n`).join(""));
   if (event === "pull_request" && !fork) post({ state: "pending", description: decided.golden && !decided.full ? DRAFT : WAITING });

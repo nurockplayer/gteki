@@ -13,7 +13,7 @@ A separate page. It shares station data and commuter GLBs with the Explorer, and
 - `city.ts` builds the district from `department-stores.json`, `surface.json` and `survey-city.json`; `blocks.ts` merges their outlines.
 - `store.ts` generates every floor in `depato-floors.json` inside the outline in `depato-rollout.json`. `themes.ts` has each store's colours.
 - `ride.ts` is the in-train scene. The Ikebukuro ride ends at `index.html?station=ikebukuro&via=grand`, which offers a link back.
-- `tokyo.ts` joins an illustrative Chūō platform, concourse, dome and front to `apps/web/public/grand/tokyo-b1.glb`, the PLATEAU basement.
+- `tokyo.ts` joins an illustrative Chūō platform, concourse, dome and front to `public/grand/tokyo-b1.glb`, the PLATEAU basement.
 - `main.ts` runs worlds, boarding, the guide, the panel and input. `window.grand` is the hook for checks.
 - Tests: `plan.test.ts` (tracks, gates, store doors, boarding), `worlds.test.ts` (every store floor, Tokyo, basement).
 

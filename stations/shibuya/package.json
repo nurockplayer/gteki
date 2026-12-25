@@ -1,0 +1,17 @@
+{
+  "name": "@gteki/station-shibuya",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "tsx pipeline/data.ts"
+  },
+  "dependencies": {
+    "@gteki/scene-api": "workspace:*",
+    "@gteki/schema": "workspace:*",
+    "three": "^0.186.1"
+  },
+  "devDependencies": {
+    "@types/three": "^0.186.0"
+  }
+}

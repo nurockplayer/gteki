@@ -2,12 +2,20 @@ import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 
 export type Finish = "paint" | "alloy" | "lit" | "glass" | "asphalt";
-export type Place = "shinjuku" | "ikebukuro";
+export type Place = "shinjuku" | "ikebukuro" | "tokyo" | "shibuya";
+/** The stations the rally game is played in. */
+export type HubPlace = "shinjuku" | "ikebukuro";
+/** Stations drawn in the kit's warm daylight. Shinjuku keeps its evening look. */
+export const daytime = (station: Place) => station !== "shinjuku";
 export interface Platform {
   station: Place;
   width: number;
   length: number;
   number: number;
+  /** Cars in the train; the default is the short set the rally uses. */
+  cars?: number;
+  /** Trains on both edges: the caller adds the second one with its own gates, so the fixed glass is left out. */
+  twin?: boolean;
 }
 
 const noise = `
@@ -152,7 +160,7 @@ export class Kit {
     readonly indoor = false,
   ) {}
   get day() {
-    return this.spec.station === "ikebukuro";
+    return daytime(this.spec.station);
   }
   get half() {
     return this.spec.width / 2;
@@ -277,7 +285,7 @@ export function pavement(
       textureMatrix: { value: new T.Matrix4() },
       tDiffuse: { value: null },
       edge: { value: spec.width / 2 },
-      day: { value: spec.station === "ikebukuro" ? 1 : 0 },
+      day: { value: daytime(spec.station) ? 1 : 0 },
     },
     vertexShader: `
       uniform mat4 textureMatrix;

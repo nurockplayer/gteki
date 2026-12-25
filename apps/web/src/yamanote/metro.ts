@@ -262,7 +262,7 @@ function signs(b: Kit) {
 }
 
 export function metro(spec: Platform) {
-  const home = metroLines[spec.station];
+  const home = metroLines[spec.station === "ikebukuro" ? "ikebukuro" : "shinjuku"];
   const service = new MetroService(home),
     root = new T.Group(),
     b = new Kit(spec, true);

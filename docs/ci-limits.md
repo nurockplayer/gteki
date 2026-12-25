@@ -1,12 +1,13 @@
 # CI and review limits
 
-What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Last checked 2026-10-22; browser jobs updated 2026-12-24 JST.
+What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Review-bot limits last checked 2026-10-22; browser jobs updated 2026-12-24 JST; required checks and merge rules read from GitHub 2026-12-25 JST.
 
 ## Rules for every PR
 
 - **At most 100 changed files per PR** (Owner rule, #6). CodeRabbit skips anything larger, so split big work into stacked PRs. Check before opening or pushing: `git diff --name-only origin/main...HEAD | wc -l`. #61 is grandfathered.
 - **Push once, when the PR is ready.** Each push to an open PR costs a CodeRabbit review event (see below). Squash local fix-ups into one push.
-- **Required checks on `main`:** `test` and `root-test`. Branch protection is not strict, so a PR does not have to be up to date with `main`; the merge lead test-merges on current `main` instead.
+- **Run `pnpm prepush` before pushing.** In a few seconds it finds a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
+- **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Since 2026-12-25 16:40 JST a PR no longer has to be up to date with `main` to merge, only free of conflicts (Owner decision).
 - **Merge with `gh pr merge N --merge --match-head-commit <sha>`**, so an unreviewed push cannot slip in.
 
 ## GitHub checks
@@ -14,19 +15,20 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
-| `root-test` | `root-test.yml` | every PR; push to `main` | 20 min | yes | frozen install, workspace typecheck, default vitest (`*.heavy.test.ts` excluded) |
-| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | no | see "Which browser jobs run" |
+| `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest with four workers on an Arm runner (`*.heavy.test.ts` excluded) |
+| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
 
+- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 5`. A new workflow needs both.
 - **Heavy suites never run in CI.** `*.heavy.test.ts` (Shinjuku fare replay, Ikebukuro walker replay, ray BVH) run locally in an OrbStack box via `pnpm test:heavy:box`.
 - **A PR opened before a workflow existed has no run of it.** Push or merge `main` into the branch to trigger it; a required check that never reports blocks the merge.
 - **`e2e-smoke` runs WebGL on SwiftShader (software GL, about 7 fps).**
   - Under `CI=1` the desktop project uses 960×600, which puts the explorer on its low-quality path, and records no video.
   - Guided walks run flow-only (`GTEKI_GUIDE_FLOW_ONLY=1`): no screenshots or image statistics inside the walk loop (#118). Screenshots under SwiftShader time out at 15 s.
   - Arrival, distance and visual checks belong to GPU runs (local Brave/WebKit), not CI.
-  - It becomes a required check after a week without flakes from the #118 merge (#76, check about 2026-10-29).
+  - Its result reaches the PR as the required status `e2e-full`.
 
 ## Which browser jobs run
 
@@ -40,15 +42,16 @@ The account has 20 concurrent GitHub jobs, and the full browser set takes 19 job
 | Draft PR with the label `full-ci` | everything |
 | Ready PR: when it is marked ready, and on every push | everything |
 | PR to `main` whose files are all on the list below, draft or ready | nothing |
-| PR to `main` that only touches the grand Shinjuku page, besides files that need no browser job | `grand`, a short spec of that page |
+| PR to `main` that only touches the grand Shinjuku page, besides files that need no browser job | `grand`, the dedicated browser spec |
 | PR to `main` that only touches `stations/ikebukuro/gteki/` or only `stations/shinjuku/` | as above, without the other station's golden cameras and journey |
 | Draft PR from a fork | everything, because a fork's token cannot start the full set later |
 
 - **Files that need no browser job:** `docs/`, `.claude/`, `LICENSES/`, `tools/gis/`, `stations/shinjuku/test/`, `stations/ikebukuro/test/`, and `*.test.ts` or `*.test.mjs` files that Vitest runs.
-- **The grand page** is `apps/web/grand.html`, `apps/web/src/grand/`, `apps/web/public/grand/` and its spec. When a PR changes one of them along with other files, `grand` runs beside the usual jobs, on a draft too. Its link on `index.html` and its entry in `vite.config.ts` count as the main site.
+- **The grand page** is `apps/web/grand.html`, `apps/web/src/grand/`, and `tests/e2e/specs/44-grand.spec.ts`. When a PR changes one of them along with other files, `grand` runs beside the usual jobs, on a draft too. Changes to either shared file (`apps/web/src/ui/grandReturn.ts` or `apps/web/src/ui/app.ts`) also run `grand` alongside the usual jobs, including the full set on ready PRs and `full-ci` drafts. Its link on `index.html` and its entry in `vite.config.ts` count as the main site.
 - **Only a PR to `main` skips jobs because of its files.** `e2e-full` belongs to the commit, so a skip that was right for another base would stay green after a retarget to `main`. With any other base, a ready PR or a `full-ci` draft runs everything.
 - **Not on the list:** `REUSE.toml` (read by the site build) and, although under `docs/`, `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
 - An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
+- **Store floors (`35-store-atlas.spec.ts`, phone)** is a step of `e2e-smoke (walk-hud)`. It runs daily and by hand. In the full set of a PR to `main` it runs only when the PR changes that spec or the store directory code (`apps/web/src/explorer/storeAtlas*`, `apps/web/src/ui/storeAtlasPanel*`, without unit tests), or when the file list is incomplete. With any other base it always runs in the full set.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
 **`e2e-full` says whether the full set this commit needs has passed.** It is a commit status on every PR head:

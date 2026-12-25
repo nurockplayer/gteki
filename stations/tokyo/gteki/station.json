@@ -1,0 +1,661 @@
+{
+ "schema": "gteki.station/0.1",
+ "station": {
+  "id": "tokyo",
+  "names": [
+   {
+    "lang": "ja",
+    "text": "東京駅"
+   },
+   {
+    "lang": "en",
+    "text": "Tokyo Station"
+   }
+  ],
+  "identity": {
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東京"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "とうきょう"
+    },
+    {
+     "lang": "en",
+     "text": "Tokyo"
+    }
+   ]
+  },
+  "codes": [
+   {
+    "operatorId": "jr-east",
+    "code": "JY01"
+   }
+  ],
+  "operators": [
+   {
+    "id": "jr-east",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "JR東日本"
+     },
+     {
+      "lang": "en",
+      "text": "JR East"
+     }
+    ]
+   },
+   {
+    "id": "public",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "公共通路"
+     },
+     {
+      "lang": "en",
+      "text": "Public passages"
+     }
+    ]
+   }
+  ],
+  "origin": {
+   "lat": 35.6812,
+   "lon": 139.7671,
+   "hM": 0,
+   "datum": "JGD2011",
+   "crs": "EPSG:6697"
+  },
+  "frame": "ENU",
+  "datasetVersion": "tokyo-2026-12-25",
+  "generatedAt": "2026-12-25",
+  "synthetic": false
+ },
+ "sources": [
+  {
+   "id": "plateau-chuo-bldg-2025",
+   "title": "PLATEAU 2025 建築物モデル (bldg) 53394611・53394621 — 東京駅周辺",
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.mlit.go.jp/plateau/",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+   "modified": true,
+   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "datasetDate": "2025",
+   "sha256": {
+    "53394611-bldg.gml": "3448bec01ea015913fc2a5ac31e25831d667cd20d68e8d576d8627054d5c160e",
+    "53394621-bldg.gml": "7f51448a837b4851bb3f2067466225109840d3e1f7cab1e959273695f16cb791"
+   },
+   "notes": "Building shells and base heights, reprojected to a local ENU frame, triangulated and re-encoded. Facade, paving and window patterns are GTEki drawings, not source textures."
+  },
+  {
+   "id": "plateau-chuo-ubld-2025",
+   "title": "PLATEAU 中央区 2025 地下街モデル (ubld) 53394611 — 東京駅八重洲側 B1",
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.mlit.go.jp/plateau/",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+   "modified": true,
+   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "datasetDate": "2025",
+   "sha256": {
+    "53394611-ubld.gml": "8593fe799f8a37254981bbb4ab7cddea2743e9a01d32d8b077e1e2976b07b5af"
+   },
+   "notes": "Free B1 passages on the Yaesu side only. Shopfronts drawn on its walls are illustrative."
+  },
+  {
+   "id": "jreast-timetable-tokyo-2026-11",
+   "title": "東京駅 山手線 時刻表",
+   "publisher": "東日本旅客鉄道株式会社",
+   "url": "https://timetables.jreast.co.jp/2611/timetable/tt1039/1039120.html",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "東京駅 山手線 時刻表 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T05:20:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Track 4 inner loop (Ueno, Ikebukuro), track 5 outer loop (Shinagawa, Shibuya). Read as a search listing on 2026-12-25 JST; no times are used."
+  },
+  {
+   "id": "daimaru-tokyo-index",
+   "title": "大丸東京店 ブランド・売場検索",
+   "publisher": "株式会社大丸松坂屋百貨店",
+   "url": "https://brand.dmdepart.jp/search?shop_nm=2",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "大丸東京店 ブランド・売場検索 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "567 index rows by floor. The index mixes brands, counters and services, so it is not a count of shops."
+  },
+  {
+   "id": "tokyo-ichibangai-shops",
+   "title": "東京駅一番街 ショップ一覧",
+   "publisher": "東京ステーション開発株式会社",
+   "url": "https://www.tokyoeki-1bangai.co.jp/shop/",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "東京駅一番街 ショップ一覧 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T04:48:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "126 listings."
+  },
+  {
+   "id": "kitte-marunouchi-floors",
+   "title": "KITTE丸の内 フロアガイド",
+   "publisher": "日本郵便株式会社",
+   "url": "https://marunouchi.jp-kitte.jp/shop/floor/floor-1f.jsp",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "KITTE丸の内 フロアガイド (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T04:48:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "81 listings, B1 to 6F."
+  },
+  {
+   "id": "marunouchi-com",
+   "title": "丸の内ドットコム ビル別ショップ一覧",
+   "publisher": "三菱地所株式会社",
+   "url": "https://www.marunouchi.com/building/",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "丸の内ドットコム ビル別ショップ一覧 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T04:48:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "453 listings in nine buildings."
+  },
+  {
+   "id": "tokyo-midtown-yaesu-shops",
+   "title": "東京ミッドタウン八重洲 ショップ＆レストラン",
+   "publisher": "東京ミッドタウンマネジメント株式会社",
+   "url": "https://www.yaesu.tokyo-midtown.com/shop-restaurant/",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "東京ミッドタウン八重洲 ショップ＆レストラン (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T04:48:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "56 listings."
+  },
+  {
+   "id": "gteki-tokyo-notes",
+   "title": "GTEki drawing notes",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "GTEki-authored notes",
+    "url": "https://github.com/nurockplayer/gteki"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-25"
+  }
+ ],
+ "floors": [
+  {
+   "id": "b1",
+   "operatorId": "public",
+   "sourceLabels": [
+    {
+     "operatorId": "public",
+     "label": "B1",
+     "sourceId": "plateau-chuo-ubld-2025"
+    }
+   ],
+   "ordinal": -1,
+   "intermediate": false,
+   "elevationM": -2,
+   "elevationSource": "source-derived",
+   "renderElevationM": -2,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "地下1階"
+    },
+    {
+     "lang": "en",
+     "text": "B1"
+    }
+   ]
+  },
+  {
+   "id": "street",
+   "operatorId": "public",
+   "sourceLabels": [
+    {
+     "operatorId": "public",
+     "label": "1F",
+     "sourceId": "gteki-tokyo-notes"
+    }
+   ],
+   "ordinal": 0,
+   "intermediate": false,
+   "elevationM": null,
+   "elevationSource": "unknown",
+   "renderElevationM": 3.4,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "1階"
+    },
+    {
+     "lang": "en",
+     "text": "1F"
+    }
+   ]
+  },
+  {
+   "id": "platform",
+   "operatorId": "jr-east",
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "2F",
+     "sourceId": "gteki-tokyo-notes"
+    }
+   ],
+   "ordinal": 1,
+   "intermediate": false,
+   "elevationM": null,
+   "elevationSource": "symbolic",
+   "renderElevationM": 9.2,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "山手線ホーム"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote platforms"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "summary": [
+   {
+    "lang": "ja",
+    "text": "建物の外形と八重洲側の地下1階はPLATEAUを加工。1階通路・改札・階段・ホーム・店舗の配置は未測量のイメージで、経路案内には使いません。店名と階は各施設の公式ページの記載（未検証）です。"
+   },
+   {
+    "lang": "en",
+    "text": "Building shells and the Yaesu-side B1 come from PLATEAU. Ground-floor passages, gates, stairs, platforms and shop positions are illustrative and unsurveyed, and are never used for routes. Shop names and floors are as each building's own page prints them, unverified."
+   }
+  ],
+  "areas": [
+   {
+    "id": "b1-yaesu",
+    "floorId": "b1",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "八重洲側 地下1階"
+     },
+     {
+      "lang": "en",
+      "text": "Yaesu-side B1"
+     }
+    ],
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ]
+   },
+   {
+    "id": "ground",
+    "floorId": "street",
+    "status": "unverified",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "1階 改札内外"
+     },
+     {
+      "lang": "en",
+      "text": "Ground floor"
+     }
+    ],
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ]
+   },
+   {
+    "id": "yamanote",
+    "floorId": "platform",
+    "status": "unverified",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "山手線 4・5番線"
+     },
+     {
+      "lang": "en",
+      "text": "Yamanote tracks 4 and 5"
+     }
+    ],
+    "sourceIds": [
+     "jreast-timetable-tokyo-2026-11"
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "id": "routes",
+    "floorId": "street",
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "駅全体"
+     },
+     {
+      "lang": "en",
+      "text": "The whole station"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "歩行経路は未検証です。案内は出ません。"
+     },
+     {
+      "lang": "en",
+      "text": "No walking route is verified, so no guidance is given."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査または公開の歩行空間データ"
+     },
+     {
+      "lang": "en",
+      "text": "A field walk, or an open pedestrian network"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "gransta",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "グランスタ・八重洲地下街"
+     },
+     {
+      "lang": "en",
+      "text": "GRANSTA and Yaesu Underground Mall"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "店舗一覧は各サイトの利用条件により公開版に載せていません。"
+     },
+     {
+      "lang": "en",
+      "text": "Their shop lists are left out of the public version because of their site terms."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "施設の許諾"
+     },
+     {
+      "lang": "en",
+      "text": "Permission from the operators"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "nihombashi",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "日本橋髙島屋・日本橋三越"
+     },
+     {
+      "lang": "en",
+      "text": "Nihombashi Takashimaya and Mitsukoshi"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "公式ページを読めず、売場一覧がありません。"
+     },
+     {
+      "lang": "en",
+      "text": "Their official pages could not be read, so there is no directory."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "公式フロアガイドの確認"
+     },
+     {
+      "lang": "en",
+      "text": "Read the official floor guides"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "shop-positions",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "すべての店舗"
+     },
+     {
+      "lang": "en",
+      "text": "Every shop"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "店舗の位置はどの公開ページにもありません。並びはイメージです。"
+     },
+     {
+      "lang": "en",
+      "text": "No public page gives shop positions, so every arrangement is illustrative."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査"
+     },
+     {
+      "lang": "en",
+      "text": "A field survey"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "nijubashi",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "二重橋スクエア"
+     },
+     {
+      "lang": "en",
+      "text": "Nijubashi Square"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "建物が取得範囲の外です。店舗一覧のみ。"
+     },
+     {
+      "lang": "en",
+      "text": "The building is outside the loaded tiles. Directory only."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "PLATEAU 53394610 の追加"
+     },
+     {
+      "lang": "en",
+      "text": "Add PLATEAU tile 53394610"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   }
+  ],
+  "freshness": "2026-12-25"
+ },
+ "spawnNodeIds": [
+  "plaza",
+  "west-c",
+  "platform-5",
+  "platform-4",
+  "yaesu-central",
+  "b1-ichibangai"
+ ],
+ "spawnHeadings": {
+  "plaza": 107,
+  "west-c": 107,
+  "platform-4": 197,
+  "platform-5": 17,
+  "yaesu-central": 107,
+  "b1-ichibangai": 197
+ },
+ "assets": [
+  {
+   "id": "tokyo-city",
+   "uri": "assets/city.glb",
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual+collision",
+   "sourceIds": [
+    "plateau-chuo-bldg-2025"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py: CityGML LOD2 shells within 620 m, triangulated, with per-building seeds in vertex colour",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "建物の外形を軽くまとめたもの"
+    },
+    {
+     "lang": "en",
+     "text": "Building shells, simplified"
+    }
+   ]
+  },
+  {
+   "id": "tokyo-under",
+   "uri": "assets/under.glb",
+   "format": "glb",
+   "floorIds": [
+    "b1",
+    "street"
+   ],
+   "role": "visual+collision",
+   "sourceIds": [
+    "plateau-chuo-ubld-2025",
+    "plateau-chuo-bldg-2025"
+   ],
+   "files": [
+    "assets/ground.png"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py: tools/gis tokyo-b1 rooms reprojected, plus terrain interpolated from building bases and a distance-to-building picture",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "地下通路と、建物の足元の高さから推定した地面"
+    },
+    {
+     "lang": "en",
+     "text": "The underground passages, and ground estimated from building bases"
+    }
+   ]
+  }
+ ],
+ "dataFiles": [
+  {
+   "id": "city",
+   "path": "data/city.json",
+   "sourceIds": [
+    "plateau-chuo-bldg-2025",
+    "plateau-chuo-ubld-2025"
+   ],
+   "modified": true,
+   "derivation": "stations/shared/plateau-city/build.py: store outlines, street doors, tree spots, straight wall runs"
+  },
+  {
+   "id": "directory",
+   "path": "data/directory.json",
+   "sourceIds": [
+    "daimaru-tokyo-index",
+    "tokyo-ichibangai-shops",
+    "kitte-marunouchi-floors",
+    "marunouchi-com",
+    "tokyo-midtown-yaesu-shops"
+   ],
+   "modified": true,
+   "derivation": "stations/tokyo/pipeline/data.ts: names, floors and categories only, regrouped by floor"
+  }
+ ]
+}

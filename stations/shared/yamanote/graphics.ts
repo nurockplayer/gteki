@@ -27,9 +27,18 @@ const white = "#f6fcff",
   green = "#82c737",
   dark = "#101723";
 export const nameOf = (k: Pick<Kit, "day" | "spec">) =>
-  k.day
+  k.spec.station === "tokyo"
+    ? (["東 京", "とうきょう", "Tokyo", "01", jyDirection(k.spec).previous, jyDirection(k.spec).next] as const)
+    : k.spec.station === "shibuya"
+    ? (["渋 谷", "しぶや", "Shibuya", "20", jyDirection(k.spec).previous, jyDirection(k.spec).next] as const)
+    : k.day
     ? (["池 袋", "いけぶくろ", "Ikebukuro", "13", "大塚", "目白"] as const)
     : (["新 宿", "しんじゅく", "Shinjuku", "17", jyDirection(k.spec).previous, jyDirection(k.spec).next] as const);
+
+const exitGate = (k: Kit) =>
+  k.spec.station === "tokyo" ? (["中央通路", "Central Passage"] as const)
+    : k.spec.station === "shibuya" ? (["ハチ公改札", "Hachiko Gate"] as const)
+    : k.day ? (["中央改札", "Central Gate"] as const) : (["西改札", "West Gate"] as const);
 
 export function nameplate(k: Kit, x: number, y: number, z: number, rot = 0, w = 2.42) {
   const [ja, kana, en, num, last, next] = nameOf(k);
@@ -85,12 +94,13 @@ export function overhead(k: Kit, x: number, z: number, roof: number, exit: boole
         ink(g, "出口", 205, 86, 96, dark);
         ink(g, "Exit", 210, 183, 49, dark);
         rect(g, 480, 14, 3, 209, "#53461c");
-        ink(g, k.day ? "中央改札" : "西改札", 735, 86, 77, dark, "center");
-        ink(g, k.day ? "Central Gate" : "West Gate", 735, 181, 44, dark, "center");
+        ink(g, exitGate(k)[0], 735, 86, 77, dark, "center");
+        ink(g, exitGate(k)[1], 735, 181, 44, dark, "center");
       } else {
         rect(g, 0, 0, 1000, 254, "#0c1722");
         rect(g, 0, 0, 208, 254, green);
-        ink(g, String(k.spec.number), 104, 133, 162, "#101921", "center", 195, 800);
+        // Shibuya's face numbers have no source yet, so its boards show the loop only.
+        ink(g, k.spec.station === "shibuya" ? "JY" : String(k.spec.number), 104, 133, 162, "#101921", "center", 195, 800);
         ink(g, "山手線", 239, 64, 77, white);
         ink(g, jyDirection(k.spec).loop, 560, 61, 43, green);
         ink(g, jyDirection(k.spec).ja + "方面", 238, 150, 55, white);

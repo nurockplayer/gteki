@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hasGameContext, homeHref, landingFor, landingHref } from "./stationLinks.ts";
+import { hasGameContext, homeHref, landingFor, landingHref, stationHref } from "./stationLinks.ts";
 
 const q = (search: string) => new URLSearchParams(search);
 
@@ -45,6 +45,13 @@ describe("first-screen landings", () => {
     for (const href of [landingHref("shinjuku", "ja", true), landingHref("ikebukuro", "en", false)]) {
       expect(landingFor(q(href.slice(1)))).not.toBeNull();
     }
+  });
+
+  it("links a station without a landing to its own opening, with the same options", () => {
+    expect(stationHref("tokyo", "ja", false)).toBe("?station=tokyo&lang=ja");
+    expect(stationHref("shibuya", "en", true, "#stamps=13")).toBe("?station=shibuya&next=1&lang=en#stamps=13");
+    expect(stationHref("ikebukuro", "en", false)).toBe(landingHref("ikebukuro", "en", false));
+    expect(landingFor(q("station=tokyo&lang=ja"))).toBeNull();
   });
 
   it("sends home to the Explorer, never the rally", () => {

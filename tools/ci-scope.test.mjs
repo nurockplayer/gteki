@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT, GRAND, WAITING, decideScope, needsFullRun, pickRun, verdict } from "./ci-scope.mjs";
+import { DRAFT, GRAND, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
 
 const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true, grand: true };
 /** The full set on a PR to main that leaves the grand page alone. */
@@ -80,7 +80,7 @@ describe("which browser jobs run", () => {
   });
 
   it("runs only the grand page's spec when a PR touches nothing else, draft or ready", () => {
-    const files = ["apps/web/src/grand/city.ts", "apps/web/public/grand/a.glb", "docs/map/web-grand.md"];
+    const files = ["apps/web/src/grand/city.ts", "docs/map/web-grand.md"];
     expect(pr(files)).toEqual({ ...NOTHING, grand: true });
     expect(pr(files, { draft: true })).toEqual({ ...NOTHING, grand: true });
     expect(pr(["apps/web/src/grand/plan.test.ts"])).toEqual(NOTHING);
@@ -88,6 +88,20 @@ describe("which browser jobs run", () => {
     expect(pr([...files, APP], { draft: true })).toEqual({ ...GOLDEN_ONLY, grand: true });
     expect(pr([["apps/web/src/grand/main.ts", APP]])).toEqual(EVERYTHING);
     expect(pr(files, { base: "claude/feature" })).toEqual(EVERYTHING);
+  });
+
+  it.each(["apps/web/src/ui/grandReturn.ts", "apps/web/src/ui/app.ts"])("adds grand to the usual jobs for %s", (file) => {
+    expect(pr([file])).toEqual(EVERYTHING);
+    expect(pr([file], { draft: true })).toEqual({ ...GOLDEN_ONLY, grand: true });
+    expect(pr([file], { draft: true, fork: true })).toEqual(EVERYTHING);
+    expect(pr([["docs/old.ts", file]])).toEqual(EVERYTHING);
+  });
+
+  it("only treats the exact grand entry and spec as grand-only files", () => {
+    for (const file of ["apps/web/grand.html", "tests/e2e/specs/44-grand.spec.ts"]) {
+      expect(pr([file])).toEqual({ ...NOTHING, grand: true });
+      expect(pr([file + ".bak"])).toEqual(FULL);
+    }
   });
 
   it("may do so because no other page imports the grand page", () => {
@@ -106,6 +120,25 @@ describe("which browser jobs run", () => {
     expect(pr([])).toEqual(EVERYTHING);
     expect(pr(["docs/ci-limits.md"], { changedFiles: 3001 })).toEqual(EVERYTHING);
     expect(pr([], { files: null })).toEqual({ ...EVERYTHING, unreadable: true });
+  });
+});
+
+describe("whether a PR runs the Store floors spec (#2383)", () => {
+  const selected = (file, base = "main") => runsStoreAtlas({ event: "pull_request", base, files: [{ filename: file }], changedFiles: 1 });
+
+  it("does when it changes the spec or the store directory code", () => {
+    expect(selected("tests/e2e/specs/35-store-atlas.spec.ts")).toBe(true);
+    expect(selected("apps/web/src/explorer/storeAtlas.ts")).toBe(true);
+    expect(selected("apps/web/src/ui/storeAtlasPanel.ts")).toBe(true);
+  });
+
+  it("does not when it changes something else", () => {
+    expect(selected("docs/ci-limits.md")).toBe(false);
+    expect(selected("stations/ikebukuro/scene/sunshine.ts")).toBe(false);
+  });
+
+  it("does for any file on a PR to another branch, whose green would outlive a retarget to main", () => {
+    expect(selected("stations/ikebukuro/scene/sunshine.ts", "claude/feature")).toBe(true);
   });
 });
 

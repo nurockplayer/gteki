@@ -122,7 +122,7 @@ function pngSize(image: Buffer): Point {
 
 type Pair = Pick<Landmark, 'pixel' | 'en'>;
 interface Transform { a: number; b: number; tx: number; ty: number }
-const place = ({ a, b, tx, ty }: Transform, [x, y]: Point): Point => [a * x + b * y + tx, b * x - a * y + ty];
+export const place = ({ a, b, tx, ty }: Transform, [x, y]: Point): Point => [a * x + b * y + tx, b * x - a * y + ty];
 const centre = (points: Point[]): Point => [0, 1].map(axis => points.reduce((sum, point) => sum + point[axis], 0) / points.length) as Point;
 
 /** Least squares over all of these pairs, each with the same weight. */
@@ -156,7 +156,7 @@ function spread(points: Point[]) {
 const measure = (errors: number[]) => ({ rmsM: Math.sqrt(errors.reduce((sum, error) => sum + error * error, 0) / errors.length), maxM: Math.max(...errors) });
 
 /** Whether a pixel is on or within the convex hull of these points. */
-function hullOf(points: Point[]) {
+export function hullOf(points: Point[]) {
   /** Distance of c to the left of the line from a to b. */
   const left = (a: Point, b: Point, c: Point) => ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / gap(a, b);
   // A side of the hull has none of the points on its right.
@@ -206,8 +206,8 @@ function fitFloor({ landmarks, features }: Manifest) {
   };
 }
 
-/** Write registration.json to a new private directory. The station package and the plan are only read. */
-export async function floorRegister(stationDir: string, manifestPath: string) {
+/** Validate the source files and recompute the fit, including its independent checks. */
+export async function readRegistration(stationDir: string, manifestPath: string) {
   const report = await readStationReport(stationDir);
   const text = await readFile(manifestPath), manifest = readManifest(text.toString());
   if (manifest.stationId !== report.id) throw new Error(`stationId is ${manifest.stationId}, but this station-build output is ${report.id}`);
@@ -218,7 +218,7 @@ export async function floorRegister(stationDir: string, manifestPath: string) {
   if (width !== plan.width || height !== plan.height) throw new Error(`The plan image is ${width} x ${height} pixels, not ${plan.width} x ${plan.height}. It is never rescaled`);
 
   const { source, member, sourceSha256, license, credit, frame } = report;
-  const registration = {
+  return {
     schema: 'gteki.floor-registration/1',
     stationId: report.id, stationSha256: report.model.sha256, floorId: manifest.floorId, frame,
     stationSource: { source, member, sourceSha256, license, credit },
@@ -232,11 +232,16 @@ export async function floorRegister(stationDir: string, manifestPath: string) {
       'coordinates are [east, north] in metres in frame. They have no height and give no route, entrance or store position.',
     ],
   };
+}
+
+/** Write registration.json to a new private directory. The station package and the plan are only read. */
+export async function floorRegister(stationDir: string, manifestPath: string) {
+  const registration = await readRegistration(stationDir, manifestPath);
   const store = ensurePrivateStore();
   const parent = join(store, 'out', 'floor-register');
   await mkdir(parent, { recursive: true });
   await assertPathWithinStore(store, parent);
-  const output = await mkdtemp(join(parent, report.id + '-'));
+  const output = await mkdtemp(join(parent, registration.stationId + '-'));
   await writeJson(join(output, 'registration.json'), registration);
   const { stationId, floorId, status, reasons, toleranceM, fit, check: held, features = [] } = registration;
   return {
