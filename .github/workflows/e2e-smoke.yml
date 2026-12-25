@@ -167,7 +167,7 @@ jobs:
 
       - name: Search & route from the walk view, and the ticket gate notice (desktop + phone)
         if: matrix.group == 'ikebukuro-overview' && !cancelled()
-        timeout-minutes: 15
+        timeout-minutes: 25  # 12.6 min on one runner; another hit 15 with every finished test passing (#2389)
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
