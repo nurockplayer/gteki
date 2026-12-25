@@ -21,6 +21,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
 
+- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 5`. A new workflow needs both.
 - **Heavy suites never run in CI.** `*.heavy.test.ts` (Shinjuku fare replay, Ikebukuro walker replay, ray BVH) run locally in an OrbStack box via `pnpm test:heavy:box`.
 - **A PR opened before a workflow existed has no run of it.** Push or merge `main` into the branch to trigger it; a required check that never reports blocks the merge.
 - **`e2e-smoke` runs WebGL on SwiftShader (software GL, about 7 fps).**
