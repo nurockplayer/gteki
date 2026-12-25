@@ -241,7 +241,7 @@ it.each<[string, Line[][], string[], string[][]]>([
   ]],
   ['a whole line with other letters', [[KISSA, KOTORI], [at('喫茶コトソ', 100, 106)]], [], [['喫茶', 'tie', '1x 喫茶', '2x 喫茶コトソ'], ['コトリ', 'tie', '1x コトリ', '2x 喫茶コトソ']]],
   ['fragments that are clearly less sure and read other letters', [[at('喫茶コトソ', 100, 106, { confidence: 0.9 })], [KISSA, KOTORI]], [], [['喫茶コトソ', 'confidence', '1x 喫茶コトソ', '2x 喫茶', '2x コトリ']]],
-  ['a label of its own under a longer line', [[at('花屋リリー', 100, 100)], [KISSA]], [], [['花屋リリー', 'tie', '1x 花屋リリー', '2x 喫茶'], ['喫茶', 'tie', '1x 花屋リリー', '2x 喫茶']]],
+  ['a label of its own under a longer line', [[at('花屋リリー', 100, 100)], [KISSA]], [], [['喫茶', 'tie', '1x 花屋リリー', '2x 喫茶'], ['花屋リリー', 'tie', '1x 花屋リリー', '2x 喫茶']]],
 ])('says what decided about %s, with the readings on both sides', (_, passes, names, lines) => {
   expect(decided(passes, names)).toEqual(lines);
 });
