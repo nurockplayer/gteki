@@ -580,7 +580,8 @@ This also reads the plan enlarged 2 and 3 times and makes one list of all readin
 the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
 [readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
 
-- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- It is slower, most of all for a large plan, because the engine also reads every enlarged region. It starts only once
+  per run and reads the plan and those regions one after another.
 - Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
   declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
   `confidence` is no higher than that of the least sure piece.
