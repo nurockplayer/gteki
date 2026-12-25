@@ -69,7 +69,7 @@ it("draws a side wall at the surveyed edge all along a flight whose well guard i
     scene.root.traverseVisible((o) => {
       if (o instanceof THREE.Mesh && ["mat.wall", "mat.steel"].includes(o.material.name) && o.material.visible) drawn.push(o);
     });
-    const unguarded = scene.root.userData.stairwellProbeOnlyRailEdges as string[];
+    const unguarded = scene.root.userData.modelledStairwellRailEdges as string[];
     expect(unguarded).toContain("e:1cc1c57ea635401cac4ac6bf895feece");
     const open = new Set<string>();
     for (const id of unguarded) {

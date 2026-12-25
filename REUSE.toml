@@ -81,7 +81,7 @@ SPDX-License-Identifier = "CC-BY-4.0"
 # texture of the source model is in cat.glb.
 # The build script tools/blender/character/build_cat_fripouille.py stays Apache-2.0 code.
 [[annotations]]
-path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json", "assets/library/source/cat-fripouille/**"]
+path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json", "assets/library/source/cat-fripouille/**", "assets/library/source/silver-tabby/game/skeleton.npz"]
 precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"

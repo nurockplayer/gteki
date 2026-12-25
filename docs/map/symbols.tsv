@@ -2907,6 +2907,7 @@ LayoutSnapshot	type	stations/shinjuku/scene/layout-bake.ts
 fetchLayoutBake	function	stations/shinjuku/scene/layout-bake.ts
 layoutInputKey	function	stations/shinjuku/scene/layout-bake.ts
 readLayoutBake	function	stations/shinjuku/scene/layout-bake.ts
+trimFascias	function	stations/shinjuku/scene/layout-bake.ts
 decodeLayoutSnapshot	function	stations/shinjuku/scene/layout-codec.ts
 encodeLayoutSnapshot	function	stations/shinjuku/scene/layout-codec.ts
 GateLine	interface	stations/shinjuku/scene/layout.ts
@@ -2939,6 +2940,7 @@ clearSoffit	function	stations/shinjuku/scene/layout.ts
 cutStairwells	function	stations/shinjuku/scene/layout.ts
 cutWallsByVoids	function	stations/shinjuku/scene/layout.ts
 escalatorWallSurface	function	stations/shinjuku/scene/layout.ts
+fasciaWall	function	stations/shinjuku/scene/layout.ts
 liftDoorApproaches	function	stations/shinjuku/scene/layout.ts
 pointInRing	function	stations/shinjuku/scene/layout.ts
 pointInRings	function	stations/shinjuku/scene/layout.ts
@@ -3522,6 +3524,7 @@ xlsxRecords	function	tools/gis/src/csv-profile.ts
 BboxLocal	type	tools/gis/src/filters.ts
 assertBboxLocal	function	tools/gis/src/filters.ts
 parseBboxLocal	function	tools/gis/src/filters.ts
+floorEntrances	function	tools/gis/src/floor-entrances.ts
 Box	type	tools/gis/src/floor-landmarks-match.ts
 Grey	interface	tools/gis/src/floor-landmarks-match.ts
 Hit	interface	tools/gis/src/floor-landmarks-match.ts
@@ -3574,6 +3577,7 @@ Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
 visitRegion	function	tools/gis/src/floor-regions-shapes.ts
+detectRegions	function	tools/gis/src/floor-regions.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
 regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts

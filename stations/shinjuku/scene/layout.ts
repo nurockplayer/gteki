@@ -1763,6 +1763,13 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   }
 }
 
+/** The wall that bounds a fascia polygon. The layout bake leaves it out and calls this again on read. */
+export function fasciaWall({ rings, axis, offset }: NonNullable<Layout["shaftFascias"][number]["polygon"]>): WallSeg {
+  const points = rings.flat(), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const at = (x: number): XY => ({ x: axis.x * x - axis.y * offset, y: axis.y * x + axis.x * offset });
+  return { a: at(Math.min(...xs)), b: at(Math.max(...xs)), zMin: Math.min(...ys), zMax: Math.max(...ys), side: 1, kind: "wall" };
+}
+
 /** Union vertical finish panels in their own plane, retaining openings and
  * affine top/bottom edges. Physical wall lists never enter the result. */
 function compactShaftFascias(fascias: Layout["shaftFascias"], covered: WallSeg[] = []): Layout["shaftFascias"] {
@@ -1830,9 +1837,8 @@ function compactShaftFascias(fascias: Layout["shaftFascias"], covered: WallSeg[]
       const bottom = Math.min(...points.map((p) => p[1]!)), top = Math.max(...points.map((p) => p[1]!));
       const area = polygon.reduce((sum, ring) => sum + ring.slice(1).reduce((a, p, i) => a + ring[i]![0]! * p[1]! - p[0]! * ring[i]![1]!, 0), 0);
       if (max - min < 1e-6 || top - bottom < 1e-6 || Math.abs(area) < 1e-10) continue;
-      const at = (x: number): XY => ({ x: plane.u.x * x - plane.u.y * plane.offset, y: plane.u.y * x + plane.u.x * plane.offset });
-      out.push({ floorId: plane.floorId, wall: { a: at(min), b: at(max), zMin: bottom, zMax: top, side: 1, kind: "wall" },
-        polygon: { rings: polygon.map((r) => r.map(([x, y]) => ({ x: x!, y: y! }))), axis: plane.u, offset: plane.offset } });
+      const panel = { rings: polygon.map((r) => r.map(([x, y]) => ({ x: x!, y: y! }))), axis: plane.u, offset: plane.offset };
+      out.push({ floorId: plane.floorId, wall: fasciaWall(panel), polygon: panel });
     }
   }
   return out;
