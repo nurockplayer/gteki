@@ -99,7 +99,11 @@ function readReport(value: unknown, inputs: Inputs): Report {
     requireFields(line, reading, name);
     const { status, matches } = suggest(line.text, inputs.shops);
     requireExactly(line, {
-      ...reading, matches: ['every record of this scope with the name in the line, and no other', found => isDeepStrictEqual(found, matches)], status: exactly(status),
+      ...reading,
+      // In any order. No two of the expected records are equal, so a repeated one leaves another out.
+      matches: ['every record of this scope with the name in the line, and no other',
+        found => Array.isArray(found) && found.length === matches.length && matches.every(match => found.some(other => isDeepStrictEqual(other, match)))],
+      status: exactly(status),
     }, name, file);
   });
   requireDistinct(report.lines.map(({ id }) => id), file, 'id');
@@ -134,7 +138,7 @@ const inOrder = <Line extends { id: string; box: Box }>(lines: Line[]) => lines.
 
 function compare({ area, lines }: Truth, report: Report) {
   const labels = inOrder(lines).map(({ id, text, box, records }) => ({ id, text, box, records }));
-  const all = inOrder(report.lines).map(({ id, text, box, confidence, status, matches }) => ({ id, text, box, confidence, status, records: matches.map(({ recordIndex }) => recordIndex) }));
+  const all = inOrder(report.lines).map(({ id, text, box, confidence, status, matches }) => ({ id, text, box, confidence, status, records: matches.map(({ recordIndex }) => recordIndex).toSorted((a, b) => a - b) }));
   const readings = all.filter(({ box }) => inside(box, area));
   const touching = all.filter(({ box: [x, y, w, h] }) => x < area[0] + area[2] && x + w > area[0] && y < area[1] + area[3] && y + h > area[1]);
 

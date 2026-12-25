@@ -1526,6 +1526,7 @@ gteki:measure:gpu-fps	script	package.json
 gteki:plan:build	script	package.json
 gteki:plan:check	script	package.json
 gteki:scan:geometry	script	package.json
+gteki:scan:stairs	script	package.json
 gteki:test	script	package.json
 gteki:test:heavy	script	package.json
 gteki:test:heavy:box	script	package.json
@@ -1581,12 +1582,14 @@ COPLANAR_GAP_M	const	packages/godot/src/geometry-defects.ts
 CoplanarRow	interface	packages/godot/src/geometry-defects.ts
 DetachedRow	interface	packages/godot/src/geometry-defects.ts
 Exclusion	interface	packages/godot/src/geometry-defects.ts
+Exclusions	class	packages/godot/src/geometry-defects.ts
 LAYER_GAP_M	const	packages/godot/src/geometry-defects.ts
 MIN_OVERLAP_M2	const	packages/godot/src/geometry-defects.ts
 MeshRef	interface	packages/godot/src/geometry-defects.ts
 SOLID_THICKNESS_M	const	packages/godot/src/geometry-defects.ts
 STRUCTURE_SPAN_M	const	packages/godot/src/geometry-defects.ts
 ScanResult	interface	packages/godot/src/geometry-defects.ts
+Soup	class	packages/godot/src/geometry-defects.ts
 TOUCH_GAP_M	const	packages/godot/src/geometry-defects.ts
 Vec3	type	packages/godot/src/geometry-defects.ts
 scanGeometry	function	packages/godot/src/geometry-defects.ts
@@ -1722,6 +1725,17 @@ tagAoAtlases	function	packages/godot/src/scene-roles.ts
 tagLightmaps	function	packages/godot/src/scene-roles.ts
 tagSceneRoles	function	packages/godot/src/scene-roles.ts
 runSearch	function	packages/godot/src/search-query.ts
+BESIDE_M	const	packages/godot/src/stair-defects.ts
+CLEARANCE_REACH_M	const	packages/godot/src/stair-defects.ts
+Clearance	interface	packages/godot/src/stair-defects.ts
+FloorGapRow	interface	packages/godot/src/stair-defects.ts
+LANDING_M	const	packages/godot/src/stair-defects.ts
+ObstructionRow	interface	packages/godot/src/stair-defects.ts
+StairLine	interface	packages/godot/src/stair-defects.ts
+StairRow	type	packages/godot/src/stair-defects.ts
+StairScan	interface	packages/godot/src/stair-defects.ts
+VoidRow	interface	packages/godot/src/stair-defects.ts
+scanStairs	function	packages/godot/src/stair-defects.ts
 PUBLIC_STATIONS	const	packages/godot/src/stairwell-bake.ts
 NoPathCause	type	packages/navigation/src/explain.ts
 NoPathContext	interface	packages/navigation/src/explain.ts
@@ -4150,3 +4164,4 @@ manifestRows	function	tools/qa/capture-compare.mjs
 parseList	function	tools/qa/capture-compare.mjs
 buildScannedScene	function	tools/qa/geometry-scan.ts
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
+loadStairs	function	tools/qa/stair-scan.ts
