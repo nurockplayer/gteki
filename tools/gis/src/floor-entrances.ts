@@ -28,9 +28,9 @@ function openings(regions: Regions, { width,height,data }: Pixels) {
   for (const [index,shop] of regions.entries()) {
     if (shop.classification.kind !== 'shop') continue;
     const walls = new Map<string,Wall>();
-    // Traced exterior rings keep their interior on the right in screen coordinates.
-    shop.outer.forEach(([x,y],i) => {
-      const [u,v] = shop.outer[(i+1)%shop.outer.length];
+    // Outer and hole rings both keep the shop on the right in screen coordinates.
+    for (const ring of [shop.outer,...shop.holes]) ring.forEach(([x,y],i) => {
+      const [u,v] = ring[(i+1)%ring.length];
       const vertical = x===u, sign = Math.sign(vertical ? v-y : x-u);
       const edge = vertical ? x : y, step = sign*(vertical ? 1 : width);
       const a = vertical ? y : x, b = vertical ? v : u;
@@ -68,8 +68,15 @@ function openings(regions: Regions, { width,height,data }: Pixels) {
           if (owner[inside]!==index+1 || regions[owner[outside]-1]?.id!==passageId) clear=false;
           for (let n=low; n<low+thickness; n++) {
             const p = point(t,n);
-            if (dark(p) || (owner[p]!==index+1 && regions[owner[p]-1]?.id!==passageId &&
-              (owner[p] || Math.min(data[4*p],data[4*p+1],data[4*p+2])<245))) clear=false;
+            if (!owner[p]) {
+              if (Math.min(data[4*p],data[4*p+1],data[4*p+2])<245) clear=false;
+            } else if (owner[p]!==owner[inside] && owner[p]!==owner[outside]) clear=false;
+            else if (dark(p)) {
+              // A dark fill can extend into the gap. Ink restored to a region by the
+              // text mask must still match that side's fill before we count it as clear.
+              const side = owner[p]===owner[inside] ? inside : outside;
+              if ([0,1,2].some(c => Math.abs(data[4*p+c]-data[4*side+c])>16)) clear=false;
+            }
           }
         }
         if (!clear) continue;

@@ -22,14 +22,17 @@ afterAll(async () => {
   await rm(root, { recursive:true, force:true });
 });
 
-async function plan(gaps: [number,number][], other='通路', turn=false, reverse=false, shop='喫茶青空') {
+async function plan(gaps: [number,number][], other='通路', turn=false, reverse=false, shop='喫茶青空', variant='plain') {
   const dir = await mkdtemp(join(root,'plan-')), size = 240, image = new PNG({width:size,height:size});
   image.data.fill(255);
   // Horizontal 5px wall, then transpose and reflect the whole drawing, including the labels.
   for (let y=20; y<220; y++) for (let x=20; x<220; x++) {
     const v = reverse ? size-1-y : y, offset = 4*(turn ? x*size+v : v*size+x);
     const opening = gaps.some(([a,b]) => a<=x && x<b);
-    if (y<120) image.data[offset] = 135;
+    if (variant==='inside' && (x<40 || x>=200 || y<120 || y>=200)) image.data[offset] = 135;
+    else if (variant==='inside' && (x<45 || x>=195 || y>=195)) image.data.fill(36,offset,offset+3);
+    else if (y<120) image.data[offset] = 135;
+    else if (variant==='dark' && (y>=125 || opening)) image.data.set([104,108,115],offset);
     else if (y>=125 || opening) image.data[offset+2] = 150;
     else image.data.fill(36,offset,offset+3);
   }
@@ -76,4 +79,10 @@ it('does not invent a door on a solid wall, an unlined frontage, a narrow nick o
 it('does not connect a second shop, exit, courtyard or shop without directory evidence', async () => {
   for (const other of ['茶舗','出口','中庭']) expect((await plan([[60,90]],other)).entrances).toEqual([]);
   expect((await plan([[60,90]],'通路',false,false,'未知店名')).entrances).toEqual([]);
+});
+
+it.each(['dark','inside'])('recognizes an opening facing a %s passage', async variant => {
+  const data = await plan([[95,125]],'通路',false,false,'喫茶青空',variant);
+  expect(data.regions.map((r:any) => r.classification.reason)).toEqual(['directory','passage']);
+  expect(data.entrances.map((e:any) => e.box)).toEqual([[95,120,30,5]]);
 });

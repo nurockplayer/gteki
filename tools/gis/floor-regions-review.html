@@ -53,6 +53,7 @@ rect { stroke-dasharray:5 3; fill-opacity:.12 }
 .active { stroke:#024fde; stroke-width:3; fill:#126bff; fill-opacity:.15 }
 .opening { cursor:pointer; fill:#ffcb36; stroke:#693700; stroke-width:2; stroke-dasharray:none; fill-opacity:1; rx:3px }
 .opening:hover,.opening.focus { stroke:#003f9f; stroke-width:3; fill:#fff083 }
+#info .gap[aria-current=true] { background:#fff4cb; border-color:#004acb }
 #info .gap { border-left:4px solid #eaa820; padding-left:9px; font-size:.92rem; margin:10px 0 }
 path:hover,rect:hover { stroke:#122c91; stroke-width:3 }
 small,#count,footer { color:#546874; font-size:.88rem }
@@ -214,7 +215,7 @@ function draw(plan) {
     const rect = document.createElementNS(svg.namespaceURI,'rect');
     ['x','y','width','height'].forEach((key,i) => rect.setAttribute(key,e.box[i]));
     rect.classList.add('opening');
-    rect.onclick = () => select(index.regions.get(e.shopId),true);
+    rect.onclick = () => select(index.regions.get(e.shopId),true,e);
     svg.append(rect);
     e.shape = rect;
   }
@@ -249,7 +250,7 @@ function layers() {
   }
   for (const [item,shape] of shapes) shape.style.display = $(item.lineIds ? 'areas':'words').checked && inCategory(item) ? '' : 'none';
 }
-function detail(item) {
+function detail(item,opening) {
   const panel = $('info');
   panel.replaceChildren();
   if (!item) { add(panel,'p','目前沒有符合條件的項目。'); return; }
@@ -266,9 +267,10 @@ function detail(item) {
         const other = index.regions.get(kind==='shop' ? e.passageId : e.shopId);
         const block = add(panel,'div','');
         block.className = 'gap';
-        add(block,'strong','入口候選 · 寬 '+e.widthPx+' px');
+        block.setAttribute('aria-current',String(e===opening));
+        add(block,'strong',(e===opening?'選取入口':'入口候選')+' · 寬 '+e.widthPx+' px');
         add(block,'div','左上角 ('+e.box.slice(0,2).join(', ')+') · 兩側牆線 '+e.flanksPx.join(' / ')+' px');
-        add(block,'button','查看'+(kind==='shop'?'通道 ':'店舖 ')+other.id).onclick = () => select(other,true);
+        add(block,'button','查看'+(kind==='shop'?'通道 ':'店舖 ')+other.id).onclick = () => select(other,true,e);
       }
     }
     add(panel,'small','原始配對狀態　');
@@ -288,12 +290,12 @@ function detail(item) {
     add(panel,'button',nameOf(other)+' · '+percent(pair.coverage)).onclick = () => select(other,true);
   }
 }
-function select(item,reveal) {
+function select(item,reveal,opening) {
   if (reveal) {
     if (!inCategory(item)) category = '';
     $('kind').value = item.lineIds ? 'regions':'lines';
     if ($('filter').value && $('filter').value !== stateOf(item)) $('filter').value = '';
-    list(item);
+    list(item,opening);
     const row = $('items').querySelector('[aria-pressed=true]');
     if (row) $('items').scrollTop = row.offsetTop - $('items').firstElementChild.offsetTop;
     return;
@@ -302,10 +304,10 @@ function select(item,reveal) {
   const group = new Set(item ? [item,...linked(item)] : []);
   for (const [obj,shape] of shapes) shape.classList.toggle('active',group.has(obj));
   for (const row of $('items').children) row.setAttribute('aria-pressed',String(row.item === item));
-  for (const e of index.entrances) e.shape.classList.toggle('focus',group.has(index.regions.get(e.shopId)));
-  detail(item);
+  for (const e of index.entrances) e.shape.classList.toggle('focus',opening ? e===opening : group.has(index.regions.get(e.shopId)));
+  detail(item,opening);
 }
-function list(preferred) {
+function list(preferred,opening) {
   for (const b of $('classes').children) b.setAttribute('aria-pressed',String(b.className === category));
   layers();
   const matches = [...index[$('kind').value].values()].filter(inCategory).filter(i => !$('filter').value || stateOf(i) === $('filter').value);
@@ -324,7 +326,7 @@ function list(preferred) {
       view.scrollTo((box.x+box.width/2)*k-view.clientWidth/2,(box.y+box.height/2)*k-view.clientHeight/2);
     };
   }
-  select(matches.includes(preferred) ? preferred : matches[0],false);
+  select(matches.includes(preferred) ? preferred : matches[0],false,opening);
 }
 function scale(n) {
   zoom = Math.min(8,Math.max(1,n));
