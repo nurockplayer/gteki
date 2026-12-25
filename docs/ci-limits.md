@@ -14,7 +14,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
-| `root-test` | `root-test.yml` | every PR; push to `main` | 20 min per job | yes | passes when `checks` (typechecks, bake and drift checks) and all three `unit` parts (default vitest, `*.heavy.test.ts` excluded) pass |
+| `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, typechecks, bake and drift checks, default vitest with four workers on an Arm runner (`*.heavy.test.ts` excluded) |
 | browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | no | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
