@@ -570,9 +570,71 @@ Check every line against the plan. These limits showed in tests with synthetic p
 - No scan was measured. Expect noise, blur, skew and compression to cost letters.
 - An empty list only means that nothing was read.
 
+If small lettering is missing or names come out in pieces, add `--multiscale`, before or after the manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json --multiscale
+```
+
+This also reads the plan enlarged 2 and 3 times and makes one list of all readings. It is offline as well and writes
+the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
+[readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
+
+- It is slower, most of all for a large plan, because the engine also reads every enlarged region. It starts only once
+  per run and reads the plan and those regions one after another.
+- Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
+  declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
+  `confidence` is no higher than that of the least sure piece.
+- Where two scales read a whole name such as コトリ 本店 and only one splits it, the whole line stays, even if the
+  directory lists コトリ alone. The line is then plain `text`, and コトリ is not suggested for it. Signs of two
+  neighbouring labels, such as a wide gap or another label in between, still keep them apart.
+- This is not always right. Two labels can end up in one line, one name can stay in pieces, and a larger scale can
+  misread a letter. Check every line by hand, also the `suggested` ones.
+- `engine.name` ends with the scales that were read and `recomposed lines`, such as `1x/2x/3x, recomposed lines`.
+  Very large plans leave out 3x, or both larger scales.
+
 Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
 A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
 separately and use the registration below.
+
+#### Readings behind the lines
+
+`--multiscale` keeps what each scale read in `ocr-candidates.json`, in the same private directory as `ocr-report.json`.
+The report itself keeps its format, and `floor-ocr-score` needs only the report. The first fields are:
+
+```json
+{
+  "format": "floor-ocr-candidates/1", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false
+}
+```
+
+- `reportSha256` is the lowercase digest of the exact bytes of the report. A report that was edited or saved again no
+  longer belongs to the file.
+- `readings` lists every reading of every scale once: `scale` (1, 2 or 3), `text`, `box` in pixels of the original
+  image and `confidence` from 0 to 1. These are raw readings, not results. None has a status or a shop.
+- `decisions` has one entry for each line of the report: its `lineId`, a `reason` and `readingIndices`, which count from 0
+  in `readings` and include the readings that lost. A reading across two labels can be listed under both.
+
+| `reason` | Why the line reads as it does |
+| --- | --- |
+| `single` | There was only one reading |
+| `agreement` | Several scales read the same |
+| `confidence` | One reading was clearly surer |
+| `whole` | A whole line was kept instead of its fragments |
+| `directory` | Names of the declared scope supported it |
+| `joined` | It was put together from pieces |
+| `tie` | The readings disagree and none won, so the careful choice stays unresolved |
+
+The file is optional in step 2 of the review page. Choose it together with its report to see the other readings of a line.
+The page takes it only if the digest matches. Choosing a reading changes nothing but the text you are editing: the box
+stays, the line still waits for you to confirm it, and no shop is matched. Without the file the review works as before.
+
+- A letter that every scale misread has no correct candidate. Type what the plan shows.
+- All scales come from the same engine and the same pixels, so they can agree on a mistake. A `reason` is not a proof.
+- More readings do not make every plan better. Measure yours as described below.
+- The file has no local paths, but it holds the words of a private plan. Keep it outside Git and do not upload it. The
+  page reads it in the browser tab only.
 
 ### Measuring how well a plan was read
 
@@ -587,7 +649,8 @@ The order of the steps matters, because a person who has seen the readings tends
    digest of this file binds everything below, so any later change to it makes the annotation and the report useless.
 2. Open the [annotation page](floor-ocr-truth.html) from your disk and choose `ocr.json`, the PNG and, if the manifest
    names one, `directory.json`. Draw one box around each printed line and type what is printed there. Work from
-   the plan alone. Never copy from an `ocr-report.json` or a `reviewed-text.json`, which starts from the readings.
+   the plan alone. Never copy from an `ocr-report.json`, an `ocr-candidates.json` or a `reviewed-text.json`, which
+   starts from the readings.
 3. Mark all legible lines of the plan, or choose one rectangle as the area and mark all of them there. An area
    without any text is valid. A name that is printed in two places is two lines, and a name on two rows is two lines.
 4. For a shop, choose its record or, where the plan leaves it open, all records you would accept. A shop that is
@@ -639,6 +702,83 @@ for letter. Everything else ignores width, case and spaces, as `floor-ocr` does 
 - Mistakes of the person who marked the plan count as mistakes of the engine. Check surprising rows on the plan and note
   them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
   them, so a person who has not must mark the plan again.
+
+### Closed areas and the text in them
+
+`floor-regions` finds the closed areas of a floor plan without any seeds and lists which lines of its `ocr-report.json`
+are printed in each. It works offline on any host, starts no engine and changes none of its inputs. Run it after
+[`floor-ocr`](#floor-plan-text), with the same manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-regions /path/outside/repo/ocr.json /path/to/ocr-report.json
+```
+
+The command prints counts and `output`, a new private directory under `$GTEKI_GIS_STORE/out/floor-regions/` with
+one file, `region-candidates.json`. The same inputs always give the same bytes. The manifest rules are those of
+`floor-ocr`, so `usage` must be `"geometry"` and the PNG and the directory must match their SHA-256. The report is checked
+as in `floor-ocr-score`. A changed file or a report made for another manifest stops the command with 1 and writes nothing.
+As there, leave folders of your computer out of `source`, `credit` and `license`.
+
+```json
+{
+  "format": "floor-regions/1", "floorId": "example-metro:B1", "plan": {}, "directory": null,
+  "manifestSha256": "<SHA-256 of ocr.json>", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false,
+  "regions": [{ "id": "region-1", "outer": [[63, 63], [297, 63], [297, 257], [63, 257]], "holes": [], "area": 45396,
+    "status": "candidate", "lineIds": ["line-1"], "reasons": ["區域內只有一家店的名稱，僅為位置上的候選"] }],
+  "lines": [{ "id": "line-1", "text": "喫茶コトリ", "box": [110, 145, 140, 24], "confidence": 1, "status": "suggested", "matches": [],
+    "assignment": "candidate", "regions": [{ "regionId": "region-1", "coverage": 1 }], "reasons": ["店名印在這個區域內，僅為位置上的候選"] }]
+}
+```
+
+`plan`, `directory` and `matches` are shortened here. They repeat the report.
+
+**Coordinates.** `outer` and `holes` are rings of pixel edges of the original image: `[0, 0]` is the top left corner of the
+top left pixel, x runs right and y down. The last point joins the first without being repeated. Outer rings run clockwise on
+the screen and holes the other way. Nothing is smoothed, so a slope is a staircase of single pixels. `area` is exactly the
+number of pixels inside `outer` and outside `holes`. A region covers the visible inside of a cell, without its border.
+
+**Areas.** A region is a set of pixels joined by their sides, each within 8 of 255 levels of one colour in red, green and
+blue. This finds white rooms inside dark borders and neighbouring fills without borders. These are left out:
+
+- anything that reaches the edge of the image, or spans 90% of it in both directions, as a sheet inside a page frame does;
+- areas of less than 256 pixels, or with a mean width (twice the area by the length of all edges) of less than 8 pixels,
+  such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
+- thin dark lettering and its enclosed counters inside larger text boxes. A solid booth can lie entirely inside a label.
+
+The detector traces the outer and inner rings before filling holes. It measures shared walls with all room-sized openings
+excluded. A thin dark frame inside a longer caption can look exactly like a letter and is treated as ink. It restores lettering and fills specks of less than 64 pixels before measuring the region.
+Other holes, such as a staircase inside a shop, can be regions of their own.
+
+**Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes
+first, and less than 0.1 is not listed.
+
+| `assignment` of a line | Meaning |
+| --- | --- |
+| `candidate` | At least 0.8 of the box lies in one region and none of the doubts below applies |
+| `ambiguous` | It crosses regions or runs out of one, its name fits several records, the region may hold several shops, the shop may be in several regions, or the outline is in doubt |
+| `unassigned` | It is printed in no region |
+
+An outline is in doubt if the region surrounds others, as a passage does, if a tight frame lies around the text, or if its
+colour fades into the next region. A region is `ambiguous` if a shop name in it is, or if all of its lines are, `candidate`
+with other lines, and `unassigned` without any. All uncertain lines, regions and records stay listed.
+
+A `candidate` says where ink lies on the image, and nothing more. A line with `status` `text` stays plain text and never
+becomes a shop, several lines can name one region, and no region is a verified shop, a position in the station or a place
+to walk. Review the result by hand: open [floor-regions-review.html](floor-regions-review.html) from your disk and select
+the original PNG and `region-candidates.json`. Keep both outside Git, as they show a private plan.
+
+Limits, on synthetic plans only. No real plan was measured:
+
+- A gap in a border joins the cell to what lies outside, even a gap of one pixel. Nothing is closed, so dashed and
+  dotted borders give no regions.
+- Neighbouring fills that differ by 8 levels or less become one region. Hatching, photos and strong compression noise break
+  up into areas that are too small.
+- A symbol or a letter that `floor-ocr` missed stays a hole. Ink that touches a border becomes a notch.
+- A label plate that is clearly larger than its text is a region of its own, and the text belongs to the plate. A name
+  printed beside its shop belongs to whatever lies under it.
+- The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
+  regions, or 500,000 corners in all, stop the command with an error.
 
 ### Floor plan registration
 
