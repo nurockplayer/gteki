@@ -29,7 +29,7 @@ Shop rows are facts only (OD-34). GRANSTA and Yaechika lists are private-only an
 
 ## Rides
 
-`apps/web/src/ui/railTravel.ts` holds one ride per pair of stations and the platform it arrives at. `ridePicker.ts` asks for the destination when a station has more than one ride. Shibuya's track numbers are not stated: no public source confirms them since the 2023 island change.
+`apps/web/src/ui/railRoutes.ts` (loaded on request, to keep the first page load within its 6 MB budget) holds one ride per pair of stations and the platform it arrives at. `ridePicker.ts` asks for the destination when a station has more than one ride. Shibuya's track numbers are not stated: no public source confirms them since the 2023 island change.
 
 ## Tests
 

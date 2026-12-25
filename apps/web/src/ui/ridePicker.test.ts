@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { openRidePicker } from "./ridePicker.ts";
-import { railRides } from "./railTravel.ts";
+import { railRides } from "./railRoutes.ts";
 
 // jsdom has no modal dialogs; the picker needs only these two.
 beforeAll(() => {

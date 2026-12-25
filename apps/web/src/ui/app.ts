@@ -40,7 +40,7 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel,
 import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { platformRide, railRides, type RailDemoLink } from "./railTravel.ts";
+import { hasRailRides, platformRide, type RailDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
@@ -69,7 +69,6 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
-import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
 
@@ -606,7 +605,10 @@ export class App {
     this.ui.feedbackBtn.addEventListener("click", () => {
       topMore.open = false;
       const language = this.feedbackLanguage();
-      openFeedback(language, (message) => buildFeedbackPayload(message, language, this.explorer, this.s.loaded?.bundle ?? null, this.s.entry?.key ?? null));
+      void import("./feedback.ts").then(({ buildFeedbackPayload, openFeedback }) => {
+        if (document.querySelector(".feedback-dialog")) return;
+        openFeedback(language, (message) => buildFeedbackPayload(message, language, this.explorer, this.s.loaded?.bundle ?? null, this.s.entry?.key ?? null));
+      }).catch((error: unknown) => this.toast(String(error), 5000));
     });
     actions.append(this.ui.coverageBtn, this.ui.langBtn, topMore);
     const syncTop = () => {
@@ -1131,7 +1133,7 @@ export class App {
       this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
       this.updateCrossingLink();
     }
-    this.ui.railBtn.hidden = this.railRides(entry.key).length === 0;
+    this.ui.railBtn.hidden = !hasRailRides(entry.key) || !this.s.entries.some(e => e.key !== entry.key && hasRailRides(e.key));
     const pois = this.s.loaded.bundle.pois;
     const from = pois.find((p) => p.id === fromId);
     const to = pois.find((p) => p.id === toId);
@@ -2315,15 +2317,14 @@ export class App {
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
-  /** Rides whose destination this build carries. */
-  private railRides(key: string): RailDemoLink[] { return railRides(key).filter(r => this.s.entries.some(e => e.key === r.to)); }
-
   /** "Ride train": straight aboard with one destination, otherwise ask where to. */
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
-    const from = this.s.entry?.key ?? "", rides = this.railRides(from);
-    if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
-    const { openRidePicker } = await import("./ridePicker.ts");
+    const from = this.s.entry?.key ?? "";
+    const [{ railRides }, { openRidePicker }] = await Promise.all([import("./railRoutes.ts"), import("./ridePicker.ts")]);
+    // Only rides whose destination this build carries.
+    const rides = railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
+    if (this.s.entry?.key === from && rides.length < 2) return void this.startRailRide(undefined, rides[0]);
     if (this.s.entry?.key !== from || !this.stationReady || this.root.querySelector(".ride-picker")) return;
     openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
   }

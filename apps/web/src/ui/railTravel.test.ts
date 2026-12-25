@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { platformRide, railDemoLink, railRides, railStationName } from "./railTravel.ts";
+import { railDemoLink, railRides } from "./railRoutes.ts";
+import { hasRailRides, platformRide, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
   it("keeps the two-way Saikyo ride as the first ride of Ikebukuro and Shinjuku", () => {
@@ -63,6 +64,9 @@ describe("four-station rides", () => {
     const arrivals = KEYS.flatMap(k => railRides(k)).filter(r => r.to === "tokyo" || r.to === "shibuya");
     expect(arrivals).toHaveLength(6);
     for (const r of arrivals) expect(graphs[r.to]!.nodes.some(n => n.id === r.arrivalNode), `${r.from} → ${r.to}: ${r.arrivalNode}`).toBe(true);
+  });
+  it("offers the button exactly where rides exist", () => {
+    for (const key of [...KEYS, "toei-oedo", "_synthetic-demo", ""]) expect(hasRailRides(key), key).toBe(railRides(key).length > 0);
   });
   it("prints no Shibuya track number and no journey time", () => {
     for (const r of KEYS.flatMap(k => railRides(k))) {
