@@ -875,6 +875,64 @@ absolute length difference for matched pairs only. Undefined ratios and means ar
 source pixels, so compare like resolutions. Nearby parallel openings can be confused. This measures
 geometry only and establishes neither shop identity nor permission to pass.
 
+### Reconstruct private shop spaces
+
+Run this on an authorized plan with its scoped directory and the matching OCR report. The command
+revalidates the image, listing and readings, then reruns classification and the entrance detector.
+It does not consume edited predictions or the blind labels. Only uniquely supported shops become
+spaces. Explicitly labelled passage floors provide context. An unlabelled unit, exit label or
+unresolved region stays in the evidence without becoming a store.
+
+```sh
+pnpm --dir tools/gis gis floor-shops /private/ocr.json /private/ocr-report.json /private/space.json --viewer
+```
+
+For a **local** inspection, give the exact floor ID and PNG digest from the manifest in `space.json`.
+These sample dimensions are fictional. Supply your own scale, elevations and source.
+
+```json
+{
+  "floorId": "example:2F",
+  "planSha256": "<64 lowercase hex digits>",
+  "baseM": 4.2,
+  "wallHeightM": 3.4,
+  "openingHeightM": 2.35,
+  "scaleMPerPx": 0.032,
+  "source": "Example measurements from the approved drawing"
+}
+```
+
+The upper left is (0, 0), right is +X and down is +Z. Heights are metres above the base except
+for `baseM` itself, the floor elevation. All openings must be lower than the wall. There is no
+default scale or automatic floor number to elevation conversion. The maximum plan dimension and
+absolute elevations must be within 10 km.
+
+For **station coordinates**, replace `scaleMPerPx` with both `stationDir` (a station-build output)
+and `registrationManifest` (the original floor-register input). Paths are relative to `space.json`.
+Supply the base in that station's vertical datum. The tool reruns registration, requires an accepted
+fit for the same floor and image, and preserves the station frame, sources, access declarations and
+check residuals. Any shop extending beyond the fit landmarks' convex hull is marked extrapolated.
+A good fit alone cannot verify heights, access, drawing accuracy or rights.
+
+The new directory under `$GTEKI_GIS_STORE/out/floor-shops/` contains private outputs.
+
+- `shops.json` (`floor-shops/1`) retains the pixel evidence, hashes, transform, metric areas,
+  opening widths, feature-to-triangle spans and model digest. Collision segments use planar
+  `a` and `b` in metres (x east, y north in a station frame) with `zMin` and `zMax` elevations.
+  Shared wall segments list both region IDs. With no accepted shops the report has `model: null`
+  and no GLB or viewer is written.
+- `shops.glb` uses metres and Y up (station east, height, negative north). The floor follows the
+  traced fill including holes. Walls are vertical faces of zero thickness. At a detected gap the
+  lintel sits above a **blocking** `door` face. This face marks an unverified opening. Keep it in
+  collision checks. Nothing fills gaps in the source or infers a door into a closed unit.
+- With `--viewer`, open `index.html` directly in a WebGL 2 browser. It embeds the model and
+  report. Select a shop for dimensions, switch between 3D and plan, or drag to look around and
+  use WASD or the onscreen controls to test a supported starting point. Escape exits the walk.
+  The collision button changes only the overlay. Colours and striping are inspection aids.
+
+Keep all three files private. They carry unverified geometry for inspection only. This step neither
+adds shops to a station nor opens routes, decides paid boundaries or publishes the plan.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
