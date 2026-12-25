@@ -159,9 +159,9 @@ for (const [round, stops] of [
 ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
   test.setTimeout(420_000);
   const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
-  // Desktop SwiftShader cannot draw the moving cabin fast enough for the train clock.
-  // Use the real reduced-motion ride there. Phone CI still exercises the animated cabin.
-  if (flowOnly && testInfo.project.name === "desktop-chromium") await page.emulateMedia({ reducedMotion: "reduce" });
+  // SwiftShader can fall behind the train clock on either viewport. Use the real reduced-motion
+  // ride for CI flow checks and judge the animated cabin on real GPU frames.
+  if (flowOnly) await page.emulateMedia({ reducedMotion: "reduce" });
   await openStation(page, "tokyo");
   const legs = [];
   for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!, flowOnly));
