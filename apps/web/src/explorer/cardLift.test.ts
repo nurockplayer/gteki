@@ -147,13 +147,11 @@ it("keeps the cat standing under the card and sits it 4 s after the lift", async
   const asset = catAvatarFixture();
   const rig = createAvatarRig({ quality: "low", kind: "cat", loader: { loadAsync: async () => asset } });
   await rig.loadGlb();
-  Object.assign(at.explorer, { avatarRig: rig, interactionSnapshot: "", events: {} });
-  // The explorer's step: publish the interaction state, then move the cat.
+  Object.assign(at.explorer, { avatarRig: rig, mode: "walk", catRidingEscalator: () => false });
   const run = (until: () => boolean) => {
     while (!until()) {
       at.frame();
-      at.explorer.publishInteraction({ phase: "idle" });
-      rig.update(FRAME / 1000, 0);
+      at.explorer.stepAvatarRig(FRAME / 1000, 0);
     }
   };
   const [idle, sit] = [0.1, 0.5];

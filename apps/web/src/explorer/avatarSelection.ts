@@ -70,7 +70,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
   let warned = false;
   let pending: Promise<void> | null = null;
   let fade = 1;
-  let hold: "sit" | "idle" | null = null;
+  let hold: "sit" | null = null;
   let lookPitch = 0;
   let turnLead = 0;
   let env: THREE.Texture | null = null;

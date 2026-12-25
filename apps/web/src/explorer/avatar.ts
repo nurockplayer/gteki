@@ -13,8 +13,7 @@ export interface AvatarRig {
   readonly root: THREE.Group;
   /** speedMps: actual horizontal speed this frame (0 idle, ~1.45 walk, ~3.4 run). */
   update(dt: number, speedMps: number): void;
-  /** "idle" keeps the cat standing and its rest clock at zero. */
-  setHold?(pose: "sit" | "idle" | null): void;
+  setHold?(pose: "sit" | null): void;
   /** Camera pitch in radians (positive = looking up); only the cat reacts. */
   setLookPitch?(pitch: number): void;
   /** Start the meow overlay; false when it's already playing or this rig has none. */

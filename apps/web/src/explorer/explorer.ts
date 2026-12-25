@@ -4650,7 +4650,7 @@ export class Explorer {
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
+    this.stepAvatarRig(dt, motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -4947,13 +4947,18 @@ export class Explorer {
     if (catTapHit(tap, cat)) this.meow();
   }
 
+  /** The rig's own clock (idle clip, 4 s to the sit) starts at the lift: nobody sees it under the loading card. */
+  private stepAvatarRig(dt: number, speed: number): void {
+    this.avatarRig?.update(this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed);
+  }
+
   private publishInteraction(state: InteractionState): void {
     const snapshot = JSON.stringify(state);
     if (snapshot !== this.interactionSnapshot) {
       this.interactionSnapshot = snapshot;
       this.events.onInteraction?.(state);
     }
-    this.avatarRig?.setHold?.(state.phase === "active" && state.step !== "look" ? "sit" : this.cardUp ? "idle" : null);
+    this.avatarRig?.setHold?.(state.phase === "active" && state.step !== "look" ? "sit" : null);
     for (const [id, visual] of this.interactionVisuals ?? []) {
       visual.visible = state.phase === "active" && id === state.nearId && (state.step === "react" || state.step === "give");
     }
