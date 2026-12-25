@@ -89,6 +89,8 @@ export interface DepatoInput {
   paidListings?: Record<string, number>; // trailing listings whose fare-side floor is outside this preview
   slotOrders?: Record<string, SlotOrder>;
   roof?: { level: string; edgeX: number; label: { ja: string; en: string } };
+  /** A public passage walled off inside one level: counters stay clear of it and a flight stops at its wall. */
+  passage?: { level: string; left: number; right: number; front: number; back: number };
   lift?: PlanPoint;
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
 }

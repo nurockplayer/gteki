@@ -2444,6 +2444,7 @@ buildObservatoryArcade	function	stations/ikebukuro/scene/sunshine-observatory-ar
 observatoryArcadeBundle	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 observatoryArcadeGuidePaths	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 observatoryArcadePlan	function	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
+observatoryHall	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 observatoryLanding	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 sunshineGrade	const	stations/ikebukuro/scene/sunshine-observatory-arcade.ts
 alpaPlan	function	stations/ikebukuro/scene/sunshine-passage-plan.ts
