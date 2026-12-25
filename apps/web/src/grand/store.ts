@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import floorsFile from "../../../../stations/shinjuku/data/depato-floors.json";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
+import { modeledStores } from "./frontages.ts";
 import { Faces, figure, flat, outward } from "./city.ts";
 import { Kit, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { Frame, Nav, inside, type P2 } from "./nav.ts";
@@ -17,6 +18,7 @@ import { THEMES } from "./themes.ts";
 interface Tenant { ja: string; en?: string; category?: string }
 export interface FloorRow { level: string; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
+const sites = [...rollout.stores, ...modeledStores];
 export const floorsOf = (id: string): FloorRow[] => RAW.find(s => s.id === id)!.floors;
 export const storeIds = RAW.map(s => s.id);
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
@@ -47,8 +49,7 @@ export interface FloorPlan { id: string; index: number; row: FloorRow; ring: P2[
 
 /** The store's outline on its own axes, centred, with +w toward the street door where there is one. */
 export function outline(id: string): { ring: P2[]; to: (p: P2) => P2 } {
-  const row = rollout.stores.find(s => s.id === id);
-  const raw = (row?.footprint ?? [[0, 0], [38, 0], [38, 28], [0, 28]]) as unknown as P2[];
+  const raw = sites.find(s => s.id === id)!.footprint as unknown as P2[];
   let best = 0, ang = 0;
   raw.forEach((p, i) => { const q = raw[(i + 1) % raw.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]); if (l > best) { best = l; ang = Math.atan2(q[1] - p[1], q[0] - p[0]); } });
   const c = Math.cos(-ang), s = Math.sin(-ang), spin = (p: P2): P2 => [p[0] * c - p[1] * s, p[0] * s + p[1] * c], r = raw.map(spin);
@@ -73,9 +74,9 @@ export function planFloor(id: string, index: number): FloorPlan {
   nav.block(O, cx - 5.4, cx - 2.4, cz - RUN, cz + RUN, 0, 3); nav.line(O, cx - 0.6, cz - RUN, cx - 0.6, cz + RUN, -H, H); nav.line(O, cx + 0.7, cz - RUN, cx + 0.7, cz + RUN, -H, 1.1); nav.line(O, cx + 2.3, cz - RUN, cx + 2.3, cz + RUN, -H, 1.1); nav.line(O, cx - 2.4, cz + RUN, cx + 2.3, cz + RUN, 0, down ? 0 : 1.1); nav.line(O, cx - 2.4, cz + RUN, cx - 0.6, cz + RUN, 0, 1.6);
   if (!down) nav.block(O, cx + 0.7, cx + 2.3, cz - RUN, cz + RUN, 0, 1.1); else nav.line(O, cx + 0.7, cz - RUN, cx + 2.3, cz - RUN, 0, 1.1);
   if (!up) nav.line(O, cx - 2.4, cz - RUN, cx - 0.6, cz - RUN, 0, 1.6);
-  const door = rollout.stores.find(s => s.id === id)?.entrance;
+  const door = sites.find(s => s.id === id)!.entrance;
   let exit: FloorPlan["exit"] = null;
-  if (door && (row.level === door.level || (row.level === "B1" && /lumine-est|keio/.test(id))) && !exit) { const p = to(door.point as unknown as P2), q = to([door.point[0]! + door.inward[0]!, door.point[1]! + door.inward[1]!]), n: P2 = [q[0] - p[0], q[1] - p[1]]; for (let d = 1.4; d < 9 && !exit; d += 0.4) { const x = p[0] + n[0] * d, z = p[1] + n[1] * d; if (inside(ring, x, z) && nav.clear(x, z, 0, 0.6)) exit = { x, z, face: Math.atan2(-n[0], -n[1]) }; } }
+  if (row.level === door.level || (row.level === "B1" && /lumine-est|keio/.test(id))) { const p = to(door.point as unknown as P2), q = to([door.point[0]! + door.inward[0]!, door.point[1]! + door.inward[1]!]), n: P2 = [q[0] - p[0], q[1] - p[1]]; for (let d = 1.4; d < 9 && !exit; d += 0.4) { const x = p[0] + n[0] * d, z = p[1] + n[1] * d; if (inside(ring, x, z) && nav.clear(x, z, 0, 0.6)) exit = { x, z, face: Math.atan2(-n[0], -n[1]) }; } }
   let booths: Booth[] = [], rows: number[] = [];
   const lay = (D: number, m: number, A: number) => {
     booths = []; rows = []; const [w0, w1] = WIDE[row.category] ?? [6, 9.5], pitch = 2 * D + A, wMin = m < 2.7 ? Math.min(w0, 4.6) : w0, wMax = m < 2.7 ? Math.min(w1, 7) : w1;
@@ -96,19 +97,25 @@ export function planFloor(id: string, index: number): FloorPlan {
     }
   };
   /** Shops against the outer wall, clear of the rows already laid and the aisle in front of them. */
-  const along = (laid: readonly Booth[] = []) => {
+  const along = (laid: readonly Booth[] = [], clearance = 0.05) => {
     const list: Booth[] = [], D = 3.9, cells: P2[][] = laid.map(b => { const s = Math.sin(b.a), c = Math.cos(b.a), at = (x: number, z: number): P2 => [b.x + x * c + z * s, b.z - x * s + z * c]; return [at(-b.w / 2 - 1.6, 2.6), at(b.w / 2 + 1.6, 2.6), at(b.w / 2 + 1.6, -b.d), at(-b.w / 2 - 1.6, -b.d)]; }), hits = (pts: P2[]) => pts.some(([x, z]) => !inside(ring, x, z) || (x > cx - 5.4 - 1.9 && x < cx + 2.3 + 1.9 && z > cz - RUN - 2.4 && z < cz + RUN + 2.4) || (exit && Math.hypot(x - exit.x, z - exit.z) < 3) || cells.some(c => inside(c, x, z)));
     ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < 4.4) return; const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = tz, nz = -tx, a = Math.atan2(nx, nz);
-      for (let s = 0.25; s + 4.2 <= len;) { let done = false; for (const [w, d] of [[6.4, D], [5.2, D], [4.2, D], [5.2, 2.9], [4.2, 2.9]] as const) { if (s + w > len) continue; const at = (u: number, v: number): P2 => [p[0] + tx * (s + u) + nx * v, p[1] + tz * (s + u) + nz * v], pts: P2[] = []; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) pts.push(at((w * u) / 6, 0.12 + ((d + 1.5) * v) / 6)); if (hits(pts)) continue; const f = at(w / 2, d + 0.08); list.push({ names: [], x: f[0], z: f[1], w: w - 0.08, d, a, kind: "womens", wall: true, stand: { x: f[0] + nx * 0.8, z: f[1] + nz * 0.8, face: a } }); cells.push([at(0, 0), at(w, 0), at(w, d + 0.05), at(0, d + 0.05)]); s += w; done = true; break; } if (!done) s += 0.5; } });
+      for (let s = 0.25; s + 4.2 <= len;) { let done = false; for (const [w, d] of [[6.4, D], [5.2, D], [4.2, D], [5.2, 2.9], [4.2, 2.9]] as const) { if (s + w > len) continue; const at = (u: number, v: number): P2 => [p[0] + tx * (s + u) + nx * v, p[1] + tz * (s + u) + nz * v], pts: P2[] = []; for (let u = 0; u <= 6; u++) for (let v = 0; v <= 6; v++) pts.push(at((w * u) / 6, 0.12 + ((d + 1.5) * v) / 6)); if (hits(pts)) continue; const f = at(w / 2, d + 0.08); list.push({ names: [], x: f[0], z: f[1], w: w - 0.08, d, a, kind: "womens", wall: true, stand: { x: f[0] + nx * 0.8, z: f[1] + nz * 0.8, face: a } }); cells.push([at(0, 0), at(w, 0), at(w, d + clearance), at(0, d + clearance)]); s += w; done = true; break; } if (!done) s += 0.5; } });
     return list;
   };
   if (!roof) {
-    // Small floors take shallower shops and a narrower walk along the wall.
-    const D = DEPTH[row.category] ?? 6.2; let best: [Booth[], number[]] = [[], []];
-    for (const [d, m, a] of [[D, 2.7, 3], [4.6, 2.2, 2.8], [3.8, 1.7, 2.6]] as const) { lay(Math.min(D, d), m, a); if (booths.length > best[0].length) best = [booths, rows]; if (booths.length >= 8) break; }
-    [booths, rows] = best;
-    // Too small for rows: line the walls instead, facing the escalators.
-    if (booths.length < 8) { const edge = along(); if (edge.length > booths.length) { booths = edge; rows = []; } } else booths = [...booths, ...along(booths)];
+    if (modeledStores.some(s => s.id === id)) {
+      // On these narrow floors keep a continuous aisle around the core and
+      // reserve each booth's approach before turning the next corner.
+      booths = along([], 2.4);
+    } else {
+      // Small floors take shallower shops and a narrower walk along the wall.
+      const D = DEPTH[row.category] ?? 6.2; let best: [Booth[], number[]] = [[], []];
+      for (const [d, m, a] of [[D, 2.7, 3], [4.6, 2.2, 2.8], [3.8, 1.7, 2.6]] as const) { lay(Math.min(D, d), m, a); if (booths.length > best[0].length) best = [booths, rows]; if (booths.length >= 8) break; }
+      [booths, rows] = best;
+      // Too small for rows: line the walls instead, facing the escalators.
+      if (booths.length < 8) { const edge = along(); if (edge.length > booths.length) { booths = edge; rows = []; } } else booths = [...booths, ...along(booths)];
+    }
     // Ground each tenant: many share a booth when the guide lists more names than booths, big ones take several.
     booths.sort((p, q) => Math.round((p.z - q.z) / 2) || p.x - q.x);
     const n = row.tenants.length, b = booths.length;

@@ -155,6 +155,8 @@ const vertical = (s: string, bg: string): Draw => (g, w, h) => {
   const n = s.length, step = (h - 300) / n; [...s].forEach((c, i) => text(g, c, w / 2, 150 + step * (i + 0.5), Math.min(720, step * 0.92), dark ? "#14181b" : "#fff", { align: "center", weight: 800 }));
 };
 const STORE_LOOK: Record<string, Look> = {
+  "9c5db9af": { color: 0x424650, p: [4.45, 3, 0.78, 0.55], style: 2, lit: 0.7, shop: 0 },
+  "2bfa431f": { color: 0xc6b098, p: [4.8, 4, 0.5, 0.45], style: 4, lit: 0.6, shop: 0 },
   eeca0e71: { color: 0xc9b795, p: [4.6, 3.6, 0.5, 0.6], style: 4, lit: 0.72, shop: 0 }, "4437dbf7": { color: 0x4d443b, p: [4.6, 5, 0.4, 0.5], style: 3, lit: 0.4, shop: 0 },
   "5c2afdef": { color: 0x8c8a84, p: [4.2, 3, 0.8, 0.45], style: 2, lit: 0.7, shop: 0 }, "6c808c9c": { color: 0xdedad0, p: [4.5, 2.4, 0.5, 0.4], style: 3, lit: 0.3, shop: 0 },
   c2144cb0: { color: 0xcdb7a2, p: [4.8, 4, 0.42, 0.42], style: 0, lit: 0.55, shop: 0 }, "0d92c4c0": { color: 0xeceae4, p: [4.1, 3.2, 0.7, 0.5], style: 2, lit: 0.8, shop: 0 },
@@ -196,7 +198,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       continue;
     }
     const tall = b.h > 45, k = seed * 7.13 % 1, tones = tall ? [0x8b969c, 0xa8aeb0, 0x6e7a82, 0xb8b2a6] : [0xb9b1a4, 0xa39a8e, 0xc9c6bf, 0x8e8a86, 0xa98f7c, 0x9aa3a6, 0xd3cbbb, 0x7d7672];
-    const look: Look = { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
+    const look: Look = STORE_LOOK[code(b.id)] ?? { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
     ring.forEach((p, i) => faces.wall(p, ring[(i + 1) % ring.length]!, 0, b.h, look, seed, b.h));
     const v2 = ring.map(p => new THREE.Vector2(p[0], p[1]));
     for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) { const q = t.map(i => new THREE.Vector3(ring[i]![0], b.h, ring[i]![1])); faces.tri(q, new THREE.Vector3(0, 1, 0), q.map(p => [p.x, p.z]), { ...look, color: 0x85868a }, seed, b.h); }
@@ -207,7 +209,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       if (k > 0.5) kit.rod(M.rough, 0xbfc3c4, cx + s * 0.8, b.h + 1.3, cz, 0.9, 2.6);
       for (let i = 0; i < 3; i++) if (inside(ring, cx - s + i * 1.6, cz + s)) kit.box(M.rough, 0xc9ccca, cx - s + i * 1.6, b.h + 0.5, cz + s, 1.2, 1, 0.9);
     }
-    if (near && b.h > 10 && !low) ring.forEach((p, i) => {
+    if (!STORE_LOOK[code(b.id)] && near && b.h > 10 && !low) ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), r = seeded(hash(b.id) + i);
       if (len < 5 || r() > 0.62 || inCorridor(p[0], p[1])) return;
       const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = -tz, nz = tx, n = 1 + Math.floor(r() * 2);
@@ -276,7 +278,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   // Trees, lamps and lit windows along the stores; nothing within reach of a door.
   const people: P2[] = [];
   for (const b of blocks) {
-    if (!shells.has(b.id)) continue;
+    if (!STORE_LOOK[code(b.id)]) continue;
     const ring = outward(b.ring), lifted = code(b.id) === "df40b0c1", look = STORE_LOOK[code(b.id)]!;
     ring.forEach((p, i) => {
       const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]); if (len < 5 || lifted) return;
