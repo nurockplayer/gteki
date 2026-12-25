@@ -3520,6 +3520,7 @@ xlsxRecords	function	tools/gis/src/csv-profile.ts
 BboxLocal	type	tools/gis/src/filters.ts
 assertBboxLocal	function	tools/gis/src/filters.ts
 parseBboxLocal	function	tools/gis/src/filters.ts
+floorEntrances	function	tools/gis/src/floor-entrances.ts
 Box	type	tools/gis/src/floor-landmarks-match.ts
 Grey	interface	tools/gis/src/floor-landmarks-match.ts
 Hit	interface	tools/gis/src/floor-landmarks-match.ts
@@ -3572,6 +3573,7 @@ Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
 visitRegion	function	tools/gis/src/floor-regions-shapes.ts
+detectRegions	function	tools/gis/src/floor-regions.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
 regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts

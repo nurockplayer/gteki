@@ -62,12 +62,18 @@ function associate(lines: Reading[], { shapes, count }: ReturnType<typeof findSh
 
 /** The evaluator must see exactly the same candidates as the review page. */
 export async function regionCandidates(inputs: Awaited<ReturnType<typeof readInputs>>, reportPath: string) {
+  return (await detectRegions(inputs,reportPath)).candidates;
+}
+
+export async function detectRegions(inputs: Awaited<ReturnType<typeof readInputs>>, reportPath: string) {
   const { floorId, plan, directory, manifestSha256, pixels } = inputs;
   requireNoFolder([plan.source, plan.credit, plan.license], 'The source, credit or license in ocr.json');
   const { value, sha256: reportSha256 } = await readFileJson(reportPath, 'ocr-report.json'), report = readReport(value, inputs);
-  const { regions, lines } = associate(report.lines, findShapes(pixels, report.lines.map(({ box }) => box)));
+  const shapes = findShapes(pixels, report.lines.map(({ box }) => box));
+  const { regions, lines } = associate(report.lines, shapes);
 
-  return { format: 'floor-regions/1', floorId, plan, directory, manifestSha256, reportSha256, ...MARKERS, regions, lines };
+  const candidates = { format: 'floor-regions/1', floorId, plan, directory, manifestSha256, reportSha256, ...MARKERS, regions, lines };
+  return { candidates, matchesFill: shapes.matchesFill };
 }
 
 /** Write region-candidates.json to a new private directory. All inputs are only read. */
