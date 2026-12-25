@@ -71,6 +71,10 @@ export interface BuiltStation {
   /** Original station identity metadata groups, separate from graph wayfinding. */
   identityBoards: THREE.Object3D[];
   levelGroups: Map<string, THREE.Group>;
+  /** See StationScene: the moving tread nearest a renderer-space point. */
+  escalatorTread(near: THREE.Vector3): THREE.Vector3 | null;
+  /** See StationScene: stop the step bands while a guided rider is paused. */
+  holdEscalators(held: boolean): void;
   update(dt: number, t: number): void;
   /**
    * Low tier only: pack the shared `escalator-steps:all` batch for `camera`, at most once per renderer
@@ -1937,6 +1941,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const trainClock = { value: 0 };
   const trainAudio = makeTrainAudio(platformTracks, headway, trainClock);
   let stepTime = 0;
+  /** Seconds the step bands have been held (a paused guide), and whether they are now. */
+  let heldS = 0, stepsHeld = false;
   /** QA: phase of each platform's train cycle (s) and whether a train is in. */
   const trainStatus = () => platformTracks.map((tr) => {
     const tt = (trainClock.value + tr.phase) % headway;
@@ -1948,7 +1954,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
     return null;
   }
-  function update(_dt: number, t: number) {
+  function update(dt: number, t: number) {
     trainClock.value = t;
     for (const tr of platformTracks) {
       const tt = (t + tr.phase) % headway;
@@ -1993,25 +1999,46 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         mesh.computeBoundingSphere();
       }
     }
-    stepTime = t;
+    if (stepsHeld) heldS += dt;
+    stepTime = t - heldS;
     if (!sharedSteps) for (const esc of escalators) {
-      writeSteps(esc, t);
+      writeSteps(esc, stepTime);
       esc.steps.instanceMatrix.needsUpdate = true;
     }
   }
   const freezeStepPhase = typeof location !== "undefined" && new URLSearchParams(location.search).get("qaEscalatorPhase") === "0";
+  type StepBand = { lo: XYZ; hi: XYZ; yaw: number; count: number; L3: number; stepLen: number; scale?: THREE.Vector3 };
+  const stepBand = (esc: BuiltStation["escalators"][number]) => (esc.steps.userData.ranges?.[esc.run.edgeId] ?? esc.steps.userData) as StepBand;
+  const stepPhase = (speed: number, stepLen: number, t: number) => freezeStepPhase ? 0 : (((t * speed) % stepLen) + stepLen) % stepLen;
+  /** Treads sit this far under the run's own line. */
+  const TREAD_DROP = 0.03;
+  function escalatorTread(near: THREE.Vector3): THREE.Vector3 | null {
+    let best: THREE.Vector3 | null = null, bestD = 0.6 ** 2;
+    const local = root.worldToLocal(near.clone());
+    for (const esc of escalators) {
+      if (!esc.speed) continue;
+      const { lo, hi, L3, stepLen } = stepBand(esc);
+      const a = v3(lo), along = v3(hi).sub(a).divideScalar(L3);
+      const phase = stepPhase(esc.speed, stepLen, stepTime);
+      const k = Math.min(Math.floor((L3 - phase) / stepLen), Math.max(0, Math.round((local.clone().sub(a).dot(along) - phase) / stepLen)));
+      const tread = a.addScaledVector(along, k * stepLen + phase);
+      const d = tread.distanceToSquared(local);
+      if (d < bestD) { bestD = d; best = tread; }
+    }
+    if (!best) return null;
+    best.y -= TREAD_DROP;
+    return root.localToWorld(best);
+  }
   function writeSteps(esc: BuiltStation["escalators"][number], t: number, offset = 0) {
-    const { lo, hi, yaw, count, L3, stepLen, scale = tmpS } = (esc.steps.userData.ranges?.[esc.run.edgeId] ?? esc.steps.userData) as {
-      lo: XYZ; hi: XYZ; yaw: number; count: number; L3: number; stepLen: number; scale?: THREE.Vector3;
-    };
+    const { lo, hi, yaw, count, L3, stepLen, scale = tmpS } = stepBand(esc);
     const trim = combed.has(esc.run.edgeId) && (!kitSwap?.lod || kitSwap.lod.active.has(esc.run.edgeId)) ? stepLen / 2 : 0;
     tmpQ.setFromEuler(new THREE.Euler(0, yaw, 0, "YXZ"));
-    const phase = freezeStepPhase ? 0 : (((t * esc.speed) % stepLen) + stepLen) % stepLen;
+    const phase = stepPhase(esc.speed, stepLen, t);
     for (let i = 0; i < count; i++) {
       let s = i * stepLen + phase;
       if (s > L3) s -= L3;
       const f = s / L3;
-      tmpP.set(lo.x + (hi.x - lo.x) * f, lo.z + (hi.z - lo.z) * f - 0.03, -(lo.y + (hi.y - lo.y) * f));
+      tmpP.set(lo.x + (hi.x - lo.x) * f, lo.z + (hi.z - lo.z) * f - TREAD_DROP, -(lo.y + (hi.y - lo.y) * f));
       // On a kit run, a step within half a step of either comb would poke a sliver past it: hide it there.
       // Procedural runs have no comb, so hiding would open a gap at the landing instead.
       tmpM.compose(tmpP, tmpQ, s < trim || s > L3 - trim ? zeroS : scale);
@@ -2120,6 +2147,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     identityBoards,
     mountWayfindingSigns,
     levelGroups,
+    escalatorTread,
+    holdEscalators(held) { stepsHeld = held; },
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),
     ...(loadShaft ? {

@@ -176,3 +176,33 @@ it("the standalone app installs the same low-tier scene hook (#822)", () => {
     expect(mesh.count).toBeLessThan(mesh.instanceMatrix.count);
   } finally { station.dispose(); }
 }, 120_000);
+
+it("reports the tread it draws nearest a rider, and stops the band while a rider is held", () => {
+  const { bundle } = loadShinjukuBundle();
+  const station = withCanvasStub(() => buildStation(bundle, planJson as unknown as Plan, { quality: "high", reuseLayout: true }));
+  try {
+    station.root.updateMatrixWorld(true);
+    const moving = station.escalators.filter((esc) => esc.speed !== 0);
+    const drawn = (steps: THREE.InstancedMesh) => Array.from({ length: steps.count }, (_, i) => {
+      const m = new THREE.Matrix4();
+      steps.getMatrixAt(i, m);
+      return new THREE.Vector3().setFromMatrixPosition(m.premultiply(steps.matrixWorld));
+    });
+    const middle = (steps: THREE.InstancedMesh) => drawn(steps)[Math.floor(steps.count / 2)]!;
+    for (const t of [0, 0.31, 7.7]) {
+      station.update(0.1, t);
+      for (const { steps } of moving) {
+        const near = middle(steps).add(new THREE.Vector3(0.05, 0.05, 0.05));
+        expect(station.escalatorTread(near)!.distanceTo(middle(steps))).toBeLessThan(1e-5);
+      }
+    }
+    expect(station.escalatorTread(new THREE.Vector3(0, 500, 0))).toBeNull();
+    const { steps } = moving[0]!, before = middle(steps);
+    station.holdEscalators(true);
+    station.update(0.1, 7.8);
+    expect(middle(steps).distanceTo(before)).toBeLessThan(1e-9);
+    station.holdEscalators(false);
+    station.update(0.1, 7.9);
+    expect(middle(steps).distanceTo(before)).toBeCloseTo(0.05, 5);
+  } finally { station.dispose(); }
+});

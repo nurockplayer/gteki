@@ -977,6 +977,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
+    escalatorTread: built.escalatorTread,
+    holdEscalators: built.holdEscalators,
     ...(built.approach ? { approach: built.approach } : {}),
     ...(built.beforeRender ? { beforeRender: built.beforeRender } : {}),
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),

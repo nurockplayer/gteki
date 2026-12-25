@@ -385,6 +385,12 @@ makeE27DoorFinish	function	apps/web/src/explorer/e27DoorFinish.ts
 dressE27Piers	function	apps/web/src/explorer/e27Piers.ts
 dressE27Terrazzo	function	apps/web/src/explorer/e27Terrazzo.ts
 dressE27Lining	function	apps/web/src/explorer/e27TrackLining.ts
+EscalatorRider	class	apps/web/src/explorer/escalatorRider.ts
+PAWS	const	apps/web/src/explorer/escalatorRider.ts
+PAWS_AHEAD_M	const	apps/web/src/explorer/escalatorRider.ts
+RiderStance	interface	apps/web/src/explorer/escalatorRider.ts
+SETTLE	const	apps/web/src/explorer/escalatorRider.ts
+rideAround	function	apps/web/src/explorer/escalatorRider.ts
 Explorer	class	apps/web/src/explorer/explorer.ts
 ExplorerEvents	interface	apps/web/src/explorer/explorer.ts
 ExplorerMode	type	apps/web/src/explorer/explorer.ts

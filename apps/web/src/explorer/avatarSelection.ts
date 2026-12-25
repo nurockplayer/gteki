@@ -73,6 +73,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
   let hold: "sit" | null = null;
   let lookPitch = 0;
   let turnLead = 0;
+  let tailRaised = false;
   let env: THREE.Texture | null = null;
   let intensity = 0.6;
   const selection: AvatarSelection = {
@@ -85,6 +86,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
       current.setCatPose?.(pose, seconds, rubSide, pawTarget, pawWeight);
     },
     setTurnLead(radians) { turnLead = radians; current.setTurnLead?.(radians); },
+    setTailRaised(raised) { tailRaised = raised; current.setTailRaised?.(raised); },
     setFade(value) { fade = sanitizeAvatarFade(value); if (!disposed) current.setFade(fade); },
     setEnvMap(value, strength = 0.6) { env = value; intensity = strength; if (!disposed) current.setEnvMap(env, intensity); },
     cancelPendingLoad() { generation++; pending = null; },
@@ -99,6 +101,7 @@ export function createAvatarRig(opts: { quality: "low" | "high"; glbUrl?: string
         next.setHold?.(hold);
         next.setLookPitch?.(lookPitch);
         next.setTurnLead?.(turnLead);
+        next.setTailRaised?.(tailRaised);
         next.setFade(fade);
         next.setEnvMap(env, intensity);
         const previous = current;
