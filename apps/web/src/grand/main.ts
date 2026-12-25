@@ -52,7 +52,7 @@ async function swap(label: string, fn: () => World, at: () => { x: number; y: nu
 }
 /** Hold the controls while a place's code arrives, so a second press cannot start a second trip. */
 async function fetched<T>(code: Promise<T>): Promise<T | null> { busy = true; try { return await code; } catch { busy = false; say("載入失敗，請檢查網路後再試一次。"); return null; } }
-function put(p: { x: number; y: number; z: number; face?: number }, pitch = 0) { me.x = p.x; me.y = p.y; me.z = p.z; if (p.face !== undefined) me.yaw = p.face; me.pitch = pitch; floor = world!.nav.at(me.x, me.z, me.y)?.floor ?? null; feet.set(me.x, me.y, me.z); }
+function put(p: { x: number; y: number; z: number; face?: number; pitch?: number }, pitch = p.pitch ?? 0) { me.x = p.x; me.y = p.y; me.z = p.z; if (p.face !== undefined) me.yaw = p.face; me.pitch = pitch; floor = world!.nav.at(me.x, me.z, me.y)?.floor ?? null; feet.set(me.x, me.y, me.z); }
 
 // ---- Shinjuku -------------------------------------------------------------------------------------------------
 const rideTracks = [15, 4, 3, 8, 7].map(trackNo);
@@ -108,9 +108,24 @@ function crowd(): Person[] {
   return list;
 }
 const walkable = (x: number, z: number) => nav.at(x, z, 0)?.floor.id === "street" && nav.clear(x, z, 0, 1.4);
-const goShinjuku = (at: { x: number; y: number; z: number; face: number }, label = "新宿") => swap(label, () => shinjuku, () => at);
-/** Doors are met from a few steps back, as far as the pavement allows. */
-const goPlace = (id: string) => { const p = spots.find(s => s.id === id)!, at = { ...p.at }; if (id.startsWith("door-")) for (let i = 0; i < 12; i++) { const next = { x: at.x + Math.sin(p.face) * 0.5, y: at.y, z: at.z + Math.cos(p.face) * 0.5 }; if (!nav.straight(at, next) || !nav.clear(next.x, next.z, next.y, 0.6)) break; Object.assign(at, next); } return goShinjuku({ ...at, face: p.face }, placeName(p)); };
+const goShinjuku = (at: { x: number; y: number; z: number; face: number; pitch?: number }, label = "新宿") => swap(label, () => shinjuku, () => at);
+/** Frame the storefront for a direct jump. A guided walk still ends at the door. */
+function goPlace(id: string) {
+  const p = spots.find(s => s.id === id)!, at = { ...p.at, face: p.face, pitch: 0 };
+  if (id.startsWith("door-")) {
+    // From the approach point the 8.8 m marquee projects 0.45 m towards
+    // the camera. Back up only along a continuous, unobstructed path.
+    const halfView = camera.aspect * Math.tan(camera.fov * Math.PI / 360);
+    const back = id.endsWith("-b1") ? 6 : Math.min(14, Math.max(6, 0.45 + 4.8 / halfView));
+    for (let d = 0; d < back; d += 0.5) {
+      const next = { x: at.x + Math.sin(p.face) * 0.5, y: at.y, z: at.z + Math.cos(p.face) * 0.5 };
+      if (!nav.straight(at, next) || !nav.clear(next.x, next.z, next.y, 0.6)) break;
+      Object.assign(at, next);
+    }
+    at.pitch = id.endsWith("-b1") ? 0.08 : Math.min(0.2, Math.atan2(1.5, 2.4 + Math.hypot(at.x - p.at.x, at.z - p.at.z)));
+  }
+  return goShinjuku(at, placeName(p));
+}
 const placeName = (p: Place) => p.id.startsWith("door-") ? `${storeName(p.ja)}${p.id.endsWith("-b1") ? " B1 入口" : ""}` : p.zh;
 
 // ---- Stores ----------------------------------------------------------------------------------------------------

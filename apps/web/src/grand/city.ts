@@ -13,7 +13,7 @@ import maruiMen from "./marui-men.json";
 import { Kit, clock, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { inside, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, Y, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
-import { THEMES } from "./themes.ts";
+import { THEMES, type Theme } from "./themes.ts";
 
 export const night = { value: 0.6 };
 /** floor height, bay, window share across and up; style 0 punched 1 curtain 2 ribbon 3 ribs 4 stone piers. */
@@ -309,7 +309,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
     const t = THEMES[d.id]; if (!t) continue;
     kit.in(d.x - d.in[0] * 0.12, d.y, d.z - d.in[1] * 0.12, Math.atan2(-d.in[0], -d.in[1]), () => {
       const b1 = d.y < 0, W = b1 ? 5.4 : 7.2, H = b1 ? 2.9 : 3.5;
-      kit.box(M.marble, t.stone, 0, H / 2 + 0.3, 0.05, W + 1.4, H + 0.6, 0.3); kit.box(M.paint, 0x8a7a66, 0, H / 2, 0.21, W - 0.3, H - 0.15, 0.02); kit.sign(0, H / 2, 0.235, W - 0.35, H - 0.2, 0, `lobby-${b1}`, lobby, { density: 90, lit: 0.9 });
+      kit.box(M.marble, t.stone, 0, H / 2 + 0.3, 0.05, W + 1.4, H + 0.6, 0.3); kit.box(M.paint, 0x8a7a66, 0, H / 2, 0.21, W - 0.3, H - 0.15, 0.02); kit.sign(0, H / 2, 0.235, W - 0.35, H - 0.2, 0, `lobby-${d.id}-${d.level}`, lobby(t, d.level), { density: 84, lit: 0.9 });
       for (let i = 0; i < 4; i++) { const u = (i - 1.5) * (W / 4.1); kit.box(glass(), 0xd9ecee, u, H / 2, 0.42, W / 4.3, H - 0.2, 0.03); kit.box(M.steel, t.metal, u - W / 8.4, H / 2, 0.42, 0.07, H, 0.09); kit.rod(M.steel, t.metal, u + (i % 2 ? -1 : 1) * W * 0.09, 1.1, 0.52, 0.018, 1); }
       kit.box(M.steel, t.metal, W / 2 - 0.05, H / 2, 0.42, 0.08, H, 0.09); kit.box(M.rough, 0x2c2a2a, 0, 0.012, 1.3, W * 0.7, 0.02, 1.5);
       // The name over the canopy disappears on the last few steps. Repeat the short
@@ -322,7 +322,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
           text(g, t.short, w / 2, h / 2, h * 0.59, t.brand, { align: "center", max: w * 0.58 });
         }, { density: 185 });
       }
-      if (b1) { kit.box(M.marble, t.ink, 0, H + 0.24, 0.3, W + 1.2, 0.46, 0.14); kit.sign(0, H + 0.24, 0.38, 5.2, 0.42, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
+      if (b1) { kit.box(M.marble, t.ink, 0, H + 0.24, 0.3, W + 1.2, 0.46, 0.14); kit.sign(0, H + 0.24, 0.38, 5.2, 0.42, 0, `name-${d.id}-${d.level}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
       const isetan = d.id.startsWith("isetan-"), classic = isetan || d.id.startsWith("takashimaya-");
       const marui = d.id.startsWith("shinjuku-marui-"), timber = d.id.startsWith("lumine-") || d.id === "newoman-shinjuku";
       kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8);
@@ -360,7 +360,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
         }
       }
       kit.box(M.marble, t.ink, 0, H + 1.06, 2.62, W + 2.2, 1.1, 0.18);
-      kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
+      kit.sign(0, H + 1.06, 2.725, W + 1.6, 0.96, 0, `name-${d.id}-${d.level}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 120, lit: 1.25 });
       kit.in(W / 2 + 1.6, d.y ? 9 : 11, 1, Math.PI / 2, () => { kit.box(M.steel, 0x2b3034, 0, 0, 0, 1.7, 9.4, 0.4); for (const e of [0, Math.PI]) kit.sign(0, 0, e ? -0.21 : 0.21, 1.5, 9.2, e, `side-${d.id}`, (g, w, h) => { g.fillStyle = t.paper; g.fillRect(0, 0, w, h); g.fillStyle = t.brand; g.fillRect(0, 0, w, 420); g.fillRect(0, h - 200, w, 200); const s = t.short, st = (h - 900) / s.length; [...s].forEach((c, i) => text(g, c, w / 2, 500 + st * (i + 0.5), Math.min(700, st * 0.9), t.brand, { align: "center", weight: 800 })); }, { density: 60, lit: 1.2 }); });
       for (const e of [-1, 1]) { kit.box(M.marble, t.stone, e * (W / 2 + 1.2), 0.35, 1.7, 0.9, 0.7, 0.9); kit.put("leaf", M.leaf, 0x47623a, e * (W / 2 + 1.2), 1.2, 1.7, 1, 1.2, 1); }
     });
@@ -414,12 +414,65 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   return { group: root, update, blocks, screen, fromRoof };
 }
 
-/** What shows through the doors: a lit hall in perspective, with counters and passers-by. */
-const lobby: Draw = (g, w, h) => {
-  const c = g.createLinearGradient(0, 0, 0, h); c.addColorStop(0, "#d9c29c"); c.addColorStop(0.45, "#b08f66"); c.addColorStop(0.62, "#8d7152"); c.addColorStop(1, "#cbb694"); g.fillStyle = c; g.fillRect(0, 0, w, h);
-  const vx = w / 2, vy = h * 0.5; for (let i = 0; i < 6; i++) { const k = 0.18 + i * i * 0.045; g.fillStyle = "#fff4d8"; for (const s of [-1, 1]) g.fillRect(vx + s * w * 0.3 * k * 1.6 - 40 * k, vy - h * 0.46 * k, 80 * k, 9 * k + 2); }
-  for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const k = 0.3 + i * 0.24, x = vx + s * w * 0.42 * k; g.fillStyle = ["#6b4a33", "#54392a", "#7a5a40", "#4a3226"][i]!; g.fillRect(x - 60 * k, vy + h * 0.06 * k, 130 * k, h * 0.3 * k); g.fillStyle = "#ffe7b8"; g.fillRect(x - 60 * k, vy + h * 0.06 * k, 130 * k, 7 * k); }
-  [[0.36, 0.5], [0.45, 0.34], [0.58, 0.42], [0.68, 0.62], [0.27, 0.7]].forEach(([x, k], i) => { g.fillStyle = ["#2b2a2e", "#5b3038", "#2f3d4c", "#3a3430", "#4b4a45"][i]!; g.beginPath(); g.roundRect(w * x! - 38 * k!, vy + h * 0.02, 76 * k!, h * 0.52 * k!, 30 * k!); g.fill(); g.beginPath(); g.arc(w * x!, vy - 6 * k!, 25 * k!, 0, 7); g.fill(); });
+/** A view down the arcade behind the glazed entrance. The hall carries the
+ * same floor, joinery and fascia colours as the furnished floor beyond it. */
+const lobby = (t: Theme, level: string): Draw => (g, w, h) => {
+  const paint = (n: number) => "#" + n.toString(16).padStart(6, "0");
+  const wall = paint(t.wall), floor = paint(t.floor[1]), wood = paint(t.wood), metal = paint(t.metal);
+  const cx = w / 2, horizon = h * 0.53;
+  const box = (color: string, x: number, y: number, width: number, height: number) => {
+    g.fillStyle = color;
+    g.fillRect(x, y, width, height);
+  };
+  const light = g.createLinearGradient(0, 0, 0, h);
+  light.addColorStop(0, wall); light.addColorStop(0.51, wood);
+  light.addColorStop(0.56, metal); light.addColorStop(1, floor);
+  g.fillStyle = light; g.fillRect(0, 0, w, h);
+  // The lines of the paving and the light tracks meet at eye level.
+  g.strokeStyle = "#3729184d"; g.lineWidth = 2; g.beginPath();
+  for (let i = -4; i <= 4; i++) {
+    g.moveTo(cx, horizon); g.lineTo(cx + i * 168, h);
+    g.moveTo(cx, horizon); g.lineTo(cx + i * 193, 0);
+  }
+  g.stroke();
+  for (const k of [0.13, 0.19, 0.27, 0.4, 0.58, 0.83, 1.18]) {
+    box("#38292541", 0, horizon + k * h * 0.45, w, 3 * k);
+    for (const side of [-1, 1]) {
+      const x = cx + side * k * 389, y = horizon - h * 0.41 * k;
+      box(wall, x - 70 * k, y, 140 * k, h * k * 0.72);
+      box(wood, x - 67 * k, y, 134 * k, h * k * 0.13);
+      box(metal, x - side * 65 * k - k * 5, y, k * 10, h * k * 0.72);
+      for (let i = 0; i < 3; i++) {
+        const shelf = y + h * (0.29 + i * 0.13) * k;
+        box(wood, x - 58 * k, shelf, 116 * k, 7 * k);
+        box("#fff6cf", x - 58 * k, shelf + 7 * k, 116 * k, 4 * k);
+        for (let j = 0; j < 6; j++) {
+          const height = (19 + (j + i * 2) % 3 * 8) * k;
+          box([t.paper, paint(t.accent), metal, t.brand][(j + i) % 4]!, x + (j * 19 - 55) * k, shelf - height, 13 * k, height);
+        }
+      }
+      box(wood, x - 99 * k, horizon + 32 * k, 196 * k, 122 * k);
+      box("#ffedc8", x - 99 * k, horizon + 32 * k, 196 * k, 12 * k);
+      box(metal, x - 99 * k, horizon + 143 * k, 196 * k, 11 * k);
+      box("#fffbe4", cx + side * 231 * k - 44 * k, y - 28 * k, 88 * k, 12 * k);
+    }
+  }
+  // The central mullion separates the two halves of the hanging sign.
+  for (const s of [-1, 1]) box(metal, cx + s * 184, 0, 4, h * 0.23);
+  const top = h * 0.22;
+  box(t.paper, cx - 219, top, 438, 66); box(t.brand, cx - 219, top + 62, 438, 5);
+  text(g, t.short, cx - 113, top + 32, 35, t.brand, { align: "center", max: 164 });
+  text(g, level + "  ↑", cx + 113, top + 32, 39, t.brand, { align: "center" });
+  // Shoppers recede along the aisle. Keep the close foreground for the door hardware.
+  for (const [offset, scale, coat] of [[-96, 0.46, "#4f3d35"], [58, 0.37, "#292f42"], [151, 0.63, paint(t.carpet)], [-222, 0.72, "#353233"]] as const) {
+    g.save(); g.translate(cx + offset, horizon); g.scale(scale, scale);
+    for (const x of [-21, 6]) box("#28272b", x, 126, 16, 99);
+    g.fillStyle = coat; g.beginPath(); g.roundRect(-37, 17, 74, 128, 21); g.fill();
+    g.fillStyle = "#272126"; g.beginPath(); g.arc(0, -2, 24, 0, 2 * Math.PI); g.fill();
+    g.strokeStyle = t.paper; g.lineWidth = 5; g.beginPath(); g.arc(38, 142, 15, Math.PI, 2 * Math.PI); g.stroke();
+    box(t.paper, 9, 142, 58, 62); box(t.brand, 9, 193, 58, 6);
+    g.restore();
+  }
 };
 const nameBand = (ja: string, en: string, bg: string, ink: string): Draw => (g, w, h) => { g.fillStyle = bg; g.fillRect(0, 0, w, h); text(g, ja, w / 2, h * 0.4, h * 0.5, ink, { align: "center", weight: 700, max: w * 0.92 }); text(g, en, w / 2, h * 0.82, h * 0.18, ink, { align: "center", max: w * 0.8 }); };
 
