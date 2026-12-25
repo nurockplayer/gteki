@@ -24,7 +24,7 @@ button,input::file-selector-button{cursor:pointer;font:inherit;font-weight:550;c
 button:enabled:hover{background:#edf7f5;border-color:#048477}button.primary:enabled{color:white;background:#00675c;border-color:#00675c}
 button:disabled{color:#86939c;background:#f2f5f7;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ea9b2e}
 #viewport{overflow:auto;max-height:66vh;background:#dee6eb;border-radius:8px;border:1px solid #bccad3}
-#sheet{position:relative;margin:auto;cursor:crosshair}#image{display:block;width:100%;user-select:none}
+#sheet{position:relative;margin:auto;cursor:crosshair}#image{background:white;display:block;width:100%;user-select:none}
 svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 path,polyline,circle{vector-effect:non-scaling-stroke;stroke-width:2.5;stroke-linejoin:round;fill-rule:evenodd}
 path{stroke:#00665b;fill:#009784;fill-opacity:.15}path.active{stroke:#164fc0;fill:#3469e1}
@@ -130,6 +130,23 @@ function validate(list) {
     check(area>0);
   }
 }
+// Keep the pinned bytes for hashing. Display only the stored raster, as pngjs does, without
+// EXIF rotation, density adjustments or animation frames that would move the ink under the overlay.
+function raster(buf) {
+  const view=new DataView(buf), bytes=new Uint8Array(buf);
+  requireThat(buf.byteLength>=33 && view.getUint32(16)===width && view.getUint32(20)===height && !bytes[28],
+    '需要尺寸相符的非交錯 PNG。');
+  const parts=[bytes.subarray(0,8)];
+  for(let at=8;at+12<=buf.byteLength;) {
+    const end=at+12+view.getUint32(at);
+    requireThat(end<=buf.byteLength,'PNG 區塊不完整。');
+    const type=String.fromCharCode(...bytes.subarray(at+4,at+8));
+    if(['IHDR','PLTE','tRNS','IDAT','IEND'].includes(type)) parts.push(bytes.subarray(at,end));
+    if(type==='IEND') return new Blob(parts,{type:'image/png'});
+    at=end;
+  }
+  throw Error('PNG 檔案不完整。');
+}
 $('open').onclick=async()=>{
   error('');
   const [mf,pf,df]=['manifest','png','draft'].map(id=>$(id).files[0]);
@@ -152,7 +169,7 @@ $('open').onclick=async()=>{
         '僅接受同一份清單和原圖的草稿。');
       validate(draft.regions);
     }
-    const image=$('image'), url=URL.createObjectURL(new Blob([buf],{type:'image/png'}));
+    const image=$('image'), url=URL.createObjectURL(raster(buf));
     image.src=url;
     try { await image.decode() } finally { URL.revokeObjectURL(url) }
     requireThat(image.naturalWidth===width && image.naturalHeight===height,'圖面尺寸不符。');
@@ -227,6 +244,7 @@ $('redraw').onclick=()=>{mode='edit';points=regions[selected].outer.slice();rend
 $('back').onclick=()=>{points.pop();render(true)};
 $('cancel').onclick=()=>{mode='outer';points=[];render()};
 function commit(next,index) {
+  try { validate(next) } catch(e) { error(e.message);return }
   historySteps.push([regions,selected]);
   regions=next; selected=index; points=[]; mode='outer'; render(true);
 }
@@ -243,7 +261,6 @@ function finish() {
     while(ids.has('S'+n)) n++;
     next.push({id:'S'+n,outer:points,holes:[]});
   }
-  try { validate(next) } catch(e) { error(e.message);return }
   commit(next,mode==='outer'?next.length-1:selected);
 }
 $('closeRing').onclick=finish;
