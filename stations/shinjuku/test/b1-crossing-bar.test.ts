@@ -30,7 +30,7 @@ it("keeps the guide path clear over the 10 m before sign 1ecbdf77", async () => 
 
   // The guide path of exit 1 -> Oedo platform, cut back to the 10 m that end at the sign.
   const nodes = (id: string) => bundle.pois.find((p) => p.id === id)!.connectorNodeIds;
-  const route = createRouter(bundle).route(nodes("poi:exit:1")[0]!, nodes("poi:platform:oedo"), { fare: "ticketed" });
+  const route = createRouter(bundle).route(nodes("poi:exit:1")[0]!, nodes("poi:platform:oedo"), { fare: "ticketed", stepFree: false });
   if (!route.ok) throw new Error(route.reason);
   const node = bundle.nodes.find((n) => n.id.endsWith("1ecbdf77f58f423fa3142d1b71e078bf"))!;
   const sign = new THREE.Vector3(...enuToRenderer({ ...node.position, z: node.renderZ! }));
