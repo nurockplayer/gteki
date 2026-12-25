@@ -3361,6 +3361,7 @@ parseIgnoreList	function	tools/box-idle.mjs
 CHECK	const	tools/ci-scope.mjs
 DRAFT	const	tools/ci-scope.mjs
 FULL_LABEL	const	tools/ci-scope.mjs
+GRAND	const	tools/ci-scope.mjs
 WAITING	const	tools/ci-scope.mjs
 decideScope	function	tools/ci-scope.mjs
 needsFullRun	function	tools/ci-scope.mjs

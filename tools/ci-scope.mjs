@@ -19,37 +19,45 @@ const UNIT_TEST = /^(apps\/[^/]+\/src|packages\/[^/]+\/src|stations|tools|tests\
 // Under docs/, but bundled into field.html (first two) or read by tests/e2e/specs/10-look-compare.spec.ts.
 const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/field/shinjuku-route.md", "docs/assets/img/"];
 
+// The grand Shinjuku page. No other page imports it, so its own spec is all it needs; ci-scope.test.mjs holds that true.
+export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "apps/web/public/grand/", "tests/e2e/specs/44-grand.spec.ts"];
+
 const under = (prefixes) => (file) => prefixes.some((prefix) => file.startsWith(prefix));
 const needsNoBrowser = (file) => (under(NO_BROWSER)(file) || UNIT_TEST.test(file)) && !under(BROWSER_DOCS)(file);
 
 /** `files` as the pull request files API lists them, or null when it could not be read. */
 export function decideScope({ event, base, draft, fork, labels, files, changedFiles }) {
-  const everything = { full: true, golden: true, ikebukuro: true, shinjuku: true };
+  const everything = { full: true, golden: true, ikebukuro: true, shinjuku: true, grand: true };
   if (event !== "pull_request") return everything;
   if (files === null) return { ...everything, unreadable: true };
 
   const names = files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean);
   // e2e-full belongs to the commit, not the PR: after a retarget to main, a skip that was right for another base
   // would still count. So only a PR to main may skip jobs because of its files.
-  const all = (test) => base === "main" && files.length > 0 && files.length === changedFiles && names.every(test);
-  if (all(needsNoBrowser)) return { full: false, golden: false, ikebukuro: false, shinjuku: false };
+  const known = base === "main" && files.length > 0 && files.length === changedFiles;
+  const all = (test) => known && names.every(test);
+  const nothing = { full: false, golden: false, ikebukuro: false, shinjuku: false, grand: false };
+  if (all(needsNoBrowser)) return nothing;
+  if (all((file) => needsNoBrowser(file) || under(GRAND)(file))) return { ...nothing, grand: true };
+  // A fork's token may not re-run a workflow, so a fork cannot catch up later.
+  const full = !draft || fork || labels.includes(FULL_LABEL);
   return {
-    // A fork's token may not re-run a workflow, so a fork cannot catch up later.
-    full: !draft || fork || labels.includes(FULL_LABEL),
+    full,
     golden: true,
     ikebukuro: !all(under(["stations/shinjuku/"])),
     shinjuku: !all(under(["stations/ikebukuro/gteki/"])),
+    grand: names.some((file) => under(GRAND)(file) && !UNIT_TEST.test(file)) || (full && !known),
   };
 }
 
 /** The commit status for a finished run; `results` maps each job id to its `needs.<id>.result`. */
 export function verdict(scope, results) {
-  const needed = ["changes", ...(scope.golden ? ["golden-cameras"] : []), ...(scope.full ? ["e2e-smoke", "journey", "e2e-smoke-webkit"] : [])];
+  const needed = ["changes", ...(scope.golden ? ["golden-cameras"] : []), ...(scope.full ? ["e2e-smoke", "journey", "e2e-smoke-webkit"] : []), ...(scope.grand ? ["grand"] : [])];
   const bad = needed.filter((job) => results[job] !== "success");
   if (bad.length) return { state: "failure", description: `Did not pass: ${bad.join(", ")}` };
   if (scope.unreadable) return { state: "failure", description: "Could not read the changed files. Re-run all jobs" };
   if (scope.golden && !scope.full) return { state: "pending", description: DRAFT };
-  return { state: "success", description: scope.full ? "The full browser set passed" : "These files need no browser job" };
+  return { state: "success", description: scope.full ? "The full browser set passed" : scope.grand ? "The grand page spec passed; nothing else is affected" : "These files need no browser job" };
 }
 
 /** Whether a PR that now needs the full set must have its head's run started again. */
