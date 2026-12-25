@@ -534,6 +534,15 @@ export class Explorer {
   private stationAudioDeferred = false;
   /** The landing releases its optional actors and audio after showing the first controls. */
   presentationDeferred = false;
+  /** The loading card still covers the scene: the cat stands, and its idle time counts from the lift. */
+  cardUp = false;
+  /** `?next=1` pieces of the opening view still loading; the loading card waits for them. */
+  private readonly latePieces = new Set<Promise<unknown>>();
+  get openingLate(): boolean { return this.latePieces.size > 0; }
+  private holdLift(piece: Promise<unknown>): void {
+    this.latePieces.add(piece);
+    void piece.finally(() => this.latePieces.delete(piece));
+  }
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -1924,6 +1933,7 @@ export class Explorer {
       bundle,
       baseBundle: station.baseBundle,
       previewNext: this.previewNext,
+      ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}),
       ...(this.look ? { look: this.look } : {}),
       mountChunk: (chunk) => {
         if (generation !== this.loadGeneration || this.disposed) return;
@@ -4369,7 +4379,7 @@ export class Explorer {
     this.sectionFixtureCache = null;
     try {
       if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
-        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low" }));
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low", ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}) }));
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
@@ -4640,7 +4650,7 @@ export class Explorer {
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
+    this.stepAvatarRig(dt, motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -4844,7 +4854,7 @@ export class Explorer {
       return;
     }
     const motion = this.input.move();
-    if (speed > 0.05 || motion.x || motion.y) this.catStillSeconds = 0;
+    if (speed > 0.05 || motion.x || motion.y || this.cardUp) this.catStillSeconds = 0;
     else this.catStillSeconds += dt;
     if (this.catPose?.kind === "idle" && this.catStillSeconds < 5) this.catPose = null;
     if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= CAT_VERB_SECONDS) this.catPose = null;
@@ -4935,6 +4945,11 @@ export class Explorer {
     const at = this.pos.clone().add(new THREE.Vector3(0, 0.15, 0)).project(this.camera);
     const cat = { x: rect.left + ((at.x + 1) * rect.width) / 2, y: rect.top + ((1 - at.y) * rect.height) / 2, behind: at.z > 1 };
     if (catTapHit(tap, cat)) this.meow();
+  }
+
+  /** The rig's own clock (idle clip, 4 s to the sit) starts at the lift: nobody sees it under the loading card. */
+  private stepAvatarRig(dt: number, speed: number): void {
+    this.avatarRig?.update(this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed);
   }
 
   private publishInteraction(state: InteractionState): void {
