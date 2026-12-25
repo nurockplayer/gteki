@@ -9,8 +9,7 @@
 import type { Poi, StationBundle } from "@gteki/schema";
 import type { BufferGeometry } from "three";
 import type { Lang } from "../i18n.ts";
-import { drawSurveyRoofs, surveyRoofPlan, type SurveyRoofPlan } from "./surveyRoofPlan.ts";
-import { drawSurveyRailPlan, loadSurveyRailPlan, N02_CREDIT, type SurveyRailPlan } from "./surveyRailPlan.ts";
+import type { Context } from "./approxAreaDraw.ts";
 import "./searchPosition.css";
 
 // NOTICE 4.7 (S03): owner credit, recorded licence and modification notice, verbatim.
@@ -29,8 +28,8 @@ export type ApproxArea = {
   readonly radiusM: number;
   readonly licence: { readonly name: string; readonly url: string };
 };
+type Draw = typeof import("./approxAreaDraw.ts");
 type Station = { key: string; bundle: StationBundle; baseBundle?: StationBundle | undefined };
-type Context = { roofs: SurveyRoofPlan | null; rail: SurveyRailPlan | null };
 
 const T = {
   ja: {
@@ -64,41 +63,7 @@ export function approxArea(station: Station, poi: Poi, lang: Lang): ApproxArea |
   return name && licence ? Object.freeze({ id: rec.id, name, east: a.east, north: a.north, radiusM: a.uncertaintyM, licence: Object.freeze({ name: licence, url: lic.url }) }) : null;
 }
 
-export const W = 320, H = 180;
-/** Inset view: centred on the point, at least 160 m across, the circle never wider than a quarter of it. */
-export const insetView = (a: ApproxArea) => ({ cx: a.east, cy: a.north, s: W / Math.max(160, a.radiusM * 8) });
 const STEPS = [10, 20, 50, 100, 200];
-
-/** Draw the inset; returns which context layers reached it, or null (nothing painted) when none did. */
-export function drawApproxArea(g: CanvasRenderingContext2D, a: ApproxArea, c: Context): { roofs: boolean; rail: boolean } | null {
-  const v = insetView(a), x0 = v.cx - W / 2 / v.s, x1 = v.cx + W / 2 / v.s, y0 = v.cy - H / 2 / v.s, y1 = v.cy + H / 2 / v.s;
-  const hit = (b: { x0: number; y0: number; x1: number; y1: number }) => b.x1 >= x0 && b.x0 <= x1 && b.y1 >= y0 && b.y0 <= y1;
-  const roofs = !!c.roofs?.layers.some(l => l.some(t => hit(t.box)));
-  let rail = false;
-  if (c.rail && hit(c.rail.box)) outer: for (const { tris } of c.rail.layers) for (let i = 0; i + 1 < tris.length; i += 2)
-    if (tris[i]! >= x0 && tris[i]! <= x1 && tris[i + 1]! >= y0 && tris[i + 1]! <= y1) { rail = true; break outer; }
-  if (!roofs && !rail) return null;
-  g.fillStyle = "#08131b";
-  g.fillRect(0, 0, W, H);
-  if (roofs) drawSurveyRoofs(g, c.roofs!, v, W, H);
-  if (rail) drawSurveyRailPlan(g, c.rail!, v, W, H);
-  // The point sits at the view centre, i.e. at its true east/north. One soft disc and a dashed rim; no pin.
-  const r = a.radiusM * v.s, fill = g.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, r);
-  fill.addColorStop(0, "rgba(255,207,112,0.32)");
-  fill.addColorStop(1, "rgba(255,207,112,0.08)");
-  g.save();
-  g.beginPath();
-  g.arc(W / 2, H / 2, r, 0, Math.PI * 2);
-  g.fillStyle = fill;
-  g.fill();
-  g.setLineDash([4, 3]);
-  g.lineWidth = 1.5;
-  g.strokeStyle = "rgba(255,207,112,0.85)";
-  g.stroke();
-  g.restore();
-  return { roofs, rail };
-}
-
 let seq = 0;
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?: Element, text?: string): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
@@ -121,16 +86,19 @@ export function mountApproxArea(anchor: HTMLElement, a: ApproxArea, lang: Lang, 
   open.title = t.openLong;
   open.setAttribute("aria-expanded", "false");
   open.setAttribute("aria-controls", id);
-  let fig: HTMLElement | null = null, ready: Promise<Context> | null = null, disposed = false;
+  let fig: HTMLElement | null = null, ready: Promise<(Context & { draw: Draw }) | null> | null = null, disposed = false;
 
-  const load = () => ready ??= (async (): Promise<Context> => {
+  const load = () => ready ??= (async () => {
+    // The drawing code comes with the figure, not with the first page load.
+    const draw = await import("./approxAreaDraw.ts").catch(() => null);
+    if (!draw || disposed) return null;
     const [geo, rail] = await Promise.all([
       Promise.resolve().then(() => city?.() ?? null).catch(() => null),
-      loadSurveyRailPlan("shinjuku", ac.signal),
+      draw.loadSurveyRailPlan("shinjuku", ac.signal),
     ]);
-    let roofs: SurveyRoofPlan | null = null;
-    try { if (geo && !disposed) roofs = surveyRoofPlan(geo, "shinjuku"); } catch { roofs = null; } finally { geo?.dispose(); }
-    return disposed ? { roofs: null, rail: null } : { roofs, rail };
+    let roofs: Context["roofs"] = null;
+    try { if (geo && !disposed) roofs = draw.surveyRoofPlan(geo, "shinjuku"); } catch { roofs = null; } finally { geo?.dispose(); }
+    return disposed ? null : { roofs, rail, draw };
   })();
 
   const close = (focus = false) => {
@@ -171,8 +139,8 @@ export function mountApproxArea(anchor: HTMLElement, a: ApproxArea, lang: Lang, 
     f.scrollIntoView?.({ block: "start", inline: "nearest" });
     void load().then(c => {
       if (fig !== f || disposed) return;
-      if (!c.roofs && !c.rail) { status.textContent = t.none; return; }
-      const canvas = el("canvas", "", map), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
+      if (!c || !c.roofs && !c.rail) { status.textContent = t.none; return; }
+      const { drawApproxArea, H, insetView, N02_CREDIT, W } = c.draw, canvas = el("canvas", "", map), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       canvas.setAttribute("aria-hidden", "true");

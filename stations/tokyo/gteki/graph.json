@@ -1,0 +1,3000 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "tokyo",
+ "nodes": [
+  {
+   "id": "plaza",
+   "floorId": "street",
+   "position": {
+    "x": -139.62,
+    "y": 42.69,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:plaza"
+    }
+   ]
+  },
+  {
+   "id": "plaza-n",
+   "floorId": "street",
+   "position": {
+    "x": -114.43,
+    "y": 97.73,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:plaza-n"
+    }
+   ]
+  },
+  {
+   "id": "plaza-s",
+   "floorId": "street",
+   "position": {
+    "x": -150.1,
+    "y": -18.94,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:plaza-s"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-central",
+   "floorId": "street",
+   "position": {
+    "x": -112.84,
+    "y": 34.5,
+    "z": 3.4
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-central"
+    }
+   ]
+  },
+  {
+   "id": "yaesu-central",
+   "floorId": "street",
+   "position": {
+    "x": 148.23,
+    "y": -45.32,
+    "z": 3.4
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:yaesu-central"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-north",
+   "floorId": "street",
+   "position": {
+    "x": -86.62,
+    "y": 120.28,
+    "z": 3.4
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-north"
+    }
+   ]
+  },
+  {
+   "id": "dome-north",
+   "floorId": "street",
+   "position": {
+    "x": -66.54,
+    "y": 114.14,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:dome-north"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-south",
+   "floorId": "street",
+   "position": {
+    "x": -145.12,
+    "y": -71.08,
+    "z": 3.4
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-south"
+    }
+   ]
+  },
+  {
+   "id": "dome-south",
+   "floorId": "street",
+   "position": {
+    "x": -125.04,
+    "y": -77.22,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:dome-south"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-north-out",
+   "floorId": "street",
+   "position": {
+    "x": -57.74,
+    "y": 111.45,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-north-out"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-north-in",
+   "floorId": "street",
+   "position": {
+    "x": -53.15,
+    "y": 110.05,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-north-in"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-central-out",
+   "floorId": "street",
+   "position": {
+    "x": -83.96,
+    "y": 25.67,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-central-out"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-central-in",
+   "floorId": "street",
+   "position": {
+    "x": -79.37,
+    "y": 24.27,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-central-in"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-south-out",
+   "floorId": "street",
+   "position": {
+    "x": -116.24,
+    "y": -79.91,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-south-out"
+    }
+   ]
+  },
+  {
+   "id": "marunouchi-south-in",
+   "floorId": "street",
+   "position": {
+    "x": -111.65,
+    "y": -81.31,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:marunouchi-south-in"
+    }
+   ]
+  },
+  {
+   "id": "yaesu-central-out",
+   "floorId": "street",
+   "position": {
+    "x": 108.92,
+    "y": -33.3,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:yaesu-central-out"
+    }
+   ]
+  },
+  {
+   "id": "yaesu-central-in",
+   "floorId": "street",
+   "position": {
+    "x": 104.33,
+    "y": -31.9,
+    "z": 3.4
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:yaesu-central-in"
+    }
+   ]
+  },
+  {
+   "id": "west-n",
+   "floorId": "street",
+   "position": {
+    "x": -47.41,
+    "y": 108.29,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:west-n"
+    }
+   ]
+  },
+  {
+   "id": "east-n",
+   "floorId": "street",
+   "position": {
+    "x": 126.64,
+    "y": 55.08,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:east-n"
+    }
+   ]
+  },
+  {
+   "id": "west-c",
+   "floorId": "street",
+   "position": {
+    "x": -73.64,
+    "y": 22.51,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:west-c"
+    }
+   ]
+  },
+  {
+   "id": "east-c",
+   "floorId": "street",
+   "position": {
+    "x": 100.41,
+    "y": -30.7,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:east-c"
+    }
+   ]
+  },
+  {
+   "id": "west-s",
+   "floorId": "street",
+   "position": {
+    "x": -105.91,
+    "y": -83.06,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:west-s"
+    }
+   ]
+  },
+  {
+   "id": "east-s",
+   "floorId": "street",
+   "position": {
+    "x": 68.13,
+    "y": -136.28,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:east-s"
+    }
+   ]
+  },
+  {
+   "id": "central-mid",
+   "floorId": "street",
+   "position": {
+    "x": 22.95,
+    "y": -7.02,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:central-mid"
+    }
+   ]
+  },
+  {
+   "id": "north-mid",
+   "floorId": "street",
+   "position": {
+    "x": 41.53,
+    "y": 81.1,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:north-mid"
+    }
+   ]
+  },
+  {
+   "id": "south-mid",
+   "floorId": "street",
+   "position": {
+    "x": -13.15,
+    "y": -111.42,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:south-mid"
+    }
+   ]
+  },
+  {
+   "id": "stairs-4",
+   "floorId": "street",
+   "position": {
+    "x": -51.16,
+    "y": 15.64,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stairs-4"
+    }
+   ]
+  },
+  {
+   "id": "stair-foot-4",
+   "floorId": "street",
+   "position": {
+    "x": -52.65,
+    "y": 10.76,
+    "z": 3.4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stair-foot-4"
+    }
+   ]
+  },
+  {
+   "id": "stair-head-4",
+   "floorId": "platform",
+   "position": {
+    "x": -56.18,
+    "y": -0.76,
+    "z": 9.2
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stair-head-4"
+    }
+   ]
+  },
+  {
+   "id": "platform-4",
+   "floorId": "platform",
+   "position": {
+    "x": -61.54,
+    "y": -25.47,
+    "z": 9.2
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:platform-4"
+    }
+   ]
+  },
+  {
+   "id": "stairs-5",
+   "floorId": "street",
+   "position": {
+    "x": -67.79,
+    "y": -94.72,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stairs-5"
+    }
+   ]
+  },
+  {
+   "id": "stair-foot-5",
+   "floorId": "street",
+   "position": {
+    "x": -66.59,
+    "y": -90.8,
+    "z": 3.4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stair-foot-5"
+    }
+   ]
+  },
+  {
+   "id": "stair-head-5",
+   "floorId": "platform",
+   "position": {
+    "x": -63.06,
+    "y": -79.28,
+    "z": 9.2
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:stair-head-5"
+    }
+   ]
+  },
+  {
+   "id": "platform-5",
+   "floorId": "platform",
+   "position": {
+    "x": -58.66,
+    "y": -54.27,
+    "z": 9.2
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:platform-5"
+    }
+   ]
+  },
+  {
+   "id": "yaesu-lobby",
+   "floorId": "street",
+   "position": {
+    "x": 113.8,
+    "y": -34.79,
+    "z": 3.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:yaesu-lobby"
+    }
+   ]
+  },
+  {
+   "id": "yaesu-b1-stairs",
+   "floorId": "street",
+   "position": {
+    "x": 103.9,
+    "y": -80.6,
+    "z": 3.4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:yaesu-b1-stairs"
+    }
+   ]
+  },
+  {
+   "id": "door-daimaru-tokyo",
+   "floorId": "street",
+   "position": {
+    "x": 212.94,
+    "y": 39.11,
+    "z": 3.22
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-daimaru-tokyo"
+    }
+   ]
+  },
+  {
+   "id": "door-tokyo-ichibangai",
+   "floorId": "street",
+   "position": {
+    "x": 106.02,
+    "y": -133.96,
+    "z": 3.4
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-tokyo-ichibangai"
+    }
+   ]
+  },
+  {
+   "id": "door-kitte-marunouchi",
+   "floorId": "street",
+   "position": {
+    "x": -158.25,
+    "y": -155.67,
+    "z": 3.4
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-kitte-marunouchi"
+    }
+   ]
+  },
+  {
+   "id": "door-marunouchi-building",
+   "floorId": "street",
+   "position": {
+    "x": -256.59,
+    "y": -26.49,
+    "z": 2.79
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-marunouchi-building"
+    }
+   ]
+  },
+  {
+   "id": "door-shin-marunouchi-building",
+   "floorId": "street",
+   "position": {
+    "x": -212.9,
+    "y": 143.18,
+    "z": 2.87
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-shin-marunouchi-building"
+    }
+   ]
+  },
+  {
+   "id": "door-marunouchi-oazo",
+   "floorId": "street",
+   "position": {
+    "x": -49.21,
+    "y": 222.37,
+    "z": 3.4
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-marunouchi-oazo"
+    }
+   ]
+  },
+  {
+   "id": "door-tokia-tokyo-building",
+   "floorId": "street",
+   "position": {
+    "x": -182.15,
+    "y": -235.72,
+    "z": 1.15
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-tokia-tokyo-building"
+    }
+   ]
+  },
+  {
+   "id": "door-marunouchi-brick-square",
+   "floorId": "street",
+   "position": {
+    "x": -354.03,
+    "y": -207.89,
+    "z": 2.14
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-marunouchi-brick-square"
+    }
+   ]
+  },
+  {
+   "id": "door-iiyo-marunouchi",
+   "floorId": "street",
+   "position": {
+    "x": -157.95,
+    "y": 336.55,
+    "z": 2.27
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-iiyo-marunouchi"
+    }
+   ]
+  },
+  {
+   "id": "door-marunouchi-terrace",
+   "floorId": "street",
+   "position": {
+    "x": -281.28,
+    "y": 283.02,
+    "z": 2.36
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-marunouchi-terrace"
+    }
+   ]
+  },
+  {
+   "id": "door-tokyo-torch-terrace",
+   "floorId": "street",
+   "position": {
+    "x": 302.42,
+    "y": 301.29,
+    "z": 3.44
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-tokyo-torch-terrace"
+    }
+   ]
+  },
+  {
+   "id": "door-tokyo-midtown-yaesu",
+   "floorId": "street",
+   "position": {
+    "x": 147.7,
+    "y": -190.36,
+    "z": 3.53
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-tokyo-notes",
+     "featureId": "authored:door-tokyo-midtown-yaesu"
+    }
+   ]
+  },
+  {
+   "id": "b1-suzu-n",
+   "floorId": "b1",
+   "position": {
+    "x": 96,
+    "y": -3,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-suzu-n"
+    }
+   ]
+  },
+  {
+   "id": "b1-gransta-n",
+   "floorId": "b1",
+   "position": {
+    "x": 109,
+    "y": 39,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-gransta-n"
+    }
+   ]
+  },
+  {
+   "id": "b1-gransta-nn",
+   "floorId": "b1",
+   "position": {
+    "x": 118,
+    "y": 68,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-gransta-nn"
+    }
+   ]
+  },
+  {
+   "id": "b1-gransta-s",
+   "floorId": "b1",
+   "position": {
+    "x": 79,
+    "y": -60,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-gransta-s"
+    }
+   ]
+  },
+  {
+   "id": "b1-gransta-ss",
+   "floorId": "b1",
+   "position": {
+    "x": 58,
+    "y": -132,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-gransta-ss"
+    }
+   ]
+  },
+  {
+   "id": "b1-ichibangai",
+   "floorId": "b1",
+   "position": {
+    "x": 131,
+    "y": -57.5,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-ichibangai"
+    }
+   ]
+  },
+  {
+   "id": "b1-ichibangai-s",
+   "floorId": "b1",
+   "position": {
+    "x": 118,
+    "y": -93,
+    "z": -1.08
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-ichibangai-s"
+    }
+   ]
+  },
+  {
+   "id": "b1-hall-w",
+   "floorId": "b1",
+   "position": {
+    "x": 160,
+    "y": -48,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-hall-w"
+    }
+   ]
+  },
+  {
+   "id": "b1-hall-e",
+   "floorId": "b1",
+   "position": {
+    "x": 212,
+    "y": -78,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-hall-e"
+    }
+   ]
+  },
+  {
+   "id": "b1-hall-m",
+   "floorId": "b1",
+   "position": {
+    "x": 186,
+    "y": -62,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-hall-m"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-n",
+   "floorId": "b1",
+   "position": {
+    "x": 185,
+    "y": -16.5,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-n"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-nn",
+   "floorId": "b1",
+   "position": {
+    "x": 199,
+    "y": 15,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-nn"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-mid",
+   "floorId": "b1",
+   "position": {
+    "x": 147,
+    "y": -92,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-mid"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-s",
+   "floorId": "b1",
+   "position": {
+    "x": 118,
+    "y": -148,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-s"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-ss",
+   "floorId": "b1",
+   "position": {
+    "x": 97,
+    "y": -186,
+    "z": -2.03
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-ss"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-sss",
+   "floorId": "b1",
+   "position": {
+    "x": 83,
+    "y": -216,
+    "z": -2.03
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-sss"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-e",
+   "floorId": "b1",
+   "position": {
+    "x": 223.5,
+    "y": -104,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-e"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-ee",
+   "floorId": "b1",
+   "position": {
+    "x": 274.5,
+    "y": -142,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-ee"
+    }
+   ]
+  },
+  {
+   "id": "b1-yaechika-eee",
+   "floorId": "b1",
+   "position": {
+    "x": 323.5,
+    "y": -167,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-yaechika-eee"
+    }
+   ]
+  },
+  {
+   "id": "b1-inner-n",
+   "floorId": "b1",
+   "position": {
+    "x": 196,
+    "y": -42.5,
+    "z": -2.06
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-inner-n"
+    }
+   ]
+  },
+  {
+   "id": "b1-inner-nn",
+   "floorId": "b1",
+   "position": {
+    "x": 222.5,
+    "y": 9.5,
+    "z": -2.28
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-inner-nn"
+    }
+   ]
+  },
+  {
+   "id": "b1-inner-s",
+   "floorId": "b1",
+   "position": {
+    "x": 164,
+    "y": -102.5,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-inner-s"
+    }
+   ]
+  },
+  {
+   "id": "b1-inner-ss",
+   "floorId": "b1",
+   "position": {
+    "x": 139,
+    "y": -153,
+    "z": -1.78
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-chuo-ubld-2025",
+     "featureId": "floor:b1-inner-ss"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "marunouchi-north-out__marunouchi-north-in",
+   "from": "marunouchi-north-out",
+   "to": "marunouchi-north-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 4.8,
+   "geometry": [
+    {
+     "x": -57.74,
+     "y": 111.45,
+     "z": 3.4
+    },
+    {
+     "x": -53.15,
+     "y": 110.05,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-central-out__marunouchi-central-in",
+   "from": "marunouchi-central-out",
+   "to": "marunouchi-central-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 4.8,
+   "geometry": [
+    {
+     "x": -83.96,
+     "y": 25.67,
+     "z": 3.4
+    },
+    {
+     "x": -79.37,
+     "y": 24.27,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-south-out__marunouchi-south-in",
+   "from": "marunouchi-south-out",
+   "to": "marunouchi-south-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 4.8,
+   "geometry": [
+    {
+     "x": -116.24,
+     "y": -79.91,
+     "z": 3.4
+    },
+    {
+     "x": -111.65,
+     "y": -81.31,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "yaesu-central-out__yaesu-central-in",
+   "from": "yaesu-central-out",
+   "to": "yaesu-central-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 4.8,
+   "geometry": [
+    {
+     "x": 108.92,
+     "y": -33.3,
+     "z": 3.4
+    },
+    {
+     "x": 104.33,
+     "y": -31.9,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stairs-4__stair-foot-4",
+   "from": "stairs-4",
+   "to": "stair-foot-4",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": -51.16,
+     "y": 15.64,
+     "z": 3.4
+    },
+    {
+     "x": -52.65,
+     "y": 10.76,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-foot-4__stair-head-4",
+   "from": "stair-foot-4",
+   "to": "stair-head-4",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 13.37,
+   "geometry": [
+    {
+     "x": -52.65,
+     "y": 10.76,
+     "z": 3.4
+    },
+    {
+     "x": -56.18,
+     "y": -0.76,
+     "z": 9.2
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-head-4__platform-4",
+   "from": "stair-head-4",
+   "to": "platform-4",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 25.28,
+   "geometry": [
+    {
+     "x": -56.18,
+     "y": -0.76,
+     "z": 9.2
+    },
+    {
+     "x": -61.54,
+     "y": -25.47,
+     "z": 9.2
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stairs-5__stair-foot-5",
+   "from": "stairs-5",
+   "to": "stair-foot-5",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.1,
+   "geometry": [
+    {
+     "x": -67.79,
+     "y": -94.72,
+     "z": 3.4
+    },
+    {
+     "x": -66.59,
+     "y": -90.8,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-foot-5__stair-head-5",
+   "from": "stair-foot-5",
+   "to": "stair-head-5",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 13.37,
+   "geometry": [
+    {
+     "x": -66.59,
+     "y": -90.8,
+     "z": 3.4
+    },
+    {
+     "x": -63.06,
+     "y": -79.28,
+     "z": 9.2
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-head-5__platform-5",
+   "from": "stair-head-5",
+   "to": "platform-5",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 25.39,
+   "geometry": [
+    {
+     "x": -63.06,
+     "y": -79.28,
+     "z": 9.2
+    },
+    {
+     "x": -58.66,
+     "y": -54.27,
+     "z": 9.2
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "plaza__plaza-n",
+   "from": "plaza",
+   "to": "plaza-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 60.53,
+   "geometry": [
+    {
+     "x": -139.62,
+     "y": 42.69,
+     "z": 3.4
+    },
+    {
+     "x": -114.43,
+     "y": 97.73,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "plaza__plaza-s",
+   "from": "plaza",
+   "to": "plaza-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 62.51,
+   "geometry": [
+    {
+     "x": -139.62,
+     "y": 42.69,
+     "z": 3.4
+    },
+    {
+     "x": -150.1,
+     "y": -18.94,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "plaza__marunouchi-central",
+   "from": "plaza",
+   "to": "marunouchi-central",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 28,
+   "geometry": [
+    {
+     "x": -139.62,
+     "y": 42.69,
+     "z": 3.4
+    },
+    {
+     "x": -112.84,
+     "y": 34.5,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-central__marunouchi-central-out",
+   "from": "marunouchi-central",
+   "to": "marunouchi-central-out",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 30.2,
+   "geometry": [
+    {
+     "x": -112.84,
+     "y": 34.5,
+     "z": 3.4
+    },
+    {
+     "x": -83.96,
+     "y": 25.67,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-central-in__west-c",
+   "from": "marunouchi-central-in",
+   "to": "west-c",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.99,
+   "geometry": [
+    {
+     "x": -79.37,
+     "y": 24.27,
+     "z": 3.4
+    },
+    {
+     "x": -73.64,
+     "y": 22.51,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "plaza-n__marunouchi-north",
+   "from": "plaza-n",
+   "to": "marunouchi-north",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 35.8,
+   "geometry": [
+    {
+     "x": -114.43,
+     "y": 97.73,
+     "z": 3.4
+    },
+    {
+     "x": -86.62,
+     "y": 120.28,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-north__dome-north",
+   "from": "marunouchi-north",
+   "to": "dome-north",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 21,
+   "geometry": [
+    {
+     "x": -86.62,
+     "y": 120.28,
+     "z": 3.4
+    },
+    {
+     "x": -66.54,
+     "y": 114.14,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "dome-north__marunouchi-north-out",
+   "from": "dome-north",
+   "to": "marunouchi-north-out",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.2,
+   "geometry": [
+    {
+     "x": -66.54,
+     "y": 114.14,
+     "z": 3.4
+    },
+    {
+     "x": -57.74,
+     "y": 111.45,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-north-in__west-n",
+   "from": "marunouchi-north-in",
+   "to": "west-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6,
+   "geometry": [
+    {
+     "x": -53.15,
+     "y": 110.05,
+     "z": 3.4
+    },
+    {
+     "x": -47.41,
+     "y": 108.29,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "plaza-s__marunouchi-south",
+   "from": "plaza-s",
+   "to": "marunouchi-south",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 52.38,
+   "geometry": [
+    {
+     "x": -150.1,
+     "y": -18.94,
+     "z": 3.4
+    },
+    {
+     "x": -145.12,
+     "y": -71.08,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-south__dome-south",
+   "from": "marunouchi-south",
+   "to": "dome-south",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 21,
+   "geometry": [
+    {
+     "x": -145.12,
+     "y": -71.08,
+     "z": 3.4
+    },
+    {
+     "x": -125.04,
+     "y": -77.22,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "dome-south__marunouchi-south-out",
+   "from": "dome-south",
+   "to": "marunouchi-south-out",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.2,
+   "geometry": [
+    {
+     "x": -125.04,
+     "y": -77.22,
+     "z": 3.4
+    },
+    {
+     "x": -116.24,
+     "y": -79.91,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "marunouchi-south-in__west-s",
+   "from": "marunouchi-south-in",
+   "to": "west-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6,
+   "geometry": [
+    {
+     "x": -111.65,
+     "y": -81.31,
+     "z": 3.4
+    },
+    {
+     "x": -105.91,
+     "y": -83.06,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west-n__west-c",
+   "from": "west-n",
+   "to": "west-c",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 89.7,
+   "geometry": [
+    {
+     "x": -47.41,
+     "y": 108.29,
+     "z": 3.4
+    },
+    {
+     "x": -73.64,
+     "y": 22.51,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west-c__west-s",
+   "from": "west-c",
+   "to": "west-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 110.39,
+   "geometry": [
+    {
+     "x": -73.64,
+     "y": 22.51,
+     "z": 3.4
+    },
+    {
+     "x": -105.91,
+     "y": -83.06,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "east-n__east-c",
+   "from": "east-n",
+   "to": "east-c",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 89.7,
+   "geometry": [
+    {
+     "x": 126.64,
+     "y": 55.08,
+     "z": 3.4
+    },
+    {
+     "x": 100.41,
+     "y": -30.7,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "east-c__east-s",
+   "from": "east-c",
+   "to": "east-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 110.4,
+   "geometry": [
+    {
+     "x": 100.41,
+     "y": -30.7,
+     "z": 3.4
+    },
+    {
+     "x": 68.13,
+     "y": -136.28,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west-c__stairs-4",
+   "from": "west-c",
+   "to": "stairs-4",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 23.51,
+   "geometry": [
+    {
+     "x": -73.64,
+     "y": 22.51,
+     "z": 3.4
+    },
+    {
+     "x": -51.16,
+     "y": 15.64,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stairs-4__central-mid",
+   "from": "stairs-4",
+   "to": "central-mid",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 77.5,
+   "geometry": [
+    {
+     "x": -51.16,
+     "y": 15.64,
+     "z": 3.4
+    },
+    {
+     "x": 22.95,
+     "y": -7.02,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "central-mid__east-c",
+   "from": "central-mid",
+   "to": "east-c",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 81,
+   "geometry": [
+    {
+     "x": 22.95,
+     "y": -7.02,
+     "z": 3.4
+    },
+    {
+     "x": 100.41,
+     "y": -30.7,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west-n__north-mid",
+   "from": "west-n",
+   "to": "north-mid",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 93,
+   "geometry": [
+    {
+     "x": -47.41,
+     "y": 108.29,
+     "z": 3.4
+    },
+    {
+     "x": 41.53,
+     "y": 81.1,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "north-mid__east-n",
+   "from": "north-mid",
+   "to": "east-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 89,
+   "geometry": [
+    {
+     "x": 41.53,
+     "y": 81.1,
+     "z": 3.4
+    },
+    {
+     "x": 126.64,
+     "y": 55.08,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west-s__stairs-5",
+   "from": "west-s",
+   "to": "stairs-5",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 39.86,
+   "geometry": [
+    {
+     "x": -105.91,
+     "y": -83.06,
+     "z": 3.4
+    },
+    {
+     "x": -67.79,
+     "y": -94.72,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stairs-5__south-mid",
+   "from": "stairs-5",
+   "to": "south-mid",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 57.14,
+   "geometry": [
+    {
+     "x": -67.79,
+     "y": -94.72,
+     "z": 3.4
+    },
+    {
+     "x": -13.15,
+     "y": -111.42,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "south-mid__east-s",
+   "from": "south-mid",
+   "to": "east-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 85,
+   "geometry": [
+    {
+     "x": -13.15,
+     "y": -111.42,
+     "z": 3.4
+    },
+    {
+     "x": 68.13,
+     "y": -136.28,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "east-c__yaesu-central-in",
+   "from": "east-c",
+   "to": "yaesu-central-in",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.1,
+   "geometry": [
+    {
+     "x": 100.41,
+     "y": -30.7,
+     "z": 3.4
+    },
+    {
+     "x": 104.33,
+     "y": -31.9,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "yaesu-central-out__yaesu-central",
+   "from": "yaesu-central-out",
+   "to": "yaesu-central",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 41.11,
+   "geometry": [
+    {
+     "x": 108.92,
+     "y": -33.3,
+     "z": 3.4
+    },
+    {
+     "x": 148.23,
+     "y": -45.32,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "yaesu-central-out__yaesu-lobby",
+   "from": "yaesu-central-out",
+   "to": "yaesu-lobby",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": 108.92,
+     "y": -33.3,
+     "z": 3.4
+    },
+    {
+     "x": 113.8,
+     "y": -34.79,
+     "z": 3.4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-suzu-n__b1-gransta-n",
+   "from": "b1-suzu-n",
+   "to": "b1-gransta-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 43.97,
+   "geometry": [
+    {
+     "x": 96,
+     "y": -3,
+     "z": -1.08
+    },
+    {
+     "x": 109,
+     "y": 39,
+     "z": -1.08
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-gransta-n__b1-gransta-nn",
+   "from": "b1-gransta-n",
+   "to": "b1-gransta-nn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 30.36,
+   "geometry": [
+    {
+     "x": 109,
+     "y": 39,
+     "z": -1.08
+    },
+    {
+     "x": 118,
+     "y": 68,
+     "z": -1.08
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-gransta-s__b1-gransta-ss",
+   "from": "b1-gransta-s",
+   "to": "b1-gransta-ss",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 75,
+   "geometry": [
+    {
+     "x": 79,
+     "y": -60,
+     "z": -1.08
+    },
+    {
+     "x": 58,
+     "y": -132,
+     "z": -1.08
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-hall-w__b1-hall-m",
+   "from": "b1-hall-w",
+   "to": "b1-hall-m",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 29.53,
+   "geometry": [
+    {
+     "x": 160,
+     "y": -48,
+     "z": -1.78
+    },
+    {
+     "x": 186,
+     "y": -62,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-hall-m__b1-hall-e",
+   "from": "b1-hall-m",
+   "to": "b1-hall-e",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 30.53,
+   "geometry": [
+    {
+     "x": 186,
+     "y": -62,
+     "z": -1.78
+    },
+    {
+     "x": 212,
+     "y": -78,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-yaechika-n__b1-yaechika-nn",
+   "from": "b1-yaechika-n",
+   "to": "b1-yaechika-nn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 34.47,
+   "geometry": [
+    {
+     "x": 185,
+     "y": -16.5,
+     "z": -1.78
+    },
+    {
+     "x": 199,
+     "y": 15,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-yaechika-mid__b1-yaechika-s",
+   "from": "b1-yaechika-mid",
+   "to": "b1-yaechika-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 63.06,
+   "geometry": [
+    {
+     "x": 147,
+     "y": -92,
+     "z": -1.78
+    },
+    {
+     "x": 118,
+     "y": -148,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-yaechika-s__b1-yaechika-ss",
+   "from": "b1-yaechika-s",
+   "to": "b1-yaechika-ss",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 43.42,
+   "geometry": [
+    {
+     "x": 118,
+     "y": -148,
+     "z": -1.78
+    },
+    {
+     "x": 97,
+     "y": -186,
+     "z": -2.03
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-yaechika-ss__b1-yaechika-sss",
+   "from": "b1-yaechika-ss",
+   "to": "b1-yaechika-sss",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 33.11,
+   "geometry": [
+    {
+     "x": 97,
+     "y": -186,
+     "z": -2.03
+    },
+    {
+     "x": 83,
+     "y": -216,
+     "z": -2.03
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-hall-m__b1-inner-n",
+   "from": "b1-hall-m",
+   "to": "b1-inner-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 21.92,
+   "geometry": [
+    {
+     "x": 186,
+     "y": -62,
+     "z": -1.78
+    },
+    {
+     "x": 196,
+     "y": -42.5,
+     "z": -2.06
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-inner-n__b1-inner-nn",
+   "from": "b1-inner-n",
+   "to": "b1-inner-nn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 58.36,
+   "geometry": [
+    {
+     "x": 196,
+     "y": -42.5,
+     "z": -2.06
+    },
+    {
+     "x": 222.5,
+     "y": 9.5,
+     "z": -2.28
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-hall-m__b1-inner-s",
+   "from": "b1-hall-m",
+   "to": "b1-inner-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 46.09,
+   "geometry": [
+    {
+     "x": 186,
+     "y": -62,
+     "z": -1.78
+    },
+    {
+     "x": 164,
+     "y": -102.5,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-inner-s__b1-inner-ss",
+   "from": "b1-inner-s",
+   "to": "b1-inner-ss",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 56.35,
+   "geometry": [
+    {
+     "x": 164,
+     "y": -102.5,
+     "z": -1.78
+    },
+    {
+     "x": 139,
+     "y": -153,
+     "z": -1.78
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  }
+ ]
+}

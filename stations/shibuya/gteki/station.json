@@ -1,0 +1,568 @@
+{
+ "schema": "gteki.station/0.1",
+ "station": {
+  "id": "shibuya",
+  "names": [
+   {
+    "lang": "ja",
+    "text": "渋谷駅"
+   },
+   {
+    "lang": "en",
+    "text": "Shibuya Station"
+   }
+  ],
+  "identity": {
+   "names": [
+    {
+     "lang": "ja",
+     "text": "渋谷"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "しぶや"
+    },
+    {
+     "lang": "en",
+     "text": "Shibuya"
+    }
+   ]
+  },
+  "codes": [
+   {
+    "operatorId": "jr-east",
+    "code": "JY20"
+   }
+  ],
+  "operators": [
+   {
+    "id": "jr-east",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "JR東日本"
+     },
+     {
+      "lang": "en",
+      "text": "JR East"
+     }
+    ]
+   },
+   {
+    "id": "public",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "公共通路"
+     },
+     {
+      "lang": "en",
+      "text": "Public passages"
+     }
+    ]
+   }
+  ],
+  "origin": {
+   "lat": 35.6585,
+   "lon": 139.7013,
+   "hM": 0,
+   "datum": "JGD2011",
+   "crs": "EPSG:6697"
+  },
+  "frame": "ENU",
+  "datasetVersion": "shibuya-2026-12-25",
+  "generatedAt": "2026-12-25",
+  "synthetic": false
+ },
+ "sources": [
+  {
+   "id": "plateau-shibuya-bldg-2025",
+   "title": "PLATEAU 2025 建築物モデル (bldg) 53393586・53393596 — 渋谷駅周辺",
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.mlit.go.jp/plateau/",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+   "modified": true,
+   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "datasetDate": "2025",
+   "sha256": {
+    "53393596-bldg.gml": "88dab9e2cc41dc75b37a83ca3ad78dfa0eb1f081b918af56fc79851c80150724",
+    "53393586-bldg.gml": "7e3bc860ec6404e4c3b131fbcabf42e74f91b695809aa79c868306d9e7b1fc14"
+   },
+   "notes": "Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki."
+  },
+  {
+   "id": "plateau-shibuya-ubld-2025",
+   "title": "PLATEAU 渋谷区 2025 地下街モデル (ubld) — 渋谷駅周辺",
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.mlit.go.jp/plateau/",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+   "modified": true,
+   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "datasetDate": "2025",
+   "sha256": {
+    "station.glb (GTEki conversion of the ubld file)": "3c3830d422c7492aaaf9e27510240697b555f582c00bf3b2333b8221830438f6"
+   },
+   "notes": "Underground passages. Shopfronts drawn on its walls are illustrative."
+  },
+  {
+   "id": "news-shibuya-island-2023",
+   "title": "渋谷駅 山手線ホームの同一ホーム化（報道）",
+   "publisher": "乗りものニュース",
+   "url": "https://trafficnews.jp/post/123688",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷駅 山手線ホームの同一ホーム化（報道） (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-25T05:00:00+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "One island for both loops since January 2023, read as a search listing of press coverage on 2026-12-25 JST. Track numbers and platform width were not confirmed and are not shown."
+  },
+  {
+   "id": "gteki-shibuya-notes",
+   "title": "GTEki drawing notes",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "GTEki-authored notes",
+    "url": "https://github.com/nurockplayer/gteki"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-25"
+  }
+ ],
+ "floors": [
+  {
+   "id": "b2",
+   "operatorId": "public",
+   "sourceLabels": [
+    {
+     "operatorId": "public",
+     "label": "地下通路（下層）",
+     "sourceId": "plateau-shibuya-ubld-2025"
+    }
+   ],
+   "ordinal": -2,
+   "intermediate": false,
+   "elevationM": 4.8,
+   "elevationSource": "source-derived",
+   "renderElevationM": 4.8,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "地下（下層）"
+    },
+    {
+     "lang": "en",
+     "text": "Lower underground"
+    }
+   ]
+  },
+  {
+   "id": "b1",
+   "operatorId": "public",
+   "sourceLabels": [
+    {
+     "operatorId": "public",
+     "label": "地下通路（上層）",
+     "sourceId": "plateau-shibuya-ubld-2025"
+    }
+   ],
+   "ordinal": -1,
+   "intermediate": false,
+   "elevationM": 10.5,
+   "elevationSource": "source-derived",
+   "renderElevationM": 10.5,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "地下（上層）"
+    },
+    {
+     "lang": "en",
+     "text": "Upper underground"
+    }
+   ]
+  },
+  {
+   "id": "street",
+   "operatorId": "public",
+   "sourceLabels": [
+    {
+     "operatorId": "public",
+     "label": "1F",
+     "sourceId": "gteki-shibuya-notes"
+    }
+   ],
+   "ordinal": 0,
+   "intermediate": false,
+   "elevationM": null,
+   "elevationSource": "unknown",
+   "renderElevationM": 15.1,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "地上"
+    },
+    {
+     "lang": "en",
+     "text": "Street"
+    }
+   ]
+  },
+  {
+   "id": "platform",
+   "operatorId": "jr-east",
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "2F",
+     "sourceId": "gteki-shibuya-notes"
+    }
+   ],
+   "ordinal": 1,
+   "intermediate": false,
+   "elevationM": null,
+   "elevationSource": "symbolic",
+   "renderElevationM": 21,
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "山手線ホーム"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote platform"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "summary": [
+   {
+    "lang": "ja",
+    "text": "建物の外形と地下通路はPLATEAUを加工。改札・通路・階段・ホーム・ハチ公前広場・交差点の配置は未測量のイメージで、経路案内には使いません。"
+   },
+   {
+    "lang": "en",
+    "text": "Building shells and underground passages come from PLATEAU. Gates, halls, stairs, the platform, the Hachiko square and the crossing are illustrative and unsurveyed, and are never used for routes."
+   }
+  ],
+  "areas": [
+   {
+    "id": "underground-lower",
+    "floorId": "b2",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "地下通路（下層）"
+     },
+     {
+      "lang": "en",
+      "text": "Lower underground passages"
+     }
+    ],
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ]
+   },
+   {
+    "id": "underground-upper",
+    "floorId": "b1",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "地下通路（上層）"
+     },
+     {
+      "lang": "en",
+      "text": "Upper underground passages"
+     }
+    ],
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ]
+   },
+   {
+    "id": "ground",
+    "floorId": "street",
+    "status": "unverified",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "ハチ公改札・広場・交差点"
+     },
+     {
+      "lang": "en",
+      "text": "Hachiko gate, square and crossing"
+     }
+    ],
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ]
+   },
+   {
+    "id": "yamanote",
+    "floorId": "platform",
+    "status": "unverified",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "山手線ホーム"
+     },
+     {
+      "lang": "en",
+      "text": "Yamanote platform"
+     }
+    ],
+    "sourceIds": [
+     "news-shibuya-island-2023"
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "id": "routes",
+    "floorId": "street",
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "駅全体"
+     },
+     {
+      "lang": "en",
+      "text": "The whole station"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "歩行経路は未検証です。案内は出ません。"
+     },
+     {
+      "lang": "en",
+      "text": "No walking route is verified, so no guidance is given."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査または公開の歩行空間データ"
+     },
+     {
+      "lang": "en",
+      "text": "A field walk, or an open pedestrian network"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "track-numbers",
+    "floorId": "platform",
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "山手線ホーム"
+     },
+     {
+      "lang": "en",
+      "text": "Yamanote platform"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "番線番号を公式ページで確認できていません。"
+     },
+     {
+      "lang": "en",
+      "text": "Track numbers are not confirmed from an official page."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "JR東日本の公式案内の確認"
+     },
+     {
+      "lang": "en",
+      "text": "Read JR East's own guide"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "shops",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "渋谷の各商業施設"
+     },
+     {
+      "lang": "en",
+      "text": "Shibuya's shopping buildings"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "店舗一覧は掲載条件を未確認のため載せていません。"
+     },
+     {
+      "lang": "en",
+      "text": "Shop lists are left out: their site terms have not been checked."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "各施設の利用条件の確認"
+     },
+     {
+      "lang": "en",
+      "text": "Check each operator's terms"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   },
+   {
+    "id": "saikyo",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "埼京線・私鉄・地下鉄のホーム"
+     },
+     {
+      "lang": "en",
+      "text": "Saikyo, private railway and subway platforms"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "ホームは再現していません。"
+     },
+     {
+      "lang": "en",
+      "text": "These platforms are not modelled."
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "公開資料の調査"
+     },
+     {
+      "lang": "en",
+      "text": "Research from open sources"
+     }
+    ],
+    "sourceDate": "2026-12-25"
+   }
+  ],
+  "freshness": "2026-12-25"
+ },
+ "spawnNodeIds": [
+  "hachiko",
+  "hall-n",
+  "platform-outer",
+  "platform-inner",
+  "crossing-se",
+  "b1-hachi"
+ ],
+ "spawnHeadings": {
+  "hachiko": 320,
+  "hall-n": 258,
+  "platform-outer": 348,
+  "platform-inner": 168,
+  "crossing-se": 300,
+  "b1-hachi": 260
+ },
+ "assets": [
+  {
+   "id": "shibuya-city",
+   "uri": "assets/city.glb",
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual+collision",
+   "sourceIds": [
+    "plateau-shibuya-bldg-2025"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py: CityGML LOD2 shells within 480 m, triangulated, with per-building seeds in vertex colour",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "建物の外形を軽くまとめたもの"
+    },
+    {
+     "lang": "en",
+     "text": "Building shells, simplified"
+    }
+   ]
+  },
+  {
+   "id": "shibuya-under",
+   "uri": "assets/under.glb",
+   "format": "glb",
+   "floorIds": [
+    "b2",
+    "b1",
+    "street"
+   ],
+   "role": "visual+collision",
+   "sourceIds": [
+    "plateau-shibuya-ubld-2025",
+    "plateau-shibuya-bldg-2025"
+   ],
+   "files": [
+    "assets/ground.png"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py: underground rooms reprojected, plus terrain interpolated from building bases and a distance-to-building picture",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "地下通路と、建物の足元の高さから推定した地面"
+    },
+    {
+     "lang": "en",
+     "text": "The underground passages, and ground estimated from building bases"
+    }
+   ]
+  }
+ ],
+ "dataFiles": [
+  {
+   "id": "city",
+   "path": "data/city.json",
+   "sourceIds": [
+    "plateau-shibuya-bldg-2025",
+    "plateau-shibuya-ubld-2025"
+   ],
+   "modified": true,
+   "derivation": "stations/shared/plateau-city/build.py: store outlines, street doors, tree spots, straight wall runs"
+  }
+ ]
+}

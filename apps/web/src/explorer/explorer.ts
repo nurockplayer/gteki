@@ -748,7 +748,7 @@ export class Explorer {
       gate: () => ({
         overview: this.mode === "overview",
         ready: this.phase === "ready",
-        realStation: this.stationScene !== null && this.sceneError === null && (this.station?.key === "shinjuku" || this.station?.key === "ikebukuro"),
+        realStation: this.stationScene !== null && this.sceneError === null && ["shinjuku", "ikebukuro", "tokyo", "shibuya"].includes(this.station?.key ?? ""),
         held: this.framesHeld,
       }),
       reducedMotion: () => this.reducedMotion,

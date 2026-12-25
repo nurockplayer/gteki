@@ -338,6 +338,22 @@ importers:
         specifier: ^0.186.0
         version: 0.186.0
 
+  stations/shibuya:
+    dependencies:
+      '@gteki/scene-api':
+        specifier: workspace:*
+        version: link:../../packages/scene-api
+      '@gteki/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      three:
+        specifier: ^0.186.1
+        version: 0.186.1
+    devDependencies:
+      '@types/three':
+        specifier: ^0.186.0
+        version: 0.186.0
+
   stations/shinjuku:
     dependencies:
       '@gteki/geo':
@@ -371,6 +387,22 @@ importers:
       vite:
         specifier: ^8.3.4
         version: 8.3.4(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.8.2)
+
+  stations/tokyo:
+    dependencies:
+      '@gteki/scene-api':
+        specifier: workspace:*
+        version: link:../../packages/scene-api
+      '@gteki/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      three:
+        specifier: ^0.186.1
+        version: 0.186.1
+    devDependencies:
+      '@types/three':
+        specifier: ^0.186.0
+        version: 0.186.0
 
 packages:
 

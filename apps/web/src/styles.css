@@ -673,6 +673,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .station-switch-link[aria-current="page"] { background: #ffffff1c; color: #fff; font-weight: 700; }
 /* Understated line colours: Toei Oedo magenta for the Exit 1 landing, JR green for the Central gates. */
 .station-switch-link[data-station="shinjuku"] { --station-line: #d0498f; }
+.station-switch-link[data-station="tokyo"] { --station-line: #c8563c; }
+.station-switch-link[data-station="shibuya"] { --station-line: #9acd32; }
 .station-switch-link[data-station="ikebukuro"] { --station-line: #4fae6a; }
 .station-switch-line { flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--station-line); opacity: .45; }
 .station-switch-link[aria-current="page"] .station-switch-line { opacity: 1; }

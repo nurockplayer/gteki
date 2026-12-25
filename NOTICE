@@ -99,6 +99,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        are committed as labels inside docs/gis/inventory/ (#129 tracks trimming or
        reclassifying them); no other codelist, schema or catalog file is committed.
 
+       Tokyo and Shibuya stations (2026-12-25 JST): ships
+       stations/{tokyo,shibuya}/gteki/assets/ and data/city.json, made from the
+       FY2025 bldg and ubld members around each station (no tran). Default credit
+       above. Modifications: reprojected to the station ENU frame, merged,
+       ground flattened to one level per area, openings cut for stairs,
+       re-encoded as glTF, PNG and JSON. Facades, station halls, gates,
+       platforms and shops are drawn by GTEki and are not PLATEAU data.
+
    4.2 PLATEAU "related" layers (13104, 13116) - not shipped
        Shelter (P20), park (P13) and emergency route (N10) are RESTRICTED (国土数値情報
        old 利用約款, https://nlftp.mlit.go.jp/ksj/other/agreement_02.html) with
@@ -348,6 +356,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        its own texture, skin weights and animation clips. No geometry or texture
        of the source model is in cat.glb. The mesh and texture are original GTEki
        work made from the project's own AI-generated concept art.
+
+   4.15 Facts-only shop lists around Tokyo Station - LicenseRef-facts-only-no-licence
+       stations/tokyo/data/shops.tsv, data/directory.json and
+       gteki/tenants.json: shop name, floor and category as printed by
+       大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com and 東京ミッドタウン八重洲
+       (OD-34). No map, layout, logo, photo or prose is reproduced, and no
+       position is stated. Credit as recorded per source (facts only; not
+       reproduced).
 
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.

@@ -1,0 +1,1145 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "tokyo",
+ "pois": [
+  {
+   "id": "place-marunouchi-square",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内駅前広場"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Station Square"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるのうちえきまえひろば"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -139.62,
+    "y": 42.69,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "plaza"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "place-central-passage",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "中央通路"
+    },
+    {
+     "lang": "en",
+     "text": "Central Passage"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ちゅうおうつうろ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -73.64,
+    "y": 22.51,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "west-c"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "place-yaesu-b1",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "八重洲側 地下1階"
+    },
+    {
+     "lang": "en",
+     "text": "Yaesu-side B1"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やえすちか"
+    }
+   ],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": 131,
+    "y": -57.5,
+    "z": -1.08
+   },
+   "connectorNodeIds": [
+    "b1-ichibangai"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-marunouchi-central",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内中央口"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Central Exit"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるのうちちゅうおうぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -112.84,
+    "y": 34.5,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-central"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-marunouchi-north",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内北口"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi North Exit"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるのうちきたぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -86.62,
+    "y": 120.28,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-north"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-marunouchi-south",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内南口"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi South Exit"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるのうちみなみぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -145.12,
+    "y": -71.08,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-south"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-yaesu-central",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "八重洲中央口"
+    },
+    {
+     "lang": "en",
+     "text": "Yaesu Central Exit"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やえすちゅうおうぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 148.23,
+    "y": -45.32,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "yaesu-central"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-marunouchi-north",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内北口改札"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi North Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -57.74,
+    "y": 111.45,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-north-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-marunouchi-central",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内中央口改札"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Central Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -83.96,
+    "y": 25.67,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-central-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-marunouchi-south",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内南口改札"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi South Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -116.24,
+    "y": -79.91,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "marunouchi-south-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-yaesu-central",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "八重洲中央口改札"
+    },
+    {
+     "lang": "en",
+     "text": "Yaesu Central Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 108.92,
+    "y": -33.3,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "yaesu-central-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "platform-yamanote-4",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "山手線 4番線"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote Line, Track 4"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やまのてせん"
+    },
+    {
+     "lang": "ja-Latn",
+     "text": "JY01"
+    }
+   ],
+   "floorId": "platform",
+   "displayPosition": {
+    "x": -61.54,
+    "y": -25.47,
+    "z": 9.2
+   },
+   "connectorNodeIds": [
+    "platform-4"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "jreast-timetable-tokyo-2026-11",
+     "gteki-tokyo-notes"
+    ],
+    "method": "published track and loop direction; position illustrative",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "platform-yamanote-5",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "山手線 5番線"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote Line, Track 5"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やまのてせん"
+    },
+    {
+     "lang": "ja-Latn",
+     "text": "JY01"
+    }
+   ],
+   "floorId": "platform",
+   "displayPosition": {
+    "x": -58.66,
+    "y": -54.27,
+    "z": 9.2
+   },
+   "connectorNodeIds": [
+    "platform-5"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "jreast-timetable-tokyo-2026-11",
+     "gteki-tokyo-notes"
+    ],
+    "method": "published track and loop direction; position illustrative",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "yaesu-b1",
+   "category": "stairs",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "八重洲地下1階への階段"
+    },
+    {
+     "lang": "en",
+     "text": "Stairs to Yaesu B1"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいだん"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 103.9,
+    "y": -80.6,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "yaesu-b1-stairs"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-chuo-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-daimaru-tokyo",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "大丸東京店"
+    },
+    {
+     "lang": "en",
+     "text": "Daimaru Tokyo"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "だいまるとうきょう"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 212.94,
+    "y": 39.11,
+    "z": 3.22
+   },
+   "connectorNodeIds": [
+    "door-daimaru-tokyo"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "daimaru-tokyo-index",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-tokyo-ichibangai",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東京駅一番街"
+    },
+    {
+     "lang": "en",
+     "text": "First Avenue Tokyo Station"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "とうきょうえきいちばんがい"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 106.02,
+    "y": -133.96,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "door-tokyo-ichibangai"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "tokyo-ichibangai-shops",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-kitte-marunouchi",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "KITTE丸の内"
+    },
+    {
+     "lang": "en",
+     "text": "KITTE Marunouchi"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "きって"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -158.25,
+    "y": -155.67,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "door-kitte-marunouchi"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "kitte-marunouchi-floors",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-marunouchi-building",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内ビルディング（丸ビル）"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Building"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるびる"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -256.59,
+    "y": -26.49,
+    "z": 2.79
+   },
+   "connectorNodeIds": [
+    "door-marunouchi-building"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-shin-marunouchi-building",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "新丸の内ビルディング（新丸ビル）"
+    },
+    {
+     "lang": "en",
+     "text": "Shin-Marunouchi Building"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "しんまるびる"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -212.9,
+    "y": 143.18,
+    "z": 2.87
+   },
+   "connectorNodeIds": [
+    "door-shin-marunouchi-building"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-marunouchi-oazo",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内オアゾ"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi OAZO"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "おあぞ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -49.21,
+    "y": 222.37,
+    "z": 3.4
+   },
+   "connectorNodeIds": [
+    "door-marunouchi-oazo"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-tokia-tokyo-building",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東京ビル TOKIA"
+    },
+    {
+     "lang": "en",
+     "text": "Tokyo Building TOKIA"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ときあ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -182.15,
+    "y": -235.72,
+    "z": 1.15
+   },
+   "connectorNodeIds": [
+    "door-tokia-tokyo-building"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-marunouchi-brick-square",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内ブリックスクエア"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Brick Square"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ぶりっくすくえあ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -354.03,
+    "y": -207.89,
+    "z": 2.14
+   },
+   "connectorNodeIds": [
+    "door-marunouchi-brick-square"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-iiyo-marunouchi",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内永楽ビルディング iiyo!!"
+    },
+    {
+     "lang": "en",
+     "text": "iiyo!!"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "いーよ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -157.95,
+    "y": 336.55,
+    "z": 2.27
+   },
+   "connectorNodeIds": [
+    "door-iiyo-marunouchi"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-marunouchi-terrace",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "丸の内テラス"
+    },
+    {
+     "lang": "en",
+     "text": "Marunouchi Terrace"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "まるのうちてらす"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -281.28,
+    "y": 283.02,
+    "z": 2.36
+   },
+   "connectorNodeIds": [
+    "door-marunouchi-terrace"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-tokyo-torch-terrace",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "TOKYO TORCH Terrace"
+    },
+    {
+     "lang": "en",
+     "text": "TOKYO TORCH Terrace"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "とうきょうとーちてらす"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 302.42,
+    "y": 301.29,
+    "z": 3.44
+   },
+   "connectorNodeIds": [
+    "door-tokyo-torch-terrace"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-tokyo-midtown-yaesu",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東京ミッドタウン八重洲"
+    },
+    {
+     "lang": "en",
+     "text": "Tokyo Midtown Yaesu"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "みっどたうんやえす"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 147.7,
+    "y": -190.36,
+    "z": 3.53
+   },
+   "connectorNodeIds": [
+    "door-tokyo-midtown-yaesu"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "tokyo-midtown-yaesu-shops",
+     "plateau-chuo-bldg-2025"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-nijubashi-square",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "二重橋スクエア"
+    },
+    {
+     "lang": "en",
+     "text": "Nijubashi Square"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "にじゅうばしすくえあ"
+    }
+   ],
+   "floorId": null,
+   "displayPosition": null,
+   "connectorNodeIds": [],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "marunouchi-com"
+    ],
+    "method": "facts-only directory (OD-34), UNVERIFIED, SEARCH_ONLY; the point is a street edge of the PLATEAU outline, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-gransta-tokyo",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "グランスタ東京"
+    },
+    {
+     "lang": "en",
+     "text": "GRANSTA TOKYO"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ぐらんすた"
+    }
+   ],
+   "floorId": null,
+   "displayPosition": null,
+   "connectorNodeIds": [],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-tokyo-notes"
+    ],
+    "method": "place name only; its shop list is not published here",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-yaesu-chikagai",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "八重洲地下街（ヤエチカ）"
+    },
+    {
+     "lang": "en",
+     "text": "Yaesu Underground Mall"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やえちか"
+    }
+   ],
+   "floorId": null,
+   "displayPosition": null,
+   "connectorNodeIds": [],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-tokyo-notes"
+    ],
+    "method": "place name only; its shop list is not published here",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-nihombashi-takashimaya",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "日本橋髙島屋S.C."
+    },
+    {
+     "lang": "en",
+     "text": "Nihombashi Takashimaya S.C."
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "にほんばしたかしまや"
+    }
+   ],
+   "floorId": null,
+   "displayPosition": null,
+   "connectorNodeIds": [],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-tokyo-notes"
+    ],
+    "method": "place name only; its shop list is not published here",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-tyo-nihombashi-mitsukoshi",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "日本橋三越本店"
+    },
+    {
+     "lang": "en",
+     "text": "Nihombashi Mitsukoshi"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "にほんばしみつこし"
+    }
+   ],
+   "floorId": null,
+   "displayPosition": null,
+   "connectorNodeIds": [],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-tokyo-notes"
+    ],
+    "method": "place name only; its shop list is not published here",
+    "checkedDate": "2026-12-25"
+   }
+  }
+ ]
+}

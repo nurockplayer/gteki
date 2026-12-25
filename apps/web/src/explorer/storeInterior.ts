@@ -94,6 +94,12 @@ async function stationSource(stationKey: string): Promise<StationSource | null> 
       day: false,
     };
   }
+  if (stationKey === "tokyo") {
+    const [{ tokyoLayouts }, interior] = await Promise.all([import("../../../../stations/tokyo/scene/depato.ts"), import("../../../../stations/ikebukuro/scene/depato/interior.ts")]);
+    type Plan = Parameters<typeof interior.buildDepatoInterior>[1];
+    // Every door's node is in the station's own graph, so no preview bundle is composed.
+    return { layouts: tokyoLayouts, preview: bundle => bundle, build: (ctx, layout, env) => interior.buildDepatoInterior(ctx, layout as Plan, env) as InteriorBuild, day: true };
+  }
   return null;
 }
 

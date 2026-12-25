@@ -1,0 +1,526 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "shibuya",
+ "pois": [
+  {
+   "id": "place-hall",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ハチ公改札内コンコース"
+    },
+    {
+     "lang": "en",
+     "text": "Concourse inside Hachiko Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "こんこーす"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 11.4,
+    "y": 59.89,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "hall-n"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-hachiko",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ハチ公改札前"
+    },
+    {
+     "lang": "en",
+     "text": "Hachiko exit"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "はちこうぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -14.04,
+    "y": 54.48,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "hachiko-exit"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "exit-east",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東側の出口（イメージ）"
+    },
+    {
+     "lang": "en",
+     "text": "East exit (illustrative)"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ひがしぐち"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 56.16,
+    "y": -25.68,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "east-exit"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-hachiko",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ハチ公改札"
+    },
+    {
+     "lang": "en",
+     "text": "Hachiko Gate"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -8.26,
+    "y": 55.71,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "hachiko-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "gate-east",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "東側改札（イメージ）"
+    },
+    {
+     "lang": "en",
+     "text": "East Gate (illustrative)"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "かいさつ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 51.37,
+    "y": -26.7,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "east-out"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "hachiko-statue",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ハチ公像"
+    },
+    {
+     "lang": "en",
+     "text": "Hachiko statue"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "はちこう"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -54.5,
+    "y": 67,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "hachiko"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "scramble-crossing",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "渋谷スクランブル交差点"
+    },
+    {
+     "lang": "en",
+     "text": "Shibuya Scramble Crossing"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "すくらんぶるこうさてん"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -57,
+    "y": 96,
+    "z": 15.1
+   },
+   "connectorNodeIds": [
+    "crossing-se"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "platform-yamanote-outer",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "山手線 外回り（新宿・池袋方面）"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote Line, outer loop (Shinjuku, Ikebukuro)"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やまのてせん"
+    }
+   ],
+   "floorId": "platform",
+   "displayPosition": {
+    "x": 16.59,
+    "y": 13.8,
+    "z": 21
+   },
+   "connectorNodeIds": [
+    "platform-outer"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "news-shibuya-island-2023",
+     "gteki-shibuya-notes"
+    ],
+    "method": "one island for both directions as published; position illustrative",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "platform-yamanote-inner",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "山手線 内回り（品川・東京方面）"
+    },
+    {
+     "lang": "en",
+     "text": "Yamanote Line, inner loop (Shinagawa, Tokyo)"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "やまのてせん"
+    }
+   ],
+   "floorId": "platform",
+   "displayPosition": {
+    "x": 25.4,
+    "y": 15.67,
+    "z": 21
+   },
+   "connectorNodeIds": [
+    "platform-inner"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "news-shibuya-island-2023",
+     "gteki-shibuya-notes"
+    ],
+    "method": "one island for both directions as published; position illustrative",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "underground-b1",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "地下通路（上層）"
+    },
+    {
+     "lang": "en",
+     "text": "Underground passage, upper level"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ちかつうろ"
+    }
+   ],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": -43.5,
+    "y": 84.5,
+    "z": 10.55
+   },
+   "connectorNodeIds": [
+    "b1-hachi"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "underground-b2",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "地下通路（下層）"
+    },
+    {
+     "lang": "en",
+     "text": "Underground passage, lower level"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ちかつうろ"
+    }
+   ],
+   "floorId": "b2",
+   "displayPosition": {
+    "x": -10,
+    "y": 108,
+    "z": 4.85
+   },
+   "connectorNodeIds": [
+    "b1-n-m"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-sby-shibuya-scramble-square",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "渋谷スクランブルスクエア"
+    },
+    {
+     "lang": "en",
+     "text": "Shibuya Scramble Square"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "すくらんぶるすくえあ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 55.19,
+    "y": -25.34,
+    "z": 14.47
+   },
+   "connectorNodeIds": [
+    "door-shibuya-scramble-square"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "building name and outline in PLATEAU; the point is a street edge, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-sby-shibuya-hikarie",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "渋谷ヒカリエ"
+    },
+    {
+     "lang": "en",
+     "text": "Shibuya Hikarie"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "ひかりえ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 161.78,
+    "y": 73.98,
+    "z": 17.72
+   },
+   "connectorNodeIds": [
+    "door-shibuya-hikarie"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "building name and outline in PLATEAU; the point is a street edge, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  },
+  {
+   "id": "shop-sby-shibuya-stream",
+   "category": "shop",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "渋谷ストリーム"
+    },
+    {
+     "lang": "en",
+     "text": "Shibuya Stream"
+    }
+   ],
+   "aliases": [
+    {
+     "lang": "ja-Hrkt",
+     "text": "すとりーむ"
+    }
+   ],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 160.08,
+    "y": -105.69,
+    "z": 13.51
+   },
+   "connectorNodeIds": [
+    "door-shibuya-stream"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "building name and outline in PLATEAU; the point is a street edge, not a surveyed door",
+    "checkedDate": "2026-12-25"
+   }
+  }
+ ]
+}

@@ -566,3 +566,35 @@ path = ".claude/skills/blender-*/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 EL4CTEO; modified by GTEki contributors"
 SPDX-License-Identifier = "MIT"
+
+# --- Tokyo and Shibuya stations (2026-12-25 JST): PLATEAU 2025 releases and facts-only shop lists.
+# The meshes, ground picture and outlines come from bldg and ubld only; no road (tran) geometry is used.
+[[annotations]]
+path = [
+  "stations/tokyo/gteki/assets/**",
+  "stations/shibuya/gteki/assets/**",
+  "stations/tokyo/data/city.json",
+  "stations/shibuya/data/city.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = [
+  "stations/tokyo/gteki/station.json",
+  "stations/tokyo/gteki/graph.json",
+  "stations/tokyo/gteki/pois.json",
+  "stations/shibuya/gteki/station.json",
+  "stations/shibuya/gteki/graph.json",
+  "stations/shibuya/gteki/pois.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors; also cites facts-only sources (JR東日本, 乗りものニュース, 大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲)"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND LicenseRef-facts-only-no-licence"
+
+[[annotations]]
+path = ["stations/tokyo/gteki/tenants.json", "stations/tokyo/data/directory.json", "stations/tokyo/data/shops.tsv"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
