@@ -216,6 +216,7 @@ jobs:
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
+          GTEKI_GUIDE_FLOW_ONLY: "1"
           RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone' && 'phone-chromium' || 'desktop-chromium' }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations" --trace=off
 
