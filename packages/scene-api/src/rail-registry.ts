@@ -64,7 +64,7 @@ export function mountRailChunks(
         entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
       if (index < 0) return;
       const { lane, load } = queued.splice(index, 1)[0]!;
-      void load().then(async build => {
+      const piece = load().then(async build => {
         if (disposed) return;
         const chunk = await build(ctx, lane, scene);
         if (disposed) { chunk.dispose(); return; }
@@ -73,6 +73,7 @@ export function mountRailChunks(
         chunk.root.updateWorldMatrix(true, true);
         ctx.mountChunk?.(chunk);
       });
+      ctx.holdLift?.(piece);
     },
     dispose() {
       disposed = true;
