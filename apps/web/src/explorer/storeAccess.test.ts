@@ -32,7 +32,7 @@ const NEXT: Record<string, (b: StationBundle) => Promise<StationBundle>> = { ike
 
 /** Stores whose committed approach reaches the door from the atlas's mapped exit. */
 const WITH_APPROACH = new Set([
-  "tobu-ikebukuro", "esola-ikebukuro", "ikebukuro-pparco",
+  "tobu-ikebukuro", "ikebukuro-pparco",
   "keio-shinjuku", "lumine-1-shinjuku", "lumine-2-shinjuku", "newoman-shinjuku", "takashimaya-shinjuku",
   "lumine-est-shinjuku", "odakyu-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex",
 ]);
@@ -341,7 +341,7 @@ describe("store access", () => {
     const bundle = ikebukuro();
     const stores = await loadStoreAtlas("ikebukuro", bundle);
     const tobu = stores.find(s => s.id === "tobu-ikebukuro")!;
-    const other = stores.find(s => s.id === "esola-ikebukuro")!.exitPoiId!;
+    const other = stores.find(s => s.id === "ikebukuro-pparco")!.exitPoiId!;
     expect(other).not.toBe(tobu.exitPoiId);
     const layout = ikebukuroDepatoLayouts().find(l => l.input.store.id === tobu.id)!;
     const preview = previewBundle(bundle);

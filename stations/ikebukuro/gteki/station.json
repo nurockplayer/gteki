@@ -204,7 +204,7 @@
   "frame": "ENU",
   "datasetVersion": "ikebukuro-b1-slice5.5",
   "synthetic": false,
-  "generatedAt": "2026-12-16T20:18:00+00:00"
+  "generatedAt": "2026-12-24T14:14:00+00:00"
  },
  "sources": [
   {
@@ -660,6 +660,21 @@
    "retrievedAt": "2026-12-17T05:17:00+09:00",
    "datasetDate": null,
    "notes": "ライセンスなし・事実のみ参照（複製なし）。2026年12月17日（日本時間）に確認した出口一覧の1a・C4の表示のみ。現地の状況は未確認。",
+   "usage": "facts-only",
+   "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" }
+  },
+  {
+   "id": "tokyometro-ikebukuro-yardmap-print-2026-12",
+   "title": "構内図 | 池袋駅/M25/Y09/F09 | 東京メトロ（2026.10現在）",
+   "publisher": "東京地下鉄",
+   "url": "https://www.tokyometro.jp/station/ikebukuro/yardmap/index_print.html",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "attribution": "東京メトロ 池袋駅構内図 (facts only; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-24T23:14:00+09:00",
+   "datasetDate": "2026-10",
+   "notes": "ライセンスなし・事実のみ参照（複製なし）。2026年12月24日（日本時間）に目視で確認した、エソラ池袋の横の出口番号（5）と、4番出口が南通路西改札をはさんで反対側にあることのみ採用。構内図画像は対象外。",
    "usage": "facts-only",
    "decision": { "url": "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", "date": "2026-10-21" }
   },
@@ -1232,6 +1247,21 @@
    "retrievedAt": "2026-10-25T13:05:34Z",
    "datasetDate": null,
    "notes": "Printed access statement only: the 電車 line for ルミネ池袋. Read in #529's store-entrance research (fetch log #12: 200, 23,957 bytes, 2026-10-25 13:05:34 UTC)."
+  },
+  {
+   "id": "esola-ikebukuro-access-2026-12",
+   "title": "交通アクセス｜エソラ池袋 | 東京メトロ有楽町線池袋駅直結の駅ビル",
+   "publisher": "株式会社メトロプロパティーズ",
+   "url": "https://www.metropro-sc.jp/esola-ikebukuro/shop/page.jsp?id=2",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "usage": "facts-only",
+   "decision": { "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098", "date": "2026-10-24" },
+   "attribution": "エソラ池袋 アクセス (facts only; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-24T23:10:00+09:00",
+   "datasetDate": null,
+   "notes": "Printed access statement only: 「JR線南改札から徒歩1分」. Read 2026-12-24 23:10 JST in #2361's source check. The page prints no exit number."
   },
   {
    "id": "jcsc-ikebukuro-links-open-sc",
@@ -2954,11 +2984,11 @@
     "missingFact": [
      {
       "lang": "en",
-      "text": "Which PLATEAU features are the Yurakucho Line South Passage East and West Gates: the gate machines on the official map sit inside surveyed floor with no gate-line opening, so their exact lines and the paid side are not established. Tokyo Metro's accessibility page does state a lift and escalator connection 南通路西改札～４番出入口（エソラ） (改札外), but it gives neither the gate's position nor the passage geometry, so 南通路西改札 is a search-only POI (metro-y-south-west-gate) and the link to Exit 4 is not an edge"
+      "text": "Which PLATEAU features are the Yurakucho Line South Passage East and West Gates: the gate machines on the official map sit inside surveyed floor with no gate-line opening, so their exact lines and the paid side are not established. Tokyo Metro's accessibility page does state a lift and escalator connection 南通路西改札～４番出入口（エソラ） (改札外), but it gives neither the gate's position nor the passage geometry, so 南通路西改札 is a search-only POI (metro-y-south-west-gate) and the link to that exit is not an edge. The page prints the old number: the exit beside エソラ is 5 on the station map as of 2026.10 (read 2026-12-24 JST)"
      },
      {
       "lang": "ja",
-      "text": "有楽町線の南通路東改札・西改札が計測データのどれにあたるか確定していません。公式案内図の改札機は計測された床の内側にあり、改札の並びにあたる開口がないため、正確な位置と改札内の側は分かりません。東京メトロのバリアフリー情報には「南通路西改札～４番出入口（エソラ）（改札外）」のエレベーター・エスカレーター経路が記載されていますが、改札の位置や通路の形は示されていません。そのため南通路西改札は検索のみの地点とし、出口4へのルートは作っていません"
+      "text": "有楽町線の南通路東改札・西改札が計測データのどれにあたるか確定していません。公式案内図の改札機は計測された床の内側にあり、改札の並びにあたる開口がないため、正確な位置と改札内の側は分かりません。東京メトロのバリアフリー情報には「南通路西改札～４番出入口（エソラ）（改札外）」のエレベーター・エスカレーター経路が記載されていますが、改札の位置や通路の形は示されていません。そのため南通路西改札は検索のみの地点とし、その出口へのルートは作っていません。同ページの番号は旧番号で、エソラの横の出口は構内図（2026年10月現在、2026年12月24日確認）では5番です"
      }
     ],
     "fieldWorkNeeded": [
@@ -3458,7 +3488,6 @@
    "id": "stairwell-cut-high",
    "path": "scene/stairwell-cut.high.b64.txt",
    "sourceIds": [
-    "esola-ikebukuro-floorguide-2026-10",
     "gteki-ikb-catalog-0-1-0",
     "gteki-kit-0-1-0",
     "ikefukuro-location-references-2026-10",
@@ -3484,7 +3513,6 @@
    "id": "stairwell-cut-low",
    "path": "scene/stairwell-cut.low.b64.txt",
    "sourceIds": [
-    "esola-ikebukuro-floorguide-2026-10",
     "gteki-ikb-catalog-0-1-0",
     "gteki-kit-0-1-0",
     "ikefukuro-location-references-2026-10",
@@ -3519,7 +3547,6 @@
    "id": "signage",
    "path": "scene/signage.json",
    "sourceIds": [
-    "esola-ikebukuro-floorguide-2026-10",
     "plateau-ubld-13116",
     "tokyometro-ikebukuro-yardmap-2026-03",
     "toshima-guide-2025-ja",
@@ -3527,7 +3554,7 @@
     "toshima-underground-guide-2022"
    ],
    "modified": true,
-   "derivation": "pipeline/build_signage.py: sign positions, facing and arrows from verified edge geometry and routing (gteki/graph.json); placement against PLATEAU ceiling and wall surfaces (build/ubld_enu.json), with continuous 6-10 m full-face sight-line envelopes from the 1.62 m walker eye and default follow camera against the shipped lit GLB walls/ceiling/barriers/light_fixtures and scene/columns.json kit sleeves (nearest clear candidate, otherwise retained and reported blocked); exit and gate names/labels from gteki/pois.json (names only, no source sign layout reproduced). sourceIds = every verified edge's geometry/access evidence and its end nodes' sourceRefs, plus the evidence of each exit and gate a sign shows (a wide set); the sign at the foot of Exit 4 names エソラ, the name from the floor guide, the tie from Metro's accessibility print 南通路西改札～4番出入口（エソラ）"
+   "derivation": "pipeline/build_signage.py: sign positions, facing and arrows from verified edge geometry and routing (gteki/graph.json); placement against PLATEAU ceiling and wall surfaces (build/ubld_enu.json), with continuous 6-10 m full-face sight-line envelopes from the 1.62 m walker eye and default follow camera against the shipped lit GLB walls/ceiling/barriers/light_fixtures and scene/columns.json kit sleeves (nearest clear candidate, otherwise retained and reported blocked); exit and gate names/labels from gteki/pois.json (names only, no source sign layout reproduced). sourceIds = every verified edge's geometry/access evidence and its end nodes' sourceRefs, plus the evidence of each exit and gate a sign shows (a wide set)"
   },
   {
    "id": "crowd-lanes",

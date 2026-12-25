@@ -98,24 +98,26 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // 2026-12-17 JST: the instanced car interiors, frames, leaves and bogie skirts
 // change the scene materials and nodes (+334,944 B). Removing 204 B6 wall
 // triangles behind the PSDs recovers 14,280 B. All explorer lists are identical.
+// 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): geometryDigest (fa70c87e…), bytes (17,815,184),
+// listsDigest (cee81201…) and walls (14,877) below are updated; appearance, nodes, textures, meshes and the other counts are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "fa70c87e998dd52d21f871411f420234aa5e5fb15f45ba7b45f8dda1307535e2",
+    "geometryDigest": "4a5b146b3bc48309a43199f300a2eea5a899eed36a35520c30e8fe48b54865fa",
     "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
     "nodesDigest": "92540365a0013fe5dbec1313bb1631967b0e18287262aed9cc490d160a2240d8",
     "texturesDigest": "ea5d6078d79a4d1ba1665e5b02f28ab5006394350394b1192899a3903bda2b9d",
     // #2329: +1 platform-shaft-walls; the shell side panels carry the shaft's stripe.
     "meshes": 109,
-    "bytes": 17815184
+    "bytes": 17815324
   },
   "lists": {
-    "listsDigest": "cee8120173e644191a5bc909ccc28e048a13a5faa79152d85dfa1f0c069d826e",
+    "listsDigest": "efb075a3d152c3b3c168fe48b87efcf12a344566c3088daac6c2df589e179d5e",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14877
+      "walls": 14874
     }
   }
 };

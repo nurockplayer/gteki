@@ -1,6 +1,6 @@
 {
  "protect": {
-  "layoutAfterProtect": "25775f8d593f358083e800ef9c80391f8ceb2816b4ad5844f8531016f11494a5",
+  "layoutAfterProtect": "e2c3fb68f81be6d9d2dfe505900bba31361a6479b4acfe960f858d2971d4f4cb",
   "protection": "7027383cd21e1017acb069e2968b8aa9b77d33f9f796e5582eb1aacf2f0d4fd5",
   "fences": "09f4c055f04769f1ad611274ab599658eb92cb85b996dc4d3f5b21c3f0be757a",
   "gates": "b12d68f308c2d3bf796c28f3a5d0ee120d78795bbbc799a1e077757d6f3e92c5",
@@ -9,9 +9,9 @@
   "cacheHit": true
  },
  "station": {
-  "layoutAfterBuild": "6a7351b0a066b92624289ec5e0ab2e759d2e1dce8b926a9d5f75b8853715aadf",
+  "layoutAfterBuild": "2ec63d986a3516eada2c46f5e8c9f9f923b912f7e31b6c97ccb1607562965590",
   "propWalls": "85ab39d01b664fa56cee3f17288725163196ce84097eecadeaa063b6f6c388a8",
-  "levelWalls": "eafc98eea656e2c519ec156efe8b745da35512b9dfc28a829f6da10ac08bbf6d",
+  "levelWalls": "cc15a316f90bf05d526dc5c1b0afff7a7215586e6a364865d9264548b5a8ca00",
   "escalators": "15a5224f8c32deb2ca23240bac233cfea59c30dc8198a60f992b5040b5fee0c3"
  },
  "scene": {
@@ -461,7 +461,7 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "833b28ac82faae621ac19e3e6750faf61bd5f72581f37ad57d4b3c76f1e13fc5",
+    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
     "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
@@ -494,7 +494,7 @@
     false,
     false
    ],
-   "walls": "4488e0ba66b8315ae2bd38cec9d201160755eb8ca6bbb96d6c8e541c37e2e965",
+   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -602,8 +602,8 @@
      "hash": "6a1646c94edfd1a45fa45000694f0eca1e83f1a8cc4281d73d740e2050af09af"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 48292,
-     "hash": "baddff613e4604b4433f033af0646b694738eaad139390c07bad155d9ee970ea"
+     "triangles": 48298,
+     "hash": "b6c956e1f69d2ac8e8e7b250109a53b242dfd982e639b1ca42f7163decc4ef02"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
      "triangles": 96,
@@ -750,8 +750,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19702,
-     "hash": "a6370b6dff47c3d59c1375fa975f45f81978031505a386e4f33fd54a1538f0aa"
+     "triangles": 19698,
+     "hash": "6b333236b88b3f452769e1d438d60fc60de18a8204a8fffc108548c13fcd3d43"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -759,7 +759,7 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29570",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
@@ -1664,7 +1664,7 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "833b28ac82faae621ac19e3e6750faf61bd5f72581f37ad57d4b3c76f1e13fc5",
+    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
     "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
@@ -1697,7 +1697,7 @@
     false,
     false
    ],
-   "walls": "4488e0ba66b8315ae2bd38cec9d201160755eb8ca6bbb96d6c8e541c37e2e965",
+   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -1805,8 +1805,8 @@
      "hash": "6a1646c94edfd1a45fa45000694f0eca1e83f1a8cc4281d73d740e2050af09af"
     },
     "[\"MeshStandardMaterial\",\"mat.ceiling\",\"c0c2bd\",\"000000\",1,1,false,2,true,0.96,0,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 48292,
-     "hash": "baddff613e4604b4433f033af0646b694738eaad139390c07bad155d9ee970ea"
+     "triangles": 48298,
+     "hash": "b6c956e1f69d2ac8e8e7b250109a53b242dfd982e639b1ca42f7163decc4ef02"
     },
     "[\"MeshStandardMaterial\",\"mat.darkSteel\",\"3b3f44\",\"000000\",1,1,false,0,true,0.45,0.6,true,true,true,false,false,false]#visible=false#order=0#instanced=true": {
      "triangles": 96,
@@ -1953,8 +1953,8 @@
      "hash": "db31f4327bada7362ebc906291f807dd71f761c4eef985cbbbed1886aee494dd"
     },
     "[\"MeshStandardMaterial\",\"mat.wall\",\"d3cec4\",\"000000\",1,1,false,0,true,0.76,0.03,true,true,true,true,true,false]#visible=true#order=0#instanced=false": {
-     "triangles": 19702,
-     "hash": "a6370b6dff47c3d59c1375fa975f45f81978031505a386e4f33fd54a1538f0aa"
+     "triangles": 19698,
+     "hash": "6b333236b88b3f452769e1d438d60fc60de18a8204a8fffc108548c13fcd3d43"
     },
     "[\"ShaderMaterial\",\"\",null,null,null,1,false,1,true,null,null,false,false,true,false,false,false]#visible=true#order=-1000#instanced=false": {
      "triangles": 528,
@@ -1962,7 +1962,7 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29570",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",

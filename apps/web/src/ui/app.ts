@@ -67,6 +67,7 @@ import { escalatorEtaSuffix } from "./escalatorEta.ts";
 import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
+import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, LANDING_STATIONS, type LandingStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { buildFeedbackPayload, openFeedback } from "./feedback.ts";
@@ -81,6 +82,10 @@ type AtlasSession = {
   opener: HTMLElement | null;
   initialStore?: string;
   initialListing?: TenantHit;
+  /** Opened from the walk (#2366): closing returns there. Unset when the visitor was already on the overview. */
+  fromWalk?: boolean;
+  /** The first panel was up on opening, with the landing's opening shot if the visitor had not looked around yet. */
+  landing?: { shot: Explorer["openingShot"] };
   /** A Central 2 trip paused at its destination while the visitor browses. */
   parkedWalk?: Exit35Walk;
   panel: StoreAtlasPanel | null;
@@ -394,6 +399,7 @@ export class App {
         this.exitWalk?.update();
         const show = this.crossing?.near({ x, y, z }) ?? false;
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
+        if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
       },
       onWalkStart: () => {
         this.ui.centralBack.hidden = true;
@@ -403,7 +409,11 @@ export class App {
       },
       onInteraction: (state) => this.interactionPrompt.render(state),
       onGreyboxLegend: (visible) => { this.ui.greyboxLegend.hidden = !visible; },
-      onGuideProgress: (p) => this.exitWalk ? this.exitWalk.update(p.done) : this.onGuideProgress(p),
+      onGuideProgress: (p) => {
+        this.gateNotice?.(this.explorer.avatarEnu, true);
+        if (this.exitWalk) this.exitWalk.update(p.done);
+        else this.onGuideProgress(p);
+      },
       onGuideStop: (index) => this.onGuideStop(index),
       onPoiClick: (id) => {
         // The store directory owns the overview while open: a label click never changes the planner behind it.
@@ -1025,6 +1035,7 @@ export class App {
   /** True only once the selected station's data and scene are both current; endpoint controls wait for it. */
   private stationReady = false;
   private crossing: ReturnType<typeof stationCrossing> = null;
+  private gateNotice: ReturnType<typeof createGateNotice> | null = null;
   private readonly toRally = el("a", "jy-crossing");
 
   private updateCrossingLink(): void {
@@ -1123,6 +1134,7 @@ export class App {
       return;
     }
     this.stationReady = true;
+    this.gateNotice = entry.key === "ikebukuro" ? createGateNotice(this.s.loaded.bundle) : null;
     if (!this.explorer.sceneError) {
       this.crossing = stationCrossing(entry.key, this.s.loaded.baseBundle ?? this.s.loaded.bundle);
       this.updateCrossingLink();
@@ -1269,11 +1281,16 @@ export class App {
   }
 
   private resumeCentralLanding(): void {
+    this.resumeLanding("c_g2");
+    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+  }
+
+  /** Either station's first panel again, over the walk; no shot keeps the visitor's own camera. */
+  private resumeLanding(shot: Explorer["openingShot"]): void {
     this.coldOpen = true;
     this.root.classList.add("cold-opening");
     this.root.querySelector<HTMLElement>(".cold-open")!.hidden = false;
-    this.explorer.setOpeningShot("c_g2");
-    this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
+    if (shot) this.explorer.setOpeningShot(shot);
     this.updateUrl();
   }
 
@@ -1389,6 +1406,9 @@ export class App {
     if (!this.stationReady || !station || this.railRide) return;
     // One overview layer at a time: the directory frames the whole station itself.
     this.closeLevels({ focus: false, reframe: false });
+    // Read before framing the map, which ends the walk and its opening shot.
+    const fromWalk = this.explorer.currentMode !== "overview";
+    const landing = this.coldOpen ? { shot: this.explorer.openingShot } : undefined;
     const parkedWalk = initialStore && this.exitWalk || undefined;
     if (parkedWalk) {
       // stopGuide emits walk mode synchronously, which would close a just-created atlas.
@@ -1396,7 +1416,7 @@ export class App {
       this.endExitWalk();
       this.explorer.stopGuide();
     }
-    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, parkedWalk,
+    this.atlas = { generation: ++this.atlasGeneration, station, opener, initialStore, initialListing, fromWalk, landing, parkedWalk,
       panel: null, view: null, stores: [], exitPoiId: null, access: null, interior: null };
     this.root.classList.add("atlas-open");
     this.panelFold.fold();
@@ -1747,7 +1767,8 @@ export class App {
 
   /**
    * Close the directory: overlay and panel go, the search panel is the overview's occluder again and (unless the
-   * caller moves on elsewhere) the standard full-station frame returns with the planner still folded.
+   * caller moves on elsewhere) the view it was opened from returns: the walk with its first panel or trip card, or
+   * the standard full-station frame with the planner still folded.
    */
   private closeAtlas({ focus = true, reframe = true }: { focus?: boolean; reframe?: boolean } = {}): void {
     const a = this.atlas;
@@ -1761,7 +1782,7 @@ export class App {
     this.explorer.setPanel(this.ui.panel);
     this.root.classList.remove("atlas-open");
     // Still set while framing: the overview mode callback must not unfold the planner.
-    const resume = focus && reframe && a.initialStore && this.stationReady && this.s.loaded === a.station;
+    const resume = focus && reframe && a.fromWalk && this.stationReady && this.s.loaded === a.station;
     if (reframe && !resume) this.explorer.frameAll();
     this.atlas = null;
     if (resume) {
@@ -1771,8 +1792,10 @@ export class App {
         this.exitWalk = a.parkedWalk;
         this.exitWalk.open(false);
         this.root.querySelector<HTMLElement>(".exit35-more")?.focus({ preventScroll: true });
-      } else {
-        this.resumeCentralLanding();
+      } else if (a.landing) {
+        // No focus on the panel's own button: a keyboard-focused button would keep W from walking.
+        this.resumeLanding(a.landing.shot);
+        if (a.initialStore) this.root.querySelector<HTMLElement>(".central-open")?.focus({ preventScroll: true });
       }
       return;
     }
@@ -4273,6 +4296,8 @@ export class App {
     this.levelHint = null;
     clearTimeout(this.toastTimer);
     this.ui.toast.textContent = text;
+    const card = this.root.querySelector<HTMLElement>(".exit35");
+    if (card) this.root.style.setProperty("--exit35-bottom", `${card.offsetTop + card.offsetHeight}px`);
     this.ui.live.announce(text);
     this.ui.toast.classList.toggle("show", Boolean(text));
     if (ms) this.toastTimer = window.setTimeout(() => this.ui.toast.classList.remove("show"), ms);

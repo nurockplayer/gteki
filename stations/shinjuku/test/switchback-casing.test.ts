@@ -58,4 +58,4 @@ it("grounds the Exit 2 passage jambs on the measured B1 slab without touching th
   expect(group.children).toHaveLength(0);
   expect(releaseGeometry).toHaveBeenCalledOnce();
   expect(releaseMaterial).toHaveBeenCalledOnce();
-});
+}, 15_000); // Rebuilding the complete station layout took over 5 s on hosted CI (#2295).

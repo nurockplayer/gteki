@@ -56,7 +56,8 @@ describe("station geometry lifetime", () => {
     // Real door/window apertures, cabin and leaf attributes add 334,944 B across the two trains.
     // The two B6 sightlines retire 51 pieces of doubled cladding (-204 triangles).
     // #2329: the shell side panels gain edges where their stripe bends, and the shaft walls their own mesh (+31,080 B).
-    expect(result.bytes).toBe(17814056);
+    // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): +140 B.
+    expect(result.bytes).toBe(17814196);
     // #49 retains two clipped render-only shell batches: +217,498 B and +5,055 triangles
     // after #316 stopped letting surfaces below the runs suppress the shell.
     // #789 updates the expected buffers for the repaired display heights; the
@@ -73,7 +74,7 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: gate-cabinet.ts replaces four rows of simple boxes: +117,600 B (17,311,646 -> 17,429,246),
     // independently measured +1,680 triangles across both tiers. tachi-run: retired 66679, retained 0, live 128.
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
-    expect(result.geometryHash).toBe("cbcbc058473327023911651e85118bc903a16832a5d80f03c44343bf3ce94a7f");
+    expect(result.geometryHash).toBe("17b8a5cd10cd31bb2fe999ada287d86efa9917ba4d994f895772f4719c208913");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

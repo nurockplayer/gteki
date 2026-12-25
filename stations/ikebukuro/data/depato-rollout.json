@@ -427,7 +427,6 @@
       }],
       "street": { "id": "depato-esola-street", "point": [-180.061, -5.304] },
       "streetApproach": {
-        "exitNode": "x15",
         "sourceId": "plateau-13116-tran-53394576",
         "waypoints": [
           [-120, 32.98, -131],
