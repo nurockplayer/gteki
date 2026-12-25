@@ -332,6 +332,40 @@ it('counts a dark booth under a label crossing the adjacent cell', async () => {
   expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([0.84, 0.16]);
 });
 
+it('restores white lettering on a dark booth under the crossing line', async () => {
+  const drawing = new Drawing(400, 200)
+    .fill(rect(30, 20, 300, 180), [250, 214, 203])
+    .fill(rect(300, 60, 348, 108), [20, 46, 95])
+    .fill(rect(306, 62, 311, 106), WHITE).fill(rect(337, 62, 342, 106), WHITE).fill(rect(311, 81, 337, 86), WHITE);
+  const result = await find(drawing, [['Lily', [48, 60, 300, 48]]], { ink: false });
+  expect(result.regions.map((r: Json) => r.area)).toEqual([270 * 160, 48 * 48]);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([0.84, 0.16]);
+});
+
+it('keeps both rooms of a shared thin frame with a tight label in one room', async () => {
+  const drawing = new Drawing(240, 80).fill(rect(30, 20, 207, 50), INK)
+    .fill(rect(33, 23, 117, 47), WHITE).fill(rect(120, 23, 204, 47), WHITE);
+  const result = await find(drawing, [['Lily', [35, 25, 80, 20]]]);
+  expect(result.regions).toMatchObject([{ area: 84 * 24, status: 'candidate' }, { area: 84 * 24, status: 'unassigned' }]);
+  expect(result.lines[0].regions).toEqual([{ regionId: 'region-1', coverage: 1 }]);
+});
+
+it('preserves both openings under one caption spanning a shared wall', async () => {
+  const drawing = new Drawing(240, 80).fill(rect(30, 20, 207, 50), INK)
+    .fill(rect(33, 23, 117, 47), WHITE).fill(rect(120, 23, 204, 47), WHITE);
+  const result = await find(drawing, [['Lily', [33, 23, 171, 24]]], { ink: false });
+  expect(result.regions).toHaveLength(2);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([84 / 171, 84 / 171]);
+});
+
+it('leaves a caption on open paper unassigned even when its glyph encloses a large counter', async () => {
+  const drawing = new Drawing(220, 110).fill(rect(45, 30, 85, 70), INK).fill(rect(48, 33, 82, 67), WHITE);
+  const result = await find(drawing, [['ロビー', [45, 30, 130, 40]]], { ink: false });
+  expect(result).toMatchObject({ regions: [], lines: [{ assignment: 'unassigned', regions: [] }] });
+});
+
 it.each([1, 3])('keeps the inside of a thin frame (%i px) when the label reaches the border', async thickness => {
   const inside = rect(30 + thickness, 20 + thickness, 120 - thickness, 50 - thickness);
   const drawing = new Drawing(150, 80).fill(rect(30, 20, 120, 50), INK).fill(inside, WHITE);

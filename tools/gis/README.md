@@ -746,8 +746,8 @@ blue. This finds white rooms inside dark borders and neighbouring fills without 
   such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
 - thin dark lettering and its enclosed counters inside larger text boxes. A solid booth can lie entirely inside a label.
 
-The detector traces the outer and inner rings before filling holes. It preserves the inside of a thin frame even when a
-label spans the opening. It restores lettering and fills specks of less than 64 pixels before measuring the region.
+The detector traces the outer and inner rings before filling holes. It measures shared walls with all room-sized openings
+excluded. A thin dark frame inside a longer caption can look exactly like a letter and is treated as ink. It restores lettering and fills specks of less than 64 pixels before measuring the region.
 Other holes, such as a staircase inside a shop, can be regions of their own.
 
 **Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes

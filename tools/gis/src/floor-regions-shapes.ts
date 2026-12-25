@@ -174,17 +174,23 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
       traced.push(part);
     } else part.holes.push(edge);
   }
+  const insideCaption = (box: Box) => isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3]));
   const wide: Part[] = [];
   for (const part of traced.reverse()) {
-    const { outer, box, holes, dark, id } = part;
-    // Preserve the inside of a frame. Test each rim without counting any lettering within it.
-    const framed = (hole: Edge) => -hole.area >= LEAST_AREA && -2 * hole.area >= LEAST_WIDTH * hole.length
-      && 2 * (outer!.area + hole.area) < LEAST_WIDTH * (outer!.length + hole.length);
-    // Thin strokes inside a longer OCR line can be letters with enclosed counters. Solid dark fills still count.
-    const letter = dark && meanWidth(part) < LEAST_DARK_WIDTH && !holes.some(framed)
-      && isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3]));
+    const { box, holes, dark, id } = part;
+    // Measure connected walls as one component. Leave every room-sized opening out of the wall
+    // and restore only thin/small printed strokes before deciding whether the remainder is a rim.
+    const openings = holes.filter(hole => -hole.area >= LEAST_AREA && -2 * hole.area >= LEAST_WIDTH * hole.length);
+    // A thin sign stroke can itself enclose a large counter (ロ). Measure its width with the counter
+    // excluded, but restore narrow strokes (e.g. white H on navy) before classifying the background.
+    const letter = dark && insideCaption(box) && meanWidth({ ...part, holes: openings }) < LEAST_DARK_WIDTH;
+    // A single label may span several openings of the same dark wall. Judge that wall as a whole.
+    const rooms = dark ? openings : openings.filter(hole => !insideCaption(hole.box));
+    const rim = meanWidth({ ...part, holes: rooms }) < (dark ? LEAST_DARK_WIDTH : LEAST_WIDTH);
+    const preserve = new Set(rim && !letter ? rooms : []);
     part.holes = holes.filter(hole => {
-      if (framed(hole) || (-hole.area >= SPECK && !isText(hole.box, around))) return true;
+      if (preserve.has(hole)) return true;
+      if (-hole.area >= SPECK && !isText(hole.box, around)) return true;
       fill(id, hole.start - width);
       return false;
     });
