@@ -10,7 +10,7 @@
  },
  "station": {
   "layoutAfterBuild": "2ec63d986a3516eada2c46f5e8c9f9f923b912f7e31b6c97ccb1607562965590",
-  "propWalls": "85ab39d01b664fa56cee3f17288725163196ce84097eecadeaa063b6f6c388a8",
+  "propWalls": "8ca3d929e786cd1c98de726cf4c83ab456e6cbfde1a1b7bd2306cb5cccf5cb81",
   "levelWalls": "cc15a316f90bf05d526dc5c1b0afff7a7215586e6a364865d9264548b5a8ca00",
   "escalators": "15a5224f8c32deb2ca23240bac233cfea59c30dc8198a60f992b5040b5fee0c3"
  },
@@ -461,7 +461,7 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
+    "3036646c0d73c1e8a8f8b2e440c80fb420395190e6f6fdb6fd36b55992f920fb",
     "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
@@ -494,7 +494,7 @@
     false,
     false
    ],
-   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
+   "walls": "385023afe013abb3a63505f4571d72e7212f4d77088100ce3aaf4366186cf1b4",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -759,7 +759,7 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29572",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
@@ -1664,7 +1664,7 @@
     "1ed611bdb461169036ff8e8685c71f4a5b01087adccc1f4528e0ef6db86b8436"
    ],
    "colliders": [
-    "a120dc0bc2b931856b980250ce36e36fbb0a634bfda21c204db75a6d5c678570",
+    "3036646c0d73c1e8a8f8b2e440c80fb420395190e6f6fdb6fd36b55992f920fb",
     "84f0492ec25098037f4dbb1f6e3f7f7bb18051a608fd3ed9e860e9e95313e278"
    ],
    "cameraBlockers": [
@@ -1697,7 +1697,7 @@
     false,
     false
    ],
-   "walls": "1b2cdff0bc12c82c8f7aaad8e4ac17bd5f77d967bca53e1feb75cd9d3f1e4d61",
+   "walls": "385023afe013abb3a63505f4571d72e7212f4d77088100ce3aaf4366186cf1b4",
    "spawnPoints": "c757237e26c5c8f96b5fc5f610c52ac9902aeaa861bf7e1270cd2aef4a1e855a",
    "visual": {
     "[\"MeshBasicMaterial\",\"\",\"60754b\",null,null,1,false,2,true,null,null,true,true,true,false,false,false]#visible=true#order=0#instanced=true": {
@@ -1962,7 +1962,7 @@
     }
    },
    "semantic": [
-    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29564",
+    "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|29572",
     "collider|||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,false,2,false,null,null,true,true,true,false,false,false]|4632",
     "sign|No entry||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|12",
     "sign|Restricted area||[\"MeshBasicMaterial\",\"\",\"ffffff\",null,null,1,true,0,true,null,null,true,true,true,true,false,false]|344",
