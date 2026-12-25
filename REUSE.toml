@@ -153,7 +153,8 @@ SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 # is no Shinjuku GLB path to add here. The #61 surface layer is PLATEAU-derived and flattened.
 # 2026-12-17 JST survey data: the plateau-section/-envelope files hold ubld 53394576 (Ikebukuro)
 # and 53394536 (Shinjuku) geometry (2023 survey, FY2025 releases) and keep the default Ikebukuro
-# credit. survey-city.json holds Shinjuku bldg bases at real heights (survey comparison only).
+# credit. survey-city.json holds Shinjuku bldg bases at real heights.
+# Grand flattens the bases at street level. Its east-district file includes road geometry only.
 # This layer also takes the default credit. surveyCityNames.ts and
 # import-survey-city.ts stay Apache-2.0 code (their SPDX headers; names are source labels only).
 [[annotations]]
@@ -163,6 +164,7 @@ path = [
   "tools/gis/test/fixtures/plateau-catalog-meshes-13116-13104.json",
   "stations/shinjuku/data/surface.json",
   "apps/web/src/grand/marui-men.json",
+  "apps/web/src/grand/east-district.json",
   "stations/shinjuku/data/department-stores.json",
   "stations/ikebukuro/data/plateau-section.json",
   "stations/ikebukuro/data/plateau-envelope.json",

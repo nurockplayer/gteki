@@ -7,7 +7,9 @@ import polygonClipping from "polygon-clipping";
 import departments from "../../../../stations/shinjuku/data/department-stores.json";
 import surface from "../../../../stations/shinjuku/data/surface.json";
 import survey from "../../../../stations/shinjuku/data/survey-city.json";
-import { blocksFrom, filler } from "./blocks.ts";
+import { blocksFrom } from "./blocks.ts";
+import east from "./east-district.json";
+import maruiMen from "./marui-men.json";
 import { Kit, clock, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { inside, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, Y, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
@@ -166,7 +168,9 @@ const STORE_LOOK: Record<string, Look> = {
 const code = (id: string) => id.slice(5, 13);
 
 export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D }
-export function cityBlocks(doors: readonly Door[]): Block[] { const real = blocksFrom(departments.buildings, surface.buildings, survey.buildings); return [...real, ...filler(real, surface.roads.map(r => r.rings[0]!.map(p => [p[0]!, -p[1]!] as P2)), doors)]; }
+export function cityBlocks(): Block[] {
+  return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
+}
 
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
   const root = new THREE.Group(); root.name = "city";
@@ -229,7 +233,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   const tint = (m: THREE.Mesh, c: number) => { const n = m.geometry.getAttribute("position").count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); m.geometry.setAttribute("color", new THREE.BufferAttribute(a, 3)); const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.onBeforeCompile = (m.material as THREE.MeshStandardMaterial).onBeforeCompile; const key = (m.material as THREE.MeshStandardMaterial).customProgramCacheKey() + "-vc"; mat.customProgramCacheKey = () => key; mat.vertexColors = true; m.material = mat; };
   tint(stone, 0xb2aea5); const marks = streets(stone.material as THREE.MeshStandardMaterial, blocks); root.add(stone);
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];
-  for (const r of surface.roads) {
+  for (const r of [...surface.roads, ...east.roads]) {
     const ring = r.rings[0]!.map(p => [p[0]!, -p[1]!] as [number, number]); roads.push(ring);
     try { for (const poly of polygonClipping.difference([ring], ...cut)) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012)); } catch { /* a degenerate source ring draws nothing */ }
   }

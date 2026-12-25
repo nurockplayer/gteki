@@ -8,7 +8,7 @@ import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
 let nav: Nav;
-beforeAll(() => { nav = new Nav(); buildNav(nav, cityBlocks(doors)); });
+beforeAll(() => { nav = new Nav(); buildNav(nav, cityBlocks()); });
 
 /** Walk a route with the player's own movement, not the planner's lattice. */
 function walk(from: string, to: string, reach = 0.12): number | null {

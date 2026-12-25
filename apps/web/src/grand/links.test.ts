@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { expect, it } from "vitest";
 import { trackNo } from "./plan.ts";
-import { arrival, grandReturn, rideOf } from "./links.ts";
+import { grandReturn } from "../ui/grandReturn.ts";
+import { arrival, rideOf } from "./links.ts";
 
 it.each([
   [7, "chuo-tokyo", "tokyo"], [8, "chuo-tokyo", "tokyo"],

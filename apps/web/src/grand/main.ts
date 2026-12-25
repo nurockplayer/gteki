@@ -4,8 +4,8 @@ import * as THREE from "three";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import type { City } from "./city.ts";
 import { clock, dispose } from "./kit.ts";
-import { Nav, type Floor, type Frame, type Spot } from "./nav.ts";
-import { ISLANDS, LINES, S, TRACKS, Y, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
+import { Frame, Nav, type Floor, type P2, type Spot } from "./nav.ts";
+import { EXITS, ISLANDS, LINES, S, TRACKS, Y, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
 import { POSE, People, route, view, type Person } from "./people.ts";
 import { RIDES, Ride, type RideId } from "./ride.ts";
 import { Stage, type Mood } from "./stage.ts";
@@ -23,7 +23,7 @@ const where = el("div", "where"), openButton = el("button", "open", "地圖・�
 toast.setAttribute("role", "status"); if (q.has("bare")) app.classList.add("bare");
 
 const stage = new Stage(app, low), camera = stage.camera, me: Spot & { yaw: number; pitch: number } = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, feet = new THREE.Vector3();
-const doors = storeDoors(rollout.stores as never), spots = places(doors), storeName = (id: string) => THEMES[id]!.ja;
+const doors = storeDoors(rollout.stores), spots = places(doors), storeName = (id: string) => THEMES[id]!.ja;
 
 /** A world is whatever is on stage now. */
 interface World { id: string; root: THREE.Object3D; nav: Nav; frame: Frame; mood(f: Floor | null): Mood; name(f: Floor | null): [string, string, string]; tick(dt: number, f: Floor | null): void; options(f: Floor | null): Option[]; leave?(): void }
@@ -36,9 +36,17 @@ const tone = (notes: readonly (readonly [number, number])[], gain = 0.06) => { i
 const CHIME = { gate: [[1180, 0], [1570, 0.09]], doors: [[784, 0], [659, 0.22], [523, 0.44], [659, 0.66], [784, 0.88]], arrive: [[523, 0], [659, 0.18], [784, 0.36]] } as const;
 addEventListener("pointerdown", () => { audio ??= new AudioContext(); void audio.resume(); }, { passive: true });
 
-async function swap(label: string, fn: () => Promise<World> | World, at: () => { x: number; y: number; z: number; face: number }) {
+async function swap(label: string, fn: () => World, at: () => { x: number; y: number; z: number; face: number }) {
   busy = true; clearGuide(); if (panel.classList.contains("on")) hidePanel(); fade.textContent = label; fade.classList.add("on"); await new Promise(r => setTimeout(r, 340));
-  try { if (world) { stage.scene.remove(world.root); world.leave?.(); } world = await fn(); stage.scene.add(world.root); put(at()); stage.set(world.mood(floor), feet); step(0); } finally { fade.classList.remove("on"); busy = false; }
+  try {
+    const next = fn();
+    if (world) { stage.scene.remove(world.root); world.leave?.(); }
+    world = next;
+    stage.scene.add(next.root);
+    put(at());
+    stage.set(next.mood(floor), feet);
+  } finally { fade.classList.remove("on"); busy = false; }
+  step(0);
 }
 /** Hold the controls while a place's code arrives, so a second press cannot start a second trip. */
 async function fetched<T>(code: Promise<T>): Promise<T | null> { busy = true; try { return await code; } catch { busy = false; say("載入失敗，請檢查網路後再試一次。"); return null; } }
@@ -48,7 +56,7 @@ function put(p: { x: number; y: number; z: number; face?: number }, pitch = 0) {
 let station: Station, city: City, traffic: Traffic, nav: Nav, walkers: People, shinjuku: World, aboard: Track | null = null, leaving = -1;
 async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
-  const root = new THREE.Group(), blocks = cityBlocks(doors); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
+  const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
   station = buildStation(); await progress(0.62); traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
   walkers = new People(crowd(), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
   traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); if (t.dest) say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以上車`); } };
@@ -81,12 +89,19 @@ function crowd(): Person[] {
   ISLANDS.forEach((s, i) => { for (let k = 0; k < 44 * n; k++) { const side = k % 2 ? 1 : -1, w = s.w0 + 20 + ((k * 37 + i * 11) % Math.floor(s.w1 - s.w0 - 40)), p = P(s.u + side * (2.55 + ((k * 7) % 5) * 0.12), Y.platform, w); if (s.u + 1.9 > s.u && w % 5 < 0) continue; list.push({ ...p, ry: S.angle - (side * Math.PI) / 2 + ((k * 13) % 7) * 0.1 - 0.3, pose: k % 3 ? POSE.phone : POSE.stand, speed: 1 }); } });
   const loop = (pts: [number, number][], y: number, count: number) => { const r = route([...pts, ...[...pts].reverse()].map(([u, w]) => P(u, y, w))); for (let k = 0; k < count * n; k++) list.push({ x: 0, y, z: 0, ry: 0, pose: POSE.walk, speed: 1 + ((k * 7) % 5) * 0.12, path: r, s: (r.total * ((k * 0.618) % 1)), side: 0.5 + ((k * 5) % 7) * 0.32 }); };
   loop([[-95, -48], [105, -48]], Y.b1, 60); loop([[-95, -40.5], [105, -40.5]], Y.b1, 26); loop([[-36, -29], [38, -29]], Y.b1, 26); loop([[-30, 3], [37, 3]], Y.b1, 18); loop([[-38, 91], [86, 91]], Y.south, 30); loop([[24, 112], [24, 121], [20, 128], [20, 148]], Y.south, 22);
-  const W = (pts: [number, number][], count: number) => { const r = route([...pts, ...[...pts].reverse()].map(([x, z]) => ({ x, y: 0, z }))); for (let k = 0; k < count * n; k++) list.push({ x: 0, y: 0, z: 0, ry: 0, pose: POSE.walk, speed: 0.95 + ((k * 7) % 5) * 0.12, path: r, s: r.total * ((k * 0.618) % 1), side: 0.4 + ((k * 5) % 7) * 0.4 }); };
+  const W = (pts: P2[], count: number) => { const r = route([...pts, ...[...pts].reverse()].map(([x, z]) => ({ x, y: 0, z }))); for (let k = 0; k < count * n; k++) list.push({ x: 0, y: 0, z: 0, ry: 0, pose: POSE.walk, speed: 0.95 + ((k * 7) % 5) * 0.12, path: r, s: r.total * ((k * 0.618) % 1), side: 0.4 + ((k * 5) % 7) * 0.4 }); };
+  for (const exit of EXITS) {
+    const u = exit.head + (exit.head > exit.foot ? 5 : -5);
+    let north = -48, south = -48;
+    while (north > -66 && walkable(...S.to(u, north - 1))) north--;
+    while (south < -30 && walkable(...S.to(u, south + 1))) south++;
+    if (south - north > 12) W([S.to(u, north), S.to(u, south)], 9);
+  }
   for (const d of doors) if (d.y === 0) { const a = d.x - d.in[0] * 4.2, b = d.z - d.in[1] * 4.2, tx = -d.in[1], tz = d.in[0]; let l = 0, r = 0; while (l < 45 && walkable(a - tx * (l + 2), b - tz * (l + 2))) l += 2; while (r < 45 && walkable(a + tx * (r + 2), b + tz * (r + 2))) r += 2; if (l + r > 12) W([[a - tx * l, b - tz * l], [a + tx * r, b + tz * r]], 12); }
   return list;
 }
 const walkable = (x: number, z: number) => nav.at(x, z, 0)?.floor.id === "street" && nav.clear(x, z, 0, 1.4);
-const goShinjuku = (at: { x: number; y: number; z: number; face: number }, label = "新宿") => { trip.classList.remove("on"); return swap(label, () => shinjuku, () => at); };
+const goShinjuku = (at: { x: number; y: number; z: number; face: number }, label = "新宿") => swap(label, () => shinjuku, () => at);
 /** Doors are met from a few steps back, as far as the pavement allows. */
 const goPlace = (id: string) => { const p = spots.find(s => s.id === id)!, at = { ...p.at }; if (id.startsWith("door-")) for (let i = 0; i < 12; i++) { const next = { x: at.x + Math.sin(p.face) * 0.5, y: at.y, z: at.z + Math.cos(p.face) * 0.5 }; if (!nav.straight(at, next) || !nav.clear(next.x, next.z, next.y, 0.6)) break; Object.assign(at, next); } return goShinjuku({ ...at, face: p.face }, placeName(p)); };
 const placeName = (p: Place) => p.id.startsWith("door-") ? `${storeName(p.ja)}${p.id.endsWith("-b1") ? " B1 入口" : ""}` : p.zh;
@@ -103,19 +118,24 @@ const entranceNote = (id: string) => {
 };
 async function goStore(id: string, level: string | number, by: "lift" | "up" | "down" | "door") {
   const m = await fetched(import("./store.ts")); if (!m) return; const rows = m.floorsOf(id), index = typeof level === "number" ? level : Math.max(0, rows.findIndex(r => r.level === level)), row = rows[index]!;
+  let it: Interior;
   await swap(`${storeName(id)}　${row.level}`, () => {
-    const it = (inside = m.buildFloor(id, index, low)); let turning = false;
+    it = m.buildFloor(id, index, low);
+    let turning = false;
     const out = () => leaveStore(id, row.level);
     return {
-      id: `store:${id}:${index}`, root: it.group, nav: it.plan.nav, frame: m.outline(id) && FLAT, mood: () => it.plan.roof ? "roof" : "floor",
+      id: `store:${id}:${index}`, root: it.group, nav: it.plan.nav, frame: FLAT, mood: () => it.plan.roof ? "roof" : "floor",
       name: () => [row.level, storeName(id), m.label(row)],
       tick(dt) { it.update(dt); if (turning || busy) return; if (me.y > 2.9 && it.plan.up) { turning = true; void goStore(id, index + 1, "up"); } else if (me.y < -2.9 && it.plan.down) { turning = true; void goStore(id, index - 1, "down"); } },
       options() { const list: Option[] = [], near = (x: number, z: number, r: number) => Math.hypot(me.x - x, me.z - z) < r; if (me.x < it.lift[0] + 0.2 && me.x > it.lift[0] - 3 && Math.abs(me.z - it.lift[1]) < 4.4) list.push({ label: "搭電梯選樓層", run: () => showPanel("floors") }); if (it.plan.exit && near(it.plan.exit.x, it.plan.exit.z, 2.4)) list.push({ label: "走出百貨", run: out }); return list; },
       leave() { dispose(it.group); inside = null; },
     };
-  }, () => ({ ...inside!.spawn[by], y: 0 }));
+  }, () => {
+    inside = it;
+    return { ...it.spawn[by], y: 0 };
+  });
 }
-const FLAT = { to: (u: number, w: number) => [u, w] as const, from: (x: number, z: number) => [x, z] as const, rect: () => [] } as unknown as Frame;
+const FLAT = new Frame(0, 0, 0);
 
 // ---- Ride --------------------------------------------------------------------------------------------
 async function goRide(id: RideId) {
@@ -134,11 +154,13 @@ async function goRide(id: RideId) {
   };
   await swap(`${LINES[r.line].ja}　${r.ja}`, () => {
     ride = new Ride(id, low);
-    trip.style.setProperty("--c", LINES[r.line].color); trip.innerHTML = `<ol>${r.stops.map(s => `<li>${s.ja}</li>`).join("")}</ol>`; trip.classList.add("on");
     return { id: `ride:${id}`, root: ride.group, nav: ride.nav, frame: ride.frame, mood: () => "train", name: () => ["車內", LINES[r.line].ja, `下一站　${ride.next.ja}`],
       tick(dt) { ride.update(dt); if (shown !== ride.leg) { shown = ride.leg; trip.querySelectorAll("li").forEach((e, i) => e.classList.toggle("now", i === shown + 1)); say(`下一站　${ride.next.ja}　${ride.next.en}`); tone(CHIME.arrive, 0.04); } if (ride.done) finish(); },
       options: () => ride.done || ride.t > ride.total - 5 ? [] : [{ label: `快轉到${r.stops[r.stops.length - 1]!.ja}`, run: () => ride.skip() }], leave() { trip.classList.remove("on"); dispose(ride.group); } };
-  }, () => ride.start);
+  }, () => {
+    trip.style.setProperty("--c", LINES[r.line].color); trip.innerHTML = `<ol>${r.stops.map(s => `<li>${s.ja}</li>`).join("")}</ol>`; trip.classList.add("on");
+    return ride.start;
+  });
 }
 // ---- Guide ------------------------------------------------------------------------------------------------------
 const arrow = (() => { const s = new THREE.Shape([[-0.3, 0.05], [0, 0.35], [0.3, 0.05], [0.3, -0.15], [0, 0.15], [-0.3, -0.15]].map(([x, y]) => new THREE.Vector2(x!, y!))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffd400, side: THREE.DoubleSide }), 90); m.frustumCulled = false; m.count = 0; stage.scene.add(m); return m; })();
@@ -175,7 +197,12 @@ async function showPanel(t: Tab = tab) {
     const m = await import("./store.ts"), { id, index } = inside.plan, rows = m.floorsOf(id); el("h3", "", storeName(id), list); rows.map((f, i) => ({ f, i })).reverse().forEach(({ f, i }) => row(list, m.label(f), f.tenants.slice(0, 4).map(t => t.ja).join("、"), i === index ? [] : [["前往", () => { tone(CHIME.arrive, 0.04); void goStore(id, i, "lift"); }]], `<i style="background:#11181e">${f.level}</i>`, i === index));
     if (inside.plan.booths.some(b => b.names.length)) { el("h3", "", `這一層的店（${rows[index]!.level}）`, list); for (const b of inside.plan.booths) for (const t of b.names.slice(0, 6)) row(list, t.ja, t.category ?? "", [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]]); }
     row(list, "離開百貨", `回到街上${entranceNote(id)}`, [["離開", () => leaveStore(id)]]);
-  } else el("div", "note", `<h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。搭車抵達東京或池袋後，可從探索器上方搭車回新宿。</p><h3>哪些依據資料</h3><p>建築外形與高度、道路、11 間百貨的街道入口、各樓層的店名，以及 7–16 番線的位置與間距。東口以東的車道是從建築之間的空隙推算的。</p><h3>哪些是示意</h3><p>新宿マルイ メン與タカシマヤ タイムズスクエア 南館的建築對應及入口位置為示意。JR 站內的隔間、樓梯、改札位置與裝修，1–6 番線的位置，百貨內的櫃位位置與裝潢，車窗外的風景，伊勢丹東南側資料未涵蓋處補上的街區，東京駅的月台、大廳、圓頂與立面。不能用來找路。</p><h3>資料來源</h3><p>国土交通省 Project PLATEAU 3D都市モデル（新宿区・渋谷区、中央区 2025年度）を加工，CC BY 4.0。樓層資訊取自各百貨公開的樓層介紹，未使用商標圖樣。</p>`, list);
+  } else el("div", "note", `
+    <h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。搭車抵達東京或池袋後，可從探索器上方搭車回新宿。</p>
+    <h3>哪些依據資料</h3><p>建築外形與高度、道路、11 間百貨的入口、各樓層的店名，以及 7–16 番線的位置與間距。</p>
+    <h3>哪些是示意</h3><p>新宿マルイ メン與タカシマヤ タイムズスクエア 南館的建築對應與入口位置為示意。JR 站內隔間、樓梯、改札、1–6 番線位置、百貨櫃位與裝潢、車窗外景，以及缺少道路資料處的車道和路面標線也為示意。僅供探索，不能用來導航。</p>
+    <h3>資料來源</h3><p lang="ja">出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成（建物の基部を地表面の高さにそろえて表示）</p>
+    <p>樓層與店名取自各百貨公開的樓層介紹。實際營業狀況以各館公告為準。</p>`, list);
   panel.classList.add("on"); (panel.querySelector("header button") as HTMLElement).focus({ preventScroll: true });
 }
 openButton.onclick = () => void showPanel(inside ? "floors" : tab);

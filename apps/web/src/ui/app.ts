@@ -8,7 +8,7 @@ import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk,
 import { westStops } from "./centralWest.ts";
 import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
-import { grandReturn } from "../grand/links.ts";
+import { grandReturn } from "./grandReturn.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
