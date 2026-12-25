@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { SCHEMA_VERSION, TENANTS_SCHEMA_VERSION, type GraphFile, type Poi, type PoiFile, type StationManifestFile, type TenantFile } from "@gteki/schema";
 import { contract, PLATEAU, text } from "../../shared/plateau-city/contract.ts";
+import { gateLayout } from "../../shared/plateau-city/plan.ts";
 import { AXIS_DEG, DECK, DOMES, FLOOR, GATES, PLATFORMS, platformSpan } from "../scene/layout.ts";
 
 const at = (p: string) => new URL(`../${p}`, import.meta.url);
@@ -60,10 +61,17 @@ const directory = {
 // ---- graph
 const k = contract({ axisDeg: AXIS_DEG, checked: TODAY, notes: "gteki-tokyo-notes", outline: "plateau-chuo-bldg-2025", surveyed: { floors: ["b1"], source: "plateau-chuo-ubld-2025" } });
 const { nodes, edges, ev, enu, put, link, poi, gap, authored: AUTHORED, survey: SURVEY } = k;
-put("plaza", "street", enu(-146, 0, FLOOR), "junction", "outside"); put("plaza-n", "street", enu(-138, -60, FLOOR), "junction", "outside"); put("plaza-s", "street", enu(-138, 62, FLOOR), "junction", "outside");
+put("plaza", "street", enu(-146, 0, FLOOR), "junction", "outside");
+// Stay outside the canopy walls until level with each entrance.
+for (const d of DOMES) put(d.id === "north" ? "plaza-n" : "plaza-s", "street", enu(-146, d.z, FLOOR), "junction", "outside");
 put("marunouchi-central", "street", enu(-118, 0, FLOOR), "exit", "boundary"); put("yaesu-central", "street", enu(155, 0, FLOOR), "exit", "boundary");
 for (const d of DOMES) { put(`marunouchi-${d.id}`, "street", enu(-118, d.z, FLOOR), "exit", "boundary"); put(`dome-${d.id}`, "street", enu(d.x, d.z, FLOOR)); }
-for (const g of GATES) { put(`${g.id}-out`, "street", enu(g.x + (g.x < 0 ? -2.4 : 2.4), g.z, FLOOR), "ticket_gate"); put(`${g.id}-in`, "street", enu(g.x + (g.x < 0 ? 2.4 : -2.4), g.z, FLOOR), "ticket_gate"); link(`${g.id}-out`, `${g.id}-in`, "gate"); }
+for (const g of GATES) {
+  const out = g.x < 0 ? -2.4 : 2.4, z = g.z + Math.sign(out) * gateLayout(2 * g.half).laneOffset;
+  put(`${g.id}-out`, "street", enu(g.x + out, z, FLOOR), "ticket_gate");
+  put(`${g.id}-in`, "street", enu(g.x - out, z, FLOOR), "ticket_gate");
+  link(`${g.id}-out`, `${g.id}-in`, "gate");
+}
 for (const [name, z] of [["n", -89.7], ["c", 0], ["s", 110.4]] as const) { put(`west-${name}`, "street", enu(-77, z, FLOOR)); put(`east-${name}`, "street", enu(105, z, FLOOR)); }
 put("central-mid", "street", enu(24, 0, FLOOR)); put("north-mid", "street", enu(16, -89.7, FLOOR)); put("south-mid", "street", enu(20, 110.4, FLOOR));
 for (const p of PLATFORMS) {

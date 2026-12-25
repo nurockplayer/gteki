@@ -23,8 +23,8 @@
    "id": "plaza-n",
    "floorId": "street",
    "position": {
-    "x": -114.43,
-    "y": 97.73,
+    "x": -113.39,
+    "y": 128.47,
     "z": 3.4
    },
    "kind": "junction",
@@ -40,8 +40,8 @@
    "id": "plaza-s",
    "floorId": "street",
    "position": {
-    "x": -150.1,
-    "y": -18.94,
+    "x": -171.9,
+    "y": -62.89,
     "z": 3.4
    },
    "kind": "junction",
@@ -193,8 +193,8 @@
    "id": "marunouchi-central-out",
    "floorId": "street",
    "position": {
-    "x": -83.96,
-    "y": 25.67,
+    "x": -83.79,
+    "y": 26.23,
     "z": 3.4
    },
    "kind": "ticket_gate",
@@ -210,8 +210,8 @@
    "id": "marunouchi-central-in",
    "floorId": "street",
    "position": {
-    "x": -79.37,
-    "y": 24.27,
+    "x": -79.2,
+    "y": 24.83,
     "z": 3.4
    },
    "kind": "ticket_gate",
@@ -261,8 +261,8 @@
    "id": "yaesu-central-out",
    "floorId": "street",
    "position": {
-    "x": 108.92,
-    "y": -33.3,
+    "x": 108.75,
+    "y": -33.86,
     "z": 3.4
    },
    "kind": "ticket_gate",
@@ -278,8 +278,8 @@
    "id": "yaesu-central-in",
    "floorId": "street",
    "position": {
-    "x": 104.33,
-    "y": -31.9,
+    "x": 104.16,
+    "y": -32.46,
     "z": 3.4
    },
    "kind": "ticket_gate",
@@ -1255,13 +1255,13 @@
    "lengthM": 4.8,
    "geometry": [
     {
-     "x": -83.96,
-     "y": 25.67,
+     "x": -83.79,
+     "y": 26.23,
      "z": 3.4
     },
     {
-     "x": -79.37,
-     "y": 24.27,
+     "x": -79.2,
+     "y": 24.83,
      "z": 3.4
     }
    ],
@@ -1325,13 +1325,13 @@
    "lengthM": 4.8,
    "geometry": [
     {
-     "x": 108.92,
-     "y": -33.3,
+     "x": 108.75,
+     "y": -33.86,
      "z": 3.4
     },
     {
-     "x": 104.33,
-     "y": -31.9,
+     "x": 104.16,
+     "y": -32.46,
      "z": 3.4
     }
    ],
@@ -1567,7 +1567,7 @@
    "to": "plaza-n",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 60.53,
+   "lengthM": 89.7,
    "geometry": [
     {
      "x": -139.62,
@@ -1575,8 +1575,8 @@
      "z": 3.4
     },
     {
-     "x": -114.43,
-     "y": 97.73,
+     "x": -113.39,
+     "y": 128.47,
      "z": 3.4
     }
    ],
@@ -1602,7 +1602,7 @@
    "to": "plaza-s",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 62.51,
+   "lengthM": 110.4,
    "geometry": [
     {
      "x": -139.62,
@@ -1610,8 +1610,8 @@
      "z": 3.4
     },
     {
-     "x": -150.1,
-     "y": -18.94,
+     "x": -171.9,
+     "y": -62.89,
      "z": 3.4
     }
    ],
@@ -1680,8 +1680,8 @@
      "z": 3.4
     },
     {
-     "x": -83.96,
-     "y": 25.67,
+     "x": -83.79,
+     "y": 26.23,
      "z": 3.4
     }
    ],
@@ -1707,11 +1707,11 @@
    "to": "west-c",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 5.99,
+   "lengthM": 6.02,
    "geometry": [
     {
-     "x": -79.37,
-     "y": 24.27,
+     "x": -79.2,
+     "y": 24.83,
      "z": 3.4
     },
     {
@@ -1742,11 +1742,11 @@
    "to": "marunouchi-north",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 35.8,
+   "lengthM": 27.99,
    "geometry": [
     {
-     "x": -114.43,
-     "y": 97.73,
+     "x": -113.39,
+     "y": 128.47,
      "z": 3.4
     },
     {
@@ -1882,11 +1882,11 @@
    "to": "marunouchi-south",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 52.38,
+   "lengthM": 28,
    "geometry": [
     {
-     "x": -150.1,
-     "y": -18.94,
+     "x": -171.9,
+     "y": -62.89,
      "z": 3.4
     },
     {
@@ -2442,7 +2442,7 @@
    "to": "yaesu-central-in",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 4.1,
+   "lengthM": 4.14,
    "geometry": [
     {
      "x": 100.41,
@@ -2450,8 +2450,8 @@
      "z": 3.4
     },
     {
-     "x": 104.33,
-     "y": -31.9,
+     "x": 104.16,
+     "y": -32.46,
      "z": 3.4
     }
    ],
@@ -2480,8 +2480,8 @@
    "lengthM": 41.11,
    "geometry": [
     {
-     "x": 108.92,
-     "y": -33.3,
+     "x": 108.75,
+     "y": -33.86,
      "z": 3.4
     },
     {
@@ -2512,11 +2512,11 @@
    "to": "yaesu-lobby",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 5.1,
+   "lengthM": 5.13,
    "geometry": [
     {
-     "x": 108.92,
-     "y": -33.3,
+     "x": 108.75,
+     "y": -33.86,
      "z": 3.4
     },
     {

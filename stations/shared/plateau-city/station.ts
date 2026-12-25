@@ -139,7 +139,7 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
       root.updateMatrixWorld(true);
       const eye = new T.Vector3();
       return {
-        root, walkable, colliders: [shells.meshes.b1_wall!, shells.meshes.b1_fitment!, shells.meshes.walls!].filter(Boolean), cameraBlockers, walls,
+        root, walkable, colliders: [shells.meshes.b1_wall!, shells.meshes.b1_fitment!, shells.meshes.walls!, shells.meshes.brick_walls!].filter(Boolean), cameraBlockers, walls,
         spawnPoints: ctx.bundle.spawnNodeIds?.flatMap(id => { const n = ctx.bundle.nodes.find(q => q.id === id); return n ? [{ x: n.position.x, y: n.position.y, z: n.position.z ?? 0, headingDeg: ctx.bundle.spawnHeadings?.[id] ?? 0, nodeId: id }] : []; }) ?? [],
         environment: { background: 0xb9d5ea, fog: { color: 0xc9dcea, near: 260, far: 900 }, exposure: 1, lighting: "default" },
         update(dt, elapsed, camera) {

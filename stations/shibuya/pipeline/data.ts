@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { SCHEMA_VERSION, type GraphFile, type Poi, type PoiFile, type StationManifestFile } from "@gteki/schema";
 import { contract, PLATEAU, text } from "../../shared/plateau-city/contract.ts";
+import { gateLayout } from "../../shared/plateau-city/plan.ts";
 import { AXIS_DEG, CROSSING, DECK, FLOOR, GATES, HACHIKO, ISLAND, ORIGIN, STAIR_RUN } from "../scene/layout.ts";
 
 const at = (p: string) => new URL(`../${p}`, import.meta.url), TODAY = "2026-12-25";
@@ -15,11 +16,16 @@ const k = contract({ axisDeg: AXIS_DEG, origin: ORIGIN, checked: TODAY, notes: "
 const { nodes, edges, ev, enu, put, link, poi, gap, authored: AUTHORED, survey: SURVEY } = k;
 const street = (x: number, y: number) => ({ x, y, z: FLOOR });
 
-put("hachiko", "street", street(HACHIKO.x + 5.5, HACHIKO.y - 5), "facility", "outside"); put("square-gate", "street", street(-34, 54.5), "junction", "outside");
+put("hachiko", "street", street(HACHIKO.x + 5.5, HACHIKO.y - 5), "facility", "outside"); put("square-gate", "street", street(-46.5, 55), "junction", "outside");
 for (const [id, [x, y]] of Object.entries(CROSSING)) put(`crossing-${id}`, "street", street(x, y), "junction", "outside");
 put("hachiko-exit", "street", enu(-26, -51, FLOOR), "exit", "boundary"); put("east-exit", "street", enu(26, 42, FLOOR), "exit", "boundary");
-for (const g of GATES) { const out = g.x < 0 ? -2.6 : 2.6; put(`${g.id}-out`, "street", enu(g.x + out, g.z, FLOOR), "ticket_gate"); put(`${g.id}-in`, "street", enu(g.x - out, g.z, FLOOR), "ticket_gate"); link(`${g.id}-out`, `${g.id}-in`, "gate"); }
-put("hall-n", "street", enu(0, -51, FLOOR)); put("hall-w-n", "street", enu(-9.5, -48, FLOOR)); put("hall-w-s", "street", enu(-9.5, 42, FLOOR)); put("hall-e-n", "street", enu(9.5, -48, FLOOR)); put("hall-e-s", "street", enu(9.5, 42, FLOOR));
+for (const g of GATES) {
+  const out = g.x < 0 ? -2.6 : 2.6, z = g.z + Math.sign(out) * gateLayout(2 * g.half).laneOffset;
+  put(`${g.id}-out`, "street", enu(g.x + out, z, FLOOR), "ticket_gate");
+  put(`${g.id}-in`, "street", enu(g.x - out, z, FLOOR), "ticket_gate");
+  link(`${g.id}-out`, `${g.id}-in`, "gate");
+}
+put("hall-n", "street", enu(0, -51, FLOOR)); put("hall-w-n", "street", enu(-9.5, -48, FLOOR)); put("hall-w-s", "street", enu(-9.5, 42, FLOOR)); put("hall-e-n", "street", enu(8, -48, FLOOR)); put("hall-e-s", "street", enu(9.5, 42, FLOOR));
 const head = ISLAND.stairZ + STAIR_RUN;
 put("stair-foot", "street", enu(0, ISLAND.stairZ - 0.5, FLOOR), "stair_end"); put("stair-head", "platform", enu(0, head + 0.8, DECK), "stair_end");
 put("platform-outer", "platform", enu(-(ISLAND.width / 2 - 2), head + 28, DECK), "platform"); put("platform-inner", "platform", enu(ISLAND.width / 2 - 2, head + 28, DECK), "platform");
@@ -27,7 +33,12 @@ link("hachiko", "square-gate"); link("square-gate", "hachiko-exit"); link("hachi
 link("hall-n", "stair-foot"); link("stair-foot", "stair-head", "stairs"); link("stair-head", "platform-outer"); link("stair-head", "platform-inner");
 link("hachiko", "crossing-se"); link("crossing-se", "crossing-sw"); link("crossing-sw", "crossing-nw"); link("crossing-nw", "crossing-ne"); link("crossing-ne", "crossing-se"); link("crossing-se", "crossing-nw"); link("crossing-sw", "crossing-ne");
 for (const [id, [x, y, z]] of Object.entries(city.walk.nodes)) put(id, z > 8 ? "b1" : "b2", { x, y, z });
-for (const [a, b] of city.walk.links) link(a, b);
+// Keep the surveyed floor endpoints and pass around the underground fitments.
+const turns: Record<string, { x: number; y: number; z: number }> = {
+  "b1-n-m__b1-n-e": { x: 40, y: 108.4, z: 4.7 },
+  "b1-mark__b1-hachi": { x: -45, y: 87, z: 10.53 },
+};
+for (const [a, b] of city.walk.links) link(a, b, "walk", turns[`${a}__${b}`]);
 const STORES = [["shibuya-scramble-square", "渋谷スクランブルスクエア", "Shibuya Scramble Square", "すくらんぶるすくえあ"], ["shibuya-hikarie", "渋谷ヒカリエ", "Shibuya Hikarie", "ひかりえ"], ["shibuya-stream", "渋谷ストリーム", "Shibuya Stream", "すとりーむ"]] as const;
 for (const [id] of STORES) { const d = city.doors[id]!, a = d[3]! * Math.PI / 180, r = (v: number) => Math.round(v * 100) / 100; put(`door-${id}`, "street", { x: r(d[0]! + Math.sin(a) * 3), y: r(d[1]! - Math.cos(a) * 3), z: d[2]! }, "facility", "outside"); }
 
