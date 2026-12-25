@@ -660,6 +660,9 @@ async function main() {
           // Centre the guide's continuous rise on the tall riser between the two tread samples.
           const z = (a.z + b.z) / 2;
           const at = (t: number) => ({ ...a, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z });
+          // A straight run of ramp also ends more than 0.2 m apart, but there the floor already follows the line. On a riser
+          // the middle lies on one tread or the other, more than 0.1 m from the mean height.
+          if (Math.abs(floorAt(at(0.5)) - z) <= 0.1) continue;
           let from = 0, to = 1;
           for (let j = 0; j < 8; j++) {
             const mid = (from + to) / 2;
