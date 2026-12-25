@@ -8,6 +8,27 @@ import { floorsOf, planFloor, storeIds } from "./store.ts";
 const O = new Frame(0, 0, 0);
 describe("store floors", () => {
   it("covers thirteen stores", () => expect(storeIds).toHaveLength(13));
+
+  it("keeps all five Nitori floors between the street and the bookshop in the South Building", () => {
+    const rows = floorsOf("takashimaya-shinjuku-south");
+    expect(rows.map(f => f.level)).toEqual(["1F", "2F", "3F", "4F", "5F", "6F", "7F"]);
+    expect(rows.slice(0, 5).every(f => f.tenants.length === 1 && f.tenants[0]!.ja === "ニトリ")).toBe(true);
+    expect(rows[5]!.tenants[0]!.ja).toBe("Books Kinokuniya Tokyo");
+  });
+
+  it("treats NEWoMan’s four 2F areas as one level for the escalators", () => {
+    const id = "newoman-shinjuku", rows = floorsOf(id);
+    expect(rows.map(f => f.level)).toEqual(["1F", "M2", "2F", "2F", "2F", "2F", "3F", "4F", "5F", "6F", "7F"]);
+    for (const index of [2, 3, 4, 5]) {
+      const p = planFloor(id, index);
+      expect(p.above).toBe(6);
+      expect(p.below).toBe(1);
+    }
+    expect(planFloor(id, 1).above).toBe(2);
+    expect(planFloor(id, 6).below).toBe(2);
+    expect(planFloor(id, 10).above).toBeUndefined();
+  });
+
   it.each(storeIds)("%s: every floor has shops, a way up, down and out", id => {
     const rows = floorsOf(id), added = ["shinjuku-marui-men", "takashimaya-shinjuku-south"].includes(id); let exits = 0;
     rows.forEach((row, i) => {

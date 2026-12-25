@@ -126,7 +126,7 @@ async function goStore(id: string, level: string | number, by: "lift" | "up" | "
     return {
       id: `store:${id}:${index}`, root: it.group, nav: it.plan.nav, frame: FLAT, mood: () => it.plan.roof ? "roof" : "floor",
       name: () => [row.level, storeName(id), m.label(row)],
-      tick(dt) { it.update(dt); if (turning || busy) return; if (me.y > 2.9 && it.plan.up) { turning = true; void goStore(id, index + 1, "up"); } else if (me.y < -2.9 && it.plan.down) { turning = true; void goStore(id, index - 1, "down"); } },
+      tick(dt) { it.update(dt); if (turning || busy) return; if (me.y > 2.9 && it.plan.above !== undefined) { turning = true; void goStore(id, it.plan.above, "up"); } else if (me.y < -2.9 && it.plan.below !== undefined) { turning = true; void goStore(id, it.plan.below, "down"); } },
       options() { const list: Option[] = [], near = (x: number, z: number, r: number) => Math.hypot(me.x - x, me.z - z) < r; if (me.x < it.lift[0] + 0.2 && me.x > it.lift[0] - 3 && Math.abs(me.z - it.lift[1]) < 4.4) list.push({ label: "搭電梯選樓層", run: () => showPanel("floors") }); if (it.plan.exit && near(it.plan.exit.x, it.plan.exit.z, 2.4)) list.push({ label: "走出百貨", run: out }); return list; },
       leave() { dispose(it.group); inside = null; },
     };
@@ -191,11 +191,19 @@ async function showPanel(t: Tab = tab) {
     el("h3", "", "出口與改札", list); for (const p of spots.slice(0, 6)) row(list, p.zh, "", jump(p.id)); el("h3", "", "月台", list); for (const t of [...TRACKS].sort((a, b) => a.no - b.no)) row(list, LINES[t.line].ja, `${t.ja}${t.dest ? "・可搭乘" : ""}`, jump(`track-${t.no}`), badge(t));
   } else if (tab === "stores") {
     const m = await import("./store.ts"), find = el("input", "find", "", list); find.placeholder = "找店名，例如 紀伊國屋"; find.setAttribute("aria-label", "搜尋店名"); const out = el("div", "", "", list);
-    const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${f.reduce((s, r) => s + r.tenants.length, 0)} 個櫃位名稱${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
+    const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${new Set(f.flatMap(r => r.tenants.map(t => t.ja))).size} 個店名${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
     find.oninput = () => { const s = find.value.trim().toLowerCase(); if (!s) return all(); out.innerHTML = ""; let n = 0; for (const id of m.storeIds) m.floorsOf(id).forEach((f, i) => { for (const t of f.tenants) if (n < 40 && `${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) { n++; row(out, t.ja, `${storeName(id)} ${f.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true); })]]); } }); if (!n) el("p", "note", "找不到這個店名。", out); }; all();
   } else if (tab === "floors" && inside) {
     const m = await import("./store.ts"), { id, index } = inside.plan, rows = m.floorsOf(id); el("h3", "", storeName(id), list); rows.map((f, i) => ({ f, i })).reverse().forEach(({ f, i }) => row(list, m.label(f), f.tenants.slice(0, 4).map(t => t.ja).join("、"), i === index ? [] : [["前往", () => { tone(CHIME.arrive, 0.04); void goStore(id, i, "lift"); }]], `<i style="background:#11181e">${f.level}</i>`, i === index));
-    if (inside.plan.booths.some(b => b.names.length)) { el("h3", "", `這一層的店（${rows[index]!.level}）`, list); for (const b of inside.plan.booths) for (const t of b.names.slice(0, 6)) row(list, t.ja, t.category ?? "", [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]]); }
+    const floor = rows[index]!;
+    if (floor.tenants.length) {
+      el("h3", "", `這一層的店（${floor.level}）`, list);
+      // Several names can share a booth and a single tenant can span many booths.
+      for (const tenant of floor.tenants) {
+        const b = inside.plan.booths.find(b => b.names.includes(tenant));
+        row(list, tenant.ja, tenant.category ?? "", b ? [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]] : []);
+      }
+    }
     row(list, "離開百貨", `回到街上${entranceNote(id)}`, [["離開", () => leaveStore(id)]]);
   } else el("div", "note", `
     <h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。搭車抵達東京或池袋後，可從探索器上方搭車回新宿。</p>

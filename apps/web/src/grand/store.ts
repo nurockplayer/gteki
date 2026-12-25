@@ -16,11 +16,23 @@ import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts"
 import { THEMES } from "./themes.ts";
 
 interface Tenant { ja: string; en?: string; category?: string }
-export interface FloorRow { level: string; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
+export interface FloorRow { level: string; order: number; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
 const sites = [...rollout.stores, ...modeledStores];
-export const floorsOf = (id: string): FloorRow[] => RAW.find(s => s.id === id)!.floors;
-export const storeIds = RAW.map(s => s.id);
+const directory = new Map(RAW.map(({ id, floors }) => {
+  const rows = [...floors];
+  // The guide lists a single tenant for the full span of 1F–5F.
+  // https://www.takashimaya.co.jp/shinjuku/timessquare/
+  if (id === "takashimaya-shinjuku-south") {
+    for (let order = 2; order <= 5; order++) {
+      const level = `${order}F`;
+      rows.push({ ...floors[0]!, order, level, label: { ja: `南館 ${level}`, en: `South Building ${level}` } });
+    }
+  }
+  return [id, rows.sort((a, b) => a.order - b.order)] as const;
+}));
+export const floorsOf = (id: string): FloorRow[] => directory.get(id)!;
+export const storeIds = [...directory.keys()];
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
 const TRADE: Record<string, string> = { cosmetics: "化粧品・雑貨", "food-hall": "食品", womens: "婦人服", mens: "紳士服", living: "リビング", kids: "ベビー・こども", restaurants: "レストラン", accessories: "服飾雑貨", sweets: "菓子", rooftop: "屋上", other: "ファッション・雑貨" };
 export const label = (f: FloorRow) => { const s = f.label.ja.split(" / ")[0]!; return /^(キッズ|ショップ・サービス|\d+F)$/.test(s) || s.length > 26 ? (s.length > 26 ? s.slice(0, 25) + "…" : TRADE[f.category] ?? "ショップ") : s; };
@@ -45,7 +57,7 @@ export function kindOf(t: Tenant | undefined, f: FloorRow, seed = 0): Kind {
 const DEPTH: Record<string, number> = { cosmetics: 5.2, "food-hall": 4.6, sweets: 4.6, restaurants: 7.4 }, WIDE: Record<string, [number, number]> = { cosmetics: [5, 8], "food-hall": [4.4, 7], sweets: [4.4, 7], restaurants: [7, 11] };
 
 export interface Booth { names: Tenant[]; x: number; z: number; w: number; d: number; a: number; kind: Kind; wall?: boolean; stand: { x: number; z: number; face: number } }
-export interface FloorPlan { id: string; index: number; row: FloorRow; ring: P2[]; core: P2; booths: Booth[]; nav: Nav; roof: boolean; exit: { x: number; z: number; face: number } | null; up: boolean; down: boolean; rows: number[]; box: [number, number, number, number] }
+export interface FloorPlan { id: string; index: number; row: FloorRow; ring: P2[]; core: P2; booths: Booth[]; nav: Nav; roof: boolean; exit: { x: number; z: number; face: number } | null; up: boolean; down: boolean; above?: number; below?: number; rows: number[]; box: [number, number, number, number] }
 
 /** The store's outline on its own axes, centred, with +w toward the street door where there is one. */
 export function outline(id: string): { ring: P2[]; to: (p: P2) => P2 } {
@@ -65,7 +77,12 @@ export function planFloor(id: string, index: number): FloorPlan {
   // The core sits as near the middle as the outline allows.
   let core: P2 = [0, 0], near = Infinity;
   for (let x = box[0]; x < box[1]; x++) for (let z = box[2]; z < box[3]; z++) { const d = x * x + z * z; if (d < near && holds(x - 5.4, x + 3, z - RUN, z + RUN, 3)) { near = d; core = [x, z]; } }
-  const up = index < all.length - 1, down = index > 0, [cx, cz] = core, well = O.rect(cx + 0.7, cx + 2.3, cz - RUN, cz + RUN), rise = O.rect(cx - 2.4, cx - 0.6, cz - RUN, cz + RUN);
+  // NEWoMan has four directory areas at 2F. All share the same adjacent
+  // levels. The directory can still take a visitor to any area on that floor.
+  const stops = all.map((_, i) => i).filter(i => all[i - 1]?.level !== all[i]!.level);
+  const current = stops.findIndex(i => all[i]!.level === row.level);
+  const above = stops[current + 1], below = stops[current - 1], up = above !== undefined, down = below !== undefined;
+  const [cx, cz] = core, well = O.rect(cx + 0.7, cx + 2.3, cz - RUN, cz + RUN), rise = O.rect(cx - 2.4, cx - 0.6, cz - RUN, cz + RUN);
   // No floor under the rising belt: a walker keeps to the nearest surface and would never leave it.
   nav.floor({ id: "floor", zone: "floor", poly: ring, a: 0, b: 0, c: 0, holes: [...(down ? [well] : []), ...(up ? [rise] : [])] }); nav.ring(ring, 0, 3);
   // Escalators: up on the west side climbing toward +z, down on the east side falling toward -z.
@@ -122,7 +139,7 @@ export function planFloor(id: string, index: number): FloorPlan {
     const sorted = [...row.tenants].map(t => ({ t, k: kindOf(t, row, hash(t.ja)) })).sort((p, q) => p.k.localeCompare(q.k));
     booths.forEach((s, i) => { const from = n >= b ? Math.floor((i * n) / b) : Math.floor((i * n) / Math.max(1, b)), to2 = n >= b ? Math.floor(((i + 1) * n) / b) : from + 1; const mine = sorted.slice(from, to2); s.names = mine.map(q => q.t); s.kind = mine[0]?.k ?? kindOf(undefined, row, Math.floor(rnd() * 4)); });
   }
-  return { id, index, row, ring, core, booths, nav, roof, exit, up, down, rows, box };
+  return { id, index, row, ring, core, booths, nav, roof, exit, up, down, above, below, rows, box };
 }
 
 const M = { steel: material("metal", { metal: 0.85, rough: 0.3 }), paint: material("plain", { rough: 0.45 }), rough: material("plain", { rough: 0.95 }), wood: material("wood", { rough: 0.45 }), marble: material("marble", { rough: 0.16 }), gloss: material("plain", { rough: 0.12 }), leaf: material("grass", { rough: 0.95 }), ceil: material("ceiling", { rough: 0.9 }), tile: material("tile", { rough: 0.25 }) };
@@ -306,7 +323,8 @@ function core(k: Kit, p: FloorPlan, theme: (typeof THEMES)[string], all: FloorRo
   // Floor guide on both ends.
   const guide: Draw = (g, w, h) => { g.fillStyle = theme.paper; g.fillRect(0, 0, w, h); const ink = theme.brand === "#ffffff" || theme.brand === theme.paper ? "#222" : theme.brand; g.fillStyle = ink; g.fillRect(0, 0, w, 150); text(g, `${theme.ja}　フロアガイド`, 50, 78, 62, theme.paper, { weight: 700, max: w - 100 }); const st = (h - 180) / all.length; [...all].reverse().forEach((f, i) => { const y = 165 + st * (i + 0.5), here = f === p.row; if (here) { g.fillStyle = ink; g.fillRect(20, y - st / 2 + 3, w - 40, st - 6); } const c = here ? theme.paper : "#24282c"; text(g, f.level, 55, y, st * 0.56, c, { weight: 800, max: 130 }); text(g, label(f), 210, y, st * 0.42, c, { max: w - 260 }); }); };
   k.in(cx - 3.9, 0, cz + RUN + 0.02, 0, () => { k.box(M.steel, theme.metal, 0, 1.55, 0, 2.2, 2.5, 0.06); k.sign(0, 1.55, 0.04, 2.1, 2.4, 0, "guide", guide, { density: 400 }); }); k.in(cx - 3.9, 0, cz - RUN - 0.02, Math.PI, () => { k.box(M.steel, theme.metal, 0, 1.55, 0, 2.2, 2.5, 0.06); k.sign(0, 1.55, 0.04, 2.1, 2.4, 0, "guide", guide, { density: 400 }); });
-  const above = all[p.index + 1], below = all[p.index - 1], way = (s: string, f: FloorRow): Draw => (g, w, h) => { g.fillStyle = "#20262b"; g.fillRect(0, 0, w, h); text(g, `${s} ${f.level}`, 40, h * 0.5, h * 0.6, "#ffd400", { weight: 800 }); text(g, label(f), 420, h * 0.5, h * 0.4, "#fff", { max: 550 }); };
+  const above = p.above === undefined ? undefined : all[p.above], below = p.below === undefined ? undefined : all[p.below];
+  const way = (s: string, f: FloorRow): Draw => (g, w, h) => { g.fillStyle = "#20262b"; g.fillRect(0, 0, w, h); text(g, `${s} ${f.level}`, 40, h * 0.5, h * 0.6, "#ffd400", { weight: 800 }); text(g, label(f), 420, h * 0.5, h * 0.4, "#fff", { max: 550 }); };
   if (above) hang(k, cx - 1.5, 2.85, cz - RUN - 0.5, 1.9, 0.36, Math.PI, "to-up", way("▲", above), C); if (below) hang(k, cx + 1.5, 2.85, cz + RUN + 0.5, 1.9, 0.36, 0, "to-down", way("▼", below), C);
 }
 
