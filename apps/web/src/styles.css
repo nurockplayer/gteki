@@ -1220,6 +1220,8 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-width: 720px) {
   .exit35 { top: calc(var(--topbar-bottom, 85px) + 6px); bottom: auto; left: 10px; width: calc(100% - 20px); padding: 10px; }
   .on-exit35 .minimap { display: none !important; }
+  /* The card takes the toast's band here, so a message sits just below it. */
+  .on-exit35 .toast { top: calc(var(--exit35-bottom, 250px) + 8px); width: max-content; max-width: calc(100% - 20px); }
 }
 @media (max-height: 650px) {
   .cold-open:has(.exit35-entry) { display: grid; grid-template-columns: 1fr 1fr 1fr; width: min(390px,calc(100% - 20px)); }

@@ -155,13 +155,13 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      - name: Search & route from the walk view (desktop + phone)
+      - name: Search & route from the walk view, and the ticket gate notice (desktop + phone)
         if: matrix.group == 'ikebukuro-overview' && !cancelled()
         timeout-minutes: 15
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
 
       # Four round trips exceeded 12 min on one runner after #2286.
       # Split by test like cold open, retaining one WebGL worker per runner.

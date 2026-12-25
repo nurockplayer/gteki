@@ -570,9 +570,137 @@ Check every line against the plan. These limits showed in tests with synthetic p
 - No scan was measured. Expect noise, blur, skew and compression to cost letters.
 - An empty list only means that nothing was read.
 
+If small lettering is missing or names come out in pieces, add `--multiscale`, before or after the manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json --multiscale
+```
+
+This also reads the plan enlarged 2 and 3 times and makes one list of all readings. It is offline as well and writes
+the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
+[readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
+
+- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
+  declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
+  `confidence` is no higher than that of the least sure piece.
+- Where two scales read a whole name such as コトリ 本店 and only one splits it, the whole line stays, even if the
+  directory lists コトリ alone. The line is then plain `text`, and コトリ is not suggested for it. Signs of two
+  neighbouring labels, such as a wide gap or another label in between, still keep them apart.
+- This is not always right. Two labels can end up in one line, one name can stay in pieces, and a larger scale can
+  misread a letter. Check every line by hand, also the `suggested` ones.
+- `engine.name` ends with the scales that were read and `recomposed lines`, such as `1x/2x/3x, recomposed lines`.
+  Very large plans leave out 3x, or both larger scales.
+
 Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
 A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
 separately and use the registration below.
+
+#### Readings behind the lines
+
+`--multiscale` keeps what each scale read in `ocr-candidates.json`, in the same private directory as `ocr-report.json`.
+The report itself keeps its format, and `floor-ocr-score` needs only the report. The first fields are:
+
+```json
+{
+  "format": "floor-ocr-candidates/1", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false
+}
+```
+
+- `reportSha256` is the lowercase digest of the exact bytes of the report. A report that was edited or saved again no
+  longer belongs to the file.
+- `readings` lists every reading of every scale once: `scale` (1, 2 or 3), `text`, `box` in pixels of the original
+  image and `confidence` from 0 to 1. These are raw readings, not results. None has a status or a shop.
+- `decisions` has one entry for each line of the report: its `lineId`, a `reason` and `readingIndices`, which count from 0
+  in `readings` and include the readings that lost. A reading across two labels can be listed under both.
+
+| `reason` | Why the line reads as it does |
+| --- | --- |
+| `single` | There was only one reading |
+| `agreement` | Several scales read the same |
+| `confidence` | One reading was clearly surer |
+| `whole` | A whole line was kept instead of its fragments |
+| `directory` | Names of the declared scope supported it |
+| `joined` | It was put together from pieces |
+| `tie` | The readings disagree and none won, so the careful choice stays unresolved |
+
+The file is optional in step 2 of the review page. Choose it together with its report to see the other readings of a line.
+The page takes it only if the digest matches. Choosing a reading changes nothing but the text you are editing: the box
+stays, the line still waits for you to confirm it, and no shop is matched. Without the file the review works as before.
+
+- A letter that every scale misread has no correct candidate. Type what the plan shows.
+- All scales come from the same engine and the same pixels, so they can agree on a mistake. A `reason` is not a proof.
+- More readings do not make every plan better. Measure yours as described below.
+- The file has no local paths, but it holds the words of a private plan. Keep it outside Git and do not upload it. The
+  page reads it in the browser tab only.
+
+### Measuring how well a plan was read
+
+`floor-ocr-score` compares one `ocr-report.json` with the lines a person transcribed from the same plan. It works
+offline on any host, starts no engine and changes none of its inputs. The score describes this plan and this
+report. It confirms no shop, position or route, and it promotes nothing.
+
+The order of the steps matters, because a person who has seen the readings tends to repeat their mistakes:
+
+1. Prepare `ocr.json`, by hand or in step 1 of the [review page](floor-ocr-review.html). Do not run `floor-ocr` yet.
+   Leave folders of your computer out of `source`, `credit` and `license`, as the score repeats these words. The
+   digest of this file binds everything below, so any later change to it makes the annotation and the report useless.
+2. Open the [annotation page](floor-ocr-truth.html) from your disk and choose `ocr.json`, the PNG and, if the manifest
+   names one, `directory.json`. Draw one box around each printed line and type what is printed there. Work from
+   the plan alone. Never copy from an `ocr-report.json`, an `ocr-candidates.json` or a `reviewed-text.json`, which
+   starts from the readings.
+3. Mark all legible lines of the plan, or choose one rectangle as the area and mark all of them there. An area
+   without any text is valid. A name that is printed in two places is two lines, and a name on two rows is two lines.
+4. For a shop, choose its record or, where the plan leaves it open, all records you would accept. A shop that is
+   not in the listing gets an empty list. Any other text gets none.
+5. Enter the edition of the printed map or the date you got it. State that you did not see any readings and that the
+   area is complete, then export the final `truth.json`. Both are your word. No tool can check them.
+6. Now read the plan, and score the report:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json
+pnpm --dir tools/gis gis floor-ocr-score /path/outside/repo/ocr.json /path/outside/repo/truth.json /path/to/ocr-report.json
+```
+
+Keep all of these files outside Git, and do not upload the plan, the annotation or the score anywhere: they hold the
+words of a private plan. The command prints counts and `output`, a new private directory under
+`$GTEKI_GIS_STORE/out/floor-ocr-score/`. `score.json` there holds every number and every line, and `score.html` is
+a page in Traditional Chinese with the totals and the mistakes. The same inputs always give the same bytes. A low
+score is a result and exits with 0. A draft, a missing statement, a changed file, or a truth or report made for another
+manifest stops the command with 1 and gives no score.
+
+A marked line and a reading become a pair by their boxes alone, if they share at least 0.45 of the area they cover
+together (intersection over union). Each has one partner at most. The most pairs win, then the largest total
+overlap. Text, confidence and shops play no part, so a misread word is still found. Readings that lie outside
+the area or cross its edge are counted as `outside` and `crossing` and are not scored.
+
+| In `score.json` | Meaning |
+| --- | --- |
+| `lines.precision`, `recall`, `f1` | Pairs among all readings, pairs among all marked lines, and both in one number. Finding a line is not reading it |
+| `lines.exactOfAll` | Marked lines that were read right, among all of them. The number to look at first |
+| `lines.exactOfMatched` | The same among the pairs only. It hides every missed line |
+| `characters.errorRate` | Letters to change, drop or add, for each printed letter. Missed and extra lines count in full, so it can exceed 1 |
+| `shops.precision`, `recall` | Right single suggestions, among all single suggestions and among all marked lines with one record |
+| `shops.falseSuggestions` | Single suggestions of a wrong record, or where no shop of the listing is marked |
+| `shops.suggestedForAmbiguous` | Single suggestions of one of several accepted records. Neither right nor false |
+| `shops.candidateSets` | Readings with several candidates: `same` as marked, `partial` or `wrong`. They never count as right |
+| `shops.missed` | Marked lines with a record that no reading offered there. A false suggestion in that place counts here too |
+
+Every rate comes with its `count` and `of`. `rate` is `null` where `of` is 0. Only `exactRaw` compares the texts letter
+for letter. Everything else ignores width, case and spaces, as `floor-ocr` does for names. There is no total score.
+
+- Compare two engines or settings only with the same `ocr.json` and `truth.json`. Another report must have the
+  format of `ocr-report.json` and list every record that a line names, in any order.
+- One plan says little about others with another style, size or print. A few lines give unstable rates, so read the
+  counts too.
+- Every printed row is scored alone. A shop name on two rows is never joined, so it can get no right suggestion
+  unless one row is a whole name of its own.
+- Two readings with exactly the same box are told apart by their `id`. One is paired and the other is extra, even if
+  only the other is spelled right.
+- Mistakes of the person who marked the plan count as mistakes of the engine. Check surprising rows on the plan and note
+  them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
+  them, so a person who has not must mark the plan again.
 
 ### Floor plan registration
 
