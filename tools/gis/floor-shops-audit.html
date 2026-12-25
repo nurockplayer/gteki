@@ -94,7 +94,8 @@ const fmt=(n,d=3)=>n==null?'—':String(+n.toFixed(d));
 const percent=r=>r==null?'—':fmt(100*r,1)+'%';
 const markers={geometry_status:'UNVERIFIED',navigation_use:'NOT_FOR_ROUTING',routable:false};
 let plan=report?.plan, imageURL, binding, regions, entrances, probes=[], first=null, expect='blocked', selected=null;
-let section='shops',view,drag,generation=0;
+let section='shops',view,drag;
+const loads=new Map();
 const ratio=report?report.scaleMPerPx/report.referenceMPerPx:1;
 function shape(tag,attrs){
  const n=document.createElementNS(svg.namespaceURI,tag);
@@ -230,9 +231,26 @@ function resetImage(){
  if(imageURL)URL.revokeObjectURL(imageURL);
  imageURL=null;$('imageLabel').hidden=true;$('image').value='';$('image').parentElement.classList.remove('loaded')
 }
+// Match the encoded pixel grid used by both annotation editors, ignoring EXIF and animation.
+function raster(buf){
+ const data=new DataView(buf),bytes=new Uint8Array(buf);
+ if(String(bytes.subarray(0,8))!=='137,80,78,71,13,10,26,10')throw Error('請選擇原始 PNG。');
+ const parts=[bytes.subarray(0,8)];
+ for(let at=8;at+12<=buf.byteLength;){
+  const end=at+12+data.getUint32(at);
+  if(end>buf.byteLength)break;
+  const type=String.fromCharCode(...bytes.subarray(at+4,at+8));
+  if(['IHDR','PLTE','tRNS','IDAT','IEND'].includes(type))parts.push(bytes.subarray(at,end));
+  if(type==='IEND')return new Blob(parts,{type:'image/png'});
+  at=end
+ }
+ throw Error('PNG 檔案不完整。')
+}
 async function load(id,file){
  if(!file)return;
- const version=++generation;
+ if(id==='manifest')loads.clear();
+ const version=Symbol(id);
+ loads.set(id,version);
  if(id==='manifest'){
   resetImage();binding=plan=regions=entrances=first=null;probes=[];view=null;svg.replaceChildren();
   show('start',true);text('floor','建立驗收基準');
@@ -247,12 +265,12 @@ async function load(id,file){
  try{
   if(id!=='manifest'&&!plan)throw Error('請先載入 OCR 設定。');
   const bytes=await file.arrayBuffer(), hash=await sha(bytes);
-  if(version!==generation)return;
+  if(version!==loads.get(id))return;
   if(id==='image'){
    if(hash!==plan.sha256)throw Error('PNG 與本次驗收的雜湊不一致。');
-   const url=URL.createObjectURL(file),img=new Image();img.src=url;
+   const url=URL.createObjectURL(raster(bytes)),img=new Image();img.src=url;
    try{await img.decode()}catch(e){URL.revokeObjectURL(url);throw e}
-   if(version!==generation){URL.revokeObjectURL(url);return}
+   if(version!==loads.get(id)){URL.revokeObjectURL(url);return}
    if(img.naturalWidth!==plan.width||img.naturalHeight!==plan.height){URL.revokeObjectURL(url);throw Error('PNG 尺寸不符。')}
    imageURL=url;$('imageLayer').checked=true;show('imageLabel',true);show('start',false);fit();
    note('已核對原圖的 SHA-256 與尺寸。')
@@ -275,7 +293,7 @@ async function load(id,file){
   }
   $(id).parentElement.classList.add('loaded');
   if(!report)change();else draw()
- }catch(e){note(e.message,true)}
+ }catch(e){if(version===loads.get(id))note(e.message,true)}
 }
 for(const id of ['image','manifest','regions','entrances'])$(id).onchange=e=>load(id,e.target.files[0]);
 for(const k of ['open','blocked'])$(k).onclick=()=>{expect=k;pressed('open',k==='open');pressed('blocked',k==='blocked');first=null;change()};
