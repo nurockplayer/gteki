@@ -25,7 +25,7 @@ const prompts = el("div", "prompt"), trip = el("div", "trip"), stick = el("div",
 toast.setAttribute("role", "status"); if (q.has("bare")) app.classList.add("bare");
 
 const stage = new Stage(app, low), camera = stage.camera, me: Spot & { yaw: number; pitch: number } = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, feet = new THREE.Vector3();
-const doors = storeDoors(rollout.stores), spots = places(doors), storeName = (id: string) => THEMES[id]!.ja;
+const doors = storeDoors(rollout.stores), spots = places(doors, camera.aspect < 1), storeName = (id: string) => THEMES[id]!.ja;
 
 /** A world is whatever is on stage now. */
 interface World { id: string; root: THREE.Object3D; nav: Nav; frame: Frame; mood(f: Floor | null): Mood; name(f: Floor | null): [string, string, string]; tick(dt: number, f: Floor | null): void; options(f: Floor | null): Option[]; leave?(): void }
