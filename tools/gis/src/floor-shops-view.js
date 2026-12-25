@@ -132,6 +132,16 @@ async function inspect() {
       spawn = ground.stand(point.toArray());
       if (spawn) break;
     }
+    // In a narrow strip the centroids can lie only a third of its width from a wall.
+    // Each median midpoint is halfway across and strictly inside the same triangle.
+    for (const t of triangles) {
+      if (spawn) break;
+      const centroid = t.getMidpoint(new T.Vector3());
+      for (const corner of [t.a,t.b,t.c]) {
+        spawn = ground.stand(centroid.clone().lerp(corner,.25).toArray());
+        if (spawn) break;
+      }
+    }
     box.max.y = bounds.max.y;
     areas.set(id,{id,box,material,color,spawn,anchor:points[0],shop:r.spaces[i]});
   }
