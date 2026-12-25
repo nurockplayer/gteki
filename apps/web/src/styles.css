@@ -656,6 +656,10 @@ button.on { border-color: var(--accent); color: var(--accent); }
 /* One flex row: brand, switch and layer from the left, utilities pushed right. Only the brand's tagline and the
    layer label shrink, so the switch's intrinsic width can never push the utilities off screen. */
 .topbar { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 10px; row-gap: 0; }
+.topbar:has(.grand-return) { flex-wrap: wrap; }
+.topbar > .grand-return { order: 5; flex: 0 0 100%; margin-top: 6px; pointer-events: none; }
+.grand-return a { display: inline-block; pointer-events: auto; padding: 10px 14px; border-radius: 12px; background: var(--accent); color: #14181b; font-weight: 700; text-decoration: none; }
+.app[data-mode="guide"] .grand-return { display: none; }
 .brand { flex: 0 1 auto; order: 0; }
 .station-switch { order: 1; }
 .layer-preview { order: 2; }

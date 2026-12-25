@@ -86,14 +86,6 @@ precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# Tokyo Station basement of the grand Shinjuku page: a glTF conversion of the PLATEAU underground model.
-# Credit: 国土交通省 Project PLATEAU · 中央区 3D都市モデル（2025年度）を加工 · CC BY 4.0.
-[[annotations]]
-path = ["apps/web/public/grand/**"]
-precedence = "override"
-SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
-SPDX-License-Identifier = "CC-BY-4.0"
-
 # --- 3. AI-generated 2D images: CC0-1.0 ----------------------------------------------------
 # Generated 2026-10-20 with OpenAI image generation through Codex; prompts, hashes and the
 # "AI-generated" label are in assets/library/source/posters/provenance.json. Fictional only:

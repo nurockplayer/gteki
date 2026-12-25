@@ -8,6 +8,7 @@ import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk,
 import { westStops } from "./centralWest.ts";
 import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
+import { grandReturn } from "../grand/links.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
 import { pixelRatioCap } from "../explorer/pixelRatio.ts";
@@ -1070,6 +1071,20 @@ export class App {
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
     this.s.entry = entry;
+    this.ui.topbar.querySelector(".grand-return")?.remove();
+    const url = new URL(location.href);
+    const back = grandReturn(url.searchParams, entry.key);
+    if (back) {
+      const row = el("div", "grand-return");
+      const link = el("a", "", back.label);
+      link.href = back.href;
+      link.lang = "zh-Hant";
+      row.append(link);
+      this.ui.topbar.append(row);
+    } else if (url.searchParams.get("via") === "grand") {
+      url.searchParams.delete("via");
+      history.replaceState(history.state, "", url);
+    }
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     this.setGameLinks();

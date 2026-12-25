@@ -12,7 +12,7 @@ import { Stage, type Mood } from "./stage.ts";
 import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
-import type { Tokyo } from "./tokyo.ts";
+import { arrival, rideOf, tokyoHref } from "./links.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
@@ -46,7 +46,6 @@ function put(p: { x: number; y: number; z: number; face?: number }, pitch = 0) {
 
 // ---- Shinjuku -------------------------------------------------------------------------------------------------
 let station: Station, city: City, traffic: Traffic, nav: Nav, walkers: People, shinjuku: World, aboard: Track | null = null, leaving = -1;
-const rideOf = (t: Track): RideId => t.dest === "tokyo" ? "chuo-tokyo" : t.line === "yamanote" ? "yamanote-ikebukuro" : "saikyo-ikebukuro";
 async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
   const root = new THREE.Group(), blocks = cityBlocks(doors); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
@@ -110,10 +109,21 @@ async function goStore(id: string, level: string | number, by: "lift" | "up" | "
 }
 const FLAT = { to: (u: number, w: number) => [u, w] as const, from: (x: number, z: number) => [x, z] as const, rect: () => [] } as unknown as Frame;
 
-// ---- Ride and Tokyo --------------------------------------------------------------------------------------------
+// ---- Ride --------------------------------------------------------------------------------------------
 async function goRide(id: RideId) {
   const r = RIDES[id]; let ride!: Ride, shown = -1, over = false;
-  const finish = () => { if (over) return; over = true; const to = r.stops[r.stops.length - 1]!.ja; if (to === "池袋") { busy = true; fade.textContent = "池袋"; fade.classList.add("on"); setTimeout(() => { location.href = "./index.html?station=ikebukuro&via=grand"; }, 380); } else if (to === "東京") void goTokyo("train"); else { const t = r.line === "chuo" ? 12 : 14, p = spots.find(s => s.id === `track-${t}`)!; void goShinjuku({ ...p.at, face: p.face }, "新宿").then(() => say(`新宿到了　${t} 番線`)); } };
+  const finish = () => {
+    if (over) return;
+    over = true;
+    const target = arrival(id);
+    if (typeof target === "string") {
+      busy = true; fade.textContent = r.stops[r.stops.length - 1]!.ja; fade.classList.add("on");
+      setTimeout(() => { location.href = target; }, 380);
+      return;
+    }
+    const p = spots.find(s => s.id === `track-${target}`)!;
+    void goShinjuku({ ...p.at, face: p.face }, "新宿").then(() => say(`新宿到了　${target} 番線`));
+  };
   await swap(`${LINES[r.line].ja}　${r.ja}`, () => {
     ride = new Ride(id, low);
     trip.style.setProperty("--c", LINES[r.line].color); trip.innerHTML = `<ol>${r.stops.map(s => `<li>${s.ja}</li>`).join("")}</ol>`; trip.classList.add("on");
@@ -122,22 +132,6 @@ async function goRide(id: RideId) {
       options: () => ride.done || ride.t > ride.total - 5 ? [] : [{ label: `快轉到${r.stops[r.stops.length - 1]!.ja}`, run: () => ride.skip() }], leave() { trip.classList.remove("on"); dispose(ride.group); } };
   }, () => ride.start);
 }
-export type TokyoSpot = "train" | "platform" | "hall" | "plaza" | "b1" | "concourse";
-async function goTokyo(at: TokyoSpot) {
-  const m = await fetched(import("./tokyo.ts")); if (!m) return; let t!: Tokyo; const { T, B1_SPAWN } = m;
-  const at2 = { train: { x: 5.7, y: T.platform + 0.04, z: 2.4, face: Math.PI / 2 }, platform: { x: -2.6, y: T.platform, z: 6, face: Math.PI + 0.35 }, concourse: { x: 4, y: 0, z: 50, face: Math.PI }, hall: { x: 0, y: 0, z: 94, face: Math.PI }, plaza: { x: 0, y: 0, z: 172, face: 0 }, b1: { ...B1_SPAWN, face: Math.atan2(-0.383, -0.924) } };
-  await swap("東京", async () => {
-    t = m.buildTokyo(low); if (at === "b1") await t.b1; else t.b1.catch(() => say("地下街模型載入失敗，其他區域可以走。"));
-    const s = T.stairDown;
-    return { id: "tokyo", root: t.group, nav: t.nav, frame: t.frame, mood: f => f?.zone === "b1" ? "b1" : f?.zone === "concourse" ? "b1" : f?.zone === "dome" || f?.zone === "stairs" ? "hall" : f?.zone === "plaza" ? "street" : "platform",
-      name: f => f?.zone === "b1" ? ["B1", "東京駅 地下街", "PLATEAU 測繪模型"] : f?.zone === "plaza" ? ["地上", "丸の内駅前広場", "赤煉瓦駅舎"] : f?.zone === "dome" ? ["1F", "丸の内ドーム", "丸の内口"] : f?.zone === "concourse" || f?.zone === "stairs" ? ["1F", "東京駅 大廳", "中央線・丸の内口・地下街"] : f?.zone === "train" ? ["車內", "中央線快速", "往新宿"] : ["3F", "東京駅 中央線月台", "1・2 番線"],
-      tick(dt, f) { t.update(dt); if (!busy && f?.id === "b1-stair" && me.y < -3.6) { if (t.ready.b1) { const b = at2.b1; busy = true; fade.textContent = "B1"; fade.classList.add("on"); setTimeout(() => { put(b); fade.classList.remove("on"); busy = false; }, 340); } else say("地下街載入中…"); } },
-      options(f) { if (f?.zone === "train") return [{ label: "搭中央線回新宿", run: () => void goRide("chuo-shinjuku") }]; if (f?.zone === "b1" && Math.hypot(me.x - B1_SPAWN.x, me.z - B1_SPAWN.z) < 4) return [{ label: "上樓到丸の内", run: () => { put({ x: (s.x0 + s.x1) / 2, y: 0, z: s.z0 - 1.6, face: -Math.PI / 2 }); } }]; return []; },
-      leave() { dispose(t.group); } };
-  }, () => at2[at]);
-  if (at === "train") say("東京到了。走出車廂，往下就是丸の内口。", 5200);
-}
-
 // ---- Guide ------------------------------------------------------------------------------------------------------
 const arrow = (() => { const s = new THREE.Shape([[-0.3, 0.05], [0, 0.35], [0.3, 0.05], [0.3, -0.15], [0, 0.15], [-0.3, -0.15]].map(([x, y]) => new THREE.Vector2(x!, y!))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2); const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color: 0xffd400, side: THREE.DoubleSide }), 90); m.frustumCulled = false; m.count = 0; stage.scene.add(m); return m; })();
 function clearGuide() { path = []; auto = false; arrow.count = 0; }
@@ -161,8 +155,8 @@ async function showPanel(t: Tab = tab) {
   const here = world === shinjuku, jump = (id: string): [string, () => void, boolean?][] => { const p = spots.find(s => s.id === id)!; return [...(here ? [["帶路", () => guide(p.at, true)] as [string, () => void]] : []), ["直接前往", () => void goPlace(id), here]]; };
   if (tab === "ride") {
     el("h3", "", "從新宿出發", list); for (const [n, to] of [[15, "池袋"], [4, "池袋"], [8, "東京"], [7, "東京"]] as const) { const t = trackNo(n); row(list, `往${to}　${LINES[t.line].ja}`, `${n} 番線・${t.ja}`, jump(`track-${n}`), badge(t)); }
-    el("h3", "", "立刻上車", list); row(list, "山手線　新宿 → 池袋", "抵達後接到原有的池袋站", [["上車", () => void goRide("yamanote-ikebukuro")]]); row(list, "中央線　新宿 → 東京", "抵達東京駅中央線月台", [["上車", () => void goRide("chuo-tokyo")]]);
-    el("h3", "", "東京駅", list); for (const [id, a, b] of [["platform", "中央線月台", "1・2 番線"], ["hall", "丸の内ドーム", "丸の内口"], ["plaza", "丸の内駅前広場", "赤煉瓦駅舎"], ["b1", "地下街", "既有的 PLATEAU 測繪模型"]] as const) row(list, a, b, [["直接前往", () => void goTokyo(id), true]]);
+    el("h3", "", "立刻上車", list); row(list, "山手線　新宿 → 池袋", "抵達後開啟池袋站探索器", [["上車", () => void goRide("yamanote-ikebukuro")]]); row(list, "中央線　新宿 → 東京", "抵達後開啟東京站探索器", [["上車", () => void goRide("chuo-tokyo")]]);
+    row(list, "東京站", "在車站探索器中開啟", [["直接前往", () => location.assign(tokyoHref), true]]);
   } else if (tab === "station") {
     el("h3", "", "出口與改札", list); for (const p of spots.slice(0, 6)) row(list, p.zh, "", jump(p.id)); el("h3", "", "月台", list); for (const t of [...TRACKS].sort((a, b) => a.no - b.no)) row(list, LINES[t.line].ja, `${t.ja}${t.dest ? "・可搭乘" : ""}`, jump(`track-${t.no}`), badge(t));
   } else if (tab === "stores") {
@@ -173,7 +167,7 @@ async function showPanel(t: Tab = tab) {
     const m = await import("./store.ts"), { id, index } = inside.plan, rows = m.floorsOf(id); el("h3", "", storeName(id), list); rows.map((f, i) => ({ f, i })).reverse().forEach(({ f, i }) => row(list, m.label(f), f.tenants.slice(0, 4).map(t => t.ja).join("、"), i === index ? [] : [["前往", () => { tone(CHIME.arrive, 0.04); void goStore(id, i, "lift"); }]], `<i style="background:#11181e">${f.level}</i>`, i === index));
     if (inside.plan.booths.some(b => b.names.length)) { el("h3", "", `這一層的店（${rows[index]!.level}）`, list); for (const b of inside.plan.booths) for (const t of b.names.slice(0, 6)) row(list, t.ja, t.category ?? "", [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]]); }
     row(list, "離開百貨", "回到街上", [["離開", () => { const d = spots.find(s => s.id === `door-${id}`) ?? spots[0]!; void goPlace(d.id); }]]);
-  } else el("div", "note", `<h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。</p><h3>哪些依據資料</h3><p>建築外形與高度、道路、百貨街道入口、各樓層的店名、7–16 番線的位置與間距，以及東京地下街模型。東口以東的車道是從建築之間的空隙推算的。</p><h3>哪些是示意</h3><p>JR 站內的隔間、樓梯、改札位置與裝修，1–6 番線的位置，百貨內的櫃位位置與裝潢，車窗外的風景，伊勢丹東南側資料未涵蓋處補上的街區，東京駅的月台、大廳、圓頂與立面。不能用來找路。</p><h3>資料來源</h3><p>国土交通省 Project PLATEAU 3D都市モデル（新宿区・渋谷区、中央区 2025年度）を加工，CC BY 4.0。樓層資訊取自各百貨公開的樓層介紹，未使用商標圖樣。</p>`, list);
+  } else el("div", "note", `<h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。搭車抵達東京或池袋後，可從探索器上方搭車回新宿。</p><h3>哪些依據資料</h3><p>建築外形與高度、道路、百貨街道入口、各樓層的店名，以及 7–16 番線的位置與間距。東口以東的車道是從建築之間的空隙推算的。</p><h3>哪些是示意</h3><p>JR 站內的隔間、樓梯、改札位置與裝修，1–6 番線的位置，百貨內的櫃位位置與裝潢，車窗外的風景，伊勢丹東南側資料未涵蓋處補上的街區。不能用來找路。</p><h3>資料來源</h3><p>国土交通省 Project PLATEAU 3D都市モデル（新宿区・渋谷区 2025年度）を加工，CC BY 4.0。樓層資訊取自各百貨公開的樓層介紹，未使用商標圖樣。</p>`, list);
   panel.classList.add("on"); (panel.querySelector("header button") as HTMLElement).focus({ preventScroll: true });
 }
 openButton.onclick = () => void showPanel(inside ? "floors" : tab);
@@ -214,11 +208,13 @@ let before = 0;
 function frame(now: number) { const dt = Math.min(0.05, (now - before) / 1000 || 0); before = now; step(dt); stage.render(feet); }
 
 async function start() {
-  await buildShinjuku(); const go = q.get("at"), store = q.get("store"), ride = q.get("ride"), tokyo = q.get("tokyo");
-  if (store) await goStore(store, q.get("floor") ?? "1F", "lift"); else if (ride) await goRide((ride === "ikebukuro" ? "yamanote-shinjuku" : ride) as RideId); else if (tokyo) await goTokyo(tokyo as TokyoSpot); else await goPlace(spots.some(s => s.id === go) ? go! : "east-plaza");
+  const go = q.get("at"), store = q.get("store"), ride = q.get("ride"), tokyo = q.get("tokyo");
+  if (tokyo && !store && !ride) return location.replace(tokyoHref);
+  await buildShinjuku();
+  if (store) await goStore(store, q.get("floor") ?? "1F", "lift"); else if (ride) await goRide((ride === "ikebukuro" ? "yamanote-shinjuku" : ride) as RideId); else await goPlace(spots.some(s => s.id === go) ? go! : "east-plaza");
   await progress(1); stage.renderer.setAnimationLoop(frame); boot.classList.add("off"); canvas.focus({ preventScroll: true });
 }
 start().catch(e => { console.error(e); boot.querySelector("p")!.textContent = "場景載入失敗，請重新整理。"; });
 
 /** Hook for checks and screenshots. */
-Object.assign(window, { grand: { me, put: (x: number, y: number, z: number, yaw: number, pitch = 0) => put({ x, y, z, face: yaw }, pitch), at: (id: string) => goPlace(id), store: goStore, ride: goRide, tokyo: goTokyo, step, guide, say, stage, state: () => ({ world: world?.id, busy, zone: floor?.zone, floor: floor?.id, options: options.map(o => o.label), path: path.length, booths: inside?.plan.booths.length }), run: (i = 0) => options[i]?.run(), info: () => ({ calls: stage.renderer.info.render.calls, tris: stage.renderer.info.render.triangles, geo: stage.renderer.info.memory.geometries }), S, traffic: () => traffic, plan: () => inside?.plan, track: trackNo } });
+Object.assign(window, { grand: { me, put: (x: number, y: number, z: number, yaw: number, pitch = 0) => put({ x, y, z, face: yaw }, pitch), at: (id: string) => goPlace(id), store: goStore, ride: goRide, step, guide, say, stage, state: () => ({ world: world?.id, busy, zone: floor?.zone, floor: floor?.id, options: options.map(o => o.label), path: path.length, booths: inside?.plan.booths.length }), run: (i = 0) => options[i]?.run(), info: () => ({ calls: stage.renderer.info.render.calls, tris: stage.renderer.info.render.triangles, geo: stage.renderer.info.memory.geometries }), S, traffic: () => traffic, plan: () => inside?.plan, track: trackNo } });

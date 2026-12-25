@@ -1027,7 +1027,10 @@ lamp	const	apps/web/src/grand/kit.ts
 material	function	apps/web/src/grand/kit.ts
 seeded	function	apps/web/src/grand/kit.ts
 text	function	apps/web/src/grand/kit.ts
-TokyoSpot	type	apps/web/src/grand/main.ts
+arrival	function	apps/web/src/grand/links.ts
+grandReturn	function	apps/web/src/grand/links.ts
+rideOf	function	apps/web/src/grand/links.ts
+tokyoHref	const	apps/web/src/grand/links.ts
 BODY	const	apps/web/src/grand/nav.ts
 Floor	interface	apps/web/src/grand/nav.ts
 Frame	class	apps/web/src/grand/nav.ts
@@ -1120,13 +1123,6 @@ planFloor	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
-B1_SPAWN	const	apps/web/src/grand/tokyo.ts
-T	const	apps/web/src/grand/tokyo.ts
-Tokyo	interface	apps/web/src/grand/tokyo.ts
-buildTokyo	function	apps/web/src/grand/tokyo.ts
-meshNav	function	apps/web/src/grand/tokyo.ts
-tokyoNav	function	apps/web/src/grand/tokyo.ts
-tokyoTrack	const	apps/web/src/grand/tokyo.ts
 Consist	interface	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
