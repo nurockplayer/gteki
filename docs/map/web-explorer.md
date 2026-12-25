@@ -5,7 +5,7 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
-Avatar (2026-12-24 JST). The station explorer and the Yamanote rally default to the animated blue-grey `cat.glb`. Keep the visible credits aligned with the model. The separate silver tabby sculpt is not a replacement animation rig.
+Avatar (2026-12-25 JST). The station explorer and the Yamanote rally default to the animated silver tabby `cat.glb`. The GLB is the game master; no script in the repo rebuilds it (`apps/web/public/avatars/cat.provenance.json`). Its skeleton is adapted from the Fripouille model, so keep that credit visible.
 
 
 Apple Road (2026-12-23 JST). `astraDressers.ts` loads the preview finish by tier. `astraIkebukuroVault.ts` fits the desktop arches, shopfronts and `astraIkebukuroGallery.ts` windows. `stations/ikebukuro/scene/north-link-people.ts` shares the crowd clock. `astraIkebukuroLinkLow.ts` keeps the phone lining in one batch below the station ceiling.
@@ -141,8 +141,8 @@ Add `inspect=1` to the explorer URL (it also turns on Shinjuku's source IDs, lik
 - `apps/web/src/explorer/identityBoards.ts:48-52` — collectIdentityBoards(): finds identity boards in a station scene.
 - `apps/web/src/explorer/walker.ts:22-53` — resolveWalls(); `72-86` samplePolyline().
 - `apps/web/src/explorer/zones.ts` — zone lighting (#861 slice A): `zoneAnchors()` turns platform and ticket-gate nodes into renderer-space anchors, `classifyZone()` returns outdoor / platform / concourse / passage, the explorer notifies station audio when the classification changes, and `ZONE_LOOK` holds the exposure, fog and hemisphere-tint multipliers the explorer eases to. Art direction, not measured (DR-LT-02).
-- `tools/blender/character/build_cat_fripouille.py` — builds the shipped avatar `apps/web/public/avatars/cat.glb` from the checked-in Fripouille base mesh under `assets/library/source/cat-fripouille/` (CC BY 4.0). It repairs the source's centimetre-vs-metre units, axis/yaw, posed-skeleton mismatch and eye placement, keeps the 30-joint topology under the agreed names, and authors the clips and the `extras.gteki_cat.calib` walk/trot/run stride values on node `ARM_cat` (#854). `build_cat.py` stays only as shared helper code and for reference.
-- `apps/web/src/explorer/catGlb.test.ts` — parses the shipped cat GLB's JSON chunk with `node:fs` (no Three) and holds its contract: one mesh and primitive, <= 5000 triangles, no images, <= 1.2 MB, the rig node names (`root`, `neck`, `head`, `ear_L`, `ear_R`, `tail_01`-`tail_04`), the locomotion clips and finite positive walk/trot/run calibration (#854).
+- `tools/blender/character/build_cat_fripouille.py` — built the earlier cat, whose skeleton the shipped `apps/web/public/avatars/cat.glb` adapts, from the checked-in Fripouille base mesh under `assets/library/source/cat-fripouille/` (CC BY 4.0). It repairs the source's centimetre-vs-metre units, axis/yaw, posed-skeleton mismatch and eye placement, keeps the 30-joint topology under the agreed names, and authors the clips and the `extras.gteki_cat.calib` walk/trot/run stride values on node `ARM_cat` (#854). `build_cat.py` stays only as shared helper code and for reference.
+- `apps/web/src/explorer/catGlb.test.ts` — parses the shipped cat GLB's JSON chunk with `node:fs` (no Three) and holds its contract: one mesh and primitive, <= 5000 triangles, <= 350 KB of images, <= 1.2 MB, the rig node names (`root`, `neck`, `head`, `ear_L`, `ear_R`, `tail_01`-`tail_04`), the locomotion clips and finite positive walk/trot/run calibration (#854).
 
 Crowd sightlines (#1087): `Explorer.placeCamera()` sends the follow look target and, when within 12 m and in front of the camera, the upcoming generated route sign anchor through optional `StationScene.setCameraFocus()`. First person and overview clear it. Both station scenes forward the renderer-space point to `buildCrowd()`, which hides bodies on the rendered-camera-to-focus segment using its existing instance hide path.
 
