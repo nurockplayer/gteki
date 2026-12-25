@@ -374,11 +374,16 @@ async function stationRecordings(context: AudioContext) {
     new URL("../../../apps/web/src/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
   ];
   const resolve = fencedUrlResolver(new Map(urls.map((url) => [url, url])));
-  const buffers = await Promise.all(urls.map(async (url) => {
+  // Wait for every file, so a failed load has nothing still downloading when the next one starts.
+  const loads = await Promise.allSettled(urls.map(async (url) => {
     const response = await fetch(resolve(url));
     if (!response.ok) throw new Error(`J11 audio load failed: ${response.status} ${url}`);
     return context.decodeAudioData(await response.arrayBuffer());
   }));
+  const buffers = loads.map((load) => {
+    if (load.status === "rejected") throw load.reason;
+    return load.value;
+  });
   return {
     street: recordingLoop(context, buffers[0]!), concourse: recordingLoop(context, buffers[1]!),
     gate: buffers[2]!, escalator: recordingLoop(context, buffers[3]!, 22, 52),
@@ -426,16 +431,17 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
       trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded.train });
       escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
     };
-    zoneChangedSinceLoadStarted = false;
-    const loadRecordings = (retryOnFailure: boolean) => {
+    // Each failed load allows one more, at the next zone change or at once if the zone changed meanwhile.
+    const loadRecordings = () => {
+      zoneChangedSinceLoadStarted = false;
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
         console.error("J11 station audio failed", error);
-        if (!retryOnFailure || disposed) return;
-        if (zoneChangedSinceLoadStarted) loadRecordings(false);
-        else retryRecordings = () => loadRecordings(false);
+        if (disposed) return;
+        if (zoneChangedSinceLoadStarted) loadRecordings();
+        else retryRecordings = loadRecordings;
       });
     };
-    loadRecordings(true);
+    loadRecordings();
   };
   if (initialAudio) startAudio(initialAudio);
   let trainAudioElapsed = 0.25;
