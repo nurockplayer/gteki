@@ -44,7 +44,10 @@ it("retries the map on reopening the same figure control after a failed import",
 });
 
 function station() {
-  const app = new App(document.createElement("div")) as unknown as {
+  HTMLDialogElement.prototype.showModal ??= function () { this.open = true; };
+  const root = document.createElement("div");
+  document.body.append(root);
+  const app = new App(root) as unknown as {
     s: { lang: string; entry: { key: string }; entries: { key: string }[] };
     stationReady: boolean;
     openGeneration: number;
@@ -59,29 +62,26 @@ function station() {
   return app;
 }
 
-const routes = () => ({ railRides: () => [{ to: "tokyo" }, { to: "shibuya" }] });
-
 it.each(["routes", "picker"])("handles a missing %s chunk and opens the picker on retry", async missing => {
-  const app = station(), openRidePicker = vi.fn();
-  vi.doMock("./railRoutes.ts", missing === "routes" ? blocked : routes);
-  vi.doMock("./ridePicker.ts", missing === "picker" ? blocked : () => ({ openRidePicker }));
+  const app = station();
+  const chunk = missing === "routes" ? "./railRoutes.ts" : "./ridePicker.ts";
+  vi.doMock(chunk, blocked);
   await expect(app.chooseRailRide()).resolves.toBeUndefined();
   await vi.dynamicImportSettled();
   expect(app.toast.mock.calls[0]?.[0]).toMatch(/電車.*再読み込み/);
-  expect(openRidePicker).not.toHaveBeenCalled();
-  if (missing === "routes") vi.doMock("./railRoutes.ts", routes);
-  else vi.doMock("./ridePicker.ts", () => ({ openRidePicker }));
+  expect(document.querySelector(".ride-picker")).toBeNull();
+  vi.doUnmock(chunk);
   await app.chooseRailRide();
-  expect(openRidePicker).toHaveBeenCalledOnce();
+  expect(document.querySelectorAll(".ride-picker .ride-card")).toHaveLength(2);
 });
 
 it.each([true, false])("ignores a previous station generation (blocked=%s)", async failed => {
-  const app = station(), openRidePicker = vi.fn();
-  vi.doMock("./railRoutes.ts", failed ? blocked : routes);
-  vi.doMock("./ridePicker.ts", () => ({ openRidePicker }));
+  const app = station();
+  if (failed) vi.doMock("./railRoutes.ts", blocked);
   const pending = app.chooseRailRide();
   app.openGeneration++;
   await pending;
+  if (failed) vi.doUnmock("./railRoutes.ts");
   expect(app.toast).not.toHaveBeenCalled();
-  expect(openRidePicker).not.toHaveBeenCalled();
+  expect(document.querySelector(".ride-picker")).toBeNull();
 });
