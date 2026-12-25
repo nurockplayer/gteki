@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Escalator rides (2026-12-25 JST). `apps/web/src/explorer/escalatorRider.ts` stands the guided cat on one moving tread, which the station reports through `escalatorTread` in scene-api (`stations/shinjuku/scene/build.ts`). Only the avatar moves; the guide position, camera and progress stay on the route. A paused ride also stops the steps.
+
 Avatar (2026-12-24 JST). The station explorer and the Yamanote rally default to the animated blue-grey `cat.glb`. Keep the visible credits aligned with the model. The separate silver tabby sculpt is not a replacement animation rig.
 
 

@@ -23,6 +23,8 @@ function isDrawable(object: THREE.Object3D): object is Drawable {
 export interface CatCalibration { walk: number; trot: number; run: number }
 
 /** #854: each tail bone's share of the meow's lift; the tail points +Z, so a negative rotation lifts it. */
+/** Tail lift on a descending escalator, clear of the riser behind (radians, shared out by TAIL_WEIGHTS). */
+const TAIL_RAISED = 2.25;
 const TAIL_WEIGHTS: Record<string, number> = { tail_01: 0.35, tail_02: 0.25, tail_03: 0.15, tail_04: 0.15 };
 
 export interface GlbAvatarOptions {
@@ -203,6 +205,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
     let lift = 0;
     let targetTurn = 0;
     let turn = 0;
+    let tailRaised = false;
+    let tail = 0;
     /** Seconds into the meow overlay; negative when it is not playing. */
     let meowClock = -1;
     /** Whether last frame's update left an overlay on the bones, so this one must undo it first. */
@@ -228,6 +232,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         setCatPose(pose: CatPose | null, seconds: number, side = 1, target?: THREE.Vector3, weight = 0) {
           catPose = pose; poseSeconds = seconds; rubSide = side; pawTarget = target; pawWeight = weight;
         },
+        setTailRaised(raised: boolean) { tailRaised = raised; },
         setTurnLead(radians: number) {
           turnLead = Number.isFinite(radians) ? radians : 0;
           targetTurn = Math.max(-0.7, Math.min(0.7, turnLead));
@@ -249,6 +254,8 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         if (lift < 0.001 && targetLift < 0.001) lift = 0;
         turn += (targetTurn - turn) * (1 - Math.exp(-step / 0.12));
         if (targetTurn === 0 && Math.abs(turn) < 0.001) turn = 0;
+        tail += ((tailRaised ? 1 : 0) - tail) * (1 - Math.exp(-step / 0.3));
+        if (!tailRaised && tail < 0.001) tail = 0;
         if (meowClock >= 0) {
           meowClock += step;
           if (meowClock >= MEOW_SECONDS) meowClock = -1;
@@ -267,7 +274,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         const flank = rub - cheek;
         muzzle?.open(meow);
         // Nothing to overlay: leave the bones untouched, so an idle cat costs nothing per frame.
-        if (lift < 0.001 && !pose && turn === 0 && !catPose) return;
+        if (lift < 0.001 && !pose && turn === 0 && tail === 0 && !catPose) return;
         for (const { bone, saved } of bones) if (bone) saved.copy(bone.quaternion);
         overlaid = true;
         const rear = catPose === "swat" ? 0.87 * pawWeight : 0;
@@ -297,7 +304,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
             rotateAbout(bone, up, -0.34 * flank * rubSide);
           } else if (name === "ear_L" || name === "ear_R") rotateAbout(bone, lateral, (pose?.ears ?? 0) + 0.74 * meow);
           else if (name.startsWith("tail_")) {
-            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + 2.25 * meow + 1.8 * rub) * TAIL_WEIGHTS[name]! - (name === "tail_01" ? rear : 0));
+            rotateAbout(bone, lateral, -((pose?.tailLift ?? 0) + Math.max(2.25 * meow, TAIL_RAISED * tail) + 1.8 * rub) * TAIL_WEIGHTS[name]! - (name === "tail_01" ? rear : 0));
             if (name === "tail_01") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.25 + (idle ? 0.35 * Math.min(1, t / 0.25) * Math.sin(t * 7) : 0));
             else if (name === "tail_02") rotateAbout(bone, up, (pose?.tailSway ?? 0) - turn * 0.15);
             rotateAbout(bone, up, (name === "tail_01" ? 0.32 : 0.58) * flank * rubSide);

@@ -53,6 +53,7 @@ import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
+import { EscalatorRider, type RiderStance } from "./escalatorRider.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
@@ -313,6 +314,10 @@ export class Explorer {
   private stairHeadProbe?: { at: THREE.Vector3; yaw: number; drops: (number | null)[] };
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
+  private readonly escalatorRider = new EscalatorRider();
+  /** Where a guided cat stands on an escalator, and how fast it steps along the path there; null elsewhere. */
+  private riderStance: RiderStance | null = null;
+  private riderSpeed = 0;
   private escalatorProgress = 0;
   private escalatorWeight = 0;
   private escalatorAxis = new THREE.Vector3(0, 0, -1);
@@ -4615,13 +4620,14 @@ export class Explorer {
     if (this.catAvatar) this.avatarRig?.setTurnLead?.(this.mode !== "overview" && motion.speed > 0 && dt > 0 ? angleDelta(previousYaw, motion.yaw) / (dt * CAT_TURN_RATE) : 0);
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
     this.stepPaws(dt, motion.speed);
-    this.avatar.position.copy(this.pos);
+    this.placeEscalatorRider(dt, motion.speed);
+    this.avatar.position.copy(this.riderStance?.position ?? this.pos);
     this.avatar.rotation.set(0, this.bodyYaw, 0);
     // Generated lift shafts show one deck each: at the actor's stop, and under the actor on a ride (visual only).
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
+    this.avatarRig?.update(dt, this.mode === "overview" ? 0 : this.riderStance ? this.riderSpeed : this.catRidingEscalator() ? 0 : motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -4644,7 +4650,7 @@ export class Explorer {
       if (target) this.avatar.rotation.y = Math.atan2(this.pos.x - target.position.x, this.pos.z - target.position.z);
     }
     if (this.pawShadows.length && this.avatarRig) {
-      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y);
+      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.avatar.position.y);
     }
     const shadow = this.avatarMarker?.[0];
     if (this.previewNext && this.catAvatar && shadow && this.mode !== "overview") {
@@ -4720,6 +4726,19 @@ export class Explorer {
     this.publishInteraction(state);
     // Near a usable interactable the interaction wins; anywhere else E meows.
     if (this.catAvatar && state.phase !== "active") this.meow();
+  }
+
+  /** Stand the guided cat on one moving tread; the guide position itself, and so camera and progress, stay on the route. */
+  private placeEscalatorRider(dt: number, guideSpeed: number): void {
+    const g = this.catAvatar && this.mode === "guide" ? this.guide : null;
+    const scene = this.stationScene, before = this.riderStance;
+    this.riderStance = g && scene?.escalatorTread ? this.escalatorRider.place(g, g.s, (near) => scene.escalatorTread!(near)) : null;
+    const riding = this.catRidingEscalator();
+    scene?.holdEscalators?.(riding && !!g?.paused);
+    // On the treads only its own steps count, so its paws stay planted; on the landing it covers ground again.
+    const gained = this.riderStance && before && dt > 0 ? (this.riderStance.aheadM - before.aheadM) / dt : 0;
+    this.riderSpeed = Math.max(0, Math.min(1.9, gained) + (riding ? 0 : guideSpeed));
+    this.avatarRig?.setTailRaised?.(!!this.riderStance?.descending);
   }
 
   private catRidingEscalator(): boolean {

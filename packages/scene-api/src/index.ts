@@ -191,6 +191,10 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
+  /** Top centre of the moving escalator tread nearest `near`, in renderer coordinates; null away from a moving one. */
+  escalatorTread?(near: THREE.Vector3): THREE.Vector3 | null;
+  /** Stop or restart the step bands with a paused guide, so they never run out from under a standing rider. */
+  holdEscalators?(held: boolean): void;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {

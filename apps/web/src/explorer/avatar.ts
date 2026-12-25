@@ -21,6 +21,8 @@ export interface AvatarRig {
   setCatPose?(pose: import("./catMeow.ts").CatPose | null, seconds: number, rubSide?: number, pawTarget?: THREE.Vector3, pawWeight?: number): void;
   /** How far the body still has to turn, radians, positive = counter-clockwise from above; only the cat reacts. */
   setTurnLead?(radians: number): void;
+  /** Carry the tail raised, clear of a higher step behind (cat only). */
+  setTailRaised?(raised: boolean): void;
   setEnvMap(env: THREE.Texture | null, intensity?: number): void;
   /** Screen-door fade of the whole body: 1 opaque, 0 hidden. Sets a uniform only (no program rebuild, no transparency). */
   setFade(opacity: number): void;
