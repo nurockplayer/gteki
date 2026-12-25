@@ -3231,6 +3231,7 @@ WAITING	const	tools/ci-scope.mjs
 decideScope	function	tools/ci-scope.mjs
 needsFullRun	function	tools/ci-scope.mjs
 pickRun	const	tools/ci-scope.mjs
+runsStoreAtlas	function	tools/ci-scope.mjs
 verdict	function	tools/ci-scope.mjs
 GuideCoverage	interface	tools/coverage-matrix/journeys.ts
 GuideGap	interface	tools/coverage-matrix/journeys.ts
