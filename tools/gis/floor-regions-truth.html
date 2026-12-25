@@ -1,0 +1,282 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>店界盲標 · GTEki</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff3f6;color:#142d41;font:16px/1.55 system-ui,"PingFang TC",sans-serif;overflow-wrap:anywhere}
+header{background:#112e44;color:#fff;padding:16px 3%;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1,h2,p{margin:0}h1{font-size:1.23rem}h2{font-size:1.06rem}small,.hint{color:#506377;font-size:.88rem}
+header small{color:#a6e6dd;letter-spacing:.07em}main{max-width:1680px;margin:auto;padding:18px 3%}
+section,aside{background:white;border:1px solid #d6dfe5;border-radius:14px;padding:16px;min-width:0}
+#start{max-width:740px;margin:4vh auto;padding:clamp(16px,4vw,34px);display:grid;gap:18px}
+#work{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;align-items:start}
+[hidden]{display:none!important}.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stack{display:grid;gap:12px}.between{justify-content:space-between}
+label{display:block}button,input,select{font:inherit;max-width:100%;accent-color:#00675c}
+input:not([type=checkbox]),select{width:100%;display:block;border:1px solid #b8c7d1;border-radius:8px;padding:8px;background:#fff;color:inherit}
+button,input::file-selector-button{cursor:pointer;font:inherit;font-weight:550;color:#18364c;background:#fff;border:1px solid #b8c7d1;border-radius:8px;min-height:42px;padding:7px 12px}
+button:enabled:hover{background:#edf7f5;border-color:#048477}button.primary:enabled{color:white;background:#00675c;border-color:#00675c}
+button:disabled{color:#86939c;background:#f2f5f7;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #ea9b2e}
+#viewport{overflow:auto;max-height:66vh;background:#dee6eb;border-radius:8px;border:1px solid #bccad3}
+#sheet{position:relative;margin:auto;cursor:crosshair}#image{background:white;display:block;width:100%;user-select:none}
+svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+path,polyline,circle{vector-effect:non-scaling-stroke;stroke-width:2.5;stroke-linejoin:round;fill-rule:evenodd}
+path{stroke:#00665b;fill:#009784;fill-opacity:.15}path.active{stroke:#164fc0;fill:#3469e1}
+polyline{fill:#ff9c20;fill-opacity:.18;stroke:#bd4a00}circle{fill:white;stroke:#bd4a00}
+#progress,#summary{font-variant-numeric:tabular-nums;font-weight:600}#count{color:#00675c}
+#status{color:#9a300d;background:#fff0e7;padding:10px;border-radius:8px;margin:0 auto 12px}#status:empty{display:none}
+.check{display:flex;align-items:flex-start;gap:9px;font-size:.94rem}.check input{flex:none;width:20px;height:20px;margin:2px 0}
+hr{border:none;border-top:1px solid #d6dfe5;width:100%;margin:2px 0}.coord{width:6.8em}
+@media(max-width:860px){#work{grid-template-columns:minmax(0,1fr)}#viewport{max-height:48vh}main{padding:10px}section,aside{padding:12px}header small{font-size:.77rem}}
+</style>
+</head>
+<body>
+<header><h1>GTEki　店界盲標</h1><small>離線 · 僅限圖面像素</small></header>
+<main>
+<div role="alert" id="status"></div>
+<section id="start">
+<h2>從原圖開始</h2>
+<p>只用獲准擷取幾何的樓層圖。請先標完每一家店，再看偵測結果。這個頁面不載入模型預測、不上傳、不自動儲存。</p>
+<label>樓層清單　<small>ocr.json</small><input id="manifest" type="file" accept=".json"></label>
+<label>原始圖檔　<small>PNG</small><input id="png" type="file" accept="image/png"></label>
+<label>接續草稿　<small>選填，僅接受本圖的 region-draft.json</small><input id="draft" type="file" accept=".json"></label>
+<button class="primary" id="open">核對圖檔並開始</button>
+</section>
+<div id="work" hidden>
+<section class="stack">
+<div class="row between"><h2 id="summary"></h2><div class="row"><button id="minus" aria-label="縮小">−</button><button id="fit">符合寬度</button><button id="plus" aria-label="放大">＋</button></div></div>
+<div class="row between"><span id="progress"></span><span id="pointer" class="hint"></span></div>
+<div id="viewport"><div id="sheet"><img id="image" draggable="false" alt="原始樓層圖"><svg id="draw" aria-label="自行描繪的店界"></svg></div></div>
+<div class="row"><button class="primary" id="closeRing">完成輪廓</button><button id="back">退一點</button><button id="cancel">取消繪製</button><button id="undo">復原操作</button></div>
+<p class="hint">依序點選轉角，最後按「完成輪廓」自動封口。可共用邊線，不可重疊。放大後捲動圖面，或用下方座標精確加點。</p>
+<div class="row"><label class="coord">X<input id="x" type="number" min="0" step="1"></label><label class="coord">Y<input id="y" type="number" min="0" step="1"></label><button id="add">加入座標</button></div>
+<small id="credit"></small>
+</section>
+<aside class="stack">
+<div class="row between"><h2>已標店界</h2><span id="count"></span></div>
+<label>選取店界<select id="list"></select></label>
+<div class="row"><button id="hole">挖孔</button><button id="redraw">修外框</button><button id="unhole">移除末孔</button><button id="remove">刪除</button></div>
+<p class="hint">藍色為選取店界。挖孔可排除店內中庭等區域。修外框後，從末點退回修改。</p>
+<hr>
+<label>標註版本<input id="edition" type="text" value="v1" maxlength="100"></label>
+<button id="save">下載草稿</button>
+<label class="check"><input type="checkbox" id="complete">已標完圖上所有店界，並排除走道、招牌及圖例。</label>
+<label class="check"><input type="checkbox" id="blind">我在標註前及過程中都沒看過這張圖的模型結果。</label>
+<button id="final" class="primary">匯出盲標定稿</button>
+<button id="control">匯出非盲對照</button>
+<p class="hint" id="notice" role="status">離開前請先下載。草稿不計分，非盲對照會獨立標示。所有結果禁止用於導航。</p>
+</aside>
+</div>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const requireThat = (ok,message) => { if (!ok) throw Error(message) };
+const text = v => typeof v==='string' && v.trim();
+const sha = async bytes => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
+const parse = bytes => JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
+const flags = {geometry_status:'UNVERIFIED',navigation_use:'NOT_FOR_ROUTING',routable:false};
+let binding, width, height, regions=[], selected=-1, points=[], mode='outer', scale=1, historySteps=[];
+function error(message) { $('status').textContent=message; if(message) $('status').scrollIntoView({block:'nearest'}) }
+function keys(obj,names) { return obj && Object.keys(obj).sort().join('|')===names.split(' ').sort().join('|') }
+function point(p) { return Array.isArray(p) && p.length===2 && p.every(Number.isInteger) && p[0]>=0 && p[0]<=width && p[1]>=0 && p[1]<=height }
+function validate(list) {
+  const taken=new Set(), occupied=new Uint8Array(width*height);
+  for (const region of list) {
+    requireThat(keys(region,'outer holes id') && /^S[1-9][0-9]*$/.test(region.id) && typeof region.id==='string' &&
+      !taken.has(region.id) && Array.isArray(region.holes),'店界格式或編號錯誤。');
+    taken.add(region.id);
+    const rings=[region.outer,...region.holes], segments=[], rows=new Map();
+    const check=ok=>requireThat(ok,region.id+' 輪廓無效。請檢查交叉、折返、孔洞及座標。');
+    const side=([x,y],[u,v],[a,b])=>(u-x)*(b-y)-(v-y)*(a-x);
+    const inside=([x,y],ring)=>ring.reduce((odd,[a,b],i)=>{
+      const [u,v]=ring[(i+1)%ring.length];
+      return odd!==((b>y)!==(v>y) && x<a+(u-a)*(y-b)/(v-b));
+    },false);
+    rings.forEach((ring,k)=>{
+      check(Array.isArray(ring) && ring.length>=3 && ring.every(point));
+      if(k) check(inside(ring[0],region.outer));
+      for(let j=1;j<k;j++) check(!inside(ring[0],rings[j]) && !inside(rings[j][0],ring));
+      ring.forEach((a,i)=>{
+        const b=ring[(i+1)%ring.length], c=ring[(i+2)%ring.length];
+        check(String(a)!==String(b) && (side(a,b,c)!==0 || (b[0]-a[0])*(c[0]-b[0])+(b[1]-a[1])*(c[1]-b[1])>=0));
+        for(const [p,q] of segments) {
+          if(q===a || b===p) continue;
+          check([0,1].some(j=>Math.max(a[j],b[j])<Math.min(p[j],q[j]) || Math.max(p[j],q[j])<Math.min(a[j],b[j])) ||
+            side(a,b,p)*side(a,b,q)>0 || side(p,q,a)*side(p,q,b)>0);
+        }
+        segments.push([a,b]);
+        const [[x,y],[u,v]]=a[1]<b[1]?[a,b]:[b,a];
+        for(let r=y;r<v;r++) {
+          if(!rows.has(r)) rows.set(r,[]);
+          rows.get(r).push(Math.ceil(x+(u-x)*(r+.5-y)/(v-y)-.5));
+        }
+      });
+    });
+    let area=0;
+    for(const [y,cuts] of rows) {
+      cuts.sort((a,b)=>a-b);
+      for(let i=0;i<cuts.length;i+=2) for(let x=cuts[i];x<cuts[i+1];x++) {
+        requireThat(!occupied[y*width+x],region.id+' 與其他店界重疊。');
+        occupied[y*width+x]=1; area++;
+      }
+    }
+    check(area>0);
+  }
+}
+// Keep the pinned bytes for hashing. Display only the stored raster, as pngjs does, without
+// EXIF rotation, density adjustments or animation frames that would move the ink under the overlay.
+function raster(buf) {
+  const view=new DataView(buf), bytes=new Uint8Array(buf);
+  requireThat(buf.byteLength>=33 && view.getUint32(16)===width && view.getUint32(20)===height && !bytes[28],
+    '需要尺寸相符的非交錯 PNG。');
+  const parts=[bytes.subarray(0,8)];
+  for(let at=8;at+12<=buf.byteLength;) {
+    const end=at+12+view.getUint32(at);
+    requireThat(end<=buf.byteLength,'PNG 區塊不完整。');
+    const type=String.fromCharCode(...bytes.subarray(at+4,at+8));
+    if(['IHDR','PLTE','tRNS','IDAT','IEND'].includes(type)) parts.push(bytes.subarray(at,end));
+    if(type==='IEND') return new Blob(parts,{type:'image/png'});
+    at=end;
+  }
+  throw Error('PNG 檔案不完整。');
+}
+$('open').onclick=async()=>{
+  error('');
+  const [mf,pf,df]=['manifest','png','draft'].map(id=>$(id).files[0]);
+  for(const input of document.querySelectorAll('#start input, #open')) input.disabled=true;
+  try {
+    requireThat(mf && pf,'請選擇 ocr.json 和原圖。');
+    const bytes=await mf.arrayBuffer(), m=parse(bytes), p=m.plan;
+    requireThat(text(m.floorId) && /^\s*[^\s:][^:]*:.*\S/s.test(m.floorId) && p?.usage==='geometry' &&
+      [p.file,p.source,p.credit,p.license].every(text) && [p.width,p.height].every(n=>Number.isInteger(n)&&n>0) &&
+      p.width*p.height<=40000000 && keys(m,m.directory?'floorId plan directory':'floorId plan') &&
+      keys(p,'file source credit license usage width height sha256'),'需要允許幾何用途的 ocr.json，最大 4,000 萬像素。');
+    width=p.width; height=p.height;
+    const buf=await pf.arrayBuffer(), head=new Uint8Array(buf,0,8);
+    requireThat(String(head)==='137,80,78,71,13,10,26,10' && await sha(buf)===p.sha256,'PNG 格式或 SHA-256 與清單不符。');
+    binding={format:'floor-regions-truth/1',floorId:m.floorId,manifestSha256:await sha(bytes),planSha256:p.sha256,...flags};
+    const draft=df && parse(await df.arrayBuffer());
+    if(df) {
+      requireThat(keys(draft,Object.keys(binding).join(' ')+' status edition regions attested') && draft.status==='draft' &&
+        Object.entries(binding).every(([k,v])=>draft[k]===v) && draft.attested===null && text(draft.edition) && Array.isArray(draft.regions),
+        '僅接受同一份清單和原圖的草稿。');
+      validate(draft.regions);
+    }
+    const image=$('image'), url=URL.createObjectURL(raster(buf));
+    image.src=url;
+    try { await image.decode() } finally { URL.revokeObjectURL(url) }
+    requireThat(image.naturalWidth===width && image.naturalHeight===height,'圖面尺寸不符。');
+    regions=draft?.regions??[]; selected=regions.length-1; $('edition').value=draft?.edition??'v1';
+    $('summary').textContent=m.floorId+'　'+width+' × '+height;
+    $('credit').textContent=[p.credit,p.license,p.source].join(' · ');
+    $('draw').setAttribute('viewBox',[0,0,width,height].join(' '));
+    $('x').max=width; $('y').max=height;
+    $('start').hidden=true; $('work').hidden=false; render();
+  } catch(e) {
+    error(e instanceof SyntaxError?'清單或草稿不是有效的 JSON。':e.message);
+    for(const input of document.querySelectorAll('#start input, #open')) input.disabled=false;
+  }
+};
+function buttons() {
+  const open=points.length>0 || mode!=='outer', empty=selected<0;
+  for(const id of ['hole','redraw','remove','list']) $(id).disabled=open || empty;
+  $('unhole').disabled=open || empty || !regions[selected].holes.length;
+  $('back').disabled=!points.length; $('cancel').disabled=!open;
+  $('closeRing').disabled=points.length<3; $('undo').disabled=open || !historySteps.length;
+  $('save').disabled=open || !text($('edition').value);
+  $('control').disabled=$('save').disabled || !$('complete').checked;
+  $('final').disabled=$('control').disabled || !$('blind').checked;
+}
+function render(changed=false) {
+  if(changed) {
+    $('complete').checked=$('blind').checked=false;
+    $('notice').textContent='標註已修改，請記得下載草稿。';
+  }
+  error('');
+  $('count').textContent=regions.length+' 間';
+  $('list').replaceChildren(...regions.map((r,i)=>new Option(r.id+'　'+r.outer.length+' 個角 · '+r.holes.length+' 個孔',i)));
+  $('list').selectedIndex=selected;
+  $('progress').textContent=(mode==='hole'?'挖孔 · '+regions[selected].id:mode==='edit'?'修外框 · '+regions[selected].id:'新店界')+'　'+points.length+' 點';
+  $('sheet').style.width=(scale*100)+'%';
+  const svg=$('draw');
+  svg.replaceChildren();
+  function add(tag,props) {
+    const el=document.createElementNS(svg.namespaceURI,tag);
+    for(const [key,value] of Object.entries(props)) el.setAttribute(key,value);
+    svg.append(el);
+  }
+  regions.forEach(({outer,holes},i)=>{
+    if(i===selected && mode==='edit') return;
+    add('path',{d:[outer,...holes].map(r=>'M'+r.join(' ')+'Z').join(''),class:i===selected?'active':''});
+  });
+  if(points.length) {
+    add('polyline',{points:points.join(' ')});
+    for(const [cx,cy] of points) add('circle',{cx,cy,r:4*width/$('sheet').getBoundingClientRect().width});
+  }
+  buttons();
+}
+function append(p) {
+  if(!point(p)) return error('請輸入圖面範圍內的整數座標。');
+  if(points.length && String(p)===String(points.at(-1))) return;
+  if(points.length>=3 && String(points[0])===String(p)) return finish();
+  points.push(p); render(true);
+}
+function xy(e) {
+  const r=$('sheet').getBoundingClientRect();
+  return [Math.round((e.clientX-r.left)*width/r.width),Math.round((e.clientY-r.top)*height/r.height)];
+}
+$('sheet').onclick=e=>append(xy(e));
+$('sheet').onpointermove=e=>$('pointer').textContent=xy(e).join(', ')+' px';
+$('add').onclick=()=>append([$('x').valueAsNumber,$('y').valueAsNumber]);
+$('list').onchange=()=>{selected=$('list').selectedIndex;render()};
+$('plus').onclick=()=>{scale=Math.min(16,scale*1.5);render()};
+$('minus').onclick=()=>{scale=Math.max(.25,scale/1.5);render()};
+$('fit').onclick=()=>{scale=1;render()};
+$('hole').onclick=()=>{mode='hole';render()};
+$('redraw').onclick=()=>{mode='edit';points=regions[selected].outer.slice();render()};
+$('back').onclick=()=>{points.pop();render(true)};
+$('cancel').onclick=()=>{mode='outer';points=[];render()};
+function commit(next,index) {
+  try { validate(next) } catch(e) { error(e.message);return }
+  historySteps.push([regions,selected]);
+  regions=next; selected=index; points=[]; mode='outer'; render(true);
+}
+$('undo').onclick=()=>{[regions,selected]=historySteps.pop(); render(true)};
+$('unhole').onclick=()=>commit(regions.map((r,i)=>i===selected?{...r,holes:r.holes.slice(0,-1)}:r),selected);
+$('remove').onclick=()=>commit(regions.filter((_,i)=>i!==selected),Math.min(selected,regions.length-2));
+function finish() {
+  const next=regions.slice(), current=regions[selected];
+  if(mode==='hole') next[selected]={...current,holes:[...current.holes,points]};
+  else if(mode==='edit') next[selected]={...current,outer:points};
+  else {
+    let n=1;
+    const ids=new Set(regions.map(r=>r.id));
+    while(ids.has('S'+n)) n++;
+    next.push({id:'S'+n,outer:points,holes:[]});
+  }
+  commit(next,mode==='outer'?next.length-1:selected);
+}
+$('closeRing').onclick=finish;
+for(const id of ['edition','blind','complete']) $(id).oninput=buttons;
+function save(status) {
+  const data={...binding,status,edition:$('edition').value.trim(),regions,
+    attested:status==='draft'?null:{complete:true,blind:status==='final'}};
+  const a=document.createElement('a');
+  a.download=status==='draft'?'region-draft.json':status==='final'?'region-truth.json':'region-control.json';
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)+'\n'],{type:'application/json'}));
+  a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  $('notice').textContent='已要求下載 '+a.download+'，請確認檔案已保存。';
+}
+$('save').onclick=()=>save('draft');
+$('final').onclick=()=>save('final');
+$('control').onclick=()=>save('control');
+</script>
+</body>
+</html>

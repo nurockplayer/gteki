@@ -20,6 +20,9 @@ Read this first, then open the note for your area, then open exactly the files a
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 - Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
 - Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
+- Shop entrance candidates from interrupted wall strokes on private plans (2026-12-25 JST) · `tools/gis/src/floor-entrances.ts` · [[gis]]
+- Classify private floor plan regions as shop, non-shop or review (2026-12-25 JST) · `tools/gis/src/floor-regions-classify.ts` · [[gis]]
+- Blind shop outlines and pixel overlap on private floor plans (2026-12-25 JST) · `tools/gis/floor-regions-truth.html` and `tools/gis/src/floor-regions-score.ts` · [[gis]]
 - How well that text was read, scored against a blind human transcription (2026-12-25 JST) · `tools/gis/src/floor-ocr-score.ts` · [[gis]]
 - Private floor plans fitted to a generated station model from hand-matched landmarks (2026-12-24 JST) · `tools/gis/src/floor-register.ts` · [[gis]]
 
@@ -110,6 +113,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
 - Before/after frames (2026-12-24 JST): `tools/qa/capture-compare.mjs` · the same golden cameras or inspector links on two or more commits, with a manifest and one contact sheet per view; how-to and list format in `docs/qa/capture-compare.md`, test `tools/qa/capture-compare.test.mjs`
+- Performance replay (2026-12-25 JST): `tools/qa/perf-replay.mjs` · the same walk and station changes on two or more commits with natural frames; raw runs, one JSON and one comparison; how-to in `docs/qa/perf-replay.md`, test `tools/qa/perf-replay.test.mjs`. It shares worktrees, server, browser and clean-up with capture-compare through `tools/qa/commit-run.mjs`
 - QA: L2 acceptance pack, avatar baseline, recognition and Shinjuku B checks · `tools/qa/` · no note yet (visual lead); the protocol is in `docs/qa/protocol.md`
 - Blender: asset build, GLB validation, texture budget, Godot import · `tools/blender/` · no note yet (visual lead); start at `tools/blender/README.md`
 - Fonts: the sign-font subset (`pnpm fonts:subset`) · `tools/fonts/` · no note yet

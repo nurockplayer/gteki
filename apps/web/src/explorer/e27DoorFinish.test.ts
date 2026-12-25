@@ -99,3 +99,16 @@ it("isolates B6 even when a shared enamel material is seen first on another leve
   expect(owned).toEqual([twin]);
   a.dispose(); b.dispose(); geometry.dispose(); source.dispose(); twin.dispose();
 });
+
+it("leaves a mesh with a hidden material undrawn (#1235)", () => {
+  const hidden = new THREE.MeshBasicMaterial({ name: "mat.nosing", visible: false });
+  const root = new THREE.Group(), geometry = new THREE.BoxGeometry();
+  const query = new THREE.Mesh(geometry, hidden), drawn = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ name: "mat.nosing" }));
+  root.add(query, drawn);
+  const before = drawn.material, undo = dressShinjukuFittings(root)!;
+  expect(drawn.material).not.toBe(before);
+  expect(query.material.visible).toBe(false);
+  undo();
+  expect([query.material, drawn.material]).toEqual([hidden, before]);
+  geometry.dispose(); hidden.dispose(); before.dispose();
+});

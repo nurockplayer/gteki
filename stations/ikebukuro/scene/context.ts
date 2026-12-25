@@ -448,7 +448,7 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
   });
   if (wells.some(well => well.edgeId === "s39_f__x39")) {
     // The surveyed x39 enclosure includes the lower turn outside the graph's flight rectangles.
-    const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.84, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
+    const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.29, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
     const { min, max } = footprint, polygonBounds = new THREE.Box3();
     openings.push({
       planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],

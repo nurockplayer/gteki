@@ -580,7 +580,8 @@ This also reads the plan enlarged 2 and 3 times and makes one list of all readin
 the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
 [readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
 
-- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- It is slower, most of all for a large plan, because the engine also reads every enlarged region. It starts only once
+  per run and reads the plan and those regions one after another.
 - Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
   declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
   `confidence` is no higher than that of the least sure piece.
@@ -701,6 +702,184 @@ for letter. Everything else ignores width, case and spaces, as `floor-ocr` does 
 - Mistakes of the person who marked the plan count as mistakes of the engine. Check surprising rows on the plan and note
   them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
   them, so a person who has not must mark the plan again.
+
+### Closed areas and the text in them
+
+`floor-regions` finds the closed areas of a floor plan without any seeds and lists which lines of its `ocr-report.json`
+are printed in each. It works offline on any host, starts no engine and changes none of its inputs. Run it after
+[`floor-ocr`](#floor-plan-text), with the same manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-regions /path/outside/repo/ocr.json /path/to/ocr-report.json
+```
+
+The command prints counts and `output`, a new private directory under `$GTEKI_GIS_STORE/out/floor-regions/` with
+one file, `region-candidates.json`. The same inputs always give the same bytes. The manifest rules are those of
+`floor-ocr`, so `usage` must be `"geometry"` and the PNG and the directory must match their SHA-256. The report is checked
+as in `floor-ocr-score`. A changed file or a report made for another manifest stops the command with 1 and writes nothing.
+As there, leave folders of your computer out of `source`, `credit` and `license`.
+
+```json
+{
+  "format": "floor-regions/1", "floorId": "example-metro:B1", "plan": {}, "directory": null,
+  "manifestSha256": "<SHA-256 of ocr.json>", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false,
+  "regions": [{ "id": "region-1", "outer": [[63, 63], [297, 63], [297, 257], [63, 257]], "holes": [], "area": 45396,
+    "status": "candidate", "lineIds": ["line-1"], "reasons": ["區域內只有一家店的名稱，僅為位置上的候選"] }],
+  "lines": [{ "id": "line-1", "text": "喫茶コトリ", "box": [110, 145, 140, 24], "confidence": 1, "status": "suggested", "matches": [],
+    "assignment": "candidate", "regions": [{ "regionId": "region-1", "coverage": 1 }], "reasons": ["店名印在這個區域內，僅為位置上的候選"] }]
+}
+```
+
+`plan`, `directory` and `matches` are shortened here. They repeat the report.
+
+**Coordinates.** `outer` and `holes` are rings of pixel edges of the original image: `[0, 0]` is the top left corner of the
+top left pixel, x runs right and y down. The last point joins the first without being repeated. Outer rings run clockwise on
+the screen and holes the other way. Nothing is smoothed, so a slope is a staircase of single pixels. `area` is exactly the
+number of pixels inside `outer` and outside `holes`. A region covers the visible inside of a cell, without its border.
+
+**Areas.** A region is a set of pixels joined by their sides, each within 8 of 255 levels of one colour in red, green and
+blue. This finds white rooms inside dark borders and neighbouring fills without borders. These are left out:
+
+- anything that reaches the edge of the image, or spans 90% of it in both directions, as a sheet inside a page frame does;
+- areas of less than 256 pixels, or with a mean width (twice the area by the length of all edges) of less than 8 pixels,
+  such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
+- thin dark lettering and its enclosed counters inside larger text boxes. A solid booth can lie entirely inside a label.
+
+The detector traces the outer and inner rings before filling holes. It measures shared walls with all room-sized openings
+excluded. A thin dark frame inside a longer caption can look exactly like a letter and is treated as ink. It restores lettering and fills specks of less than 64 pixels before measuring the region.
+Other holes, such as a staircase inside a shop, can be regions of their own.
+
+**Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes
+first, and less than 0.1 is not listed.
+
+| `assignment` of a line | Meaning |
+| --- | --- |
+| `candidate` | At least 0.8 of the box lies in one region and none of the doubts below applies |
+| `ambiguous` | It crosses regions or runs out of one, its name fits several records, the region may hold several shops, the shop may be in several regions, or the outline is in doubt |
+| `unassigned` | It is printed in no region |
+
+An outline is in doubt if the region surrounds others, as a passage does, if a tight frame lies around the text, or if its
+colour fades into the next region. A region is `ambiguous` if a shop name in it is, or if all of its lines are, `candidate`
+with other lines, and `unassigned` without any. All uncertain lines, regions and records stay listed.
+
+A `candidate` says where ink lies on the image, and nothing more. A line with `status` `text` stays plain text and never
+becomes a shop, several lines can name one region, and no region is a verified shop, a position in the station or a place
+to walk. Review the result by hand: open [floor-regions-review.html](floor-regions-review.html) from your disk and select
+the original PNG and `region-candidates.json`. Keep both outside Git, as they show a private plan.
+
+Limits, on synthetic plans only. No real plan was measured:
+
+- A gap in a border joins the cell to what lies outside, even a gap of one pixel. Nothing is closed, so dashed and
+  dotted borders give no regions.
+- Neighbouring fills that differ by 8 levels or less become one region. Hatching, photos and strong compression noise break
+  up into areas that are too small.
+- A symbol or a letter that `floor-ocr` missed stays a hole. Ink that touches a border becomes a notch.
+- A label plate that is clearly larger than its text is a region of its own, and the text belongs to the plate. A name
+  printed beside its shop belongs to whatever lies under it.
+- The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
+  regions, or 500,000 corners in all, stop the command with an error.
+
+### Shop and non-shop candidates
+
+Run this offline on a private PNG authorized for geometry. Use the same manifest and OCR report as for
+`floor-regions`. No recognition engine or truth file runs in this step.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-classify /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the resulting `region-classes.json` in [floor-regions-review.html](floor-regions-review.html).
+The buttons filter the overlay and list together. Select a region for its classification reason, original
+association status, related text and, for inferred courtyards, enclosing region. The viewer still reads
+unclassified files. The new report in `$GTEKI_GIS_STORE/out/floor-regions-classify/` has format
+`floor-regions-classes/1`. It keeps the full candidate data, adding `classification` to each region.
+No ring, hole, line, assignment or record is removed or promoted.
+
+| kind | Evidence for a candidate |
+| --- | --- |
+| shop | Unambiguous whole name in the scoped directory, OCR confidence at least 0.8, with room beyond the text box. |
+| non-shop | Only whole public labels such as 通路, 中庭, トイレ, 凡例 or EAST EXIT with reliable placement and OCR, or a likely blank courtyard. |
+| review | No useful label, no matching directory entry, conflicting or weak readings, doubtful boundaries or a potential label plate. |
+
+The geometry rule requires an unlabelled region exactly matching a hole in a labelled surround. The region
+must cover 10–100% of the surround's net area, with at least 98% of its pixels matching light paper sampled
+on all four image edges. Only islands with independent candidates are excluded from the colour sample.
+Unassigned holes such as missed logo strokes still count as ink. Blank shops on the same
+paper can still look like courtyards. Coloured, open or outlined courtyards can remain in review. Public
+labels use a finite dictionary, without substring matches. These rules do not infer the shop behind a sign.
+Results remain unverified pixel candidates. A non-shop is not necessarily walkable.
+
+For evaluation pass `region-classes.json` as the fourth argument to `floor-regions-score` in place of
+`region-candidates.json`. The evaluator independently regenerates and checks all classifications. It keeps
+the original scores and adds `classified.sha256`, `classified.retained` (shop and review) and
+`classified.shopsOnly`. Each set is paired separately at all three thresholds against **all** marked shops.
+Compare both recall and precision. A retained region may still need review, especially without a directory.
+Never use numbers from a previously inspected plan as an independent blind estimate.
+
+### Shop entrance candidates
+
+```sh
+pnpm --dir tools/gis gis floor-entrances /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the new private `entrances.json` in [floor-regions-review.html](floor-regions-review.html).
+Select a yellow gap to inspect its shop, the facing passage and the supporting wall lengths. Use the
+entrance checkbox to compare with the original. Multiple openings may belong to one shop.
+
+This command repeats the geometry permission, source binding, region detection and classification
+steps above. The `floor-entrances/1` report retains all classified regions. Each entry of `entrances`
+has a `shopId`, a `passageId`, a gap `box` in original top-left pixel coordinates [x,y,width,height],
+an opening length `widthPx` and the two supporting wall lengths `flanksPx` in left-to-right or
+top-to-bottom order. The pixel dimensions carry no physical scale.
+
+Only straight horizontal or vertical gaps between a directory-backed shop and a labelled passage
+qualify. Both sides need aligned dark ink of equal thickness (1–16 px, RGB channels below 128),
+each at least 6 px long and at least as long as the thickness. The gap must span at least 8 px and
+twice the thickness. Every cross-section must face the same two regions, with only their fills or
+unassigned near-white paper (channels at least 245) in the gap. A shared colour boundary alone gives
+no evidence. Plans with thin breaks, diagonals, symbols across the gap, open frontages, indistinguishable
+fills or unlabelled concourses need manual checking. Missing ink can mimic a door. Neither a candidate
+nor its absence establishes access, direction, accessibility or closure. Never route through these pixels.
+
+### Blind shop boundary evaluation
+
+Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
+OCR manifest. Keep the report, directory contents and detector outputs away from the
+annotator. Obtain permission to extract geometry first. A manifest declaration cannot confer that permission.
+If evaluating a crop, prepare and pin that crop as its own plan **before** drawing or running recognition.
+Never pick the evaluation area from the detector's successes.
+
+- Mark **every shop on that image**. Follow its visible footprint, excluding the surrounding stroke, passage,
+  legend, text plates and interior courtyards. Use separate regions for separate units, even for repeated names.
+  Use a different plan if the complete set cannot be determined. An empty set explicitly describes a negative image.
+- Click corners or enter integer X/Y coordinates in the original image, right/down from the top left. Close each
+  ring with 完成輪廓. Use 挖孔 for holes, 修外框 and 退一點 to revise the last vertices, 復原操作 to undo.
+  Finish or cancel the current ring before downloading. No local storage or uploads. Save a draft before closing.
+- Resume with the same files and region-draft.json. A new edition identifies a revision. Only attest to completeness
+  and blindness when both hold. Save region-truth.json and record its SHA-256 **before** revealing any predictions.
+  For known examples use 匯出非盲對照. Keep control scores separate. The declarations are self-reported.
+- Run floor-ocr and optionally floor-regions as above. Use an unchanged report. No OCR engine runs during scoring.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-score /private/ocr.json /private/region-truth.json /private/ocr-report.json [region-candidates.json]
+```
+
+The scorer replays the same detector with all its candidates, including ambiguous and unassigned areas.
+If given, the saved candidates must match the replay exactly as JSON. Drafts, mismatched manifest, floor or PNG,
+invalid or intersecting rings, touching or nested holes and shared truth pixels give no score.
+The private directory under `$GTEKI_GIS_STORE/out/floor-regions-score/` contains:
+
+- `score.html` with separately switchable outlines, one-to-one matches, missed shops and extra detections.
+- `score.json` with input hashes, edition, status (`final` or `control`), counts, every positive overlap
+  for split/merge analysis, and independent assignments at IoU ≥ 0.50, 0.75 and 0.90. Each maximizes pair count,
+  then total IoU rounded per edge to nine decimal places. Print and shop names never affect pairing.
+
+IoU counts shared pixel centres divided by their union. Fill by even–odd crossings with left edges included
+and right edges excluded. At each threshold precision is matches/detections, recall is matches/marked shops,
+F1 is twice the matches divided by the combined counts and mean IoU covers matched pairs only. A zero
+denominator gives null. These are outline metrics on the image, never proof of a tenant, entry or traversability.
+Keep plans, annotations, reports and scores outside Git and public assets.
 
 ### Floor plan registration
 

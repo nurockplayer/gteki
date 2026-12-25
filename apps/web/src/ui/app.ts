@@ -423,6 +423,7 @@ export class App {
     }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
     // Both landings are indoors. Wait for the boot card to lift independently of the street backdrop.
     this.explorer.presentationDeferred = this.coldOpen;
+    this.explorer.cardUp = this.coldOpen;
     // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
     addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
@@ -795,10 +796,11 @@ export class App {
         if (boot.hidden || boot.classList.contains("lifting")) return;
         const phase = this.explorer?.phase;
         if (phase === "graph" || phase === "scene" || phase === "composer" || phase === "ready") this.setBootStage(phase);
-        if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt)) {
+        if (this.bootWalkAt !== null && previous && this.bootFrames.push(now - previous, now - this.bootWalkAt, this.explorer.openingLate)) {
           performance.mark("boot-lift");
           this.setBootStage("settled");
           boot.classList.add("lifting");
+          this.explorer.cardUp = false;
           const finishLift = () => {
             this.removeBootCard();
             if (this.coldOpen) {
@@ -828,6 +830,7 @@ export class App {
 
   /** Lift, failure and dismissal alike: the boot card (or the adopted first-paint poster) goes and never returns. */
   private removeBootCard(): void {
+    this.explorer.cardUp = false;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) boot.hidden = true;
     const poster = document.getElementById("cold-open-poster");

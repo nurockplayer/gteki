@@ -20,7 +20,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 }
 
 test("ikebukuro: walking freely through JR Central 2 says a ticket is needed @phone", async ({ page }, info) => {
-  test.setTimeout(300_000);
+  test.setTimeout(480_000); // Desktop takes 3.1-4.8 min on the CI runners (2026-12-25 JST).
   await page.setViewportSize(info.project.name.startsWith("phone") ? { width: 390, height: 844 } : { width: 1280, height: 800 });
   await page.goto("/?station=ikebukuro&next=1&lang=en");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });

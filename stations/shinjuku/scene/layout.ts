@@ -169,6 +169,26 @@ export interface Layout {
 }
 
 // ---------------------------------------------------------------- geometry helpers
+/** Both side walls of a run, left then right, each from a to b in ~1 m pieces so each only blocks near the run's local height. */
+export function runWallPieces(r: Run): WallSeg[] {
+  const d = sub(r.b, r.a);
+  const L = len(d) || 1;
+  const nrm = { x: -d.y / L, y: d.x / L };
+  const pieces = Math.max(1, Math.ceil(L));
+  return [1, -1].flatMap((sgn) => {
+    const off = (r.width / 2 + RUN_WALL_OFFSET) * sgn;
+    return Array.from({ length: pieces }, (_, i): WallSeg => {
+      const t0 = i / pieces;
+      const t1 = (i + 1) / pieces;
+      const za = r.a.z + (r.b.z - r.a.z) * t0;
+      const zb = r.a.z + (r.b.z - r.a.z) * t1;
+      const a = { x: r.a.x + d.x * t0 + nrm.x * off, y: r.a.y + d.y * t0 + nrm.y * off };
+      const b = { x: r.a.x + d.x * t1 + nrm.x * off, y: r.a.y + d.y * t1 + nrm.y * off };
+      return { a, b, zMin: Math.min(za, zb) - 0.3, zMax: Math.max(za, zb) + 1.1, side: 1, kind: "wall", runEdgeId: r.edgeId };
+    });
+  });
+}
+
 export function pointInRing(p: XY, ring: XY[]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -790,28 +810,10 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
   }
 
   const runWalls: WallSeg[] = [];
-  for (const r of runs) {
-    const d = sub(r.b, r.a);
-    const L = len(d) || 1;
-    const nrm = { x: -d.y / L, y: d.x / L };
-    // ~1 m pieces so each only blocks near the run's local height
-    const pieces = Math.max(1, Math.ceil(L));
-    for (const sgn of [1, -1]) {
-      const off = (r.width / 2 + RUN_WALL_OFFSET) * sgn;
-      for (let i = 0; i < pieces; i++) {
-        const t0 = i / pieces;
-        const t1 = (i + 1) / pieces;
-        const za = r.a.z + (r.b.z - r.a.z) * t0;
-        const zb = r.a.z + (r.b.z - r.a.z) * t1;
-        const a = { x: r.a.x + d.x * t0 + nrm.x * off, y: r.a.y + d.y * t0 + nrm.y * off };
-        const b = { x: r.a.x + d.x * t1 + nrm.x * off, y: r.a.y + d.y * t1 + nrm.y * off };
-        const zMin = Math.min(za, zb) - 0.3;
-        const zMax = Math.max(za, zb) + 1.1;
-        // open where another verified link's walker body (feet .. +1.7 m) would intersect this piece
-        if ([0.1, 0.5, 0.9].some((f) => clearAt(lerp(a, b, f), zMin - 1.7, zMax, r.edgeId))) continue;
-        runWalls.push({ a, b, zMin, zMax, side: 1, kind: "wall", runEdgeId: r.edgeId });
-      }
-    }
+  for (const r of runs) for (const w of runWallPieces(r)) {
+    // open where another verified link's walker body (feet .. +1.7 m) would intersect this piece
+    if ([0.1, 0.5, 0.9].some((f) => clearAt(lerp(w.a, w.b, f), w.zMin - 1.7, w.zMax, r.edgeId))) continue;
+    runWalls.push(w);
   }
 
   // Strips extend 0.5 m past their ends to fill corners, except into a run mouth (the extension

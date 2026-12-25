@@ -6,6 +6,8 @@
 import * as THREE from "three";
 interface Axis { x: number; z: number; min: number; max: number; radius: number }
 interface Face { axes: Axis[]; a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3; minY: number; maxY: number; index: number; box: THREE.Box3; ia: number; ib: number; ic: number; normal?: THREE.Vector3 }
+/** The faces over one grid cell, in tree order, with their bounds side by side: minY maxY minX maxX minZ maxZ. */
+interface Cell { faces: Face[]; bounds: Float64Array }
 interface Node { box: THREE.Box3; faces?: Face[]; left?: Node; right?: Node }
 export function accelerateRaycasts(objects: readonly THREE.Object3D[]) {
   const restores: (() => void)[] = [];
@@ -16,7 +18,7 @@ export function accelerateRaycasts(objects: readonly THREE.Object3D[]) {
     const count = index?.count ?? position.count, range = geometry.drawRange;
     if (range.start !== 0 || range.count < count) throw new Error("Replay proxy uses a partial draw range");
     const faces: Face[] = [];
-    const cells = new Map<string, Face[]>(), cell = .5;
+    const columns = new Map<number, Map<number, Cell>>(), cell = .5; // x, then z: no packed key that two cells could share
     for (let i = 0; i < count; i += 3) {
       const ia = index ? index.getX(i) : i, ib = index ? index.getX(i + 1) : i + 1, ic = index ? index.getX(i + 2) : i + 2;
       const a = new THREE.Vector3().fromBufferAttribute(position, ia);
@@ -40,7 +42,8 @@ export function accelerateRaycasts(objects: readonly THREE.Object3D[]) {
     const ray = new THREE.Ray(), point = new THREE.Vector3(), worldPoint = new THREE.Vector3(), boxHit = new THREE.Vector3();
     const side = mesh.material.side, matrix = mesh.matrixWorld;
     const cellFaces = (x: number, z: number) => {
-      const key = `${x},${z}`, known = cells.get(key); if (known) return known;
+      let column = columns.get(x); if (!column) columns.set(x, column = new Map());
+      const known = column.get(z); if (known) return known;
       const result: Face[] = [], minX = x * cell - 1e-8, maxX = (x + 1) * cell + 1e-8, minZ = z * cell - 1e-8, maxZ = (z + 1) * cell + 1e-8;
       const visit = (node: Node) => {
         if (node.box.max.x < minX || node.box.min.x > maxX || node.box.max.z < minZ || node.box.min.z > maxZ) return;
@@ -50,8 +53,16 @@ export function accelerateRaycasts(objects: readonly THREE.Object3D[]) {
           result.push(f);
         } else { visit(node.left!); visit(node.right!); }
       };
-      visit(tree); cells.set(key, result); return result;
+      visit(tree);
+      const made: Cell = { faces: result, bounds: Float64Array.from(result.flatMap(({ box: { min, max } }) => [min.y, max.y, min.x, max.x, min.z, max.z])) };
+      column.set(z, made); return made;
     };
+    // World bounds, 1 mm wider than the faces: most meshes are nowhere near a step's short rays, so raycast skips them before any matrix work.
+    const world = tree.box.clone().applyMatrix4(matrix).expandByScalar(1e-3);
+    const { x: bx0, y: by0, z: bz0 } = world.min, { x: bx1, y: by1, z: bz1 } = world.max;
+    /** Both ends of the ray's near-far span lie beyond the same side of the bounds. For an endless ray along an axis it does
+     * not move on, Infinity * 0 makes `to` NaN, which compares false: the mesh is kept. */
+    const misses = (from: number, to: number, min: number, max: number) => (from < min && to < min) || (from > max && to > max);
     const seen = new Set<Face>();
     const cast = (f: Face, caster: THREE.Raycaster, hits: THREE.Intersection[], minY: number, maxY: number) => {
         if (f.maxY < minY || f.minY > maxY) return;
@@ -65,19 +76,29 @@ export function accelerateRaycasts(objects: readonly THREE.Object3D[]) {
         hits.push({ distance, point: worldPoint.clone(), object: mesh, faceIndex: f.index, face: { a: f.ia, b: f.ib, c: f.ic, normal: f.normal.clone(), materialIndex: 0 } });
       };
     mesh.raycast = (caster, hits) => {
+      const { origin: o, direction: v } = caster.ray, n = caster.near, f = caster.far;
+      if (misses(o.x + v.x * n, o.x + v.x * f, bx0, bx1) || misses(o.z + v.z * n, o.z + v.z * f, bz0, bz1) || misses(o.y + v.y * n, o.y + v.y * f, by0, by1)) return;
       ray.copy(caster.ray).applyMatrix4(inverse);
       const e = inverse.elements, d = caster.ray.direction;
       const scale = Math.hypot(e[0]! * d.x + e[4]! * d.y + e[8]! * d.z, e[1]! * d.x + e[5]! * d.y + e[9]! * d.z, e[2]! * d.x + e[6]! * d.y + e[10]! * d.z);
       const far = caster.far * scale, near = caster.near * scale;
       const minY = Math.min(ray.origin.y + ray.direction.y * near, ray.origin.y + ray.direction.y * far) - 1e-8;
       const maxY = Math.max(ray.origin.y + ray.direction.y * near, ray.origin.y + ray.direction.y * far) + 1e-8;
-      const x0 = Math.floor(Math.min(ray.origin.x + ray.direction.x * near, ray.origin.x + ray.direction.x * far) / cell);
-      const x1 = Math.floor(Math.max(ray.origin.x + ray.direction.x * near, ray.origin.x + ray.direction.x * far) / cell);
-      const z0 = Math.floor(Math.min(ray.origin.z + ray.direction.z * near, ray.origin.z + ray.direction.z * far) / cell);
-      const z1 = Math.floor(Math.max(ray.origin.z + ray.direction.z * near, ray.origin.z + ray.direction.z * far) / cell);
+      const ax = ray.origin.x + ray.direction.x * near, bx = ray.origin.x + ray.direction.x * far, az = ray.origin.z + ray.direction.z * near, bz = ray.origin.z + ray.direction.z * far;
+      const minX = Math.min(ax, bx), maxX = Math.max(ax, bx), minZ = Math.min(az, bz), maxZ = Math.max(az, bz);
+      const x0 = Math.floor(minX / cell), x1 = Math.floor(maxX / cell), z0 = Math.floor(minZ / cell), z1 = Math.floor(maxZ / cell);
       if (Number.isFinite(far) && (x1 - x0 + 1) * (z1 - z0 + 1) <= 256) {
-        seen.clear();
-        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) for (const face of cellFaces(x, z)) if (!seen.has(face)) { seen.add(face); cast(face, caster, hits, minY, maxY); }
+        const several = x0 !== x1 || z0 !== z1, slack = 1e-6;
+        if (several) seen.clear();
+        for (let x = x0; x <= x1; x++) for (let z = z0; z <= z1; z++) {
+          const { faces: list, bounds: b } = cellFaces(x, z);
+          for (let i = 0, k = 0; i < list.length; i++, k += 6) {
+            if (b[k + 1]! < minY || b[k]! > maxY || b[k + 3]! < minX - slack || b[k + 2]! > maxX + slack || b[k + 5]! < minZ - slack || b[k + 4]! > maxZ + slack) continue;
+            const face = list[i]!;
+            if (several) { if (seen.has(face)) continue; seen.add(face); }
+            cast(face, caster, hits, minY, maxY);
+          }
+        }
       } else {
         const visit = (node: Node) => { if (!ray.intersectBox(node.box, boxHit)) return; if (node.faces) for (const f of node.faces) cast(f, caster, hits, minY, maxY); else { visit(node.left!); visit(node.right!); } };
         visit(tree);

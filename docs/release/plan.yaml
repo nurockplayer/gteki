@@ -200,9 +200,18 @@ workstreams:
       - id: J11
         requirement: "It sounds like one: ambience that changes with depth, escalator, distant train"
         judge: "script: audio state; person"
-        status: FAIL
+        status: PASS
         context: whole walk
-        status_detail: "FAIL by script on default (PR #1523, CI journey run 45021058123): desktop and phone depth pass, escalator FAIL, train pass. All three parts pass in `?next=1` on desktop and phone. The script part passes in next; default fails only on the escalator layer, which remains behind `?next=1` pending art director acceptance of #1500. Person judgement is still outstanding."
+        status_detail: "PASS. Script: depth, escalator and distant train all pass on the default station, desktop and phone (CI journey run 51733505860, commit b85e877b9), and again in run 51763754613 with #1897 merged. Person: the Owner listened to `?station=shinjuku&next=1` and approved the sound (2026-12-25 05:59 JST). #1897 makes those recordings the default in Shinjuku; Ikebukuro keeps its synthesised sound. Follow-ups: #2427."
+        verified_at: 2026-12-25 16:51 JST
+        verified_sha: 9599a5f91
+        evidence:
+          - label: "PR #1897"
+            url: https://github.com/nurockplayer/gteki/pull/1897
+          - label: "Owner approval, 2026-12-25 05:59 JST"
+            url: https://github.com/nurockplayer/gteki/pull/1897#issuecomment-8046250674
+          - label: CI journey run at b85e877b9
+            url: https://github.com/nurockplayer/gteki/actions/runs/51733505860
       - id: J12
         requirement: "It holds frame rate: ≥ 50 fps desktop (M2), ≥ 30 fps on a mid-range phone"
         judge: GPU measurement
