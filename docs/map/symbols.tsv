@@ -1058,6 +1058,11 @@ StationClock	interface	apps/web/src/stationClock.ts
 stationClock	function	apps/web/src/stationClock.ts
 openAnnexVisit	function	apps/web/src/ui/annexVisit.ts
 App	class	apps/web/src/ui/app.ts
+Context	type	apps/web/src/ui/approxAreaDraw.ts
+H	const	apps/web/src/ui/approxAreaDraw.ts
+W	const	apps/web/src/ui/approxAreaDraw.ts
+drawApproxArea	function	apps/web/src/ui/approxAreaDraw.ts
+insetView	const	apps/web/src/ui/approxAreaDraw.ts
 barrierFreeResults	function	apps/web/src/ui/barrierFree.ts
 isAccessibleToilet	function	apps/web/src/ui/barrierFree.ts
 BootStage	type	apps/web/src/ui/bootCard.ts
@@ -1220,6 +1225,8 @@ TOP_SPEED	const	apps/web/src/ui/railRideScene.ts
 buildRailRideScene	function	apps/web/src/ui/railRideScene.ts
 frameRideCamera	function	apps/web/src/ui/railRideScene.ts
 rideMotion	function	apps/web/src/ui/railRideScene.ts
+railDemoLink	function	apps/web/src/ui/railRoutes.ts
+railRides	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
 RailDemoLink	interface	apps/web/src/ui/railTravel.ts
