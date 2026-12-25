@@ -221,6 +221,8 @@ const STRINGS = {
     unverifiedStep: (src: string) => src ? `未検証（${src}）` : "未検証",
     b1ApproachLeg: (m: number) => `階段を回り込んで約${m}m 進む`,
     seibuApproachEnd: "南通路で案内終了",
+    routePreview: "経路プレビュー · 通行時間未確認",
+    previewWalk: (name: string) => `${name}まで経路プレビュー`,
     seibuPreviewLeg: "西武B1へ · 参考ルート（未確認）",
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
     /** A graph node with no POI is never shown by its raw id (#203 B11). */
@@ -503,6 +505,8 @@ const STRINGS = {
     unverifiedStep: (src: string) => src ? `Unverified (${src})` : "Unverified",
     b1ApproachLeg: (m: number) => `Go around the stairwell for ~${m} m`,
     seibuApproachEnd: "Guidance ends · South Passage",
+    routePreview: "Route preview · Access hours unverified",
+    previewWalk: (name: string) => `Preview the walk to ${name}`,
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
     unnamedPoint: "Unnamed point",

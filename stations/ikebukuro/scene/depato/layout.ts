@@ -484,7 +484,7 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
     nodes.push(n); return n;
   };
   const edge = (a: Node, b: Node, mode: Edge["mode"] = "walk", authoredSource?: string) => {
-    const access = authoredSource ? { ...evidence, method: `Public lift access: ${authoredSource}; preview lift positions are illustrative.` } : evidence;
+    const access = authoredSource ? { ...evidence, method: `Public lift access: ${authoredSource}; preview lift positions are illustrative.` } : { ...evidence, sourceIds: [] };
     edges.push({ id: `${a.id}__${b.id}`, from: a.id, to: b.id, direction: mode === "escalator" || mode === "stairs" ? "forward" : "both", mode,
       lengthM: Math.hypot(b.position.x - a.position.x, b.position.y - a.position.y, b.position.z! - a.position.z!),
       geometry: [a.position, b.position], paid: false, crossesFareBoundary: false, wheelchair: mode === "walk" || mode === "elevator", steps: mode === "escalator" || mode === "stairs",

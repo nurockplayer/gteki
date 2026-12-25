@@ -1048,6 +1048,7 @@ RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
 loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
+publicBundle	function	apps/web/src/publicBundle.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts
 StationEntry	interface	apps/web/src/registry.ts

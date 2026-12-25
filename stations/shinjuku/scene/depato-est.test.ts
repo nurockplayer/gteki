@@ -24,7 +24,7 @@ it("walks from the Exit 1 street to the Lumine Est east door on modeled paving (
   const bundle = depatoPreviewBundle(station.bundle);
   const row = rollout.stores.find(store => store.id === "lumine-est-shinjuku")!;
   const door = "depato-lumine-est-shinjuku-1F-door0";
-  const route = createRouter(bundle, { allowUnverified: true }).route(row.streetApproach.exitNode, door);
+  const route = createRouter(bundle).route(row.streetApproach.exitNode, door);
   expect(route.ok, "street to Lumine Est 1F door").toBe(true);
   if (!route.ok) return;
   // The preview walk support follows the authored approach; it must end at the door's outside node.

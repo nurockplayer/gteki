@@ -12,22 +12,17 @@ import { buildLayout, type Plan } from "../scene/layout.ts";
 import type { SurfaceData } from "../scene/surface-data.ts";
 import { inside, surfacePaving } from "../scene/surface-street.ts";
 
-// The authored street walks are drawn, not routed (#2255). These geometry checks opt in to follow them.
-const drawnRouter = (bundle: Parameters<typeof createRouter>[0]) => createRouter(bundle, { allowUnverified: true });
-/** Where the drawn walk to a store ends: its 1F door, or the last modeled street point when the door is detached. */
-const drawnEnd = ({ id, streetApproach }: typeof rollout.stores[number]) => streetApproach.detachedDoorApproach
-  ? `depato-${id}-modeled-end` : `depato-${id}-1F-door0`;
-
 it("keeps the Isetan and Marui street guides on the rendered paving", { timeout: 60_000 }, async () => {
   const base = loadShinjukuBundle().bundle;
   const bundle = await previewBundle(base);
-  const router = drawnRouter(bundle);
+  const router = createRouter(bundle);
   const layout = buildLayout(base, plan as Plan);
   protectFareAndAccess(layout, plan as Plan, base);
   const paving = surfacePaving(surface as SurfaceData, layout, base, true);
   const offPaving = ["isetan-shinjuku-main", "isetan-shinjuku-mens", "shinjuku-marui-main", "shinjuku-marui-annex"].flatMap(id => {
     const row = rollout.stores.find(store => store.id === id)!;
-    const route = router.route(row.streetApproach.exitNode, drawnEnd(row));
+    const poi = bundle.pois.find(candidate => candidate.id === row.poiId)!;
+    const route = router.route(row.streetApproach.exitNode, poi.connectorNodeIds);
     if (!route.ok) throw new Error(route.message);
 
     const points = routePolyline(bundle, route);
@@ -45,9 +40,9 @@ it("keeps the Isetan and Marui street guides on the rendered paving", { timeout:
   expect(offPaving).toEqual([]);
 });
 
-it("draws the walk to public depato doors without routing it, and keeps interior circulation illustrative", async () => {
+it("guides from the station to public depato doors while keeping interior circulation illustrative", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
-  const router = createRouter(bundle), drawn = drawnRouter(bundle);
+  const router = createRouter(bundle);
   const station = "n:9ff85d09ae4e40469ec227099d95c775";
   // The mapped Oedo concourse has no public passage between its north half (exits 1/2/5, `station`) and its south
   // half (exits 3/4/6), so south-side doors are reached from exit 6 rather than by tapping through the paid area (#2255 A10).
@@ -56,13 +51,13 @@ it("draws the walk to public depato doors without routing it, and keeps interior
     ["lumine-1-shinjuku", [station]], ["lumine-2-shinjuku", [station]], ["newoman-shinjuku", south], ["lumine-est-shinjuku", [station]],
     ["keio-shinjuku", [station]], ["odakyu-shinjuku", [station]], ["takashimaya-shinjuku", south],
   ] as const;
+  expect(router.route([station], ["depato-newoman-shinjuku-1F-door0"])).toMatchObject({ ok: false, reason: "no_path" });
 
   for (const [id, origin] of stores) {
     const { entrance } = rollout.stores.find(row => row.id === id)!;
     const prefix = `depato-${id}-`;
     const doorId = `${prefix}1F-door0`;
-    expect(router.route([...origin], [doorId]), id).toMatchObject({ ok: false, reason: "no_path" });
-    expect(drawn.route([...origin], [doorId]), id).toMatchObject({ ok: true });
+    expect(router.route([...origin], [doorId]), id).toMatchObject({ ok: true, crossesFareBoundary: false });
     const door = bundle.edges.find(edge => edge.from === entrance.outsideNode && edge.to === doorId)!;
     expect(door.verification, id).toBe(entrance.source ? "verified" : "geometry_only");
     expect(door.accessEvidence?.method, id).toBe(entrance.source || undefined);
@@ -71,8 +66,7 @@ it("draws the walk to public depato doors without routing it, and keeps interior
     expect(interior.every(edge => edge.verification === "geometry_only"), id).toBe(true);
   }
 
-  for (const { id, entrance, poiId } of rollout.stores) {
-    expect(bundle.pois.find(poi => poi.id === poiId)!.connectorNodeIds, id).toEqual([]);
+  for (const { id, entrance } of rollout.stores) {
     const door = bundle.edges.find(edge => edge.from === entrance.outsideNode && edge.to === `depato-${id}-1F-door0`)!;
     if (door.verification !== "verified") continue;
     const ids = door.accessEvidence?.sourceIds ?? [];
@@ -84,11 +78,11 @@ it("draws the walk to public depato doors without routing it, and keeps interior
 
 it("ends off-network depato guides on modeled streets with a straight-line door direction", async () => {
   const bundle = await previewBundle(loadShinjukuBundle().bundle);
-  const router = drawnRouter(bundle);
+  const router = createRouter(bundle);
   for (const id of ["isetan-shinjuku-main", "isetan-shinjuku-mens"]) {
     const row = rollout.stores.find(store => store.id === id)!;
     const poi = bundle.pois.find(candidate => candidate.id === row.poiId)!;
-    const route = router.route(row.streetApproach.exitNode, drawnEnd(row));
+    const route = router.route(row.streetApproach.exitNode, poi.connectorNodeIds);
     expect(route.ok, id).toBe(true);
     if (!route.ok) throw new Error(route.message);
 
