@@ -570,6 +570,24 @@ Check every line against the plan. These limits showed in tests with synthetic p
 - No scan was measured. Expect noise, blur, skew and compression to cost letters.
 - An empty list only means that nothing was read.
 
+If small lettering is missing or names come out in pieces, add `--multiscale`, before or after the manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json --multiscale
+```
+
+This also reads the plan enlarged 2 and 3 times and makes one list of all readings. It is offline as well and writes
+the same kind of report, with boxes in pixels of the original image. Without the option nothing changes.
+
+- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
+  declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
+  `confidence` is no higher than that of the least sure piece.
+- This is not always right. Two labels can end up in one line, one name can stay in pieces, and a larger scale can
+  misread a letter. Check every line by hand, also the `suggested` ones.
+- `engine.name` ends with the scales that were read and `recomposed lines`, such as `1x/2x/3x, recomposed lines`.
+  Very large plans leave out 3x, or both larger scales.
+
 Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
 A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
 separately and use the registration below.
