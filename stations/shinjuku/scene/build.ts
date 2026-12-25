@@ -8,7 +8,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { StationBundle } from "@gteki/schema";
 import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
-import { centroid, cutWallsByVoids, escalatorWallSurface, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
+import { centroid, cutWallsByVoids, escalatorWallSurface, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, runWallPieces, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { liftRideAxes } from "./lift-ride-axis.ts";
 import { ceilingTexture, escalatorStepTexture, signTexture, tactileTexture, tileTextures, wallTexture, SIGN_ROW_HEIGHT, type SignIcon } from "./textures.ts";
 import { prepareLayout } from "./build-cache.ts";
@@ -259,6 +259,9 @@ function shaftFasciaGeometry(fascia: Layout["shaftFascias"][number]): THREE.Buff
   g.computeVertexNormals();
   return g;
 }
+
+/** Distances in from a flight's side wall: the stringer's outer face, the tread ends, the stringer's inner face. */
+const STRINGER_OUTER_INSET = 0.0035, STAIR_END_INSET = 0.005, STRINGER_INNER_INSET = 0.0065;
 
 function runPanel(w: WallSeg, r: Run): WallSeg {
   const dx = r.b.x - r.a.x, dy = r.b.y - r.a.y, l2 = dx * dx + dy * dy;
@@ -805,6 +808,11 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const b1SignFlight = "e:c2c4ebb36e374e1da3dde94d3a5257d6";
   root.userData.modelledStairwellSlabEdges = [b1SignFlight];
   root.userData.modelledStairwellRailEdges = [b1SignFlight];
+  // The generic well is 2.2 m wide (stairwellCut.ts: 2 m plus 0.1 m a side). On a wider surveyed flight its guard and
+  // bands stand on the treads, inside the flight's own side walls: they stay as walk and camera guards, undrawn.
+  const wideFlights = layout.runs.filter((r) => r.mode === "stairs" && r.width > 2.2).map((r) => r.edgeId);
+  root.userData.stairwellProbeOnlyBandEdges = wideFlights;
+  root.userData.stairwellProbeOnlyRailEdges = wideFlights;
   root.userData.modelledStairEdges = layout.runs.filter((r) => r.mode === "stairs").map((r) => r.edgeId);
   // Surveyed lift door approaches (layout.ts liftDoorApproaches) in station ENU, car end first: the runtime lift shaft
   // opens its door on them and gives the same-level stub its centre line (greyboxConnectors `liftDoorApproaches`).
@@ -1227,7 +1235,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
             const cx = lo.x + u.x * run * (i + 0.5);
             const cy = lo.y + u.y * run * (i + 0.5);
             const top = treadTop(i);
-            const box = new THREE.BoxGeometry(run + 0.02, rise + 0.18, r.width + 2 * RUN_WALL_OFFSET - 0.01);
+            const box = new THREE.BoxGeometry(run + 0.02, rise + 0.18, r.width + 2 * RUN_WALL_OFFSET - 2 * STAIR_END_INSET);
             box.rotateY(yaw);
             box.translate(cx, top - (rise + 0.18) / 2, -cy);
             stairGeos.push(box);
@@ -1302,7 +1310,15 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // Draw exactly the retained collision pieces: a cross-link opens both the visible
     // balustrade and its collider, including the handrail and escalator skirt.
     const runsById = new Map(layout.runs.map((r) => [r.edgeId, r]));
-    for (const w of layout.runWalls) {
+    const stringerInner: THREE.BufferGeometry[] = [];
+    // A wide flight's well guard is undrawn (above), so its side wall is drawn at a cross-link too, or nothing would stand
+    // at the drop. The first and last metre stay open: there the link's floor meets the flight. Drawing only.
+    const openSides = layout.runs.filter((r) => wideFlights.includes(r.edgeId)).flatMap((r) => {
+      const all = runWallPieces(r), n = all.length / 2, kept = layout.runWalls.filter((w) => w.runEdgeId === r.edgeId);
+      return all.filter((w, i) => i % n > 0 && i % n < n - 1 && !kept.some((k) => stableHypot(k.a.x - w.a.x, k.a.y - w.a.y) < 1e-3));
+    });
+    for (const w of [...layout.runWalls, ...openSides]) {
+      const crossed = openSides.includes(w);
       if (w.runEdgeId && (w.runEdgeId === dressedFlight || dressedEscalators?.has(w.runEdgeId))) continue;
       const r = runsById.get(w.runEdgeId!)!;
       const d = { x: r.b.x - r.a.x, y: r.b.y - r.a.y };
@@ -1313,7 +1329,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const skirtTop = 0.22;
       const exit1InnerSkirt = r.edgeId === "e:e1fa653048b94a5695777d1063b34417" &&
         d.x * (w.a.y - r.a.y) - d.y * (w.a.x - r.a.x) < 0;
-      if (r.mode === "stairs" && r.edgeId !== b1SignFlight) {
+      if (r.mode === "stairs" && r.edgeId !== b1SignFlight && !crossed) {
         panel.profile!.bottomA = za + 0.15;
         panel.profile!.bottomB = zb + 0.15;
       } else if (exit1InnerSkirt) {
@@ -1328,15 +1344,20 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const a = v3({ ...w.a, z: za + 0.96 }), b = v3({ ...w.b, z: zb + 0.96 });
       if (r.mode === "stairs") {
         handGeos.push(cylAlong(a, b, 0.026));
-        // At B1 the extended wall closes the gap. The stringer fits between the wall
-        // and the tread sides (5 mm inboard), with its top below the stair pitch line.
-        const b1Panel = r.edgeId === b1SignFlight;
-        const inset = b1Panel ? 0.004 : 0.005;
-        const top = b1Panel ? -0.01 : 0.15;
+        if (crossed) continue; // its panel reaches below the treads: the stringer is a camera guard, and those stay as they are
+        // The tread ends sit between the stringer's two faces: no slit opens beside a tread, and neither face shares
+        // their plane. At B1 the extended wall closes the gap, so the stringer's top stays below the stair pitch line.
+        const top = r.edgeId === b1SignFlight ? -0.01 : 0.15;
         const length = Math.sqrt(l2), nx = -d.y / length, ny = d.x / length;
         const side = Math.sign((w.a.x - r.a.x) * nx + (w.a.y - r.a.y) * ny);
-        const inward = (p: XY) => ({ x: p.x - nx * side * inset, y: p.y - ny * side * inset });
-        nosingGeos.push(enclosureWallGeometry({ ...w, a: inward(w.a), b: inward(w.b), profile: { bottomA: za - 0.12, bottomB: zb - 0.12, topA: za + top, topB: zb + top } }));
+        const face = (inset: number, inward: boolean) => {
+          const at = (p: XY) => ({ x: p.x - nx * side * inset, y: p.y - ny * side * inset });
+          // A wall from a to b faces right of its direction, so on the left side of the run it faces the treads.
+          const [p, q, zp, zq] = (side > 0) === inward ? [w.a, w.b, za, zb] : [w.b, w.a, zb, za];
+          return enclosureWallGeometry({ ...w, a: at(p), b: at(q), profile: { bottomA: zp - 0.12, bottomB: zq - 0.12, topA: zp + top, topB: zq + top } });
+        };
+        nosingGeos.push(face(STRINGER_OUTER_INSET, false));
+        stringerInner.push(face(STRINGER_INNER_INSET, true));
         const mid = a.clone().add(b).multiplyScalar(0.5);
         handGeos.push(cylAlong(mid.clone().add(new THREE.Vector3(0, -0.16, 0)), mid, 0.015, 6));
       } else {
@@ -1354,6 +1375,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         steelGeos.push(ledger ? ledger.tag("escalator-balustrade", r.edgeId, rail) : rail);
       }
     }
+    nosingGeos.push(...stringerInner);
     const add = (geos: THREE.BufferGeometry[], m: THREE.Material, name?: string) => {
       const geo = merged(geos);
       if (!geo) return undefined;
