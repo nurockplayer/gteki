@@ -312,6 +312,32 @@ it.each<[string, Print[], Outcome[], regions: string[]]>([
   }
 });
 
+it('keeps a small neighbouring fill even when a longer label covers the entire booth', async () => {
+  const drawing = new Drawing(300, 150)
+    .fill(rect(20, 20, 230, 130), [250, 214, 203])
+    .fill(rect(230, 60, 260, 90), [198, 224, 248]);
+  const result = await find(drawing, [['Lily', [40, 60, 220, 30]]], { ink: false });
+  expect(result.regions.map((r: Json) => r.area)).toEqual([210 * 110, 30 * 30]);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([190 / 220, 30 / 220]);
+});
+
+it('keeps a filled region that touches lettering above its top edge', async () => {
+  const drawing = new Drawing(300, 180).fill(rect(50, 45, 230, 140), [250, 214, 203]).fill(rect(50, 25, 70, 45), INK);
+  const result = await find(drawing, [['Sign', [48, 24, 95, 21]], ['Lily', [80, 75, 80, 20]]], { ink: false });
+  expect(regionOf(result, 'Lily')).toMatchObject({ area: 180 * 95, status: 'candidate' });
+});
+
+it('measures the minimum area after restoring bold letters inside a small fill', async () => {
+  // A 13 by 15 H covers 165 pixels, leaving 235 visible pixels of the 400-pixel booth.
+  const drawing = new Drawing(100, 100).fill(rect(20, 20, 40, 40), [220, 238, 250])
+    .fill(rect(23, 22, 28, 37), INK).fill(rect(31, 22, 36, 37), INK).fill(rect(28, 27, 31, 32), INK);
+  const result = await find(drawing, [['H', [23, 22, 13, 15]]], { ink: false });
+  expect(result.regions).toMatchObject([{ area: 400, holes: [], status: 'candidate' }]);
+  expect(result.lines[0].regions).toEqual([{ regionId: 'region-1', coverage: 1 }]);
+});
+
+
 it('reports how much of a line lies in each area', async () => {
   const { lines: [line] } = await find(HALVES(), [['Lily', [270, 110, 100, 20]]], { ink: false });
   expect(line.regions).toEqual([{ regionId: 'region-2', coverage: 0.7 }, { regionId: 'region-1', coverage: 0.3 }]);

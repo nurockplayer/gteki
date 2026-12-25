@@ -31,26 +31,26 @@ const SHEET = 0.9;
 const MOST_SHAPES = 5000, MOST_CORNERS = 500_000;
 
 interface Edge { start: number; area: number; length: number; box: Box }
-interface Part { id: number; area: number; box: Box; open: boolean; dark: boolean; noEdge: number; outer?: Edge; holes: Edge[] }
+interface Part { id: number; box: Box; open: boolean; dark: boolean; noEdge: number; outer?: Edge; holes: Edge[] }
 
 /** Gives every pixel of a flat area the number of its part. Each part is 4-connected and stays near one colour. 0 is no part. */
 function split({ width, height, data }: Pixels): { labels: Int32Array; parts: Part[] } {
   const labels = new Int32Array(width * height), parts: Part[] = [];
   const near = (at: number, [r, g, b]: number[], most: number) => Math.abs(data[4 * at] - r) <= most && Math.abs(data[4 * at + 1] - g) <= most && Math.abs(data[4 * at + 2] - b) <= most;
   const colourAt = (at: number) => [data[4 * at], data[4 * at + 1], data[4 * at + 2]];
-  /** The mean colour of the 5 x 5 pixels around this one, if they are alike. */
+  /** A 3 x 3 patch can still fit beside the lettering of a small booth. */
   const flatAt = (at: number): number[] | null => {
     const middle = colourAt(at), sum = [0, 0, 0];
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) {
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) {
       const i = at + y * width + x;
       if (!near(i, middle, DRIFT)) return null;
       for (let c = 0; c < 3; c++) sum[c] += data[4 * i + c];
     }
-    return sum.map(value => value / 25);
+    return sum.map(value => value / 9);
   };
   const flood = (seed: number, colour: number[]) => {
     const id = parts.length + 1, stack = [seed], joins = (at: number) => labels[at] === 0 && near(at, colour, DRIFT);
-    let area = 0, noEdge = 0, left = width, top = height, right = 0, bottom = 0;
+    let noEdge = 0, left = width, top = height, right = 0, bottom = 0;
     const meet = (at: number, other: number) => { if (labels[other] !== id && near(other, colourAt(at), NO_EDGE)) noEdge++; };
     // Whole runs of a row at a time, so the stack stays far smaller than the image.
     while (stack.length) {
@@ -61,7 +61,6 @@ function split({ width, height, data }: Pixels): { labels: Int32Array; parts: Pa
       while (from > row && joins(from - 1)) from--;
       while (to < row + width - 1 && joins(to + 1)) to++;
       labels.fill(id, from, to + 1);
-      area += to - from + 1;
       left = Math.min(left, from - row); right = Math.max(right, to - row + 1);
       top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
       if (from > row) meet(from, from - 1);
@@ -77,11 +76,11 @@ function split({ width, height, data }: Pixels): { labels: Int32Array; parts: Pa
       }
     }
     parts.push({
-      id, area, box: [left, top, right - left, bottom - top], open: left === 0 || top === 0 || right === width || bottom === height,
+      id, box: [left, top, right - left, bottom - top], open: left === 0 || top === 0 || right === width || bottom === height,
       dark: 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2] < DARK, noEdge, holes: [],
     });
   };
-  for (let y = 2; y < height - 2; y++) for (let x = 2; x < width - 2; x++) {
+  for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
     const at = y * width + x, colour = labels[at] ? null : flatAt(at);
     if (colour) flood(at, colour);
   }
@@ -150,9 +149,17 @@ const meanWidth = (part: Part) => 2 * areaOf(part) / lengthOf(part);
  */
 export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; count: (box: Box) => Map<number, number> } {
   const { width, height } = pixels, { labels, parts } = split(pixels), around = lines.map(grown);
-  // An area at the edge of the image has no closed outline. An area inside a line of text is the inside of a letter.
-  const kept = parts.map(({ area, box, open }) => !open && area >= LEAST_AREA && !(box[2] >= SHEET * width && box[3] >= SHEET * height)
-    && !isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3])));
+  // The bounding box is an upper bound. Measure the actual area only after restoring the lettering.
+  const kept = parts.map(({ box: [, , w, h], open }) => !open && w * h >= LEAST_AREA && !(w >= SHEET * width && h >= SHEET * height));
+  // A long label can span an entire neighbouring booth. Exclude ink and its counters, not every fill inside a text box.
+  const ink = parts.map(({ dark, box }, i) => kept[i] && dark
+    && isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3])));
+  // A letter can touch a booth below it. Its counter must lie strictly inside the letter.
+  const counter = ([x, y, w, h]: Box, above: number) => {
+    if (!ink[above - 1]) return false;
+    const [left, top, width, height] = parts[above - 1].box;
+    return x > left && y > top && x + w < left + width && y + h < top + height;
+  };
   /** Gives a hole to the part around it, from one pixel of the hole. Holes are 8-connected. */
   const fill = (id: number, from: number) => {
     const stack = [from];
@@ -168,13 +175,18 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     const id = labels[at];
     // Every ring has a top edge, and the first one of a part is on its outer ring.
     if (!id || !kept[id - 1] || seen[at] || labels[at - width] === id) continue;
-    const part = parts[id - 1], edge = follow(labels, width, at, see);
+    const part = parts[id - 1];
+    if (ink[id - 1] || (!part.outer && counter(part.box, labels[at - width]))) {
+      kept[id - 1] = false;
+      continue;
+    }
+    const edge = follow(labels, width, at, see);
     if (!part.outer) part.outer = edge;
     else if (-edge.area < SPECK || isText(edge.box, around)) fill(id, at - width);
     else part.holes.push(edge);
   }
 
-  const wide = parts.filter(part => part.outer && meanWidth(part) >= LEAST_WIDTH), doubts = new Map<Part, string[]>(wide.map(part => [part, []]));
+  const wide = parts.filter(part => part.outer && areaOf(part) >= LEAST_AREA && meanWidth(part) >= LEAST_WIDTH), doubts = new Map<Part, string[]>(wide.map(part => [part, []]));
   /** Parts that were taken for letters of another part have no pixels left. */
   const owner = ({ outer }: Part) => parts[labels[outer!.start] - 1];
   let corners = 0;
