@@ -702,6 +702,82 @@ for letter. Everything else ignores width, case and spaces, as `floor-ocr` does 
   them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
   them, so a person who has not must mark the plan again.
 
+### Closed areas and the text in them
+
+`floor-regions` finds the closed areas of a floor plan without any seeds and lists which lines of its `ocr-report.json`
+are printed in each. It works offline on any host, starts no engine and changes none of its inputs. Run it after
+[`floor-ocr`](#floor-plan-text), with the same manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-regions /path/outside/repo/ocr.json /path/to/ocr-report.json
+```
+
+The command prints counts and `output`, a new private directory under `$GTEKI_GIS_STORE/out/floor-regions/` with
+one file, `region-candidates.json`. The same inputs always give the same bytes. The manifest rules are those of
+`floor-ocr`, so `usage` must be `"geometry"` and the PNG and the directory must match their SHA-256. The report is checked
+as in `floor-ocr-score`. A changed file or a report made for another manifest stops the command with 1 and writes nothing.
+As there, leave folders of your computer out of `source`, `credit` and `license`.
+
+```json
+{
+  "format": "floor-regions/1", "floorId": "example-metro:B1", "plan": {}, "directory": null,
+  "manifestSha256": "<SHA-256 of ocr.json>", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false,
+  "regions": [{ "id": "region-1", "outer": [[63, 63], [297, 63], [297, 257], [63, 257]], "holes": [], "area": 45396,
+    "status": "candidate", "lineIds": ["line-1"], "reasons": ["區域內只有一家店的名稱，僅為位置上的候選"] }],
+  "lines": [{ "id": "line-1", "text": "喫茶コトリ", "box": [110, 145, 140, 24], "confidence": 1, "status": "suggested", "matches": [],
+    "assignment": "candidate", "regions": [{ "regionId": "region-1", "coverage": 1 }], "reasons": ["店名印在這個區域內，僅為位置上的候選"] }]
+}
+```
+
+`plan`, `directory` and `matches` are shortened here. They repeat the report.
+
+**Coordinates.** `outer` and `holes` are rings of pixel edges of the original image: `[0, 0]` is the top left corner of the
+top left pixel, x runs right and y down. The last point joins the first without being repeated. Outer rings run clockwise on
+the screen and holes the other way. Nothing is smoothed, so a slope is a staircase of single pixels. `area` is exactly the
+number of pixels inside `outer` and outside `holes`. A region covers the visible inside of a cell, without its border.
+
+**Areas.** A region is a set of pixels joined by their sides, each within 8 of 255 levels of one colour in red, green and
+blue. This finds white rooms inside dark borders and neighbouring fills without borders. These are left out:
+
+- anything that reaches the edge of the image, or spans 90% of it in both directions, as a sheet inside a page frame does;
+- areas of less than 256 pixels, or with a mean width (twice the area by the length of all edges) of less than 8 pixels,
+  such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
+- the insides of letters, which the boxes of the report show.
+
+Letters inside an area belong to it, as do specks of less than 64 pixels. Every other hole stays a hole, such as a
+staircase inside a shop, and can be a region of its own.
+
+**Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes
+first, and less than 0.1 is not listed.
+
+| `assignment` of a line | Meaning |
+| --- | --- |
+| `candidate` | At least 0.8 of the box lies in one region and none of the doubts below applies |
+| `ambiguous` | It crosses regions or runs out of one, its name fits several records, the region may hold several shops, the shop may be in several regions, or the outline is in doubt |
+| `unassigned` | It is printed in no region |
+
+An outline is in doubt if the region surrounds others, as a passage does, if a tight frame lies around the text, or if its
+colour fades into the next region. A region is `ambiguous` if a shop name in it is, or if all of its lines are, `candidate`
+with other lines, and `unassigned` without any. All uncertain lines, regions and records stay listed.
+
+A `candidate` says where ink lies on the image, and nothing more. A line with `status` `text` stays plain text and never
+becomes a shop, several lines can name one region, and no region is a verified shop, a position in the station or a place
+to walk. Review the result by hand: open [floor-regions-review.html](floor-regions-review.html) from your disk and select
+the original PNG and `region-candidates.json`. Keep both outside Git, as they show a private plan.
+
+Limits, on synthetic plans only. No real plan was measured:
+
+- A gap in a border joins the cell to what lies outside, even a gap of one pixel. Nothing is closed, so dashed and
+  dotted borders give no regions.
+- Neighbouring fills that differ by 8 levels or less become one region. Hatching, photos and strong compression noise break
+  up into areas that are too small.
+- A symbol or a letter that `floor-ocr` missed stays a hole. Ink that touches a border becomes a notch.
+- A label plate that is clearly larger than its text is a region of its own, and the text belongs to the plate. A name
+  printed beside its shop belongs to whatever lies under it.
+- The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
+  regions, or 500,000 corners in all, stop the command with an error.
+
 ### Floor plan registration
 
 `floor-register` fits the plan image of one floor to the frame of one finished `station-build`
