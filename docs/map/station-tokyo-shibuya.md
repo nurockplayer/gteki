@@ -1,7 +1,7 @@
 ---
 area: stations/tokyo, stations/shibuya
 owner: gteki-lead
-updated: 2026-12-25 JST
+updated: 2026-12-26 JST
 ---
 
 # Tokyo and Shibuya stations
@@ -17,6 +17,7 @@ Two stations built from PLATEAU 2025 buildings and underground passages, with ha
 | `stations/shared/plateau-city/build.py` | Reads CityGML tiles and the underground GLB named in a station's city config (`stations/tokyo/pipeline/city.json`, `stations/shibuya/pipeline/city.json`); writes the GLBs and ground picture to `stations/tokyo/gteki/assets/` or `stations/shibuya/gteki/assets/`, and `stations/tokyo/data/city.json` or `stations/shibuya/data/city.json` (store outlines, doors, trees, wall runs). Raw inputs are not committed |
 | `stations/shared/plateau-city/contract.ts` | Shared writer for `station.json`, `graph.json`, `pois.json` |
 | `stations/shared/plateau-city/{city,chunks,parts,platforms,plan,station}.ts` | Scene kit: façades, merged blocks, shopfronts, gates, stairs, islands, hall outlines; `startStation()` is the entry |
+| `stations/shared/plateau-city/cut.ts` | Takes a station's `cuts` out of the wall shell's triangles, so the walker passes where the shader shows an opening |
 | `stations/{tokyo,shibuya}/pipeline/data.ts` | Station data generator: `pnpm exec tsx stations/<id>/pipeline/data.ts` |
 | `stations/{tokyo,shibuya}/scene/layout.ts` | Station-local plan: halls, gates, platforms, axis |
 | `stations/{tokyo,shibuya}/gteki/scene.ts` | `buildScene` and `openingPose` |
@@ -33,4 +34,4 @@ Shop rows are facts only (OD-34). GRANSTA and Yaechika lists are private-only an
 
 ## Tests
 
-`stations/tokyo/test/`, `stations/shibuya/test/`, `stations/shared/plateau-city/plan.test.ts`, `apps/web/src/ui/{railTravel,ridePicker}.test.ts`, `tests/e2e/specs/14-rail-ride.spec.ts`.
+`stations/tokyo/test/`, `stations/shibuya/test/`, `stations/shared/plateau-city/{plan,station}.test.ts` (`station.test.ts` walks both built scenes with the Explorer's body: stairs, street entrances, walls beside them), `apps/web/src/ui/{railTravel,ridePicker}.test.ts`, `tests/e2e/specs/14-rail-ride.spec.ts`.

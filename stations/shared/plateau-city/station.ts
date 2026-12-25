@@ -91,7 +91,7 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
       const { floor, deck, stairW: w0, dir } = p, head = p.stairZ + dir * p.run, far = head + dir * p.length, z0 = Math.min(head, far), z1 = Math.max(head, far), mid = (z0 + z1) / 2;
       stairs(b, p.x, w0, floor, deck, p.stairZ, dir);
       const unseen = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide }), ramp = new T.Mesh(new T.PlaneGeometry(w0, Math.hypot(p.run, deck - floor)), unseen);
-      ramp.rotation.x = -Math.PI / 2 + dir * Math.atan2(deck - floor, p.run); ramp.position.set(p.x, (floor + deck) / 2 + 0.03, p.stairZ + dir * p.run / 2); ramp.name = "stair-walk";
+      ramp.rotation.x = -Math.PI / 2 - dir * Math.atan2(deck - floor, p.run); ramp.position.set(p.x, (floor + deck) / 2 + 0.03, p.stairZ + dir * p.run / 2); ramp.name = "stair-walk";
       g.add(ramp); walkable.push(ramp); extras.push(unseen, ramp.geometry);
       for (const e of [-1, 1]) {
         walls.push(f.wall(p.x + e * w0 / 2, p.stairZ, p.x + e * w0 / 2, head, floor - 0.5, deck + 1.1));

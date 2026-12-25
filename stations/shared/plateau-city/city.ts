@@ -7,14 +7,15 @@
  */
 import type * as THREE from "three";
 import type { SceneContext, WallSegment } from "../../../packages/scene-api/src/index.ts";
+import { cutOpenings, type Cut } from "./cut.ts";
 
 export interface CityOptions {
   /** Half size of the ground picture, metres (pipeline `radiusM`). */
   radiusM: number;
   /** Paved squares and the stone avenue: [centre x, centre z, half width, half depth, yaw] in renderer metres. */
   plazas?: readonly (readonly [number, number, number, number, number])[];
-  /** Openings cut through the shells and the ground, same form plus the top and bottom height. */
-  cuts?: readonly (readonly [number, number, number, number, number, number, number])[];
+  /** Openings cut through the shells. */
+  cuts?: readonly Cut[];
   accent: number;
 }
 
@@ -153,6 +154,8 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
   }
   const missing = ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"].filter(k => !meshes[k]);
   if (missing.length) throw new Error(`city assets lack ${missing.join(", ")}`);
+  // The walls are what the walker collides with, so their openings are real holes.
+  if (cuts.length) cutOpenings(T, meshes.walls!.geometry, cuts);
   // Below the lowest floor: earth, so an opening in a surveyed wall looks into the dark and not at the sky.
   meshes.b1_floor!.geometry.computeBoundingBox();
   const earth = new T.Mesh(new T.CircleGeometry(options.radiusM * 1.3, 48), new T.MeshBasicMaterial({ color: 0x23211f })); earth.name = "earth"; earth.rotation.x = -Math.PI / 2;

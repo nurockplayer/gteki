@@ -2527,6 +2527,8 @@ stationFrame	function	stations/shared/plateau-city/city.ts
 PLATEAU	const	stations/shared/plateau-city/contract.ts
 contract	function	stations/shared/plateau-city/contract.ts
 text	const	stations/shared/plateau-city/contract.ts
+Cut	type	stations/shared/plateau-city/cut.ts
+cutOpenings	function	stations/shared/plateau-city/cut.ts
 Bay	interface	stations/shared/plateau-city/parts.ts
 Blocks	class	stations/shared/plateau-city/parts.ts
 DEPTH	const	stations/shared/plateau-city/parts.ts
