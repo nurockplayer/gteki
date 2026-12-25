@@ -1315,7 +1315,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     // at the drop. The first and last metre stay open: there the link's floor meets the flight. Drawing only.
     const openSides = layout.runs.filter((r) => wideFlights.includes(r.edgeId)).flatMap((r) => {
       const all = runWallPieces(r), n = all.length / 2, kept = layout.runWalls.filter((w) => w.runEdgeId === r.edgeId);
-      return all.filter((w, i) => i % n > 0 && i % n < n - 1 && !kept.some((k) => Math.hypot(k.a.x - w.a.x, k.a.y - w.a.y) < 1e-3));
+      return all.filter((w, i) => i % n > 0 && i % n < n - 1 && !kept.some((k) => stableHypot(k.a.x - w.a.x, k.a.y - w.a.y) < 1e-3));
     });
     for (const w of [...layout.runWalls, ...openSides]) {
       const crossed = openSides.includes(w);
