@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { beforeAll, describe, expect, it } from "vitest";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
-import { Nav, type Spot } from "./nav.ts";
+import { GUIDE_REACH, Nav, type Spot } from "./nav.ts";
 import { S, TRACKS, buildNav, places, storeDoors, trackNo } from "./plan.ts";
 import { cityBlocks } from "./city.ts";
 
@@ -43,6 +43,25 @@ describe("grand Shinjuku plan", () => {
     expect(spots.get(id)?.at.y).toBe(0);
     expect(walk("east-plaza", id, 0.35)).toBeLessThan(2.5);
     expect(walk(id, "east-plaza", 0.35)).toBeLessThan(2.5);
+  });
+  it.each(TRACKS.filter(t => t.dest).map(t => t.no))("faces an open door when choosing track %i on the map", no => {
+    const t = trackNo(no), { at, face } = spots.get(`track-${no}`)!;
+    const walkForward = () => {
+      const p = { ...at };
+      for (let i = 0; i < 16; i++) nav.move(p, -Math.sin(face) * 0.155, -Math.cos(face) * 0.155);
+      return nav.at(p.x, p.z, p.y)?.floor.zone;
+    };
+    expect(walkForward()).toBe("platform");
+    t.state.open = true;
+    try { expect(walkForward()).toBe(`train-${no}`); }
+    finally { t.state.open = false; }
+  });
+
+  it("rounds the edge of the south deck on the walk to and from Lumine 2", () => {
+    for (const from of ["passage", "east-plaza"]) {
+      expect(walk(from, "door-lumine-2-shinjuku", GUIDE_REACH)).toBeLessThan(2.5);
+      expect(walk("door-lumine-2-shinjuku", from, GUIDE_REACH)).toBeLessThan(2.5);
+    }
   });
   it("lets riders board only while the doors are open", () => {
     for (const no of [15, 8, 7, 4]) {

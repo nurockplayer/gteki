@@ -36,6 +36,9 @@ export function inside(poly: readonly P2[], x: number, z: number): boolean {
 
 const CELL = 6, STEP = 0.5;
 export const BODY = 0.3;
+// The guide must round a corner before heading for the next waypoint. Allow the
+// belt motion in one 50 ms step (up to 3.1 cm), well inside the body radius.
+export const GUIDE_REACH = 0.04;
 const cell = (x: number, z: number) => (Math.floor(x / CELL) + 4096) * 8192 + Math.floor(z / CELL) + 4096;
 
 export class Nav {

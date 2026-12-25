@@ -1034,6 +1034,7 @@ tokyoHref	const	apps/web/src/grand/links.ts
 BODY	const	apps/web/src/grand/nav.ts
 Floor	interface	apps/web/src/grand/nav.ts
 Frame	class	apps/web/src/grand/nav.ts
+GUIDE_REACH	const	apps/web/src/grand/nav.ts
 Nav	class	apps/web/src/grand/nav.ts
 P2	type	apps/web/src/grand/nav.ts
 Spot	interface	apps/web/src/grand/nav.ts

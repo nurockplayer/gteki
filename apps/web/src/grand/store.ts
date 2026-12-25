@@ -38,8 +38,9 @@ const TRADE: Record<string, string> = { cosmetics: "化粧品・雑貨", "food-h
 export const label = (f: FloorRow) => { const s = f.label.ja.split(" / ")[0]!; return /^(キッズ|ショップ・サービス|\d+F)$/.test(s) || s.length > 26 ? (s.length > 26 ? s.slice(0, 25) + "…" : TRADE[f.category] ?? "ショップ") : s; };
 
 const H = 4.6, C = 3.4, RUN = 4.2;
-export type Kind = "cosmetics" | "food" | "sweets" | "grocery" | "womens" | "mens" | "shoes" | "jewelry" | "living" | "kids" | "dining" | "cafe" | "books" | "gadget" | "character" | "service" | "salon" | "kimono" | "sports" | "flowers";
+export type Kind = "cosmetics" | "food" | "sweets" | "grocery" | "womens" | "mens" | "shoes" | "jewelry" | "living" | "kids" | "dining" | "cafe" | "books" | "gadget" | "character" | "service" | "salon" | "kimono" | "sports" | "flowers" | "theatre";
 const RULES: [RegExp, Kind][] = [
+  [/サザンシアター/, "theatre"], [/ハーレーダビッドソン/, "mens"],
   [/ビックカメラ|ノジマ|家電|電話|スマホ|スマート|ガチャ|ゲーム/, "gadget"], [/書籍|書店|洋書|文具|ステーショナリー|紀伊國屋|ブック/, "books"], [/アニメ|キャラクター|ホビー|玩具|タイガース|鉄道|音楽|イラスト/, "character"],
   [/フラワー|園芸/, "flowers"], [/カフェ|喫茶|コーヒー|珈琲|ティー|茶(?!器)/, "cafe"], [/呉服|和装|きもの|袴/, "kimono"], [/ネイル|サロン|ヘアー|エステ|美容|リラク|整体|まつげ|アイブロウ|スパ/, "salon"],
   [/化粧品|コスメ|フレグランス|ビューティ|スキンケア|メイク|香水/, "cosmetics"], [/ベビー|こども|子供|キッズ|ランドセル/, "kids"], [/宝飾|時計|ジュエリー|メガネ|アイウェア|アクセサリー|喫煙具/, "jewelry"],
@@ -188,7 +189,7 @@ function fit(k: Kit, nav: Nav, b: Booth, i: number, theme: (typeof THEMES)[strin
 
   // Shell: floor, back wall, fins, soffit and fascia.
   const enclosed = kind === "dining" || kind === "salon" || kind === "service", counter = kind === "food" || kind === "sweets", open = kind === "cosmetics" || counter;
-  const floorOf = kind === "dining" || kind === "cafe" || kind === "books" || kind === "living" ? material("wood", { rough: 0.45 }) : kind === "kids" || kind === "service" || (i % 3 === 0 && !open) ? material("carpet", { rough: 0.98 }) : open ? null : i % 3 === 1 ? material("wood", { rough: 0.4 }) : material("tile", { rough: 0.24 });
+  const floorOf = kind === "theatre" ? material("carpet", { rough: 0.98 }) : kind === "dining" || kind === "cafe" || kind === "books" || kind === "living" ? material("wood", { rough: 0.45 }) : kind === "kids" || kind === "service" || (i % 3 === 0 && !open) ? material("carpet", { rough: 0.98 }) : open ? null : i % 3 === 1 ? material("wood", { rough: 0.4 }) : material("tile", { rough: 0.24 });
   if (floorOf) k.box(floorOf, floorOf === material("carpet", { rough: 0.98 }) ? (kind === "kids" ? 0x9cc3b4 : theme.carpet) : floorOf === material("tile", { rough: 0.24 }) ? 0xd9d3c8 : theme.wood, 0, 0.006, -d / 2, w - 0.1, 0.012, d);
   const paint = kind === "kids" ? pick([0xf6e2b8, 0xcfe6e4, 0xf3d3d3]) : kind === "mens" ? new THREE.Color(theme.wall).multiplyScalar(0.55).getHex() : kind === "gadget" ? 0xe9edf0 : i % 4 === 2 ? theme.wood : tone, wallMat = i % 4 === 2 && kind !== "kids" ? M.wood : M.paint;
   k.box(wallMat, paint, 0, C / 2, -d + 0.07, w, C, 0.12); hit(-w / 2, w / 2, -d, -d + 0.14, 3);
@@ -242,6 +243,49 @@ function fit(k: Kit, nav: Nav, b: Booth, i: number, theme: (typeof THEMES)[strin
       if (kind === "flowers") for (let q = 0; q < 16; q++) { const x = -w / 2 + 0.6 + (q % 8) * ((w - 1.2) / 7), z = q < 8 ? -0.5 : back + 0.3; k.put("cone", M.steel, 0xaab2b4, x, 0.2, z, 0.3, 0.4, 0.3, 0, Math.PI); k.put("leaf", M.leaf, 0x4f7a44, x, 0.55, z, 0.42, 0.44, 0.42); for (let c = 0; c < 6; c++) k.put("ball", M.rough, col[q % 5]!, x + Math.cos(c) * 0.13, 0.72 + (c % 3) * 0.05, z + Math.sin(c) * 0.13, 0.1, 0.1, 0.1); }
       else for (let q = 0; q < 3; q++) { const x = -w / 4 + (q * w) / 4; k.rod(M.steel, 0x3a3a3a, x, C - 0.35, -1.5, 0.006, 0.7); k.put("cone", soft, 0xffd9a0, x, C - 0.78, -1.5, 0.36, 0.24, 0.36); }
       shelf(-w * 0.2, back, w * 0.5, 2.2, 0, col, 0.22, 5); till(w * 0.29, -d + 1.4); break;
+    }
+    case "theatre": {
+      // One auditorium seen through an open proscenium, with a ticket desk, poster cases
+      // and paired lobby doors along the remaining sides of the floor.
+      const gold = 0xc8a162, velvet = 0x761829, rear = -d + 0.18;
+      k.box(M.wood, 0x39221c, 0, 1.4, rear, w - 0.16, 2.8, 0.06);
+      if (i === 0) {
+        k.box(M.wood, theme.wood, 0, 0.17, rear + 0.56, w - 0.24, 0.34, 1.08);
+        k.box(warm, 0xffd492, 0, 0.27, rear + 1.11, w - 0.33, 0.035, 0.02);
+        for (let j = 0; j < 32; j++) {
+          const x = (j / 31 - 0.5) * (w - 0.44);
+          k.rod(M.rough, j % 2 ? velvet : 0x9e2b3b, x, 1.51, rear + 0.18, w / 48, 2.36);
+        }
+        for (const side of [-1, 1]) {
+          k.box(M.steel, gold, side * (w / 2 - 0.16), 1.5, rear + 0.52, 0.09, 2.9, 0.72);
+          for (let j = 0; j < 3; j++) {
+            const x = side * (0.65 + j * 0.56), z = rear + 1.88;
+            if (x * side > w / 2 - 0.4) break;
+            k.box(M.rough, velvet, x, 0.46, z, 0.49, 0.14, 0.5);
+            k.box(M.rough, velvet, x, 0.7, z + 0.22, 0.5, 0.78, 0.13, 0, 0.13);
+            k.rod(M.steel, 0x1c1c20, x, 0.2, z, 0.06, 0.4);
+            hit(x - 0.25, x + 0.25, z - 0.25, z + 0.34);
+          }
+        }
+        hit(-w / 2, w / 2, -d, rear + 1.1);
+      } else if (i % 3 === 1) {
+        for (const s of [-1, 0, 1]) {
+          const x = s * w * 0.27;
+          k.box(M.steel, gold, x, 1.6, rear + 0.06, 0.98, 1.42, 0.04);
+          const j = (i + s) % 12;
+          k.sign(x, 1.6, rear + 0.09, 0.91, 1.35, 0, `programme-${j}`, poster(j), { density: 170 });
+        }
+        if (i === 1) { till(0, -1.1); staff(0, -1.8, POSE.serve); }
+        else { bench(k, 0, 0, -1.4, 0, 3); hit(-0.86, 0.86, -1.7, -1.1); }
+      } else {
+        for (const side of [-1, 1]) {
+          k.box(M.rough, velvet, side * 0.55, 1.15, rear + 0.06, 1.08, 2.3, 0.05);
+          k.rod(M.steel, gold, side * 0.14, 1.06, rear + 0.15, 0.022, 0.88);
+          k.box(warm, 0xffdb93, side * 1.36, 1.67, rear + 0.08, 0.09, 0.62, 0.12);
+        }
+        hit(-1.1, 1.1, -d, rear + 0.12, 2.3);
+      }
+      break;
     }
     case "books": case "gadget": case "character": {
       const col = kind === "gadget" ? [0x1d2126, 0x3b434a, 0xe8ecee, 0x2d62b8, 0xc92a2a] : kind === "books" ? [0x8b2f2f, 0x2f4f7a, 0xe9dfc8, 0x3f6b4b, 0xd8a13a, 0x2a2a30, 0xf3f1ea, 0x7a5a86] : POP;

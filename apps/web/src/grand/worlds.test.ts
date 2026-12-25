@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it, vi } from "vitest";
 vi.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({ GLTFLoader: class {} }));
-import { Frame } from "./nav.ts";
+import { Frame, GUIDE_REACH } from "./nav.ts";
 import { floorsOf, planFloor, storeIds } from "./store.ts";
 
 const O = new Frame(0, 0, 0);
@@ -16,6 +16,12 @@ describe("store floors", () => {
     expect(rows[5]!.tenants[0]!.ja).toBe("Books Kinokuniya Tokyo");
   });
 
+  it("brings visitors to the bookshop on 6F and the theatre on 7F", () => {
+    const id = "takashimaya-shinjuku-south";
+    expect(planFloor(id, 5).booths[0]!.kind).toBe("books");
+    expect(planFloor(id, 6).booths[0]!.kind).toBe("theatre");
+  });
+
   it("treats NEWoMan’s four 2F areas as one level for the escalators", () => {
     const id = "newoman-shinjuku", rows = floorsOf(id);
     expect(rows.map(f => f.level)).toEqual(["1F", "M2", "2F", "2F", "2F", "2F", "3F", "4F", "5F", "6F", "7F"]);
@@ -27,6 +33,22 @@ describe("store floors", () => {
     expect(planFloor(id, 1).above).toBe(2);
     expect(planFloor(id, 6).below).toBe(2);
     expect(planFloor(id, 10).above).toBeUndefined();
+  });
+
+  it("rounds the end of the lift bank on the way to the Takashimaya food hall", () => {
+    const p = planFloor("takashimaya-shinjuku", 0);
+    const here = { x: p.core[0] - 6.5, y: 0, z: p.core[1] }, { x, z } = p.booths[40]!.stand;
+    const path = p.nav.route(O, here, { x, y: 0, z })!;
+    for (const q of path.slice(1)) {
+      for (let i = 0; i < 350; i++) {
+        const dx = q.x - here.x, dz = q.z - here.z, d = Math.hypot(dx, dz);
+        if (d < GUIDE_REACH) break;
+        const speed = Math.min(0.17, d);
+        p.nav.move(here, dx * speed / d, dz * speed / d);
+      }
+      expect(Math.hypot(q.x - here.x, q.z - here.z)).toBeLessThan(GUIDE_REACH);
+    }
+    expect(Math.hypot(x - here.x, z - here.z)).toBeLessThan(2.5);
   });
 
   it.each(storeIds)("%s: every floor has shops, a way up, down and out", id => {
