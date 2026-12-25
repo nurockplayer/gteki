@@ -780,6 +780,45 @@ Limits, on synthetic plans only. No real plan was measured:
 - The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
   regions, or 500,000 corners in all, stop the command with an error.
 
+### Blind shop boundary evaluation
+
+Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
+OCR manifest. Keep the report, directory contents and detector outputs away from the
+annotator. Obtain permission to extract geometry first. A manifest declaration cannot confer that permission.
+If evaluating a crop, prepare and pin that crop as its own plan **before** drawing or running recognition.
+Never pick the evaluation area from the detector's successes.
+
+- Mark **every shop on that image**. Follow its visible footprint, excluding the surrounding stroke, passage,
+  legend, text plates and interior courtyards. Use separate regions for separate units, even for repeated names.
+  Use a different plan if the complete set cannot be determined. An empty set explicitly describes a negative image.
+- Click corners or enter integer X/Y coordinates in the original image, right/down from the top left. Close each
+  ring with 完成輪廓. Use 挖孔 for holes, 修外框 and 退一點 to revise the last vertices, 復原操作 to undo.
+  Finish or cancel the current ring before downloading. No local storage or uploads. Save a draft before closing.
+- Resume with the same files and region-draft.json. A new edition identifies a revision. Only attest to completeness
+  and blindness when both hold. Save region-truth.json and record its SHA-256 **before** revealing any predictions.
+  For known examples use 匯出非盲對照. Keep control scores separate. The declarations are self-reported.
+- Run floor-ocr and optionally floor-regions as above. Use an unchanged report. No OCR engine runs during scoring.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-score /private/ocr.json /private/region-truth.json /private/ocr-report.json [region-candidates.json]
+```
+
+The scorer replays the same detector with all its candidates, including ambiguous and unassigned areas.
+If given, the saved candidates must match the replay exactly as JSON. Drafts, mismatched manifest, floor or PNG,
+invalid or intersecting rings, touching or nested holes and shared truth pixels give no score.
+The private directory under `$GTEKI_GIS_STORE/out/floor-regions-score/` contains:
+
+- `score.html` with separately switchable outlines, one-to-one matches, missed shops and extra detections.
+- `score.json` with input hashes, edition, status (`final` or `control`), counts, every positive overlap
+  for split/merge analysis, and independent assignments at IoU ≥ 0.50, 0.75 and 0.90. Each maximizes pair count,
+  then total IoU rounded per edge to nine decimal places. Print and shop names never affect pairing.
+
+IoU counts shared pixel centres divided by their union. Fill by even–odd crossings with left edges included
+and right edges excluded. At each threshold precision is matches/detections, recall is matches/marked shops,
+F1 is twice the matches divided by the combined counts and mean IoU covers matched pairs only. A zero
+denominator gives null. These are outline metrics on the image, never proof of a tenant, entry or traversability.
+Keep plans, annotations, reports and scores outside Git and public assets.
+
 ### Floor plan registration
 
 `floor-register` fits the plan image of one floor to the frame of one finished `station-build`

@@ -60,18 +60,25 @@ function associate(lines: Reading[], { shapes, count }: ReturnType<typeof findSh
   };
 }
 
-/** Write region-candidates.json to a new private directory. All inputs are only read. */
-export async function floorRegions(manifestPath: string, reportPath: string) {
-  const inputs = await readInputs(manifestPath), { floorId, plan, directory, manifestSha256, pixels } = inputs;
+/** The evaluator must see exactly the same candidates as the review page. */
+export async function regionCandidates(inputs: Awaited<ReturnType<typeof readInputs>>, reportPath: string) {
+  const { floorId, plan, directory, manifestSha256, pixels } = inputs;
   requireNoFolder([plan.source, plan.credit, plan.license], 'The source, credit or license in ocr.json');
   const { value, sha256: reportSha256 } = await readFileJson(reportPath, 'ocr-report.json'), report = readReport(value, inputs);
   const { regions, lines } = associate(report.lines, findShapes(pixels, report.lines.map(({ box }) => box)));
 
+  return { format: 'floor-regions/1', floorId, plan, directory, manifestSha256, reportSha256, ...MARKERS, regions, lines };
+}
+
+/** Write region-candidates.json to a new private directory. All inputs are only read. */
+export async function floorRegions(manifestPath: string, reportPath: string) {
+  const result = await regionCandidates(await readInputs(manifestPath), reportPath);
+  const { floorId, regions, lines } = result;
   const store = ensurePrivateStore(), parent = join(store, 'out', 'floor-regions');
   await mkdir(parent, { recursive: true });
   await assertPathWithinStore(store, parent);
   const output = await mkdtemp(join(parent, 'plan-'));
-  await writeJson(join(output, 'region-candidates.json'), { format: 'floor-regions/1', floorId, plan, directory, manifestSha256, reportSha256, ...MARKERS, regions, lines });
+  await writeJson(join(output, 'region-candidates.json'), result);
   const having = (assignment: Assignment) => lines.filter(line => line.assignment === assignment).length;
   return { output, floorId, regions: regions.length, lines: lines.length, candidate: having('candidate'), ambiguous: having('ambiguous'), unassigned: having('unassigned') };
 }
