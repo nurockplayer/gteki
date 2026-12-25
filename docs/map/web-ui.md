@@ -102,7 +102,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - Language: a language change re-renders through `refreshAll` (406-425) and `layoutText`. Strings come from `i18n.ts`.
 
 ## Tests CI runs
-- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=2`. Vitest picks up every the tests in apps/web/src/ui.
+- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=4`. Vitest picks up every the tests in apps/web/src/ui.
 - Local, one area only: `pnpm vitest run apps/web/src/ui`. Run the full CI command first.
 - Through the container: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`.
 - e2e-smoke runs the browser flow in `tests/e2e`. The spec list is in [[e2e]].
