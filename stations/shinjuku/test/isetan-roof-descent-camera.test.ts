@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { enuToRenderer } from "@gteki/geo";
-import type { SceneContext } from "@gteki/scene-api";
+import type { MovingSteps, SceneContext } from "@gteki/scene-api";
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { catShoulder, escalatorPose, FOLLOW, FOLLOW_CAT_NEXT, followLens, followPose, solveRaisedBoom } from "../../../apps/web/src/explorer/followCamera.ts";
+import { stepsHide, stepUnder, StepWalker } from "../../../apps/web/src/explorer/escalatorRider.ts";
 import { castCamera, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
@@ -20,8 +21,10 @@ it.each([
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const blocked: string[] = [];
   const envMap = new THREE.Texture();
+  let elapsed = 0;
   for (const [quality, aspect] of [["high", 1600 / 1000], ["low", 390 / 844]] as const) {
-    const interior = buildDepatoInterior({ THREE, bundle, quality, enuToRenderer } as SceneContext, plan, envMap);
+    const movingSteps = new Set<MovingSteps>();
+    const interior = buildDepatoInterior({ THREE, bundle, quality, enuToRenderer, movingSteps } as SceneContext, plan, envMap);
     try {
       const targets = explorerTargets(interior.walkable, interior.colliders, interior.cameraBlockers);
       const sides = new Set(targets.camera);
@@ -38,27 +41,44 @@ it.each([
           ray.far = rig.distance + FOLLOW.clearance;
           return castCamera(ray, targets.camera, sides).map(hit => ({ distance: hit.distance, cameraOnly: targets.blockers.has(hit.object) }));
         };
-        const catProbes = [0.08, 0.22, rig.pivotY].map(height => feet.clone().setY(feet.y + height));
         const rayTo = (from: THREE.Vector3, to: THREE.Vector3, margin = 0) => {
           const offset = to.clone().sub(from);
           ray.far = offset.length() - margin;
           ray.set(from, offset.normalize());
         };
-        const solution = solveRaisedBoom(rig.distance, pose.back, cast, 0, 0, true, (back, distance) => {
-          const from = pose.pivot.clone().addScaledVector(back, distance);
-          return catProbes.filter(target => {
-            rayTo(from, target, 0.05);
-            return castCamera(ray, targets.camera, sides).length > 0;
-          }).length >= 2;
-        });
-        camera.position.copy(pose.pivot).addScaledVector(solution.back, solution.distance);
+        const stepNear = (near: THREE.Vector3) => [...movingSteps].map(steps => steps.stepNear(near)).find(Boolean) ?? null;
         interior.setAvatar(feet);
-        interior.update(camera);
+        interior.update(camera, 0, 0);
         const flight = interior.root.getObjectByName(`retail-escalators-${level}`)!;
-        for (const target of catProbes) {
-          rayTo(camera.position, target);
-          if (ray.intersectObject(flight, false).length > 0) blocked.push(`${quality} at ${z}, cat probe ${(target.y - y).toFixed(2)} m`);
+        // Desktop draws the steps as their own mesh, the phone inside the flight.
+        const drawn = [flight, interior.root.getObjectByName(`retail-steps-${level}`)].filter(o => !!o);
+        const phases = new Set<string>();
+        // One step passes in under a second; the cat stands on whichever step is under it.
+        for (let tenth = 0; tenth < 10; tenth++) {
+          interior.update(camera, 0.1, ++elapsed * 0.1);
+          // Null once the cat has stepped off onto the landing.
+          const top = stepUnder(feet, stepNear)?.top;
+          if (top) phases.add(top.z.toFixed(3));
+          // The height the app rests a walking cat at, across the steps under its front and hind paws.
+          const lift = new StepWalker().place(feet, -Math.PI, 1, 0, stepNear)?.lift ?? 0;
+          const catProbes = [0.08, 0.22, rig.pivotY].map(height => feet.clone().setY(feet.y + lift + height));
+          const solution = solveRaisedBoom(rig.distance, pose.back, cast, 0, 0, true, (back, distance) => {
+            const from = pose.pivot.clone().addScaledVector(back, distance);
+            return catProbes.filter(target => {
+              rayTo(from, target, 0.05);
+              return castCamera(ray, targets.camera, sides).length > 0 || (!!top && stepsHide(from, target, stepNear));
+            }).length >= 2;
+          });
+          camera.position.copy(pose.pivot).addScaledVector(solution.back, solution.distance);
+          interior.root.updateMatrixWorld(true);
+          // Paws at the back of a tread are behind the next step up, as on any escalator; the body and head are not.
+          for (const [i, target] of catProbes.entries()) {
+            if (i === 0) continue;
+            rayTo(camera.position, target);
+            if (ray.intersectObjects(drawn, false).length > 0) blocked.push(`${quality} at ${z}, phase ${tenth}, cat probe ${i}`);
+          }
         }
+        if (z !== -591.433) expect(phases.size).toBeGreaterThan(5);
       }
     } finally {
       interior.dispose();

@@ -390,7 +390,10 @@ PAWS	const	apps/web/src/explorer/escalatorRider.ts
 PAWS_AHEAD_M	const	apps/web/src/explorer/escalatorRider.ts
 RiderStance	interface	apps/web/src/explorer/escalatorRider.ts
 SETTLE	const	apps/web/src/explorer/escalatorRider.ts
+StepWalker	class	apps/web/src/explorer/escalatorRider.ts
 rideAround	function	apps/web/src/explorer/escalatorRider.ts
+stepUnder	function	apps/web/src/explorer/escalatorRider.ts
+stepsHide	function	apps/web/src/explorer/escalatorRider.ts
 Explorer	class	apps/web/src/explorer/explorer.ts
 ExplorerEvents	interface	apps/web/src/explorer/explorer.ts
 ExplorerMode	type	apps/web/src/explorer/explorer.ts
@@ -1814,6 +1817,8 @@ CameraGateAisle	interface	packages/scene-api/src/index.ts
 ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
+MovingStep	interface	packages/scene-api/src/index.ts
+MovingSteps	interface	packages/scene-api/src/index.ts
 NavmeshPaths	interface	packages/scene-api/src/index.ts
 OpeningPose	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
@@ -2149,6 +2154,12 @@ buildTobuWares	function	stations/ikebukuro/scene/depato/tobu-wares.ts
 tobuWares	function	stations/ikebukuro/scene/depato/tobu-wares.ts
 tobuWaresBatch	const	stations/ikebukuro/scene/depato/tobu-wares.ts
 upperGalleryPlan	function	stations/ikebukuro/scene/depato/upper-gallery.ts
+EscalatorSteps	interface	stations/ikebukuro/scene/escalator-steps.ts
+STEP	const	stations/ikebukuro/scene/escalator-steps.ts
+StepRun	interface	stations/ikebukuro/scene/escalator-steps.ts
+buildEscalatorSteps	function	stations/ikebukuro/scene/escalator-steps.ts
+solidSteps	function	stations/ikebukuro/scene/escalator-steps.ts
+stepHeight	function	stations/ikebukuro/scene/escalator-steps.ts
 Enu	type	stations/ikebukuro/scene/exit18_mouth.ts
 MouthQuad	interface	stations/ikebukuro/scene/exit18_mouth.ts
 X18_FRAME	const	stations/ikebukuro/scene/exit18_mouth.ts

@@ -191,10 +191,6 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
-  /** Top centre of the moving escalator tread nearest `near`, in renderer coordinates; null away from a moving one. */
-  escalatorTread?(near: THREE.Vector3): THREE.Vector3 | null;
-  /** Stop or restart the step bands with a paused guide, so they never run out from under a standing rider. */
-  holdEscalators?(held: boolean): void;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
@@ -259,6 +255,19 @@ export interface StationScene {
 
 export type StationLook = "day" | "night";
 
+/** One moving escalator step: the centre of its top, and the velocity it carries a rider at along the plan (m/s). */
+export interface MovingStep { top: THREE.Vector3; velocity: THREE.Vector3 }
+
+/** Escalator steps in motion, registered in `SceneContext.movingSteps` while they are in the scene. */
+export interface MovingSteps {
+  /** The step nearest `near`, in renderer coordinates; null away from these steps. */
+  stepNear(near: THREE.Vector3): MovingStep | null;
+  /** Stop or restart the steps with a paused guide, so they never run out from under a standing rider. */
+  hold(held: boolean): void;
+  /** A guide is about to ride `from` → `to`: steps with no known direction turn to carry it. */
+  ride?(from: THREE.Vector3, to: THREE.Vector3): void;
+}
+
 export interface SceneContext {
   THREE: typeof THREE;
   bundle: StationBundle;
@@ -267,6 +276,8 @@ export interface SceneContext {
   /** Host's ?next=1 preview; absent keeps the shipping scene. */
   previewNext?: boolean;
   look?: StationLook;
+  /** Moving escalator steps now in the scene; whoever builds or drops them keeps this up to date. */
+  movingSteps?: Set<MovingSteps>;
   /** Register the collision targets of a chunk attached after the station has loaded. */
   mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */

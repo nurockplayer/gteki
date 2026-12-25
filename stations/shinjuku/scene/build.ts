@@ -6,7 +6,7 @@ import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { StationBundle } from "@gteki/schema";
-import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter } from "@gteki/scene-api";
+import { ESCALATOR_MPS, markAstraShell, markPostFxEmitter, type MovingStep } from "@gteki/scene-api";
 import { createRouter } from "@gteki/navigation";
 import { centroid, cutWallsByVoids, escalatorWallSurface, liftDoorApproaches, pointInRings, soffitHeight, stairShaftGroups, STREET_PAD, RUN_WALL_OFFSET, WalkWorld, type Layout, type Plan, type Run, type Soffit, type WallSeg, type XY, type XYZ } from "./layout.ts";
 import { liftRideAxes } from "./lift-ride-axis.ts";
@@ -71,9 +71,9 @@ export interface BuiltStation {
   /** Original station identity metadata groups, separate from graph wayfinding. */
   identityBoards: THREE.Object3D[];
   levelGroups: Map<string, THREE.Group>;
-  /** See StationScene: the moving tread nearest a renderer-space point. */
-  escalatorTread(near: THREE.Vector3): THREE.Vector3 | null;
-  /** See StationScene: stop the step bands while a guided rider is paused. */
+  /** See MovingSteps: the moving tread nearest a renderer-space point. */
+  escalatorStep(near: THREE.Vector3): MovingStep | null;
+  /** See MovingSteps: stop the step bands while a guided rider is paused. */
   holdEscalators(held: boolean): void;
   update(dt: number, t: number): void;
   /**
@@ -2012,8 +2012,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
   const stepPhase = (speed: number, stepLen: number, t: number) => freezeStepPhase ? 0 : (((t * speed) % stepLen) + stepLen) % stepLen;
   /** Treads sit this far under the run's own line. */
   const TREAD_DROP = 0.03;
-  function escalatorTread(near: THREE.Vector3): THREE.Vector3 | null {
-    let best: THREE.Vector3 | null = null, bestD = 0.6 ** 2;
+  function escalatorStep(near: THREE.Vector3): MovingStep | null {
+    let best: MovingStep | null = null, bestD = 0.6 ** 2;
     const local = root.worldToLocal(near.clone());
     for (const esc of escalators) {
       if (!esc.speed) continue;
@@ -2023,11 +2023,12 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
       const k = Math.min(Math.floor((L3 - phase) / stepLen), Math.max(0, Math.round((local.clone().sub(a).dot(along) - phase) / stepLen)));
       const tread = a.addScaledVector(along, k * stepLen + phase);
       const d = tread.distanceToSquared(local);
-      if (d < bestD) { bestD = d; best = tread; }
+      if (d < bestD) { bestD = d; best = { top: tread, velocity: along.multiplyScalar(esc.speed).setY(0) }; }
     }
     if (!best) return null;
-    best.y -= TREAD_DROP;
-    return root.localToWorld(best);
+    best.top.y -= TREAD_DROP;
+    root.localToWorld(best.top);
+    return best;
   }
   function writeSteps(esc: BuiltStation["escalators"][number], t: number, offset = 0) {
     const { lo, hi, yaw, count, L3, stepLen, scale = tmpS } = stepBand(esc);
@@ -2147,7 +2148,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     identityBoards,
     mountWayfindingSigns,
     levelGroups,
-    escalatorTread,
+    escalatorStep,
     holdEscalators(held) { stepsHeld = held; },
     update(dt, t) { update(dt, t); surface.update(dt, t); },
     ...(prepareSteps ? { beforeRender: prepareSteps, afterRender: restoreLevels } : {}),

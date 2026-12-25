@@ -961,6 +961,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
   }
   const b1 = ctx.previewNext ? b1HeroZone(ctx, built.levelGroups.get("toei-nwd-m1")!) : null;
+  ctx.movingSteps?.add({ stepNear: built.escalatorStep, hold: built.holdEscalators });
   let scene: StationScene = {
     root: built.root,
     ...(ctx.previewNext ? { surveyCity: async () => (await import("../scene/surveyCity.ts")).surveyCity() } : {}),
@@ -977,8 +978,6 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     startAudio: audio.startAudio,
     setAcousticZone: audio.setAcousticZone,
     audioInfo: audio.audioInfo,
-    escalatorTread: built.escalatorTread,
-    holdEscalators: built.holdEscalators,
     ...(built.approach ? { approach: built.approach } : {}),
     ...(built.beforeRender ? { beforeRender: built.beforeRender } : {}),
     ...(built.afterRender ? { afterRender: built.afterRender } : {}),
