@@ -23,8 +23,8 @@
    "id": "plaza-n",
    "floorId": "street",
    "position": {
-    "x": -113.39,
-    "y": 128.47,
+    "x": -119.61,
+    "y": 130.37,
     "z": 3.4
    },
    "kind": "junction",
@@ -40,8 +40,8 @@
    "id": "plaza-s",
    "floorId": "street",
    "position": {
-    "x": -171.9,
-    "y": -62.89,
+    "x": -178.11,
+    "y": -60.99,
     "z": 3.4
    },
    "kind": "junction",
@@ -1567,7 +1567,7 @@
    "to": "plaza-n",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 89.7,
+   "lengthM": 89.93,
    "geometry": [
     {
      "x": -139.62,
@@ -1575,8 +1575,8 @@
      "z": 3.4
     },
     {
-     "x": -113.39,
-     "y": 128.47,
+     "x": -119.61,
+     "y": 130.37,
      "z": 3.4
     }
    ],
@@ -1602,7 +1602,7 @@
    "to": "plaza-s",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 110.4,
+   "lengthM": 110.59,
    "geometry": [
     {
      "x": -139.62,
@@ -1610,8 +1610,8 @@
      "z": 3.4
     },
     {
-     "x": -171.9,
-     "y": -62.89,
+     "x": -178.11,
+     "y": -60.99,
      "z": 3.4
     }
    ],
@@ -1742,11 +1742,11 @@
    "to": "marunouchi-north",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 27.99,
+   "lengthM": 34.5,
    "geometry": [
     {
-     "x": -113.39,
-     "y": 128.47,
+     "x": -119.61,
+     "y": 130.37,
      "z": 3.4
     },
     {
@@ -1882,11 +1882,11 @@
    "to": "marunouchi-south",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 28,
+   "lengthM": 34.5,
    "geometry": [
     {
-     "x": -171.9,
-     "y": -62.89,
+     "x": -178.11,
+     "y": -60.99,
      "z": 3.4
     },
     {

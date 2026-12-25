@@ -62,8 +62,8 @@ const directory = {
 const k = contract({ axisDeg: AXIS_DEG, checked: TODAY, notes: "gteki-tokyo-notes", outline: "plateau-chuo-bldg-2025", surveyed: { floors: ["b1"], source: "plateau-chuo-ubld-2025" } });
 const { nodes, edges, ev, enu, put, link, poi, gap, authored: AUTHORED, survey: SURVEY } = k;
 put("plaza", "street", enu(-146, 0, FLOOR), "junction", "outside");
-// Stay outside the canopy walls until level with each entrance.
-for (const d of DOMES) put(d.id === "north" ? "plaza-n" : "plaza-s", "street", enu(-146, d.z, FLOOR), "junction", "outside");
+// Pass west of the benches and canopy walls before turning toward each entrance.
+for (const d of DOMES) put(d.id === "north" ? "plaza-n" : "plaza-s", "street", enu(-152.5, d.z, FLOOR), "junction", "outside");
 put("marunouchi-central", "street", enu(-118, 0, FLOOR), "exit", "boundary"); put("yaesu-central", "street", enu(155, 0, FLOOR), "exit", "boundary");
 for (const d of DOMES) { put(`marunouchi-${d.id}`, "street", enu(-118, d.z, FLOOR), "exit", "boundary"); put(`dome-${d.id}`, "street", enu(d.x, d.z, FLOOR)); }
 for (const g of GATES) {
