@@ -135,12 +135,15 @@ for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in p
   expect(diag.pageErrors).toEqual([]);
 });
 
-test("rail ride demo around the four stations @phone", async ({ page }, testInfo) => {
+for (const [round, stops] of [
+  ["one way", ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"]],
+  ["the other way", ["tokyo", "shinjuku", "shibuya", "ikebukuro", "tokyo"]],
+] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
   test.setTimeout(420_000);
-  const diag = watch(page), stops = ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"];
+  const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
   await openStation(page, "tokyo");
   const legs = [];
-  for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `four-${i}-${from}`, from, stops[i + 1]!));
-  save(testInfo, "rail-ride-four.json", { project: testInfo.project.name, legs, diag });
+  for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!));
+  save(testInfo, `rail-ride-${tag}.json`, { project: testInfo.project.name, legs, diag });
   expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
 });

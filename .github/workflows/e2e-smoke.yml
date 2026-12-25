@@ -155,13 +155,13 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      - name: Search & route from the walk view (desktop + phone)
+      - name: Search & route from the walk view, and the ticket gate notice (desktop + phone)
         if: matrix.group == 'ikebukuro-overview' && !cancelled()
         timeout-minutes: 15
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
 
       # Four round trips exceeded 12 min on one runner after #2286.
       # Split by test like cold open, retaining one WebGL worker per runner.
@@ -191,6 +191,16 @@ jobs:
           RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone-2' && 'phone-chromium' || 'desktop-chromium' }}
           RIDE_FACE: ${{ matrix.group == 'ikebukuro-central-phone-2' && '6' || '1' }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off
+
+      # Eight of the twelve rides, one round each way, on the two shortest Ikebukuro runners.
+      - name: Ride around the four stations
+        if: (matrix.group == 'ikebukuro-central-desktop-2' || matrix.group == 'ikebukuro-central-phone') && !cancelled()
+        timeout-minutes: 16
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone' && 'phone-chromium' || 'desktop-chromium' }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations" --trace=off
 
       - name: Upload Ikebukuro evidence
         if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()

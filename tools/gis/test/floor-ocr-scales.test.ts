@@ -75,12 +75,27 @@ it('finds every label once per scale, at its place on the original plan', async 
 }, 60_000);
 
 it('interpolates between the pixels of the plan', async () => {
-  const { calls, readText } = reader([{ text: 'A', box: [0, 0, 8, 8] }]);
-  await readScales(draw(16, 8, [{ text: 'A', box: [0, 0, 8, 8] }]), readText);
-  const { plan, regions } = calls[1];
-  expect([plan.width, plan.height, regions]).toEqual([32, 16, [[0, 0, 32, 16]]]);
-  // Red, green and blue of the row through the edge between black and white. Catmull-Rom gives 0.203 and 0.797 beside it.
-  expect([14, 15, 16, 17].map(x => [...plan.data.subarray(4 * (32 * 8 + x), 4 * (32 * 8 + x) + 3)])).toEqual([0, 52, 203, 255].map(value => [value, value, value]));
+  const labels: Print[] = [{ text: 'A', box: [0, 0, 8, 8] }], { calls, readText } = reader(labels);
+  await readScales(draw(16, 16, labels), readText);
+  expect(calls).toHaveLength(3);
+  for (const [i, scale] of [2, 3].entries()) {
+    const { plan, regions } = calls[i + 1], size = 16 * scale, edge = 8 * scale;
+    expect([plan.width, plan.height, regions]).toEqual([size, size, [[0, 0, size, size]]]);
+    const along = Array.from({ length: size }, (_, at) => at), middle = edge / 2;
+    // From the black mark to the white paper, over its right and its lower edge. Any smooth kernel will do.
+    for (const places of [along.map(x => [x, middle]), along.map(y => [middle, y])]) {
+      const colours = places.map(([x, y]) => [...plan.data.subarray(4 * (size * y + x), 4 * (size * y + x) + 3)]);
+      expect(colours).toEqual(colours.map(([red]) => [red, red, red]));
+      const shades = colours.map(([red]) => red), near = shades.slice(edge - scale, edge + scale);
+      expect(Math.max(...shades.slice(0, edge - 2 * scale))).toBeLessThan(32);
+      expect(Math.min(...shades.slice(edge + 2 * scale))).toBeGreaterThan(223);
+      expect(near).toEqual(near.toSorted((a, b) => a - b));
+      expect(shades[edge - 1]).toBeLessThan(128);
+      expect(shades[edge]).toBeGreaterThan(127);
+      // Repeated pixels would jump from 0 to 255 at once.
+      expect(Math.max(...shades.slice(1).map((shade, at) => Math.abs(shade - shades[at])))).toBeLessThan(192);
+    }
+  }
 });
 
 it('covers a line that ends inside a pixel, and stays on the plan', async () => {

@@ -398,6 +398,13 @@ describe("first-screen HUD", () => {
     expect($(store, ".hud-label").dataset.short).toBe(storeShort);
   });
 
+  it("offers the ride in a station opened straight into the overview", async () => {
+    const { app, root, entries, explorer } = mount("/?open=search&station=ikebukuro", null);
+    explorer.currentMode = "overview";
+    await app.openStation(entries[1]!, null, null, false);
+    expect($<HTMLButtonElement>(root, ".hud .rail-launch").hidden).toBe(false);
+  });
+
   it("returns from the preview layer to the verified landing", () => {
     const { root } = mount("/?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro", "en");
     const preview = $<HTMLAnchorElement>(root, "a.layer-preview");

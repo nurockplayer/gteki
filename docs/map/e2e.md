@@ -54,7 +54,7 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 12-wayfinding-cues — wayfinding cues (signs, junctions, fences) along guided legs, sampled.
 - 13-follow-camera — follow-camera acceptance (#49, #70, #94, #136 lens trial).
 - 13-ikebukuro-vantage-shots — vantage shots of gates, rails and street exits (#94, #181).
-- 14-rail-ride — #240 JR Saikyo ride demo, Ikebukuro to Shinjuku and back, from the Ride train button.
+- 14-rail-ride — JR ride demo from the Ride train button: Ikebukuro to Shinjuku and back (#240), from a Central 2 platform, and around the four stations in both directions. CI runs the four-station rounds on `ikebukuro-central-desktop-2` and `ikebukuro-central-phone`, and the platform rides on `ikebukuro-central-desktop-3` and `ikebukuro-central-phone-2`.
 - 15-credit-bar — the persistent credit line (#187) at 375 px in English and Japanese.
 - 16-webkit-gpu-repro — minimal repro for the WebKit GPU-process spike, idle 20 s, phone-webkit.
 - 17-shinjuku-sign-read — Shinjuku hanging-sign readability on the phone tier after the atlas was halved (#276, #279).
