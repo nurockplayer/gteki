@@ -141,13 +141,18 @@ async function reconstruct(data: Plan, settings: Awaited<ReturnType<typeof place
   return { spaces, collisions, stats, spans, features, bytes, model: {file:'shops.glb', sha256:digest(bytes), bytes:bytes.length} };
 }
 
-export async function floorShops(manifest: string, report: string, spec: string, viewer = false) {
-  const inputs = await readInputs(manifest);
+export async function buildShops(inputs: Awaited<ReturnType<typeof readInputs>>, report: string, spec: string) {
   const data = await entranceCandidates(inputs, report);
   const settings = await placement(spec, data);
   const names = new Map(inputs.shops.map(({recordIndex, shop}) => [recordIndex, shop.name_ja]));
   const { bytes, ...built } = await reconstruct(data, settings, names);
   const result = { ...data, format:'floor-shops/1', ...settings, ...built };
+  return { result, bytes };
+}
+
+export async function floorShops(manifest: string, report: string, spec: string, viewer = false) {
+  const inputs = await readInputs(manifest);
+  const { result, bytes } = await buildShops(inputs, report, spec);
   const store = ensurePrivateStore(), parent = join(store, 'out', 'floor-shops');
   await mkdir(parent, { recursive: true });
   await assertPathWithinStore(store, parent);
@@ -157,8 +162,8 @@ export async function floorShops(manifest: string, report: string, spec: string,
     await writeFile(join(output, 'shops.glb'), bytes);
     if (viewer) await writeFile(join(output, 'index.html'), await inspectionPage(result, bytes));
   }
-  return { output, floorId:data.floorId, mode:settings.mode, shops:built.spaces.length, entrances:data.entrances.length,
-    review:data.regions.filter(r => r.classification.kind === 'review').length, model:built.model, viewer:!!bytes && viewer, ...MARKERS };
+  return { output, floorId:result.floorId, mode:result.mode, shops:result.spaces.length, entrances:result.entrances.length,
+    review:result.regions.filter(r => r.classification.kind === 'review').length, model:result.model, viewer:!!bytes && viewer, ...MARKERS };
 }
 
 async function inspectionPage(result: object, bytes: Buffer) {

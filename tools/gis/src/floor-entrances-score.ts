@@ -61,9 +61,7 @@ function exact(value:unknown,rules:Record<string,Rule>,name:string) {
   requireOnly(value as object,rules,name+'.','entrance-truth.json');
 }
 
-export async function floorEntrancesScore(manifest:string,truthPath:string,reportPath:string,savedPath?:string) {
-  const inputs = await readInputs(manifest), {floorId,plan,manifestSha256} = inputs;
-  const {value,sha256:truthSha256} = await readFileJson(truthPath,'entrance-truth.json');
+export function readEntranceTruth({floorId,plan,manifestSha256}: Awaited<ReturnType<typeof readInputs>>, value: unknown) {
   const truth = value as {status:string;edition:string;entrances:Mark[]};
   const same = (v:unknown):Rule => ['the expected binding or declaration', x => isDeepStrictEqual(v,x)];
   exact(value,{format:same('floor-entrances-truth/1'),floorId:same(floorId),planSha256:same(plan.sha256),manifestSha256:same(manifestSha256),
@@ -81,6 +79,14 @@ export async function floorEntrancesScore(manifest:string,truthPath:string,repor
     segments.add(key);
   }
   requireNoFolder([truth.edition,marks,plan.credit,plan.source,plan.license],'Truth or credits');
+  return truth;
+}
+
+export async function floorEntrancesScore(manifest:string,truthPath:string,reportPath:string,savedPath?:string) {
+  const inputs = await readInputs(manifest), {floorId,plan,manifestSha256} = inputs;
+  const {value,sha256:truthSha256} = await readFileJson(truthPath,'entrance-truth.json');
+  const truth = readEntranceTruth(inputs,value);
+  const marks = truth.entrances;
   const run = await entranceCandidates(inputs,reportPath);
   const saved = savedPath ? await readFileJson(savedPath,'entrances.json') : null;
   if (saved && !isDeepStrictEqual(saved.value,run)) throw Error('entrances.json differs from this run');
