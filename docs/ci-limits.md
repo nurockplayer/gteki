@@ -1,12 +1,13 @@
 # CI and review limits
 
-What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Last checked 2026-10-22; browser jobs updated 2026-12-24 JST.
+What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Review-bot limits last checked 2026-10-22; browser jobs updated 2026-12-24 JST; required checks and merge rules read from GitHub 2026-12-25 JST.
 
 ## Rules for every PR
 
 - **At most 100 changed files per PR** (Owner rule, #6). CodeRabbit skips anything larger, so split big work into stacked PRs. Check before opening or pushing: `git diff --name-only origin/main...HEAD | wc -l`. #61 is grandfathered.
 - **Push once, when the PR is ready.** Each push to an open PR costs a CodeRabbit review event (see below). Squash local fix-ups into one push.
-- **Required checks on `main`:** `test` and `root-test`. Branch protection is not strict, so a PR does not have to be up to date with `main`; the merge lead test-merges on current `main` instead.
+- **Run `pnpm prepush` before pushing.** In a few seconds it finds a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
+- **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Branch protection is strict: a PR must be up to date with `main` to merge.
 - **Merge with `gh pr merge N --merge --match-head-commit <sha>`**, so an unreviewed push cannot slip in.
 
 ## GitHub checks
@@ -14,8 +15,8 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
 | `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
-| `root-test` | `root-test.yml` | every PR; push to `main` | 20 min | yes | frozen install, workspace typecheck, default vitest (`*.heavy.test.ts` excluded) |
-| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | no | see "Which browser jobs run" |
+| `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest (`*.heavy.test.ts` excluded) |
+| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
 | `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
@@ -26,7 +27,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
   - Under `CI=1` the desktop project uses 960×600, which puts the explorer on its low-quality path, and records no video.
   - Guided walks run flow-only (`GTEKI_GUIDE_FLOW_ONLY=1`): no screenshots or image statistics inside the walk loop (#118). Screenshots under SwiftShader time out at 15 s.
   - Arrival, distance and visual checks belong to GPU runs (local Brave/WebKit), not CI.
-  - It becomes a required check after a week without flakes from the #118 merge (#76, check about 2026-10-29).
+  - Its result reaches the PR as the required status `e2e-full`.
 
 ## Which browser jobs run
 
