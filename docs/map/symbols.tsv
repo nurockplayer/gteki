@@ -1121,6 +1121,7 @@ kindOf	function	apps/web/src/grand/store.ts
 label	const	apps/web/src/grand/store.ts
 outline	function	apps/web/src/grand/store.ts
 planFloor	function	apps/web/src/grand/store.ts
+roofView	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts

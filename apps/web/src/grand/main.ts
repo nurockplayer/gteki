@@ -19,7 +19,9 @@ import "./grand.css";
 const q = new URLSearchParams(location.search), app = document.getElementById("app")!, coarse = matchMedia("(pointer: coarse)").matches, low = q.get("q") ? q.get("q") === "low" : coarse;
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", html = "", parent: HTMLElement = app) => { const e = document.createElement(tag); if (cls) e.className = cls; e.innerHTML = html; parent.append(e); return e; };
 const boot = el("section", "boot", `<h1>新宿駅</h1><p>月台、改札、13 間百貨<br>搭電車到池袋和東京</p><div></div>`), progress = (p: number) => { (boot.querySelector("div") as HTMLElement).style.setProperty("--p", `${p * 100}%`); return new Promise(r => setTimeout(r, 0)); };
-const where = el("div", "where"), openButton = el("button", "open", "地圖・搭車"), prompts = el("div", "prompt"), toast = el("div", "toast"), trip = el("div", "trip"), stick = el("div", "stick"), fade = el("div", "fade"), panel = el("aside", "panel");
+const hud = el("div", "hud"), where = el("div", "where", "", hud);
+const openButton = el("button", "open", "地圖・搭車", hud), toast = el("div", "toast", "", hud);
+const prompts = el("div", "prompt"), trip = el("div", "trip"), stick = el("div", "stick"), fade = el("div", "fade"), panel = el("aside", "panel");
 toast.setAttribute("role", "status"); if (q.has("bare")) app.classList.add("bare");
 
 const stage = new Stage(app, low), camera = stage.camera, me: Spot & { yaw: number; pitch: number } = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 }, feet = new THREE.Vector3();
@@ -126,10 +128,12 @@ async function goStore(id: string, level: string | number, by: "lift" | "up" | "
   let it: Interior;
   await swap(`${storeName(id)}　${row.level}`, () => {
     it = m.buildFloor(id, index, low);
+    // Leave the shared city buffers outside the disposable shop geometry.
+    const root = it.plan.roof ? new THREE.Group().add(it.group, m.roofView(id, city)) : it.group;
     let turning = false;
     const out = () => leaveStore(id, row.level);
     return {
-      id: `store:${id}:${index}`, root: it.group, nav: it.plan.nav, frame: FLAT, mood: () => it.plan.roof ? "roof" : "floor",
+      id: `store:${id}:${index}`, root, nav: it.plan.nav, frame: FLAT, mood: () => it.plan.roof ? "roof" : "floor",
       name: () => [row.level, storeName(id), m.label(row)],
       tick(dt) { it.update(dt); if (turning || busy) return; if (me.y > 2.9 && it.plan.above !== undefined) { turning = true; void goStore(id, it.plan.above, "up"); } else if (me.y < -2.9 && it.plan.below !== undefined) { turning = true; void goStore(id, it.plan.below, "down"); } },
       options() { const list: Option[] = [], near = (x: number, z: number, r: number) => Math.hypot(me.x - x, me.z - z) < r; if (me.x < it.lift[0] + 0.2 && me.x > it.lift[0] - 3 && Math.abs(me.z - it.lift[1]) < 4.4) list.push({ label: "搭電梯選樓層", run: () => showPanel("floors") }); if (it.plan.exit && near(it.plan.exit.x, it.plan.exit.z, 2.4)) list.push({ label: "走出百貨", run: out }); return list; },
@@ -204,7 +208,7 @@ async function showPanel(t: Tab = tab) {
   } else if (tab === "stores") {
     const m = await import("./store.ts"), find = el("input", "find", "", list); find.placeholder = "找店名，例如 紀伊國屋"; find.setAttribute("aria-label", "搜尋店名"); const out = el("div", "", "", list);
     const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${new Set(f.flatMap(r => r.tenants.map(t => t.ja))).size} 個店名${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true, d.face)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
-    find.oninput = () => { const s = find.value.trim().toLowerCase(); if (!s) return all(); out.innerHTML = ""; let n = 0; for (const id of m.storeIds) m.floorsOf(id).forEach((f, i) => { for (const t of f.tenants) if (n < 40 && `${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) { n++; row(out, t.ja, `${storeName(id)} ${f.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true); })]]); } }); if (!n) el("p", "note", "找不到這個店名。", out); }; all();
+    find.oninput = () => { const s = find.value.trim().toLowerCase(); if (!s) return all(); out.innerHTML = ""; let n = 0; for (const id of m.storeIds) m.floorsOf(id).forEach((f, i) => { for (const t of f.tenants) if (n < 40 && `${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) { n++; row(out, t.ja, `${storeName(id)} ${f.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face); })]]); } }); if (!n) el("p", "note", "找不到這個店名。", out); }; all();
   } else if (tab === "floors" && inside) {
     const m = await import("./store.ts"), { id, index } = inside.plan, rows = m.floorsOf(id); el("h3", "", storeName(id), list); rows.map((f, i) => ({ f, i })).reverse().forEach(({ f, i }) => row(list, m.label(f), f.tenants.slice(0, 4).map(t => t.ja).join("、"), i === index ? [] : [["前往", () => { tone(CHIME.arrive, 0.04); void goStore(id, i, "lift"); }]], `<i style="background:#11181e">${f.level}</i>`, i === index));
     const floor = rows[index]!;
@@ -213,7 +217,7 @@ async function showPanel(t: Tab = tab) {
       // Several names can share a booth and a single tenant can span many booths.
       for (const tenant of floor.tenants) {
         const b = inside.plan.booths.find(b => b.names.includes(tenant));
-        row(list, tenant.ja, tenant.category ?? "", b ? [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]] : []);
+        row(list, tenant.ja, tenant.category ?? "", b ? [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face)]] : []);
       }
     }
     row(list, "離開百貨", `回到街上${entranceNote(id)}`, [["離開", () => leaveStore(id)]]);

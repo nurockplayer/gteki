@@ -35,6 +35,25 @@ describe("store floors", () => {
     expect(planFloor(id, 10).above).toBeUndefined();
   });
 
+  it("gives each named rooftop garden, golf school and barbecue area its own walkable destination", () => {
+    let gardens = 0, destinations = 0;
+    for (const id of storeIds) floorsOf(id).forEach((row, index) => {
+      if (row.category !== "rooftop") return;
+      gardens++;
+      const p = planFloor(id, index), [x, z] = p.core;
+      for (const t of row.tenants) {
+        const stop = p.booths.find(b => b.names.includes(t));
+        expect(stop, t.ja).toBeDefined();
+        const goal = { x: stop!.stand.x, y: 0, z: stop!.stand.z };
+        expect(p.nav.clear(goal.x, goal.z, 0), t.ja).toBe(true);
+        expect(p.nav.route(O, { x: x - 6.5, y: 0, z }, goal), t.ja).not.toBeNull();
+        destinations++;
+      }
+    });
+    expect(gardens).toBe(7);
+    expect(destinations).toBe(5);
+  });
+
   it("rounds the end of the lift bank on the way to the Takashimaya food hall", () => {
     const p = planFloor("takashimaya-shinjuku", 0);
     const here = { x: p.core[0] - 6.5, y: 0, z: p.core[1] }, { x, z } = p.booths[40]!.stand;

@@ -167,7 +167,7 @@ const STORE_LOOK: Record<string, Look> = {
 };
 const code = (id: string) => id.slice(5, 13);
 
-export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D }
+export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D; fromRoof(id: string): THREE.Group }
 export function cityBlocks(): Block[] {
   return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
 }
@@ -226,7 +226,8 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       }
     });
   }
-  root.add(faces.mesh());
+  const facades = faces.mesh();
+  root.add(facades);
 
   // Ground and roads.
   const stone = new THREE.Mesh(flat(GROUND, holes, 0), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
@@ -400,7 +401,17 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
     fleet.instanceMatrix.needsUpdate = true;
   };
   update(0);
-  return { group: root, update, blocks, screen };
+  // Reuse the street meshes and GPU buffers. A roof sits just above its own highest point,
+  // including the penthouse where the measured roof height excludes it.
+  function fromRoof(id: string) {
+    const view = new THREE.Group();
+    view.add(facades.clone(), stone.clone(), road.clone());
+    let top = 0;
+    for (const face of shells.get(id)!.surfaces) for (const p of face.rings[0]!) top = Math.max(top, p[2]!);
+    view.position.y = -top - 0.04;
+    return view;
+  }
+  return { group: root, update, blocks, screen, fromRoof };
 }
 
 /** What shows through the doors: a lit hall in perspective, with counters and passers-by. */
