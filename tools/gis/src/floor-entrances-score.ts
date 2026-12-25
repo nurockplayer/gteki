@@ -126,8 +126,8 @@ svg g path:target{stroke:#bb0750;stroke-width:9;stroke-dasharray:none}summary,la
 <section><table><tr><th>端點容差</th><th>配對</th><th>漏檢</th><th>多檢</th><th>精確率</th><th>召回率</th><th>F1</th><th>平均中心偏差</th><th>平均寬度誤差</th></tr>
 ${s.scores.map(r=>row([r.tolerancePx+' px',r.tp,r.fn,r.fp,pct(r.precision),pct(r.recall),pct(r.f1),px(r.meanCenterPx),px(r.meanWidthErrorPx)])).join('')}</table>
 <small>每個容差獨立一對一配對。誤差以配對成功的入口計算，單位 px。分母為零時顯示「—」。</small></section>
-<section><label style="color:#007564"><input type="checkbox" id="truth" checked> 標註實線</label>　
-<label style="color:#b84909"><input type="checkbox" id="found" checked> 候選虛線</label>　<small>灰色為偵測區域。點選下方編號可標紅定位。</small>
+<section><input type="checkbox" id="truth" checked><label for="truth" style="color:#007564">標註實線</label>　
+<input type="checkbox" id="found" checked><label for="found" style="color:#b84909">候選虛線</label>　<small>灰色為偵測區域。點選下方編號可標紅定位。</small>
 <svg viewBox="0 0 ${s.plan.width} ${s.plan.height}" role="img" aria-label="店舖入口比對圖">
 ${regions.map(r=>'<path fill="#ecf1f4" fill-rule="evenodd" stroke="#a8b9c6" d="'+[r.outer,...r.holes].map(ring=>'M'+ring.join(' ')+'Z').join('')+'"/>').join('')}
 <g class="t" stroke="#008574">${layer(s.marks,'t')}</g><g class="c" stroke="#fa7f19">${layer(s.candidates,'c')}</g></svg></section>

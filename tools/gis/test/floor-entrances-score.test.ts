@@ -8,6 +8,7 @@ import { PNG } from 'pngjs';
 import { expect, it, vi } from 'vitest';
 import { digest } from '../src/floor-ocr.js';
 import { MARKERS } from '../src/floor-ocr-score.js';
+import { floorEntrances } from '../src/floor-entrances.js';
 import { floorEntrancesScore, scoreOpenings } from '../src/floor-entrances-score.js';
 
 const mark = (id:string,x:number,y:number,end:number) => ({id,a:[x,y],b:[end,y]});
@@ -63,6 +64,10 @@ it('accepts only complete bound annotations, separates controls and checks saved
     expect(json).toMatchObject({...MARKERS,status:'final',truthSha256:digest(Buffer.from(JSON.stringify(truth)))});
     expect(json.scores[0]).toMatchObject({tp:0,fp:0,fn:1,missed:['A']});
     expect(await readFile(join(output,'score.html'),'utf8')).not.toContain('<img onerror=bad>');
+    const run = await floorEntrances(paths[0],paths[2]);
+    const saved = join(run.output,'entrances.json');
+    const verified = await floorEntrancesScore(...paths,saved);
+    expect(JSON.parse(await readFile(join(verified.output,'score.json'),'utf8'))).toEqual({...json,candidatesSha256:digest(await readFile(saved))});
     await expect(floorEntrancesScore(...paths,paths[2])).rejects.toThrow(/entrances.json/);
     await writeFile(paths[1],JSON.stringify({...truth,status:'control',attested:{blind:false,complete:true},entrances:[]}));
     expect((await floorEntrancesScore(...paths)).status).toBe('control');
