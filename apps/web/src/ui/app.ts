@@ -18,7 +18,7 @@ import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
-import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
+import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, rideCuts, watchedDistance, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
 import { HOURS_STALE_DAYS, hoursStale, printedHours } from "../hours.ts";
 import { loadHolidays, openNow } from "../openNow.ts";
@@ -3824,7 +3824,7 @@ export class App {
         if (distance >= this.escalatorSpan.toS - 0.001) { end = b; break; }
       }
       const floor = floorDisplayName(this.s.loaded?.bundle.floors.find((f) => f.id === end?.floorId), this.s.lang).replace(/GL[–-]B1 landing/g, "B1");
-      const suffix = this.escalatorSpan.maxMps ? escalatorEtaSuffix((this.escalatorSpan.toS - this.guideS) / this.escalatorSpan.maxMps) : "";
+      const suffix = this.escalatorSpan.maxMps ? escalatorEtaSuffix(watchedDistance(this.guideS, this.escalatorSpan.toS, rideCuts(this.escalatorSpans)) / this.escalatorSpan.maxMps) : "";
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
@@ -4053,7 +4053,7 @@ export class App {
       if (changed) { this.explorer.setRouteQuiet(!!span); this.updateGuideHud(); }
       else if (span) {
         const card = this.ui.hud.querySelector<HTMLElement>(".hud-instruction");
-        const suffix = span.maxMps ? escalatorEtaSuffix((span.toS - p.s) / span.maxMps) : "";
+        const suffix = span.maxMps ? escalatorEtaSuffix(watchedDistance(p.s, span.toS, rideCuts(this.escalatorSpans)) / span.maxMps) : "";
         if (card) card.textContent = (card.textContent ?? "").replace(/(?: · ~\d+ s)?$/, suffix);
       }
     }

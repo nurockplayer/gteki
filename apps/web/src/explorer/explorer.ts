@@ -35,7 +35,7 @@ import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
-import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
+import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, rideCuts, type GuideTierId, type PaceSpan, type RideCut } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
 import type { PostFx, PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
@@ -568,7 +568,7 @@ export class Explorer {
   private firstPerson = false;
   private mode: ExplorerMode = "overview";
   private moving = false;
-  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
+  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; cuts?: readonly RideCut[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   /** Near-clip planes of the scene's handrail materials while the opening shot holds. */
@@ -4055,7 +4055,7 @@ export class Explorer {
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: rideCuts(paceSpans), routeNodes, modeledEndDestination };
     // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -5120,6 +5120,22 @@ export class Explorer {
     return sealed;
   }
 
+  /** Lay the view as it is now over the canvas and fade it out, so a jump in place reads as a film dissolve. */
+  private dissolveFromLastView(): void {
+    // Rendered and copied in one task: WebGL's drawing buffer is not preserved between frames.
+    this.render(0);
+    const source = this.renderer.domElement;
+    const still = document.createElement("canvas");
+    still.className = "ride-dissolve";
+    still.setAttribute("aria-hidden", "true");
+    still.width = source.width;
+    still.height = source.height;
+    still.getContext("2d")!.drawImage(source, 0, 0);
+    still.addEventListener("animationend", () => still.remove());
+    this.host.querySelector(".ride-dissolve")?.remove();
+    source.after(still);
+  }
+
   private stepGuide(dt: number): void {
     const g = this.guide;
     if (!g) return;
@@ -5150,7 +5166,14 @@ export class Explorer {
     const riding = this.catRidingEscalator();
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
+    const before = g.s;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
+    const cut = g.cuts?.find(({ fromS, toS }) => before < fromS && g.s >= fromS && !(g.stops[0] && g.stops[0].s <= toS));
+    if (cut && stopped === null) {
+      this.dissolveFromLastView();
+      g.s += cut.toS - cut.fromS;
+      this.teleported = true;
+    }
     if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);

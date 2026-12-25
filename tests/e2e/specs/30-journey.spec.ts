@@ -375,6 +375,8 @@ test("guided walk @phone", async ({ page }, info) => {
     const { cum, steps } = (window as any).__gteki.scanProbe().explorer.guide;
     return (cum[steps.indexOf(step, 1) - 1] + cum[steps.lastIndexOf(step)]) / 2;
   }, firstEscalatorStep);
+  // The guide dissolves over the middle of a long ride; no frame shows that stretch, so it is not a sampling gap.
+  const rideCuts = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.guide.cuts as { fromS: number; toS: number }[]);
   let sampledEscalator = false;
   const sample = async (arrival: boolean, simMs: number) => {
     let phaseStart = Date.now();
@@ -625,7 +627,11 @@ test("guided walk @phone", async ({ page }, info) => {
   const j5Samples = [...extraJ5, ...samples.filter(s => !s.arrival).map(({ index, simT, s, voidRatio, nearBlack, nearClip, sceneQuery }) => ({ index, simT, s, voidRatio, nearBlack, nearClip, sceneQuery }))].sort((a, b) => a.simT - b.simT);
   const j5Coverage = {
     sampleCount: j5Samples.length,
-    maxGapM: j5Samples.reduce((max, sample, i) => Math.max(max, sample.s - (j5Samples[i - 1]?.s ?? 0)), 0),
+    maxGapM: j5Samples.reduce((max, sample, i) => {
+      const from = j5Samples[i - 1]?.s ?? 0;
+      const cut = rideCuts.filter(c => from < c.fromS + 1e-6 && sample.s >= c.toS).reduce((sum, c) => sum + c.toS - c.fromS, 0);
+      return Math.max(max, sample.s - from - cut);
+    }, 0),
     samples: j5Samples,
   };
   const summary: Record<string, any> = {}, unknown: string[] = [];
