@@ -83,15 +83,15 @@ jobs:
       - name: Ikebukuro signage drift (#1009)
         run: bash stations/ikebukuro/pipeline/fetch_sources.sh && python3 -I stations/ikebukuro/pipeline/extract_plateau_ubld.py data-cache/ikebukuro/53394576_ubld_6697_op.gml stations/ikebukuro/build/ubld_enu.json && python3 -I stations/ikebukuro/pipeline/build_signage.py --check
 
-  # One suite took 13-20 min on the hosted runner. The account runs 20 jobs at once, so two halves, not more.
+  # One suite took 13-20 min on the hosted runner, and a slow runner took 11 min over one half of it.
   unit:
-    name: unit (${{ matrix.shard }}/2)
+    name: unit (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -123,7 +123,7 @@ jobs:
         run: bash stations/ikebukuro/pipeline/fetch_sources.sh && python3 -I stations/ikebukuro/pipeline/extract_plateau_ubld.py data-cache/ikebukuro/53394576_ubld_6697_op.gml stations/ikebukuro/build/ubld_enu.json
 
       # Default suites only; two workers fit the runner.
-      - run: pnpm vitest run --maxWorkers=2 --shard=${{ matrix.shard }}/2
+      - run: pnpm vitest run --maxWorkers=2 --shard=${{ matrix.shard }}/3
 
   # The required check. `always()`, because GitHub counts a skipped required check as passed.
   root-test:
