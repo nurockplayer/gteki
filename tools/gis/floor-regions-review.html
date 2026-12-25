@@ -51,6 +51,9 @@ svg { position:absolute; inset:0; height:100% }
 path,rect { stroke:var(--ink); stroke-width:2; vector-effect:non-scaling-stroke; cursor:pointer; fill:var(--ink); fill-opacity:.065 }
 rect { stroke-dasharray:5 3; fill-opacity:.12 }
 .active { stroke:#024fde; stroke-width:3; fill:#126bff; fill-opacity:.15 }
+.opening { cursor:pointer; fill:#ffcb36; stroke:#693700; stroke-width:2; stroke-dasharray:none; fill-opacity:1; rx:3px }
+.opening:hover,.opening.focus { stroke:#003f9f; stroke-width:3; fill:#fff083 }
+#info .gap { border-left:4px solid #eaa820; padding-left:9px; font-size:.92rem; margin:10px 0 }
 path:hover,rect:hover { stroke:#122c91; stroke-width:3 }
 small,#count,footer { color:#546874; font-size:.88rem }
 #items { overflow:auto; max-height:36vh; margin-top:12px }
@@ -70,9 +73,9 @@ code { font-size:.87rem }
 <section>
 <div class="files">
 <label>原始樓層圖 <input id="png" type="file" accept="image/png"></label>
-<label>區域候選或分類 <input id="json" type="file" accept=".json,application/json"></label>
+<label>店界、分類或入口 <input id="json" type="file" accept=".json,application/json"></label>
 </div>
-<p id="status" role="status">選取同一張樓層圖的 PNG 與 region-classes.json 或 region-candidates.json。</p>
+<p id="status" role="status">選取同一張樓層圖的 PNG 與 entrances.json、region-classes.json 或 region-candidates.json。</p>
 </section>
 <div id="work" hidden>
 <section>
@@ -82,6 +85,7 @@ code { font-size:.87rem }
 <button id="minus" aria-label="縮小">−</button><button id="fit">符合寬度</button><button id="plus" aria-label="放大">＋</button>
 <label><input type="checkbox" checked id="areas">區域</label>
 <label><input type="checkbox" checked id="words">文字框</label>
+<label id="doorLayer" hidden><input type="checkbox" checked id="doors">入口候選</label>
 </div>
 <div id="viewport" tabindex="0" aria-label="樓層圖，可捲動"><div id="sheet"><canvas></canvas><svg xmlns="http://www.w3.org/2000/svg" aria-label="區域及文字框"></svg></div></div>
 <p><small>選取圖面或清單項目查看配對。藍色為目前選取，虛線為文字框。放大後可捲動。</small></p>
@@ -100,6 +104,8 @@ code { font-size:.87rem }
 </div>
 <details><summary>如何產生區域候選？</summary>
 <p>在專案根目錄執行下列指令。請使用允許擷取幾何的原圖，將路徑換成實際檔案位置。</p>
+<code>pnpm --dir tools/gis gis floor-entrances /path/ocr.json /path/ocr-report.json</code>
+<p>選取 entrances.json，點選黃色開口查看相鄰店舖與通道。牆線缺口可能是圖面省略，未標出也不代表封閉。請另查通行限制。</p>
 <code>pnpm --dir tools/gis gis floor-regions-classify /path/ocr.json /path/ocr-report.json</code>
 <p>選取輸出的 region-classes.json。也可核對舊版 region-candidates.json。覆蓋率指文字框落在該區域的比例。同名店、多個區域或標示跨界時，請對照原圖及名錄。</p>
 </details>
@@ -123,7 +129,8 @@ function check(value) {
   if (!value) throw Error('區域資料、識別碼或通行限制有誤，請重新產生候選檔。');
 }
 function validate(data) {
-  const classified = data.format === 'floor-regions-classes/1';
+  const hasDoors = data.format === 'floor-entrances/1';
+  const classified = hasDoors || data.format === 'floor-regions-classes/1';
   check((classified || data.format === 'floor-regions/1') && string(data.floorId) && data.geometry_status === 'UNVERIFIED'
     && data.navigation_use === 'NOT_FOR_ROUTING' && data.routable === false && digest(data.reportSha256) && digest(data.manifestSha256));
   const {width:w,height:h,usage,sha256} = data.plan;
@@ -160,7 +167,17 @@ function validate(data) {
     check(Array.isArray(l.regions) && new Set(l.regions.map(p => p.regionId)).size === l.regions.length);
     check(l.regions.every(p => fraction(p.coverage) && regions.get(p.regionId)?.lineIds.includes(l.id)));
   }
-  return {regions,lines,classified};
+  const entrances = hasDoors ? data.entrances : [];
+  check(Array.isArray(entrances));
+  for (const e of entrances) {
+    check(regions.get(e.shopId)?.classification.kind === 'shop' &&
+      regions.get(e.passageId)?.classification.reason === 'passage' &&
+      regions.get(e.passageId)?.classification.kind === 'non-shop');
+    check(Array.isArray(e.box) && e.box.length === 4 && Array.isArray(e.flanksPx) && e.flanksPx.length === 2 && e.flanksPx.every(positive));
+    const [x,y,a,b] = e.box;
+    check(positive(a) && positive(b) && within(x,w-a) && within(y,h-b) && e.widthPx === Math.max(a,b));
+  }
+  return {regions,lines,classified,hasDoors,entrances};
 }
 let version = 0, index, selected, zoom;
 const shapes = new Map();
@@ -191,6 +208,16 @@ function draw(plan) {
     shape.onclick = () => select(item,true);
     svg.append(shape);
   }
+  $('doorLayer').hidden = !index.hasDoors;
+  $('doors').checked = true;
+  for (const e of index.entrances) {
+    const rect = document.createElementNS(svg.namespaceURI,'rect');
+    ['x','y','width','height'].forEach((key,i) => rect.setAttribute(key,e.box[i]));
+    rect.classList.add('opening');
+    rect.onclick = () => select(index.regions.get(e.shopId),true);
+    svg.append(rect);
+    e.shape = rect;
+  }
   layers();
 }
 function classButtons() {
@@ -216,6 +243,10 @@ function inCategory(item) {
   return item.lineIds ? item.classification.kind === category : linked(item).some(r => r.classification.kind === category);
 }
 function layers() {
+  for (const e of index.entrances) {
+    const visible = inCategory(index.regions.get(e.shopId)) || inCategory(index.regions.get(e.passageId));
+    e.shape.style.display = $('doors').checked && visible ? '' : 'none';
+  }
   for (const [item,shape] of shapes) shape.style.display = $(item.lineIds ? 'areas':'words').checked && inCategory(item) ? '' : 'none';
 }
 function detail(item) {
@@ -228,6 +259,18 @@ function detail(item) {
     add(panel,'b',kinds.get(kind)).className = kind;
     add(panel,'p',explanation);
     if (parentId) add(add(panel,'p',''),'button','查看外圍 '+parentId).onclick = () => select(index.regions.get(parentId),true);
+    if (index.hasDoors && (kind==='shop' || item.classification.reason==='passage')) {
+      const gaps = index.entrances.filter(e => e.shopId===item.id || e.passageId===item.id);
+      if (!gaps.length) add(panel,'p','未找到有兩側牆線佐證的入口，請核對原圖。');
+      for (const e of gaps) {
+        const other = index.regions.get(kind==='shop' ? e.passageId : e.shopId);
+        const block = add(panel,'div','');
+        block.className = 'gap';
+        add(block,'strong','入口候選 · 寬 '+e.widthPx+' px');
+        add(block,'div','左上角 ('+e.box.slice(0,2).join(', ')+') · 兩側牆線 '+e.flanksPx.join(' / ')+' px');
+        add(block,'button','查看'+(kind==='shop'?'通道 ':'店舖 ')+other.id).onclick = () => select(other,true);
+      }
+    }
     add(panel,'small','原始配對狀態　');
   }
   const badge = add(panel,'b',labels.get(stateOf(item)));
@@ -259,6 +302,7 @@ function select(item,reveal) {
   const group = new Set(item ? [item,...linked(item)] : []);
   for (const [obj,shape] of shapes) shape.classList.toggle('active',group.has(obj));
   for (const row of $('items').children) row.setAttribute('aria-pressed',String(row.item === item));
+  for (const e of index.entrances) e.shape.classList.toggle('focus',group.has(index.regions.get(e.shopId)));
   detail(item);
 }
 function list(preferred) {
@@ -329,7 +373,7 @@ async function load() {
     $('work').hidden = false;
     scale(1);
     list();
-    status.textContent = '圖檔一致 · '+index.regions.size+' 個區域 · '+index.lines.size+' 行文字';
+    status.textContent = '圖檔一致 · '+index.regions.size+' 個區域 · '+index.lines.size+' 行文字'+(index.hasDoors?' · '+index.entrances.length+' 個黃色入口候選，未查證通行權限':'');
   } catch (e) {
     if (seq !== version) return;
     $('work').hidden = true;
@@ -339,7 +383,7 @@ async function load() {
 }
 $('png').onchange = $('json').onchange = load;
 $('kind').onchange = $('filter').onchange = () => list();
-$('areas').onchange = $('words').onchange = layers;
+$('doors').onchange = $('areas').onchange = $('words').onchange = layers;
 $('plus').onclick = () => scale(zoom*2);
 $('minus').onclick = () => scale(zoom/2);
 $('fit').onclick = () => scale(1);

@@ -817,6 +817,31 @@ the original scores and adds `classified.sha256`, `classified.retained` (shop an
 Compare both recall and precision. A retained region may still need review, especially without a directory.
 Never use numbers from a previously inspected plan as an independent blind estimate.
 
+### Shop entrance candidates
+
+```sh
+pnpm --dir tools/gis gis floor-entrances /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the new private `entrances.json` in [floor-regions-review.html](floor-regions-review.html).
+Select a yellow gap to inspect its shop, the facing passage and the supporting wall lengths. Use the
+entrance checkbox to compare with the original. Multiple openings may belong to one shop.
+
+This command repeats the geometry permission, source binding, region detection and classification
+steps above. The `floor-entrances/1` report retains all classified regions. Each entry of `entrances`
+has a `shopId`, a `passageId`, a gap `box` in original top-left pixel coordinates [x,y,width,height],
+an opening length `widthPx` and the two supporting wall lengths `flanksPx` in left-to-right or
+top-to-bottom order. The pixel dimensions carry no physical scale.
+
+Only straight horizontal or vertical gaps between a directory-backed shop and a labelled passage
+qualify. Both sides need aligned dark ink of equal thickness (1–16 px, RGB channels below 128),
+each at least 6 px long and at least as long as the thickness. The gap must span at least 8 px and
+twice the thickness. Every cross-section must face the same two regions, with only their fills or
+unassigned near-white paper (channels at least 245) in the gap. A shared colour boundary alone gives
+no evidence. Plans with thin breaks, diagonals, symbols across the gap, open frontages, indistinguishable
+fills or unlabelled concourses need manual checking. Missing ink can mimic a door. Neither a candidate
+nor its absence establishes access, direction, accessibility or closure. Never route through these pixels.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
