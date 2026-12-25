@@ -13,9 +13,22 @@ const TIGHT = 0.15, WIDE = 1.25, OVERLAP = 0.25;
 /** How much higher a confidence must be to count against the native reading. */
 const CLEAR = 0.15;
 
+/**
+ * What decided about a line: its only observation, more scales, more of the line than fragments show, a name of the
+ * directory, pieces that stand close, a clearly higher confidence, or nothing, so that it stays as it was read. Where
+ * several of them bear on one line, the last in this order is given.
+ */
+const REASONS = ['single', 'agreement', 'whole', 'directory', 'joined', 'confidence', 'tie'] as const;
+type Reason = typeof REASONS[number];
+
 type Reading = Line & { pass: number };
-/** One place with print: the line that stands for it, its folded text, how many passes read that text there and the pass of the line. */
-interface Place { line: Line; text: string; votes: number; pass: number; disputed: boolean }
+/** A reading and its place in the list of all of them. */
+type Listed = Reading & { index: number };
+/** The readings of all passes, the lines made of them and, for each line, why and by which readings, rivals included. */
+export interface Arbitration { readings: Reading[]; lines: Line[]; decisions: { reason: Reason; readingIndices: number[] }[] }
+
+/** One place with print: the line that stands for it, its folded text, how many passes read that text there and which, and the pass of the line. */
+interface Place { line: Line; text: string; votes: number; scales: Set<number>; pass: number; disputed: boolean; reason: Reason; evidence: Set<number> }
 
 const compare = (a: string | number, b: string | number) => a < b ? -1 : a > b ? 1 : 0;
 /** From the top, then from the left. Only equal lines are left in the order they came in. */
@@ -42,31 +55,49 @@ function fuller(line: Line, other: Line): boolean {
   return all.length > some.length && all.includes(some) && long(line) - long(other) >= long(line) * (1 - some.length / all.length) / 2;
 }
 
+type Voted = Pick<Place, 'line' | 'votes'>;
+/** What speaks for one reading of some print against another one. */
+const against = (a: Voted, b: Voted): Reason => a.votes > b.votes ? 'agreement' : a.line.confidence > b.line.confidence + CLEAR ? 'confidence' : 'tie';
+/** Adds to a place what else bears on it. */
+function weigh(place: Place, reason: Reason, evidence: Iterable<number>): void {
+  if (REASONS.indexOf(reason) > REASONS.indexOf(place.reason)) place.reason = reason;
+  for (const index of evidence) place.evidence.add(index);
+}
+
 /** The text that most passes agree on. Without a majority a cut reading gives way to a fuller one, and the first pass stays unless a later one is clearly surer. */
-function settle(readings: Reading[]): Place {
-  const surer = (best: Reading, next: Reading) => next.confidence > best.confidence + CLEAR ? next : best;
-  const spellings = [...Map.groupBy(readings, ({ text }) => fold(text))].map(([text, same]) => ({ text, votes: same.length, line: same.reduce(surer) }));
+function settle(readings: Listed[]): Place {
+  const surer = (best: Listed, next: Listed) => next.confidence > best.confidence + CLEAR ? next : best;
+  const spellings = [...Map.groupBy(readings, ({ text }) => fold(text))].map(([text, same]) => ({ text, votes: same.length, line: same.reduce(surer), same }));
   const best = spellings.reduce((a, b) => {
     if (a.votes !== b.votes) return a.votes > b.votes ? a : b;
     if (fuller(a.line, b.line) || fuller(b.line, a.line)) return fuller(a.line, b.line) ? a : b;
     return surer(a.line, b.line) === a.line ? a : b;
   });
-  return { ...best, pass: best.line.pass, disputed: spellings.some(other => other !== best && other.votes >= best.votes && !fuller(best.line, other.line)) };
+  const { text, votes, line, same } = best, others = spellings.filter(other => other !== best);
+  const place: Place = {
+    text, votes, line, pass: line.pass, scales: new Set(same.map(({ pass }) => pass)), reason: votes > 1 ? 'agreement' : 'single', evidence: new Set(readings.map(({ index }) => index)),
+    disputed: others.some(other => other.votes >= votes && !fuller(line, other.line)),
+  };
+  for (const other of others) weigh(place, other.votes === votes && fuller(line, other.line) ? 'whole' : against(best, other), []);
+  return place;
 }
 
 /** Every place once. A reading belongs to one place and a place has one reading of each pass, those that overlap most first. */
-function placesOf(passes: Line[][]): Place[] {
-  const places: Reading[][] = [];
-  passes.forEach((lines, pass) => {
-    const free = new Set(inOrder(lines).map((line): Reading => ({ ...line, pass }))), open = new Set(places);
-    const pairs = places.flatMap(place => [...free].filter(line => samePlace(place[0], line)).map(line => ({ place, line, iou: overlap(place[0].box, line.box) })));
+function placesOf(readings: Listed[]): Place[] {
+  const places: Listed[][] = [];
+  for (const lines of Map.groupBy(readings, ({ pass }) => pass).values()) {
+    const free = new Set(lines), open = new Set(places);
+    const pairs = places.flatMap(place => lines.flatMap(line => {
+      const again = place.filter(reading => samePlace(reading, line));
+      return again.length ? [{ place, line, iou: Math.max(...again.map(({ box }) => overlap(box, line.box))) }] : [];
+    }));
     for (const { place, line } of pairs.sort((a, b) => b.iou - a.iou)) if (open.has(place) && free.has(line)) {
       place.push(line);
       open.delete(place);
       free.delete(line);
     }
     for (const line of free) places.push([line]);
-  });
+  }
   return places.map(settle);
 }
 
@@ -110,6 +141,10 @@ function joined(run: Place[]): Line {
   return { text, confidence: Math.min(...run.map(({ line }) => line.confidence)), box: union(run.map(({ line }) => line.box)) };
 }
 
+/** The passes that read every piece of the run. */
+const inAll = (run: Place[]) => [...run[0].scales].filter(scale => run.every(({ scales }) => scales.has(scale)));
+const together = (run: Place[]) => new Set(run.flatMap(({ evidence }) => [...evidence]));
+
 /** The runs that spell one whole name of the directory and leave no doubt that this is the whole label. */
 function namedRuns(places: Place[], names: Set<string>): Place[][] {
   const runs = [...names].flatMap(name => spell(name, places, WIDE)).filter(run => run.length > 1);
@@ -149,50 +184,77 @@ const outweighs = (piece: Place, whole: Place) => piece.votes !== whole.votes ? 
 /** Where one place holds others, either the whole line stays or its pieces, the longest lines first. */
 function resolve(places: Place[], names: Set<string>): Place[] {
   const kept = new Set(places.toSorted((a, b) => long(b.line) - long(a.line)));
+  const isName = ({ text }: Place) => names.has(text);
   for (const whole of kept) {
     const all = [...kept], inside = all.slice(all.indexOf(whole) + 1).filter(place => pieceOf(place, whole));
     const same = inside.filter(({ text }) => whole.text.includes(text));
     // Other letters: half of them in the line make another reading of it, fewer make a label of its own.
     const rivals = inside.filter(place => !same.includes(place) && [...place.text].filter(letter => whole.text.includes(letter)).length * 2 >= place.text.length);
-    const runs = spell(whole.text, same, Infinity).filter(run => run.length > 1);
+    const covered = covers([...same, ...rivals], whole), runs = spell(whole.text, same, Infinity).filter(run => run.length > 1);
     const label = (a: Place, b: Place) => {
       const [, top, , height] = whole.line.box, left = a.line.box[0] + a.line.box[2];
       return all.some(place => !whole.text.includes(place.text) && centreIn(place.line.box, [left, top, b.line.box[0] - left, height]));
     };
-    const separate = runs.some(run => someNext(run, (a, b) => gap(a, b) > WIDE || label(a, b))
-      || !names.has(whole.text) && (numbers(run) || run.some(({ text }) => names.has(text))));
+    /** How many scales read these pieces only. One that reads the whole line too, as tiles can, does not speak against it. */
+    const apart = (run: Place[]) => inAll(run).filter(scale => !whole.scales.has(scale)).length;
+    const agreed = (run: Place[]) => whole.votes > 1 && whole.votes > apart(run);
+    // Two shops of the directory are two labels. One can be the first word of a line that more scales read whole.
+    const doubtful = (run: Place[]) => numbers(run) || apart(run) > whole.votes || run.filter(isName).length > (agreed(run) ? 1 : 0);
+    const separate = runs.some(run => someNext(run, (a, b) => gap(a, b) > WIDE || !agreed(run) && label(a, b)) || !isName(whole) && doubtful(run));
+    const print = [...whole.evidence];
     if (separate) {
       kept.delete(whole);
-    } else if (rivals.length && covers([...same, ...rivals], whole) && rivals.every(place => outweighs(place, whole))) {
+      for (const place of inside) weigh(place, place.votes > whole.votes ? 'agreement' : isName(place) ? 'directory' : 'tie', print);
+    } else if (rivals.length && covered && (rivals.some(({ votes }) => votes > whole.votes) || rivals.every(place => outweighs(place, whole)))) {
       kept.delete(whole);
-      for (const place of inside) place.disputed = true;
+      for (const place of inside) {
+        place.disputed = true;
+        weigh(place, rivals.includes(place) ? against(place, whole) : place.votes > whole.votes ? 'agreement' : 'tie', print);
+      }
     } else {
+      // A known shop stays beside a longer line that is no known name if more passes read it alone, or as many and an earlier one.
+      const known = (place: Place) => isName(place) && !isName(whole) && (apart([place]) > whole.votes || apart([place]) === whole.votes && place.pass < whole.pass);
+      for (const place of inside) {
+        if (!same.includes(place) && !rivals.includes(place) || known(place)) {
+          weigh(whole, whole.votes > place.votes ? 'agreement' : 'tie', place.evidence);
+          weigh(place, place.votes > whole.votes ? 'agreement' : 'tie', print);
+          continue;
+        }
+        kept.delete(place);
+        const fragment = isName(whole) && runs.some(doubtful) ? 'directory' : whole.votes > 1 ? 'agreement' : 'whole';
+        weigh(whole, same.includes(place) ? fragment : covered || whole.votes > place.votes ? against(whole, place) : 'whole', place.evidence);
+      }
+      if (rivals.length) whole.disputed = true;
       const run = runs.find(pieces => pieces.every(({ pass }) => pass < whole.pass));
       if (run) whole.line = { ...joined(run), text: whole.line.text, confidence: Math.min(whole.line.confidence, joined(run).confidence) };
-      if (rivals.length) whole.disputed = true;
-      // A known shop that an earlier pass read stays beside a longer line that is no known name.
-      const known = ({ text, pass }: Place) => names.has(text) && !names.has(whole.text) && pass < whole.pass;
-      for (const place of [...same, ...rivals]) if (!known(place)) kept.delete(place);
     }
   }
   return [...kept];
 }
 
 /** Joins words without digits that stand as close as letters do, where each has one such neighbour on that side. */
-function joinTight(places: Place[], names: Set<string>): Line[] {
+function joinTight(places: Place[], names: Set<string>): (Line & Pick<Place, 'reason' | 'evidence'>)[] {
   const after = new Map(places.map(place => [place, places.filter(other => follows(place, other, TIGHT))]));
   const next = new Map<Place, Place>(), joins = new Set<Place>();
   for (const [a, [b, ...others]] of after) {
     if (!b || others.length || places.some(place => place !== a && after.get(place)!.includes(b))) continue;
     if (!follows(a, b, TIGHT, 0.75) || [a, b].some(({ text, disputed }) => disputed || names.has(text) || /\d/.test(text))) continue;
-    if (places.some(place => place !== a && place !== b && centreIn(place.line.box, joined([a, b]).box))) continue;
+    const across = places.filter(place => place !== a && place !== b && centreIn(place.line.box, joined([a, b]).box));
+    if (across.length) {
+      const joint = [a, b].map(({ evidence }) => [...evidence]);
+      for (const place of across) {
+        for (const piece of [a, b]) weigh(piece, 'tie', place.evidence);
+        for (const evidence of joint) weigh(place, 'tie', evidence);
+      }
+      continue;
+    }
     next.set(a, b);
     joins.add(b);
   }
   return places.filter(place => !joins.has(place)).map(place => {
     const run = [place];
     for (let last = next.get(place); last; last = next.get(last)) run.push(last);
-    return joined(run);
+    return { ...joined(run), reason: run.length > 1 ? 'joined' : place.reason, evidence: together(run) };
   });
 }
 
@@ -201,12 +263,23 @@ function joinTight(places: Place[], names: Set<string>): Line[] {
  * row become one line where another pass reads them as one, where they spell a whole name in `names`, the shops of this
  * floor, or where they stand as close as letters do.
  */
-export function recomposeLines(passes: Line[][], names: string[] = []): Line[] {
-  const listed = new Set(names.map(fold)), places = placesOf(passes);
+export const recomposeLines = (passes: Line[][], names?: string[]): Line[] => arbitrate(passes, names).lines;
+
+/** The lines of `recomposeLines`, all readings by pass and place, and what each line rests on. */
+export function arbitrate(passes: Line[][], names: string[] = []): Arbitration {
+  const readings = passes.flatMap((lines, pass) => inOrder(lines).map((line): Reading => ({ ...line, pass })));
+  const listed = new Set(names.map(fold).sort()), places = placesOf(readings.map((reading, index) => ({ ...reading, index })));
   for (const run of namedRuns(places, listed)) {
     const line = joined(run), text = fold(line.text);
     if (places.some(place => place.text === text && samePlace(place.line, line))) continue;
-    places.push({ line, text, votes: Math.min(...run.map(({ votes }) => votes)), pass: Math.max(...run.map(({ pass }) => pass)), disputed: false });
+    places.push({
+      line, text, votes: Math.min(...run.map(({ votes }) => votes)), scales: new Set(inAll(run)),
+      pass: Math.max(...run.map(({ pass }) => pass)), disputed: false, reason: 'directory', evidence: together(run),
+    });
   }
-  return inOrder(joinTight(resolve(places, listed), listed));
+  const lines = inOrder(joinTight(resolve(places, listed), listed));
+  return {
+    readings, lines: lines.map(({ text, confidence, box }) => ({ text, confidence, box })),
+    decisions: lines.map(({ reason, evidence }) => ({ reason, readingIndices: [...evidence].sort((a, b) => a - b) })),
+  };
 }

@@ -3522,7 +3522,9 @@ Hit	interface	tools/gis/src/floor-landmarks-match.ts
 Sample	interface	tools/gis/src/floor-landmarks-match.ts
 findSymbols	function	tools/gis/src/floor-landmarks-match.ts
 floorLandmarks	function	tools/gis/src/floor-landmarks.ts
-recomposeLines	function	tools/gis/src/floor-ocr-lines.ts
+Arbitration	interface	tools/gis/src/floor-ocr-lines.ts
+arbitrate	function	tools/gis/src/floor-ocr-lines.ts
+recomposeLines	const	tools/gis/src/floor-ocr-lines.ts
 Box	type	tools/gis/src/floor-ocr-regions.ts
 Line	interface	tools/gis/src/floor-ocr-regions.ts
 Seen	interface	tools/gis/src/floor-ocr-regions.ts
