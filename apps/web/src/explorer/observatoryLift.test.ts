@@ -91,19 +91,29 @@ it("keeps the view level when the follow camera is pushed in at the observatory 
   const arcade = buildObservatoryArcade({ THREE, quality: "high" } as never, observatoryArcadePlan(), floor);
   arcade.root.updateMatrixWorld(true);
   const targets = [...arcade.colliders, ...arcade.cameraBlockers];
-  const tilt = (z: number, cameraTargets: THREE.Object3D[]) => {
+  const stand = (z: number, cameraTargets: THREE.Object3D[]) => {
     const cat = catAtDoors({ cameraTargets, cameraSides: new Set(cameraTargets) });
     cat.pos.z = z;
     cat.avatar.position.copy(cat.pos);
     cat.placeCamera(0, true);
-    return { boom: cat.boomActual, pitch: Math.asin(cat.camera.getWorldDirection(new THREE.Vector3()).y) };
+    return cat;
   };
-  const open = tilt(21.2, []);
+  const view = (cat: ReturnType<typeof stand>) =>
+    ({ boom: cat.boomActual, pitch: Math.asin(cat.camera.getWorldDirection(new THREE.Vector3()).y) });
+  const open = view(stand(21.2, []));
   expect(open.boom).toBeGreaterThan(1.8);
   for (const z of [20.8, 21.2, 21.8]) {
-    const pushed = tilt(z, targets);
+    const cat = stand(z, targets);
+    const pushed = view(cat);
     expect(pushed.boom).toBeLessThan(1.4);
     expect(pushed.pitch).toBeCloseTo(open.pitch, 2);
+    // Standing still, ordinary frames start from the lens the wall has already pulled in.
+    for (let frame = 1; frame <= 120; frame++) {
+      cat.placeCamera(1 / 60, false);
+      const { boom, pitch } = view(cat);
+      expect(boom, `z ${z}, frame ${frame}`).toBeLessThan(1.4);
+      expect(Math.abs(pitch - open.pitch), `z ${z}, frame ${frame}`).toBeLessThan(0.01);
+    }
   }
   arcade.dispose();
 });
