@@ -19,6 +19,11 @@ vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
 const FRAME = 16;
 /** The existing limit from the start of the walk to the lift (FrameReadiness). */
 const LIMIT = 3000;
+/** A 2D context that draws nothing. */
+const ink = new Proxy({}, {
+  get: (_, key) => key === "measureText" ? (() => ({ width: 10 })) : (() => ({ addColorStop() {} })),
+  set: () => true,
+}) as never;
 let now = 0;
 let queue: FrameRequestCallback[] = [];
 
@@ -27,7 +32,7 @@ beforeEach(() => {
   queue = [];
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => queue.push(callback));
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ fillRect() {}, fillText() {} } as never);
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ink);
 });
 afterEach(() => {
   vi.restoreAllMocks();
