@@ -325,7 +325,8 @@ describe("#49 render-only escalator enclosure", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +7 walls (14,870 -> 14,877).
     // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): -3 B1 walls (14,877 -> 14,874).
     // 2026-12-25 JST: the open side of the flight e:1cc1c5… stops the walker at its drawn side wall (#2410): +4 walls (14,874 -> 14,878).
-    expect(scene.walls).toHaveLength(14878); // #2164 opens the Exit 1 landing collision joins.
+    // 2026-12-26 JST: one lintel height per landing opening (#2378): -17 B1 walls and -1 B5 wall (14,878 -> 14,860).
+    expect(scene.walls).toHaveLength(14860); // #2164 opens the Exit 1 landing collision joins.
     for (const name of ["walkable", "colliders", "cameraBlockers"] as const) {
       const meshes = scene[name] ?? [];
       expect(meshes.map(geometryBytesHash), name).toEqual(baseline.scene.low[name]);

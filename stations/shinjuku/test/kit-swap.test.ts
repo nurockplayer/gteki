@@ -105,24 +105,26 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // Same day: a side wall and handrail beside the open side of the flight e:1cc1c5…, drawn only: geometryDigest and bytes (+9,312).
 // Same day: that side wall also stops the walker (#2410): +4 walls (14,874 -> 14,878) and listsDigest; nodesDigest has the wide flights in the
 // lists of station-owned stair collision. Geometry, appearance, textures, meshes and bytes are unchanged.
+// 2026-12-26 JST: one lintel height per landing opening (#2378): geometryDigest (b0b799be…), bytes (-2,520), listsDigest (4633183c…) and walls (14,878 -> 14,860).
+// Appearance, nodes, textures, meshes and the other counts are unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "b0b799be6b5b84692af405d218e1cc9fcb69c421cd46b03a3df67d3e150fa48d",
+    "geometryDigest": "6ad01e49985b7f0e5482fd7025dd1706a55baac10e0c682907d9b7638d149682",
     "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
     "nodesDigest": "1fcc626f345c0bcd595578ceb6f067de8053befe06c048cb863ac58c9c162f18",
     "texturesDigest": "ea5d6078d79a4d1ba1665e5b02f28ab5006394350394b1192899a3903bda2b9d",
     // #2329: +1 platform-shaft-walls; the shell side panels carry the shaft's stripe.
     "meshes": 109,
-    "bytes": 17869156
+    "bytes": 17866636
   },
   "lists": {
-    "listsDigest": "4633183c11a77601fa39b6a5e716c6ed9dc4d3d7f67ecb5397fbe7d199a3efcf",
+    "listsDigest": "c300d2191c8283a322a83580c39416684b31d069c6680a9e4fcd9e34bb67a440",
     "counts": {
       "walkable": 442,
       "colliders": 2,
       "cameraBlockers": 13,
-      "walls": 14878
+      "walls": 14860
     }
   }
 };
