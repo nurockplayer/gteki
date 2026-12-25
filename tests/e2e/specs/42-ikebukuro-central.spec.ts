@@ -598,7 +598,9 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
     for (let i = 0; i < body.count; i++) {
       if (!drawn(i)) continue;
       eye.position.setFromMatrixPosition(matrix);
-      if (eye.position.distanceTo(explorer.camera.position) < 8) continue;
+      // Stay outside the near fade and clear of the 50 m relocation threshold.
+      const distance = eye.position.distanceTo(explorer.camera.position);
+      if (distance < 8 || distance > 40) continue;
       eye.updateMatrixWorld(true);
       scene.update(0, t, eye);
       const close = drawn(i);
