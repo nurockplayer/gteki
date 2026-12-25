@@ -1,3 +1,4 @@
+import { buildEscalatorSteps } from "../escalator-steps.ts";
 import { buildPlatform } from "../../../shared/yamanote/platform.ts";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
@@ -85,6 +86,9 @@ function paintBoard(ink: CanvasRenderingContext2D, ox: number, oy: number, w: nu
   }
 }
 
+/** Clear width of a JR escalator's steps, between the skirt decks (m). */
+const JR_STEP_WIDTH = 1.1;
+
 export default function buildJr(ctx: SceneContext, lane: RailLane, scene: StationScene) {
   const { THREE, bundle } = ctx;
   const root = new THREE.Group();
@@ -112,7 +116,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     add(material, role, boxGeometry.clone().scale(x1 - x0, depth, y1 - y0)
       .translate(...ctx.enuToRenderer({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: top - depth / 2 })));
   };
-  const beam = (a: Vector3, b: Vector3, width: number, depth: number, material: MeshBasicMaterial, role: "ground" | "wall", overlap = 0.24) => {
+  const beam = (a: Vector3, b: Vector3, width: number, depth: number, material: MeshBasicMaterial, role: "ground" | "wall" | "detail", overlap = 0.24) => {
     const delta = b.clone().sub(a);
     const length = Math.hypot(delta.x, delta.z);
     const geometry = boxGeometry.clone().scale(Math.hypot(length, delta.y) + overlap, depth, width);
@@ -321,15 +325,31 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     colliders.push(...metropolitan.colliders);
   }
 
+  // The surveys give the JR escalators no direction, so their steps climb until a guide rides one down.
+  const movingFlights = flights.filter(f => f.material === escalator);
+  const moving = movingFlights.length ? buildEscalatorSteps(THREE,
+    movingFlights.map(({ low, high }) => ({ from: point(low), to: point(high), free: true })), JR_STEP_WIDTH) : null;
+  if (moving) { root.add(moving.mesh); ctx.movingSteps?.add(moving); }
+  const treadSupport: BufferGeometry[] = [];
   for (const { low, high, width, material } of flights) {
     const start = point(low), end = point(high);
     const count = Math.ceil((end.y - start.y) / 0.18);
     const dy = (end.y - start.y) / count;
     const dz = (end.z - start.z) / count;
-    for (let i = 0; i < count; i++) {
+    if (material !== escalator) for (let i = 0; i < count; i++) {
       const tread = start.z + dz * i;
       box(low.x - width / 2, low.x + width / 2, -Math.max(tread, tread + dz), -Math.min(tread, tread + dz),
         start.y + dy * (i + 1), dy + 0.1, material, "ground");
+    }
+    // Walkers keep a smooth incline underfoot; what shows is the moving steps between two skirt decks.
+    if (material === escalator) {
+      const length = Math.hypot(end.y - start.y, end.z - start.z), mid = start.clone().lerp(end, 0.5);
+      treadSupport.push(boxGeometry.clone().scale(width, 0.1, length).translate(0, -0.05, 0)
+        .rotateX(Math.atan2(start.y - end.y, end.z - start.z)).translate(mid.x, mid.y, mid.z));
+    }
+    if (material === escalator) for (const side of [-1, 1]) {
+      const deckWidth = (width - JR_STEP_WIDTH) / 2, x = side * (JR_STEP_WIDTH + deckWidth) / 2;
+      beam(start.clone().setX(low.x + x).add(new THREE.Vector3(0, 0.2, 0)), end.clone().setX(low.x + x).add(new THREE.Vector3(0, 0.2, 0)), deckWidth, 0.5, steel, "detail", 0);
     }
     for (const offset of [-width / 2, width / 2]) {
       const side = new THREE.Vector3(offset, 0.9, 0);
@@ -789,6 +809,14 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
     return { car, low, high, target: low.y, riding: false, boarded: false, dwell: 0 };
   });
+  if (treadSupport.length) {
+    const support = new THREE.Mesh(mergeGeometries(treadSupport)!, new THREE.MeshBasicMaterial());
+    support.name = "jr-escalator-support";
+    support.visible = false;
+    root.add(support);
+    walkable.push(support);
+    for (const geometry of treadSupport) geometry.dispose();
+  }
   for (const [material, groups] of batches) for (const [role, geometries] of groups) {
     const mesh = new THREE.Mesh(mergeGeometries(geometries)!, material);
     root.add(mesh);
@@ -847,6 +875,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     },
     update(dt: number, elapsed: number, camera?: Camera) {
       detail?.update(elapsed);
+      moving?.update(elapsed);
       riders.update(dt, elapsed, camera);
     },
     carryWalker(position: Vector3, dt: number, guided = false) {
@@ -902,6 +931,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     dispose() {
       // First: these detach the riders' and trains' groups, which are not meshes, before the loop below disposes direct children.
       riders.dispose();
+      if (moving) { ctx.movingSteps?.delete(moving); root.remove(moving.mesh); moving.dispose(); }
       trains.dispose();
       detail?.dispose();
       disposePortalCuts(cuts);

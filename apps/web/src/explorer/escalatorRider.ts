@@ -5,6 +5,7 @@
  * body tilts to reach both.
  */
 import * as THREE from "three";
+import type { MovingStep } from "@gteki/scene-api";
 import type { PaceSpan } from "./guidePace.ts";
 import { samplePolyline } from "./walker.ts";
 
@@ -38,6 +39,57 @@ export function rideAround(s: number, spans: readonly PaceSpan[], pastM = 0): { 
     else rides.push({ fromS, toS });
   }
   return rides.findLast((ride) => s >= ride.fromS && s < ride.toS + pastM) ?? null;
+}
+
+/** Half the clear width of a step, and how far above or below it a walker still counts as standing on it (m). */
+const STEP_HALF_WIDTH_M = 0.6, STEP_REACH_M = 0.45;
+
+/** The moving step under a walker at `at`, or null when it is beside, past the end of, or well above the band. */
+export function stepUnder(at: THREE.Vector3, stepNear: (near: THREE.Vector3) => MovingStep | null): MovingStep | null {
+  const step = stepNear(at);
+  if (!step || step.velocity.lengthSq() === 0) return null;
+  const off = at.clone().sub(step.top), along = off.dot(step.velocity.clone().normalize());
+  const across = Math.sqrt(Math.max(0, off.x * off.x + off.z * off.z - along * along));
+  return Math.abs(along) <= 0.21 && across <= STEP_HALF_WIDTH_M && Math.abs(off.y) <= STEP_REACH_M ? step : null;
+}
+
+/** Whether a moving step stands between the camera and a point on a walker riding it. */
+export function stepsHide(camera: THREE.Vector3, point: THREE.Vector3, stepNear: (near: THREE.Vector3) => MovingStep | null): boolean {
+  const back = camera.clone().sub(point), length = back.length(), at = new THREE.Vector3();
+  back.divideScalar(length);
+  for (let d = 0.05; d < Math.min(length, 2.4); d += 0.05) {
+    const step = stepNear(at.copy(point).addScaledVector(back, d));
+    // The margin covers a step edge passing between two samples.
+    if (step && step.top.y + 0.04 > at.y && Math.hypot(step.top.x - at.x, step.top.z - at.z) <= STEP_HALF_WIDTH_M) return true;
+  }
+  return false;
+}
+
+/**
+ * A free-walking cat on moving steps: the height its body rests at above the walker's smooth incline, and its pitch
+ * between the steps under its front and hind paws. A cat walking keeps the incline's own pitch (`null`), since every
+ * step would nod it otherwise.
+ */
+export class StepWalker {
+  /** How far the cat now stands above the smooth incline (m). */
+  lift = 0;
+  private pitch = 0;
+
+  place(at: THREE.Vector3, yaw: number, speed: number, dt: number, stepNear: (near: THREE.Vector3) => MovingStep | null): { lift: number; pitch: number | null } | null {
+    const under = (offsetM: number) => stepUnder(new THREE.Vector3(at.x - Math.sin(yaw) * offsetM, at.y, at.z - Math.cos(yaw) * offsetM), stepNear)?.top.y;
+    const fore = under(PAWS.foreM), hind = under(-PAWS.hindM);
+    const k = dt > 0 ? 1 - Math.exp(-dt / FOLLOW_S) : 1;
+    if (fore === undefined && hind === undefined) {
+      this.lift -= this.lift * k;
+      this.pitch = 0;
+      return Math.abs(this.lift) > 0.002 ? { lift: this.lift, pitch: null } : null;
+    }
+    const a = fore ?? at.y, b = hind ?? at.y, pitch = Math.atan2(a - b, PAWS.foreM + PAWS.hindM), walking = speed > 0.2;
+    const lift = (walking ? (a + b) / 2 : b + Math.sin(pitch) * PAWS.hindM) - at.y;
+    this.lift += (lift - this.lift) * k;
+    this.pitch += (pitch - this.pitch) * k;
+    return { lift: this.lift, pitch: walking ? null : this.pitch };
+  }
 }
 
 export class EscalatorRider {

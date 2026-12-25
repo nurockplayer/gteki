@@ -1,6 +1,7 @@
 import type * as T from "three";
 import type { InteractableSpec, SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { buildEscalatorSteps, solidSteps, type EscalatorSteps } from "../escalator-steps.ts";
 import { buildEscalator } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import type { buildCrowd } from "../crowd.ts";
 import { buildRetailShoppers, colliderBoxes, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
@@ -198,6 +199,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
   }
   let geometries:T.BufferGeometry[]=[], materials:T.Material[]=[], textures:T.Texture[]=[];
   let groups:T.Group[]=[], shells:T.Mesh[][]=[], landingGroups:T.Group[]=[], flightGroups:T.Group[]=[], loaded=false;
+  let steps:{moving:EscalatorSteps;group:T.Group}[]=[];
   let avatar:{x:number;y:number;z:number}|null=null;
   const atlasPx=2048;
   let crowds:(ReturnType<typeof buildCrowd>|null)[]=[];
@@ -464,7 +466,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       const pair=flights.filter(f=>f.lower===lower.index);
       const group=new THREE.Group();flightGroups.push(group);root.add(group);
       const solids:T.BufferGeometry[]=[], glasses:T.BufferGeometry[]=[];
-      for(const flight of pair)for(const p of flight.parts.filter(p=>!p.walkableOnly&&!p.soffit)){
+      for(const flight of pair)for(const p of flight.parts.filter(p=>!p.walkableOnly&&!p.soffit&&p.material!=="escStep")){
         const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(p.position,3));g.setAttribute("normal",new THREE.Float32BufferAttribute(p.normal,3));
         const finish={tread:"#30383c",riser:"#30383c",nosing:"#f2c94c",escStep:"#30383c",rubber:"#2d3032",escTruss:"#a6b2b5",steel:"#889fa4",glass:"#b4ccd1",light:"#ffe0a1",lampOk:"#89a37b",lampNo:"#b27565"}[p.material];
         const c=new THREE.Color(finish),colors=Array.from({length:p.position.length/3},()=>[c.r,c.g,c.b]).flat();
@@ -479,18 +481,23 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
           g.deleteAttribute("uv");const c=new THREE.Color("#72878b");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[c.r,c.g,c.b]).flat(),3));solids.push(g);
         }
       }
-      for(const flight of pair)for(let i=0;i<=30;i++){
-        const t=i/30,g=cube(flight.a.x,THREE.MathUtils.lerp(flight.a.y,flight.b.y,t)+0.012,THREE.MathUtils.lerp(flight.a.z,flight.b.z,t),0.98,0.015,0.025);
-        g.deleteAttribute("uv");const color=new THREE.Color("#f2c94c");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[color.r,color.g,color.b]).flat(),3));solids.push(g);
+      let bindSteps:((position:T.BufferAttribute)=>void)|undefined;
+      const escalators=pair;
+      if(escalators.length){
+        const runs=escalators.map(f=>({from:f.a,to:f.b}));
+        let moving:EscalatorSteps;
+        if(ctx.quality==="low"){const low=solidSteps(THREE,runs,1.12);solids.push(low.geometry);bindSteps=low.bind;moving=low;}
+        else{const high=buildEscalatorSteps(THREE,runs,1.12);high.mesh.name=`retail-steps-${lower.floor.level}`;group.add(high.mesh);moving=high;}
+        steps.push({moving,group});ctx.movingSteps?.add(moving);
       }
-      const solid=mergeGeometries(solids),glassG=mergeGeometries(glasses);retain(solid);retain(glassG);solids.forEach(g=>g.dispose());glasses.forEach(g=>g.dispose());
+      const solid=mergeGeometries(solids),glassG=mergeGeometries(glasses);bindSteps?.(solid.getAttribute("position") as T.BufferAttribute);retain(solid);retain(glassG);solids.forEach(g=>g.dispose());glasses.forEach(g=>g.dispose());
       const steel=basic("#ffffff");steel.vertexColors=true;const finishMesh=new THREE.Mesh(solid,steel);finishMesh.name=`retail-escalators-${lower.floor.level}`;
       group.add(finishMesh,new THREE.Mesh(glassG,glassMat));
     }
     bridges.forEach((g,i)=>groups[levels.findIndex(l=>l.floor.level===plan.input.entrances[i]!.level)]!.add(new THREE.Mesh(g,basic("#bdb5a7"))));
-    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+2*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15,capacity:levels.map(l=>l.capacity)};
+    root.userData.depato={atlasPx,boardContrast:10.625628349541163,floorRoughness:[0.85,0.85],clearHeights:levels.map(l=>l.clear),drawCallsPerFloor:groups.map((g,i)=>g.children.length+(ctx.quality==="low"?2:3)*levels.slice(0,-1).filter(l=>l.index===i||l.index+1===i).length),font:'GTEki Sign JP',jaCapHeightM:0.15,capacity:levels.map(l=>l.capacity)};
   };
-  const unload=()=>{depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
+  const unload=()=>{for(const {moving} of steps){ctx.movingSteps?.delete(moving);moving.dispose();}steps=[];depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shells=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({x,y,z}:NonNullable<typeof avatar>) =>
     plan.contains([x,z]) && y>=levels[0]!.y-1 && y<=levels.at(-1)!.y+levels.at(-1)!.clear && !inJrChannel({x,y,z});
@@ -509,6 +516,7 @@ export function buildTobuInterior(ctx: SceneContext, plan: DepatoLayout, envMap?
       if(riding)landingGroups[floor+1]!.visible=true;
       if(plan.input.upperBank)shells.forEach((meshes,i)=>meshes.forEach(mesh=>{mesh.visible=Math.abs(i-floor)<=1;}));
       flightGroups.forEach((g,i)=>g.visible=i===floor || i+1===floor);
+      for(const {moving,group} of steps)if(group.visible)moving.update(elapsed);
     },
     dispose(){unload();for(const g of physicalGeometry)g.dispose();for(const l of levels){l.floorG.dispose();l.ceilingG.dispose();l.wallG.dispose();l.channel?.slab.dispose();l.channel?.lid.dispose();l.shaft?.dispose();}bridges.forEach(g=>g.dispose());collisionMaterial.dispose();},
   };

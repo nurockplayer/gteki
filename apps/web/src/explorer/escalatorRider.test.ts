@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
-import { EscalatorRider, PAWS_AHEAD_M, SETTLE } from "./escalatorRider.ts";
+import { EscalatorRider, PAWS_AHEAD_M, SETTLE, StepWalker, stepUnder } from "./escalatorRider.ts";
 import { cumulativeLengths } from "./walker.ts";
 
 const STEP = 0.4, MPS = 0.5, DT = 1 / 60;
@@ -61,4 +61,26 @@ it("tilts nose down while its paws are on two steps, and stands level once both 
   });
   expect(steepest).toBeLessThan(-0.25);
   expect(steepest).toBeGreaterThan(-0.62);
+});
+
+it("finds the step under a free walker, but not beside or past the end of the band", () => {
+  const top = new THREE.Vector3(0, 0, 0), stepNear = () => ({ top, velocity: new THREE.Vector3(0.45, 0, 0) });
+  expect(stepUnder(new THREE.Vector3(0.15, 0.1, 0.4), stepNear)?.top).toBe(top);
+  expect(stepUnder(new THREE.Vector3(0.3, 0, 0), stepNear)).toBeNull();
+  expect(stepUnder(new THREE.Vector3(0, 0, 0.8), stepNear)).toBeNull();
+  expect(stepUnder(new THREE.Vector3(0, 2, 0), stepNear)).toBeNull();
+});
+
+it("stands a still free walker on the steps under its paws, tilted only when they differ", () => {
+  // Level steps 0.4 m deep and 0.16 m apart, rising along +X, under a walker on the smooth incline.
+  const stepNear = (near: THREE.Vector3) => {
+    const k = Math.round(near.x / 0.4);
+    return { top: new THREE.Vector3(k * 0.4, k * 0.16, 0), velocity: new THREE.Vector3(0.45, 0, 0) };
+  };
+  const rest = (x: number, speed: number) => new StepWalker().place(new THREE.Vector3(x, x * 0.4, 0), -Math.PI / 2, speed, 0, stepNear)!;
+  const one = rest(1.95, 0), two = rest(2.1, 0);
+  expect(one.pitch).toBeCloseTo(0, 6);
+  expect(1.95 * 0.4 + one.lift).toBeCloseTo(0.8, 6);
+  expect(two.pitch).toBeGreaterThan(0.4);
+  expect(rest(2.1, 1).pitch).toBeNull();
 });

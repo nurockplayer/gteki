@@ -14,7 +14,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { MovingStep, MovingSteps, NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -53,7 +53,7 @@ import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
-import { EscalatorRider, type RiderStance } from "./escalatorRider.ts";
+import { EscalatorRider, rideAround, StepWalker, stepsHide, stepUnder, type RiderStance } from "./escalatorRider.ts";
 import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
@@ -315,6 +315,9 @@ export class Explorer {
   /** Last measured free-walk descent angle, retained across its short landings. */
   private walkStairAngle = 0;
   private readonly escalatorRider = new EscalatorRider();
+  private readonly stepWalker = new StepWalker();
+  /** Escalator steps moving in the current station; a new set per station load. */
+  private movingSteps = new Set<MovingSteps>();
   /** Where a guided cat stands on an escalator, and how fast it steps along the path there; null elsewhere. */
   private riderStance: RiderStance | null = null;
   private riderSpeed = 0;
@@ -1905,9 +1908,11 @@ export class Explorer {
       return url;
     };
     const audioBus = this.audio && !this.stationAudioDeferred ? this.newStationAudioBus() : null;
+    this.movingSteps = new Set();
     const ctx: SceneContext = {
       THREE,
       bundle,
+      movingSteps: this.movingSteps,
       baseBundle: station.baseBundle,
       previewNext: this.previewNext,
       ...(this.look ? { look: this.look } : {}),
@@ -4581,7 +4586,7 @@ export class Explorer {
     this.compass?.step(dt);
     if (this.mode === "overview") this.orbit.update();
     else if (this.exitWarmupGeneration !== this.loadGeneration) {
-      if (this.mode === "walk") this.stepWalk(dt);
+      if (this.mode === "walk") { this.carryOnSteps(dt); this.stepWalk(dt); }
       else this.stepGuide(dt);
     }
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
@@ -4621,7 +4626,10 @@ export class Explorer {
     if (this.catAvatar) this.avatarRig?.setLookPitch?.(this.mode === "overview" ? 0 : this.pitch);
     this.stepPaws(dt, motion.speed);
     this.placeEscalatorRider(dt, motion.speed);
+    const onSteps = this.catAvatar && this.mode === "walk" && this.movingSteps.size && !this.liftRide.plan
+      ? this.stepWalker.place(this.pos, this.bodyYaw, motion.speed, dt, this.stepNear) : null;
     this.avatar.position.copy(this.riderStance?.position ?? this.pos);
+    if (onSteps) this.avatar.position.y += onSteps.lift;
     this.avatar.rotation.set(0, this.bodyYaw, 0);
     // Generated lift shafts show one deck each: at the actor's stop, and under the actor on a ride (visual only).
     this.connectors?.liftDecks?.update(this.pos);
@@ -4641,7 +4649,7 @@ export class Explorer {
     } else this.catVerbCoverageAt = -Infinity;
     if (this.catAvatar && this.avatarRig) {
       // A rider is level on one step, and tilted while its paws are on two; how fast it climbs does not matter.
-      this.catBodyPitch = this.riderStance ? this.riderStance.pitch : stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
+      this.catBodyPitch = this.riderStance?.pitch ?? onSteps?.pitch ?? stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
       this.avatarRig.root.rotation.x = this.catBodyPitch;
     }
     const state = this.interactionController.state;
@@ -4728,13 +4736,40 @@ export class Explorer {
     if (this.catAvatar && state.phase !== "active") this.meow();
   }
 
+  private readonly stepNear = (near: THREE.Vector3): MovingStep | null => {
+    let best: MovingStep | null = null;
+    for (const steps of this.movingSteps) {
+      const step = steps.stepNear(near);
+      if (step && (!best || step.top.distanceToSquared(near) < best.top.distanceToSquared(near))) best = step;
+    }
+    return best;
+  };
+
+  /** Moving steps carry a free walker along; its own steps, facing and gait are then relative to them. */
+  private carryOnSteps(dt: number): void {
+    if (!this.movingSteps.size || this.liftRide.plan || !(dt > 0)) return;
+    const step = stepUnder(this.pos, this.stepNear);
+    if (!step) return;
+    const next = this.pos.clone().addScaledVector(step.velocity, dt);
+    const ground = this.groundAt(next.x, next.y + DEFAULT_GROUND.stepUp + 0.05, next.z, DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1);
+    if (ground === null || this.blockedByColliders(this.pos, next)) return;
+    next.y = ground;
+    this.lastAvatarPos.add(next).sub(this.pos);
+    this.pos.copy(next);
+  }
+
   /** Stand the guided cat on one moving tread; the guide position itself, and so camera and progress, stay on the route. */
   private placeEscalatorRider(dt: number, guideSpeed: number): void {
     const g = this.catAvatar && this.mode === "guide" ? this.guide : null;
-    const scene = this.stationScene, before = this.riderStance;
-    this.riderStance = g && scene?.escalatorTread ? this.escalatorRider.place(g, g.s, dt, (near) => scene.escalatorTread!(near)) : null;
+    const before = this.riderStance;
+    const ride = g && rideAround(g.s + 6, g.spans, 6);
+    if (ride) {
+      const end = (s: number) => { const p = samplePolyline(g.pts, g.cum, s); return new THREE.Vector3(p.x, p.y, p.z); };
+      for (const steps of this.movingSteps) steps.ride?.(end(ride.fromS), end(ride.toS));
+    }
+    this.riderStance = g ? this.escalatorRider.place(g, g.s, dt, (near) => this.stepNear(near)?.top ?? null) : null;
     const riding = this.catRidingEscalator();
-    scene?.holdEscalators?.(riding && !!g?.paused);
+    for (const steps of this.movingSteps) steps.hold(riding && !!g?.paused);
     // On the treads only its own steps count, so its paws stay planted; on the landing it covers ground again.
     const gained = this.riderStance && before && dt > 0 ? (this.riderStance.aheadM - before.aheadM) / dt : 0;
     this.riderSpeed = Math.max(0, Math.min(1.9, gained) + (riding ? 0 : guideSpeed));
@@ -5990,16 +6025,20 @@ export class Explorer {
       const cameraPoint = new THREE.Vector3();
       const direction = new THREE.Vector3();
       const point = new THREE.Vector3();
+      // The walkable incline is smooth; the steps drawn over it can still cover a walker standing on them.
+      const onSteps = checkBody && this.mode === "walk" && this.movingSteps.size > 0 && !!stepUnder(this.pos, this.stepNear);
       const bodyHidden = checkBody ? (b: THREE.Vector3, distance: number) => {
         cameraPoint.copy(pose.pivot).addScaledVector(b, distance);
         let blocked = 0;
         for (let i = 0; i < 3; i++) {
           if (i === 2) point.copy(head);
           else point.copy(this.pos).y += i === 0 ? 0.08 : 0.22;
+          if (onSteps) point.y += this.stepWalker.lift;
           direction.subVectors(point, cameraPoint);
           this.ray.set(cameraPoint, direction.normalize());
           this.ray.far = cameraPoint.distanceTo(point) - 0.05;
-          if (castCamera(this.ray, this.cameraTargets, cameraSides).length && ++blocked >= 2) return true;
+          const hidden = castCamera(this.ray, this.cameraTargets, cameraSides).length > 0 || (onSteps && stepsHide(cameraPoint, point, this.stepNear));
+          if (hidden && ++blocked >= 2) return true;
         }
         return false;
       } : undefined;

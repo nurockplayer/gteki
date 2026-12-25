@@ -193,10 +193,10 @@ it("reports the tread it draws nearest a rider, and stops the band while a rider
       station.update(0.1, t);
       for (const { steps } of moving) {
         const near = middle(steps).add(new THREE.Vector3(0.05, 0.05, 0.05));
-        expect(station.escalatorTread(near)!.distanceTo(middle(steps))).toBeLessThan(1e-5);
+        expect(station.escalatorStep(near)!.top.distanceTo(middle(steps))).toBeLessThan(1e-5);
       }
     }
-    expect(station.escalatorTread(new THREE.Vector3(0, 500, 0))).toBeNull();
+    expect(station.escalatorStep(new THREE.Vector3(0, 500, 0))).toBeNull();
     const { steps } = moving[0]!, before = middle(steps);
     station.holdEscalators(true);
     station.update(0.1, 7.8);
