@@ -35,7 +35,7 @@ function outlineKey(ring: Ring) {
 }
 
 /** Require a consistent light paper colour on all four sides and across the putative void, excluding its islands. */
-function paperTest({ data, width, height }: Pixels) {
+function paperTest({ data, width, height }: Pixels, outlines: Set<string>) {
   const edges: number[][] = [[],[],[],[]];
   for (let i = 0; i < 64; i++) {
     const x = Math.floor(i * width / 64), y = Math.floor(i * height / 64);
@@ -51,7 +51,10 @@ function paperTest({ data, width, height }: Pixels) {
   return (region: Region) => {
     if (!consistent) return false;
     let blank = 0;
-    const area = visitRegion(region, width, i => { if (likePaper(i)) blank++; });
+    // Only skip an island if it has its own candidate. Unrecognized logo strokes also leave
+    // holes in a white cell. They are evidence against blank paper, even if OCR missed them.
+    const holes = region.holes.filter(hole => outlines.has(outlineKey(hole)));
+    const area = visitRegion({ ...region, holes }, width, i => { if (likePaper(i)) blank++; });
     return blank >= .98 * area;
   };
 }
@@ -62,7 +65,7 @@ export function classifyRegions(data: Candidates, pixels: Pixels) {
   const linesOf = (region: Region) => region.lineIds.map(id => byId.get(id)!);
   const surrounds = new Map<string, Region>();
   for (const region of data.regions) for (const hole of region.holes) surrounds.set(outlineKey(hole), region);
-  const blank = paperTest(pixels);
+  const blank = paperTest(pixels, new Set(data.regions.map(r => outlineKey(r.outer))));
   const review = (reason: string, explanation: string): Decision => ({ kind: 'review', reason, explanation });
 
   function decide(region: Region): Decision {

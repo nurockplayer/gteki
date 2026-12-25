@@ -32,7 +32,7 @@ const outer = [[20,20],[220,20],[220,200],[20,200]], hole = [[55,55],[155,55],[1
 type Print = [text:string, box:Box, confidence?:number];
 const label: Print = ['喫茶青空',[50,150,90,22]];
 
-async function fixture(prints: Print[], options: { kiosk?:boolean; tint?:boolean; small?:boolean; noList?:boolean } = {}) {
+async function fixture(prints: Print[], options: { kiosk?:boolean; tint?:boolean; small?:boolean; noList?:boolean; logo?:boolean; halves?:boolean } = {}) {
   const dir = await mkdtemp(join(root,'fixture-')), width = 420, height = 230;
   const image = new PNG({ width,height });
   image.data.fill(255);
@@ -43,6 +43,13 @@ async function fixture(prints: Print[], options: { kiosk?:boolean; tint?:boolean
   fill(240,20,160,180,180);
   fill(55,55,options.small?24:100,options.small?24:75,options.tint?205:255);
   if (options.kiosk) fill(84,74,36,34,160);
+  if (options.logo) for (const x of [69,89,109,129]) {
+    for (let y=70; y<120; y++) for (let i=x; i<x+6; i++) image.data.fill(20, 4*(y*width+i), 4*(y*width+i)+3);
+  }
+  if (options.halves) {
+    fill(20,20,190,180,120);
+    fill(210,20,190,180,180);
+  }
   const png = PNG.sync.write(image), plan = {file:'floor.png',width,height,sha256:digest(png),usage:'geometry',source:'Test',credit:'Fixture',license:'Own work'};
   const manifest = Buffer.from(JSON.stringify({floorId:'fixture:B1',plan,
     directory:options.noList?undefined:{...scope,file:'directory.json',sha256:digest(listing)} }));
@@ -97,6 +104,33 @@ it('distinguishes whole facility labels, names and conflicts without assigning a
   for (const lines of [[['出口',[260,80,100,22],.2]], [['茶舗',[260,80,100,22],.2]],
     [['通路',[190,80,98,20]]], [['茶舗',[260,80,100,22]],['階段',[260,120,80,22]]]] as Print[][]) {
     expect((await fixture(lines)).kinds[1]).toBe('review');
+  }
+});
+
+it('keeps an unread logo inside a paper-coloured unit when the strokes have no region of their own', async () => {
+  const {input,report,path,data,kinds,truth} = await fixture([label],{logo:true});
+  expect(data.regions).toHaveLength(3);
+  expect(data.regions[2].holes).toHaveLength(4);
+  expect(kinds[2]).toBe('review');
+  const control = JSON.parse(await readFile(truth,'utf8'));
+  control.regions.push({id:'inner',outer:hole,holes:[]});
+  await writeFile(truth,JSON.stringify(control));
+  const {output} = await floorRegionsScore(input,truth,report,path);
+  const score = JSON.parse(await readFile(join(output,'score.json'),'utf8'));
+  expect(score.classified.retained[1]).toMatchObject({tp:2,fn:0});
+});
+
+it('reassigns equal halves when the baseline winner is excluded', async () => {
+  const {input,report,path,kinds,truth} = await fixture([['通路',[50,80,100,20]],['茶舗',[250,80,90,20]]],{halves:true});
+  expect(kinds).toEqual(['non-shop','shop']);
+  const control = JSON.parse(await readFile(truth,'utf8'));
+  control.regions = [{id:'whole',outer:[[20,20],[400,20],[400,200],[20,200]],holes:[]}];
+  await writeFile(truth,JSON.stringify(control));
+  const {output} = await floorRegionsScore(input,truth,report,path);
+  const score = JSON.parse(await readFile(join(output,'score.json'),'utf8'));
+  expect(score.scores[0].pairs).toEqual([{truth:'whole',candidate:'region-1',iou:.5}]);
+  for (const subset of [score.classified.retained,score.classified.shopsOnly]) {
+    expect(subset[0].pairs).toEqual([{truth:'whole',candidate:'region-2',iou:.5}]);
   }
 });
 

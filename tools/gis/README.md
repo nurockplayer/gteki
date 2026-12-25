@@ -804,7 +804,8 @@ No ring, hole, line, assignment or record is removed or promoted.
 
 The geometry rule requires an unlabelled region exactly matching a hole in a labelled surround. The region
 must cover 10–100% of the surround's net area, with at least 98% of its pixels matching light paper sampled
-on all four image edges. Islands inside it are excluded and considered separately. Blank shops on the same
+on all four image edges. Only islands with independent candidates are excluded from the colour sample.
+Unassigned holes such as missed logo strokes still count as ink. Blank shops on the same
 paper can still look like courtyards. Coloured, open or outlined courtyards can remain in review. Public
 labels use a finite dictionary, without substring matches. These rules do not infer the shop behind a sign.
 Results remain unverified pixel candidates. A non-shop is not necessarily walkable.
