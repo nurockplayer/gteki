@@ -674,7 +674,8 @@ test("guided walk @phone", async ({ page }, info) => {
   const depthBands = [samples.filter(s => s.floorId === surfaceFloor), samples.filter(s => s.floorId !== surfaceFloor && s.floorId !== platformFloor), samples.filter(s => s.floorId === platformFloor)];
   const signatures = depthBands.map(band => {
     const counts = new Map<string, number>();
-    for (const sample of band) {
+    // Only while walking: a ride already sounds like the floor it leads to, and slow frames sample it more densely than the walk.
+    for (const sample of band.filter(s => s.mode !== "escalator")) {
       const a = sample.audio?.station?.ambience;
       if (a) { const key = JSON.stringify([a.wetGain.toFixed(2), Math.round(a.wetLowpassHz / 100), a.streetGain.toFixed(2)]); counts.set(key, (counts.get(key) ?? 0) + 1); }
     }
