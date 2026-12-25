@@ -38,7 +38,7 @@ async function plan(gaps: [number,number][], other='通路', turn=false, reverse
   }
   if (variant==='bar' || variant==='dark-letter') {
     // The nearby OCR box causes the original detector to restore the mark to the passage.
-    for (let y=variant==='bar'?120:125; y<126; y++) for (let x=96; x<124; x++) {
+    for (let y=variant==='bar'?121:125; y<126; y++) for (let x=96; x<124; x++) {
       const p = 4*(y*size+x);
       image.data.fill(22,p,p+3);
     }
