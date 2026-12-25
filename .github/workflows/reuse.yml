@@ -14,6 +14,11 @@ concurrency:
 permissions:
   contents: read
 
+# A stalled git fetch gives up after a minute and actions/checkout retries it (#2441).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   reuse:
     runs-on: ubuntu-latest
@@ -24,6 +29,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       # fsfe/reuse-action: v5 is the latest major tag known when this was written; check the
       # action's releases before bumping.
       - uses: fsfe/reuse-action@v6
