@@ -989,6 +989,58 @@ Otherwise any untestable direction, extrapolated shop, lack of matched shops or 
 of movement evidence yields `incomplete`. Only the remaining cases receive `pass`. Results remain
 `UNVERIFIED`, `NOT_FOR_ROUTING` and private for all verdicts.
 
+### Batch shop audits and version comparison
+
+Collect the single-floor inputs in a private JSON file. Give each release a version
+(for example the builder commit) and each floor a unique identifier matching its OCR manifest.
+Use the same floor identifiers across releases. Resolve paths relative to this file or give
+absolute paths. The optional `saved` directory checks a previously built model as above.
+
+```json
+{
+  "format": "floor-shops-batch/1",
+  "version": "R1",
+  "floors": [
+    { "floorId": "mall:B1", "manifest": "B1/ocr.json", "report": "B1/ocr-report.json",
+      "space": "B1/space.json", "truth": "B1/shop-truth.json", "saved": "B1/model" },
+    { "floorId": "mall:1F", "manifest": "1F/ocr.json", "report": "1F/ocr-report.json",
+      "space": "1F/space.json", "truth": "1F/shop-truth.json" }
+  ]
+}
+```
+
+```sh
+pnpm --dir tools/gis gis floor-shops-batch /private/release-a.json
+pnpm --dir tools/gis gis floor-shops-batch /private/release-b.json
+# Supply the two output directories printed above, baseline first.
+pnpm --dir tools/gis gis floor-shops-diff /private/run-a /private/run-b
+```
+
+Each command prints a new private `output` directory. Open `index.html` from disk or read the
+JSON. A successful command means the report was written. Inspect its `verdict` and the individual
+rows to decide whether to accept the release. The batch refuses an empty or ambiguous manifest.
+Within a valid list, a failed input produces an error row and a local diagnostic while the other
+floors run. The batch verdict in `batch.json` prioritizes errors, then failures, then incomplete
+evidence. Declared blind scores and controls have separate totals. Each directional error rate
+divides the sum of errors by the sum of testable directions of that kind. No denominator gives null.
+
+Keep the whole output directory. Comparison checks the batch checksum and each numbered
+`floor-N/score.json` digest, then recreates both sets of drilldowns from the data. It needs
+neither the old executable nor the inputs. Checksums detect edits, not authorship. Use your own
+trusted archives. Reports omit the PNG, but can identify the shops and their locations.
+
+`comparison.json` joins by floor id regardless of order. Changing the plan, OCR manifest,
+truth file (including limits and probes), or evidence class makes a floor incomparable.
+The OCR readings, model settings and built model can change. Measurements follow truth ids,
+movement follows each probe and direction, and unmatched extras follow pixel geometry.
+New violations, worsening errors over the limit and lost testable directions count as regressions.
+Repairs, reductions and restored evidence stay visible even when another check regresses.
+Changes inside tolerance alone leave the result unchanged. Missing matches never earn a repair
+for the measurement that disappeared. Any regression leads the comparison verdict. Otherwise
+added, removed, incomparable or failed-to-run floors make the comparison incomplete, followed
+by improved or unchanged. Improvement alone cannot certify a floor. This compares per-floor
+audits, without testing absolute placement, vertical links or route permissions.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its

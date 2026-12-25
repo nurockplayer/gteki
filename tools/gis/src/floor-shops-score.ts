@@ -56,7 +56,7 @@ function checkReference(inputs:Awaited<ReturnType<typeof readInputs>>, value:unk
   return ref;
 }
 
-export async function floorShopsScore(manifest:string, reportPath:string, settings:string, truthPath:string, savedDir?:string) {
+export async function evaluateShopFloor(manifest:string, reportPath:string, settings:string, truthPath:string, savedDir?:string) {
   const inputs = await readInputs(manifest);
   const truth = await readFileJson(truthPath,'shop-truth.json'), ref = checkReference(inputs,truth.value);
   const build = await buildShops(inputs,reportPath,settings), {result:model,bytes} = build;
@@ -94,18 +94,29 @@ export async function floorShopsScore(manifest:string, reportPath:string, settin
   const incomplete = !shops.tp || shops.pairs.some(p => p.extrapolated) || access.untestable ||
     !access.falseOpen.of || !access.falseBlocked.of;
   const verdict = fail ? 'fail' : incomplete ? 'incomplete' : 'pass';
-  const score = {format:'floor-shops-score/1',...MARKERS,status,edition,verdict,source,limits,floorId,plan,
+  return {format:'floor-shops-score/1',...MARKERS,status,edition,verdict,source,limits,floorId,plan,
     manifestSha256,reportSha256,spaceSha256,truthSha256:truth.sha256,savedSha256:saved?.sha256 ?? null,model:model.model,
     referenceMPerPx:reference,scaleMPerPx:scale,mode:model.mode,dimensionsSource:model.source,registration:model.registration,
-    regionsEdition:ref.regions.edition,entrancesEdition:ref.entrances.edition,shops,openings,access,outlines,shapes,marks,gaps};
+    regionsEdition:ref.regions.edition,entrancesEdition:ref.entrances.edition,shops,openings,access,outlines,shapes,marks,gaps} as const;
+}
+
+export type ShopScore = Awaited<ReturnType<typeof evaluateShopFloor>>;
+
+export async function writeShopScore(output:string, score:ShopScore) {
   const template = await readFile(new URL('../floor-shops-audit.html',import.meta.url),'utf8');
   const html = template.replace('/*REPORT*/null',() => JSON.stringify(score).replaceAll('<','\\u003c'));
+  await writeJson(join(output,'score.json'),score);
+  await writeFile(join(output,'score.html'),html);
+}
+
+export async function floorShopsScore(manifest:string, reportPath:string, settings:string, truthPath:string, savedDir?:string) {
+  const score = await evaluateShopFloor(manifest,reportPath,settings,truthPath,savedDir);
+  const {floorId,status,verdict,shops,openings,access} = score;
   const store = ensurePrivateStore(), parent = join(store,'out','floor-shops-score');
   await mkdir(parent,{recursive:true});
   await assertPathWithinStore(store,parent);
   const output = await mkdtemp(join(parent,'plan-'));
-  await writeJson(join(output,'score.json'),score);
-  await writeFile(join(output,'score.html'),html);
+  await writeShopScore(output,score);
   return {output,floorId,status,verdict,matchedShops:shops.tp,matchedEntrances:openings.tp,
     falseOpen:access.falseOpen,falseBlocked:access.falseBlocked,untestable:access.untestable,...MARKERS};
 }
