@@ -72,7 +72,15 @@ for (const [no, line, destination, back] of [[8, "chuo", "tokyo", 12], [15, "yam
     await advance(page, 6, "swap");
     await page.waitForURL(url => url.pathname === "/index.html" && url.searchParams.get("station") === destination &&
       url.searchParams.get("via") === "grand", { waitUntil: "commit", timeout: 60_000 });
+    // Hold Explorer's automatic rendering too. Its station loader and UI still run.
+    await page.waitForFunction(() => {
+      const api = (window as any).__gteki;
+      if (!api) return false;
+      api.holdFrames(true);
+      return true;
+    });
     await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { polling: 250, timeout: 120_000 });
+    expect(await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.sceneError)).toBeNull();
     await expect(page.locator(".station-select")).toHaveValue(destination);
     const link = page.locator(".grand-return a");
     await expect(link).toHaveAttribute("href", `./grand.html?ride=${line}-shinjuku`);
