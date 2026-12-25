@@ -32,14 +32,14 @@ const LIMITS = [
   "Textures are blank, so a cut-out (alpha) shape counts as its whole quad.",
 ];
 
-/** The scene the explorer draws by default: station, Astra dressers, stairwell cut and rails, greybox and connectors. */
-export async function buildScannedScene(station: "shinjuku" | "ikebukuro") {
+/** The scene the explorer draws by default: station, Astra dressers, stairwell cut and rails, greybox and connectors (`generated` tier). */
+export async function buildScannedScene(station: "shinjuku" | "ikebukuro", generated: "high" | "low" = "low") {
   const bundle = await loadBundle(`stations/${station}`);
   const scene = await loadScene(station, bundle, "high", true, station === "shinjuku" ? "day" : undefined);
   await loadAstraDressers(station, false);
   runAstraDressers({ root: scene.root, camera: new THREE.PerspectiveCamera(), station, search: "", highQuality: true });
   scene.root.updateMatrixWorld(true);
-  const live = makeGreybox(bundle, scene, false);
+  const live = makeGreybox(bundle, scene, false, [], generated);
   live.grey.root.name ||= "greybox";
   // As Explorer.loadStation: the stairwell rails and bands join the greybox, then the station mounts what waits for the cuts.
   if (live.stairwellCut.finish) live.grey.root.add(live.stairwellCut.finish);
@@ -52,7 +52,7 @@ export async function buildScannedScene(station: "shinjuku" | "ikebukuro") {
   live.connectors.root.name ||= "connectors";
   const viewpoints = bundle.edges.flatMap((edge) => resampleAudit(edgePolyline(bundle, edge)).filter((_, i) => i % SAMPLES_PER_VIEWPOINT === 0)
     .map((p) => new THREE.Vector3(...enuToRenderer({ x: p.x, y: p.y, z: p.z + EYE_M }))));
-  return { roots: [scene.root, live.grey.root, live.connectors.root], viewpoints };
+  return { roots: [scene.root, live.grey.root, live.connectors.root], viewpoints, bundle, connectorPaths: live.connectors.pathByEdge };
 }
 
 /** One entry per pair of meshes, its most visible row first: a merged mesh repeats one mistake along every flight. */

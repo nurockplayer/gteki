@@ -570,12 +570,19 @@ async function reopen(file) {
   draw();
 }
 
-/** Why a chosen file is not the one ocr.json names, or an empty string. The command line looks it up by name, so the name counts too. */
+/** Why a chosen file is not the one ocr.json names, or an empty string. The command line looks it up by name, so the name counts too, except for its case. */
 function mismatch(value, pinned, path) {
   const name = path.split("/").at(-1);
   if (value.sha256 !== pinned.sha256) return `這不是 ocr.json 指定的檔案。ocr.json 記的 SHA-256 是 ${short(pinned.sha256)}，選到的是 ${short(value.sha256)}。請選原檔「${name}」。`;
-  if (value.file.normalize("NFC") !== name.normalize("NFC")) return `內容相符，但檔名不同。ocr.json 記的是「${name}」，選到的是「${value.file}」。評分時會照 ocr.json 的檔名找檔案，請選那一個。`;
+  if (value.file.normalize("NFC").toLowerCase() !== name.normalize("NFC").toLowerCase()) return `內容相符，但檔名不同。ocr.json 記的是「${name}」，選到的是「${value.file}」。評分時會照 ocr.json 的檔名找檔案，請選那一個。`;
   return "";
+}
+
+/** What to know about a file that passed `mismatch` with a name in another case, or an empty string. */
+function otherCase(value, path) {
+  const name = path.split("/").at(-1);
+  if (value.file.normalize("NFC") === name.normalize("NFC")) return "";
+  return `檔名的大小寫不同。ocr.json 記的是「${name}」，選到的是「${value.file}」。評分時會照 ocr.json 的寫法找檔案，磁碟若區分大小寫，就要把檔名改回「${name}」才找得到。`;
 }
 
 const inScope = (record, scope) => SCOPE.every((key) => record[key] === scope[key]);
@@ -607,14 +614,15 @@ function draw() {
     if (!wrongDirectory && !shops.size) wrongDirectory = "名錄裡沒有 ocr.json 指定範圍的紀錄。請重新準備 ocr.json。";
   }
 
+  const planCase = manifest && plan ? otherCase(plan, manifest.planFile) : "", directoryCase = pinned && directory ? otherCase(directory, manifest.directoryFile) : "";
   say("manifest", manifest ? "ok" : "", manifest ? `${manifest.floorId}，SHA-256 ${short(manifest.sha256)}` : "尚未選擇。先選這一個。");
   say("plan", wrongPlan ? "error" : manifest && plan ? "ok" : "", wrongPlan
     || (!plan ? "尚未選擇。" + (manifest ? `要選「${manifest.planFile.split("/").at(-1)}」。` : "")
-      : `${plan.file}，${size(plan)}。` + (manifest ? "檔名、SHA-256 和尺寸都和 ocr.json 相符。" : "選好 ocr.json 才會核對。")));
+      : `${plan.file}，${size(plan)}。` + (!manifest ? "選好 ocr.json 才會核對。" : planCase ? `SHA-256 和尺寸都和 ocr.json 相符。\n${planCase}` : "檔名、SHA-256 和尺寸都和 ocr.json 相符。")));
   say("directory", wrongDirectory ? "error" : pinned && directory ? "ok" : "", wrongDirectory
     || (manifest && !pinned ? "這份 ocr.json 沒有使用名錄，不用選。"
       : !directory ? "尚未選擇。" + (pinned ? `這份 ocr.json 用到名錄，要選「${manifest.directoryFile.split("/").at(-1)}」。` : "")
-      : pinned ? `${directory.file}，指定範圍裡有 ${shops.size} 筆紀錄。檔名和 SHA-256 都相符。` : `${directory.file}，${directory.records.length} 筆紀錄。選好 ocr.json 才會核對。`));
+      : pinned ? `${directory.file}，指定範圍裡有 ${shops.size} 筆紀錄。${directoryCase ? `SHA-256 相符。\n${directoryCase}` : "檔名和 SHA-256 都相符。"}` : `${directory.file}，${directory.records.length} 筆紀錄。選好 ocr.json 才會核對。`));
   $("directory-file").disabled = Boolean(manifest && !pinned);
 
   const ready = manifest && plan && !wrongPlan && (!pinned || (directory && !wrongDirectory));
