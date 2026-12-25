@@ -32,9 +32,16 @@ async function plan(gaps: [number,number][], other='通路', turn=false, reverse
     if (variant==='inside' && (x<40 || x>=200 || y<120 || y>=200)) image.data[offset] = 135;
     else if (variant==='inside' && (x<45 || x>=195 || y>=195)) image.data.fill(36,offset,offset+3);
     else if (y<120) image.data[offset] = 135;
-    else if (variant==='dark' && (y>=125 || opening)) image.data.set([104,108,115],offset);
+    else if (variant.startsWith('dark') && (y>=125 || opening)) image.data.set([104,108,115],offset);
     else if (y>=125 || opening) image.data[offset+2] = 150;
     else image.data.fill(36,offset,offset+3);
+  }
+  if (variant==='bar' || variant==='dark-letter') {
+    // The nearby OCR box causes the original detector to restore the mark to the passage.
+    for (let y=variant==='bar'?120:125; y<126; y++) for (let x=96; x<124; x++) {
+      const p = 4*(y*size+x);
+      image.data.fill(22,p,p+3);
+    }
   }
   const scope = {station:'架空駅',store:'百貨店',buildingId:null,floor_label:'B1'};
   const listing = Buffer.from(JSON.stringify({navigation_use:'NOT_FOR_ROUTING',notice:'Test',stores:[],
@@ -49,7 +56,7 @@ async function plan(gaps: [number,number][], other='通路', turn=false, reverse
     engine:{name:'Test',revision:1,languages:['ja-JP']},
     regions:[[shop,other].map((text,i) => {
       const y = (i===0)!==reverse ? 55 : 155;
-      const [x0,y0] = turn ? [y,65] : [65,y];
+      const [x0,y0] = i && (variant==='bar' || variant==='dark-letter') ? [85,124] : turn ? [y,65] : [65,y];
       return {text,confidence:1,box:[x0/size,1-(y0+20)/size,50/size,20/size]};
     })],
   }));
@@ -85,4 +92,14 @@ it.each(['dark','inside'])('recognizes an opening facing a %s passage', async va
   const data = await plan([[95,125]],'通路',false,false,'喫茶青空',variant);
   expect(data.regions.map((r:any) => r.classification.reason)).toEqual(['directory','passage']);
   expect(data.entrances.map((e:any) => e.box)).toEqual([[95,120,30,5]]);
+});
+
+it('distinguishes a masked obstruction from lettering just beyond a dark opening', async () => {
+  const boxes = [];
+  for (const variant of ['bar','dark-letter']) {
+    const data = await plan([[95,125]],'通路',false,false,'喫茶青空',variant);
+    expect(data.regions.map((r:any) => r.classification.reason)).toEqual(['directory','passage']);
+    boxes.push(data.entrances.map((e:any) => e.box));
+  }
+  expect(boxes).toEqual([[],[[95,120,30,5]]]);
 });

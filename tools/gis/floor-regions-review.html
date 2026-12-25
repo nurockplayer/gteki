@@ -180,7 +180,7 @@ function validate(data) {
   }
   return {regions,lines,classified,hasDoors,entrances};
 }
-let version = 0, index, selected, zoom;
+let version = 0, index, selected, zoom, selectedOpening;
 const shapes = new Map();
 function add(parent,tag,text) {
   const el = document.createElement(tag);
@@ -301,6 +301,7 @@ function select(item,reveal,opening) {
     return;
   }
   selected = item;
+  selectedOpening = opening;
   const group = new Set(item ? [item,...linked(item)] : []);
   for (const [obj,shape] of shapes) shape.classList.toggle('active',group.has(obj));
   for (const row of $('items').children) row.setAttribute('aria-pressed',String(row.item === item));
@@ -321,12 +322,15 @@ function list(preferred,opening) {
     add(row,'span',item.lineIds ? [item.id,...linked(item).map(nameOf)].join(' · ') : nameOf(item));
     row.onclick = () => {
       select(item,false);
-      const view = $('viewport'), box = shapes.get(item).getBBox();
-      const k = canvas.clientWidth / canvas.width;
-      view.scrollTo((box.x+box.width/2)*k-view.clientWidth/2,(box.y+box.height/2)*k-view.clientHeight/2);
+      centerSelection();
     };
   }
   select(matches.includes(preferred) ? preferred : matches[0],false,opening);
+}
+function centerSelection() {
+  const box = (selectedOpening?.shape ?? shapes.get(selected)).getBBox();
+  const k = canvas.clientWidth / canvas.width, view = $('viewport');
+  view.scrollTo((box.x+box.width/2)*k-view.clientWidth/2,(box.y+box.height/2)*k-view.clientHeight/2);
 }
 function scale(n) {
   zoom = Math.min(8,Math.max(1,n));
@@ -334,7 +338,7 @@ function scale(n) {
   $('minus').disabled = zoom === 1;
   $('plus').disabled = zoom === 8;
   $('fit').textContent = zoom === 1 ? '符合寬度' : '重設 · '+zoom+'×';
-  if (selected) $('items').querySelector('[aria-pressed=true]')?.click();
+  if (selected) centerSelection();
 }
 async function load() {
   const seq = ++version, png = $('png').files[0], json = $('json').files[0], status = $('status');

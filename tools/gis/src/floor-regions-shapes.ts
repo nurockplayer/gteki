@@ -31,7 +31,7 @@ const SHEET = 0.9;
 const MOST_SHAPES = 5000, MOST_CORNERS = 500_000;
 
 interface Edge { start: number; area: number; length: number; box: Box }
-interface Part { id: number; box: Box; open: boolean; dark: boolean; noEdge: number; outer?: Edge; holes: Edge[] }
+interface Part { id: number; colour: number[]; box: Box; open: boolean; dark: boolean; noEdge: number; outer?: Edge; holes: Edge[] }
 
 /** Gives every pixel of a flat area the number of its part. Each part is 4-connected and stays near one colour. 0 is no part. */
 function split({ width, height, data }: Pixels): { labels: Int32Array; parts: Part[] } {
@@ -76,7 +76,7 @@ function split({ width, height, data }: Pixels): { labels: Int32Array; parts: Pa
       }
     }
     parts.push({
-      id, box: [left, top, right - left, bottom - top], open: left === 0 || top === 0 || right === width || bottom === height,
+      id, colour, box: [left, top, right - left, bottom - top], open: left === 0 || top === 0 || right === width || bottom === height,
       dark: 0.299 * colour[0] + 0.587 * colour[1] + 0.114 * colour[2] < DARK, noEdge, holes: [],
     });
   };
@@ -147,7 +147,7 @@ const meanWidth = (part: Part) => 2 * areaOf(part) / lengthOf(part);
  * The areas of the plan from the top, and how many pixels of a box lie in each of them, by index. The boxes of the text tell
  * letters from holes. Letters inside an area belong to it.
  */
-export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; count: (box: Box) => Map<number, number> } {
+export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; matchesFill: (shape:number, pixel:number) => boolean; count: (box: Box) => Map<number, number> } {
   const { width, height } = pixels, { labels, parts } = split(pixels), around = lines.map(grown);
   // The bounding box is an upper bound. Measure the actual area only after restoring the lettering.
   const kept = parts.map(({ box: [, , w, h], open }) => !open && w * h >= LEAST_AREA && !(w >= SHEET * width && h >= SHEET * height));
@@ -246,6 +246,8 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
       if (part.noEdge > 0.1 * lengthOf(part)) reasons.push('顏色漸變，部分邊界在圖上看不到');
       return { outer, holes, area, doubts: reasons };
     }),
+    // Keep the initial flat colour independent of any ink restored by the text mask.
+    matchesFill: (shape,pixel) => places[shape].part.colour.every((v,c) => Math.abs(pixels.data[4*pixel+c]-v) <= DRIFT),
     count: ([left, top, w, h]) => {
       const counts = new Map<number, number>();
       for (let y = top; y < top + h; y++) for (let x = left; x < left + w; x++) {

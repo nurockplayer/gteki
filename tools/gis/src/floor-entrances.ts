@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { assertPathWithinStore, ensurePrivateStore, writeJson } from './common.js';
 import { readInputs, type Pixels } from './floor-ocr.js';
 import { classifyRegions } from './floor-regions-classify.js';
-import { regionCandidates } from './floor-regions.js';
+import { detectRegions } from './floor-regions.js';
 import { visitRegion } from './floor-regions-shapes.js';
 
 type Regions = ReturnType<typeof classifyRegions>['regions'];
@@ -20,7 +20,7 @@ interface Opening {
 
 // A gap must interrupt a straight ink band between the same pair of classified areas.
 // The full rectangle, not just its midpoint, must be clear on the source image.
-function openings(regions: Regions, { width,height,data }: Pixels) {
+function openings(regions: Regions, { width,height,data }: Pixels, matchesFill: (shape:number,pixel:number) => boolean) {
   const found: Opening[] = [];
   const owner = new Uint16Array(width*height); // upstream limit 5000 regions, zero for unassigned ink
   regions.forEach((r,i) => visitRegion(r,width,p => { owner[p] = i+1; }));
@@ -71,12 +71,7 @@ function openings(regions: Regions, { width,height,data }: Pixels) {
             if (!owner[p]) {
               if (Math.min(data[4*p],data[4*p+1],data[4*p+2])<245) clear=false;
             } else if (owner[p]!==owner[inside] && owner[p]!==owner[outside]) clear=false;
-            else if (dark(p)) {
-              // A dark fill can extend into the gap. Ink restored to a region by the
-              // text mask must still match that side's fill before we count it as clear.
-              const side = owner[p]===owner[inside] ? inside : outside;
-              if ([0,1,2].some(c => Math.abs(data[4*p+c]-data[4*side+c])>16)) clear=false;
-            }
+            else if (!matchesFill(owner[p]-1,p)) clear=false;
           }
         }
         if (!clear) continue;
@@ -90,8 +85,9 @@ function openings(regions: Regions, { width,height,data }: Pixels) {
 
 export async function floorEntrances(manifestPath:string, reportPath:string) {
   const inputs = await readInputs(manifestPath);
-  const plan = classifyRegions(await regionCandidates(inputs,reportPath),inputs.pixels);
-  const entrances = openings(plan.regions,inputs.pixels);
+  const {candidates,matchesFill} = await detectRegions(inputs,reportPath);
+  const plan = classifyRegions(candidates,inputs.pixels);
+  const entrances = openings(plan.regions,inputs.pixels,matchesFill);
   const store = ensurePrivateStore(), parent = join(store,'out','floor-entrances');
   await mkdir(parent,{recursive:true});
   await assertPathWithinStore(store,parent);

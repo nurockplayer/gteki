@@ -3573,6 +3573,7 @@ Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
 visitRegion	function	tools/gis/src/floor-regions-shapes.ts
+detectRegions	function	tools/gis/src/floor-regions.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
 regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts
