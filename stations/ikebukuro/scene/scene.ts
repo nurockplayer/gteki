@@ -962,7 +962,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   const lamp = new THREE.Color(1.5, 1.4, 1.25);
   const slab = new THREE.Color(0xb3b3ae);
   // Cut edge of the x39 landings: the paving stone in shade, so an edge does not merge with the floor below it.
-  const stoneEdge = new THREE.Color(0.2, 0.18, 0.155), steel = new THREE.Color(0x5a6266);
+  const stoneEdge = new THREE.Color(0.2, 0.18, 0.155);
   if (!low) {
     roof.multiplyScalar(1.55);
     lamp.multiplyScalar(2);
@@ -1018,7 +1018,7 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // Continue that wall to the floor on either side of the lower passage.
   const returnBase = 29.29;
   const eastJamb = 174.35;
-  for (const [west, east] of [[168.1, 172.5], [eastJamb, 176.35]] as const) {
+  for (const [west, east] of [[168.1, 172.407], [eastJamb, 176.35]] as const) {
     panel(x39(west, -178.31, returnBase), x39(east, -178.31, returnBase),
       x39(east, -178.31, 31.84), x39(west, -178.31, 31.84), wall);
   }
@@ -1072,6 +1072,9 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
       panel(innerStart, innerEnd, outerEnd, outerStart, wall);
       panel(innerStart, below(start), below(finish), innerEnd, wall);
       panel(outerStart, outerEnd, below(outerEnd).setY(finish.y - 0.32), below(outerStart).setY(start.y - 0.32), wall);
+      // Close the hollow curb where it stops: at the flight's foot and behind its top tread.
+      if (start === footLeft || start === footRight) panel(innerStart, outerStart, below(outerStart).setY(start.y - 0.32), below(start), wall);
+      if (finish === endLeft || finish === endRight) panel(innerEnd, outerEnd, below(outerEnd).setY(finish.y - 0.32), below(finish), wall);
     }
   }
 
@@ -1093,9 +1096,9 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     const edge = topRight.clone().lerp(landingRight, t), post = southGuard(edge);
     const [x0, x1, z0, z1] = [edge.x - 0.03, edge.x + 0.03, edge.z, post.z + 0.03];
     const at = (x: number, z: number, drop: number) => new THREE.Vector3(x, edge.y - drop, z);
-    for (const drop of [0.1, 0.16]) panel(at(x0, z0, drop), at(x1, z0, drop), at(x1, z1, drop), at(x0, z1, drop), steel);
-    for (const x of [x0, x1]) panel(at(x, z0, 0.1), at(x, z1, 0.1), at(x, z1, 0.16), at(x, z0, 0.16), steel);
-    panel(at(x0, z1, 0.1), at(x1, z1, 0.1), at(x1, z1, 0.16), at(x0, z1, 0.16), steel);
+    for (const drop of [0.1, 0.16]) panel(at(x0, z0, drop), at(x1, z0, drop), at(x1, z1, drop), at(x0, z1, drop), stoneEdge);
+    for (const x of [x0, x1]) panel(at(x, z0, 0.1), at(x, z1, 0.1), at(x, z1, 0.16), at(x, z0, 0.16), stoneEdge);
+    panel(at(x0, z1, 0.1), at(x1, z1, 0.1), at(x1, z1, 0.16), at(x0, z1, 0.16), stoneEdge);
   }
   // The surveyed middle landing is a bare sheet at two levels. Give its free sides an edge and a soffit.
   for (const [height, rim] of [
@@ -1109,10 +1112,17 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
       triangle(x39(xo, yo, under), x39(x1, y1, under), x39(x2, y2, under), slab);
     }
   }
-  // Close the lower landing slab down to the surveyed floor where its straight edge stands in front of the
-  // surveyed wall, and cap the ground behind the surveyed walls east of the lower flight.
-  panel(x39(172.9, -178.31, returnBase), x39(172.9, -179.78, returnBase), x39(172.9, -179.78, 29.84), x39(172.9, -178.31, 29.84), stoneEdge);
-  panel(x39(172.396, -178.31, 29.2), x39(172.9, -178.31, 29.2), x39(172.9, -178.31, 29.84), x39(172.396, -178.31, 29.84), stoneEdge);
+  // The two undersides are 0.19 m apart: carry the upper one to the lower one's edge and close the step between them.
+  triangle(x39(169.055, -180.131, 31.09), x39(171.317, -179.794, 31.09), x39(171.302, -179.986, 31.09), slab);
+  panel(x39(169.055, -180.131, 31.09), x39(171.302, -179.986, 31.09), x39(171.302, -179.986, 30.9), x39(169.055, -180.131, 30.9), slab);
+  // The lower landing slab stops at the surveyed walls round the 29.30 m floor. Its edge stands 5 mm in front
+  // of them, so the step down has the landings' edge colour without sharing a plane with the survey.
+  const floorEdge = [[172.407, -178.31], [172.4526, -178.6693], [172.2865, -178.6913], [172.4114, -179.8334], [173.2534, -179.7318]] as const;
+  for (let i = 1; i < floorEdge.length; i++) {
+    const [x0, y0] = floorEdge[i - 1]!, [x1, y1] = floorEdge[i]!;
+    panel(x39(x0, y0, returnBase), x39(x1, y1, returnBase), x39(x1, y1, 29.84), x39(x0, y0, 29.84), stoneEdge);
+  }
+  // Cap the ground behind the surveyed walls east of the lower flight.
   const cap = ([[173.9, -182.55], [176.35, -182.55], [176.35, -179.25], [175.536, -179.25], [175.348, -179.496], [175.42, -179.551],
     [174.204, -181.147], [174.253, -181.183], [173.9, -181.646]] as const).map(([x, y]) => new THREE.Vector2(x, y));
   for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(cap, []) as [number, number, number][]) {
@@ -1125,13 +1135,13 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   triangle(x39(172.332, -177.769, 29.2), x39(172.334, -177.770, 29.2), x39(174.219, -177.463, 29.2), slab);
   // Continue the lower landing below the surveyed floor. Its notch follows
   // stair055 on both sides and stops at the back of the top tread.
-  const apron = [[172.9, -178.31], [172.9, -180.457], [172.576, -180.882], [173.782, -181.801]] as const;
+  const apron = [...floorEdge.slice(0, 4), [172.9, -180.457], [172.576, -180.882], [173.782, -181.801]] as const;
   for (let i = 1; i < apron.length; i++) {
     const [x0, y0] = apron[i - 1]!, [x1, y1] = apron[i]!;
     panel(x39(168.1, y0, 29.84), x39(x0, y0, 29.84), x39(x1, y1, 29.84), x39(168.1, y1, 29.84), slab);
   }
-  // Between that straight edge and the flight, carry the slab on to the surveyed wall.
-  panel(x39(172.9, -179.78, 29.84), x39(173.252, -179.737, 29.84), x39(173.375, -179.83, 29.84), x39(172.9, -180.457, 29.84), slab);
+  // Between the floor's south edge and the flight, carry the slab on to the surveyed wall.
+  panel(x39(172.4114, -179.8334, 29.84), x39(173.2534, -179.7318, 29.84), x39(173.375, -179.83, 29.84), x39(172.9, -180.457, 29.84), slab);
   const notchEnd = x39(173.782, -181.801, 29.84), corner = x39(173.9, -181.801, 29.84);
   panel(x39(168.1, -181.801, 29.84), corner, x39(173.9, -182.55, 29.84), x39(168.1, -182.55, 29.84), slab);
   triangle(notchEnd, x39(173.9, -181.646, 29.84), corner, slab);
