@@ -166,7 +166,7 @@ Escalator crest guard (2026-12-16 JST): in `apps/web/src/explorer/explorer.ts`, 
 - Output to the page: label and identity state go to the DOM through CSS2DRenderer. The minimap reads `getPose()` each frame. QA tests read `window.__gteki` hooks set up by `app.ts` `exposeTestHooks()` (1439-1478), which call `walkFromNode`, `walkPath` and `signClearance`.
 
 ## Tests CI runs
-- Root test job, from `.github/workflows/root-test.yml`: `pnpm install --frozen-lockfile`, then `pnpm typecheck` and `pnpm vitest run --maxWorkers=2`. Vitest picks up `apps/web/src` tests.
+- Root test job, from `.github/workflows/root-test.yml`: `pnpm install --frozen-lockfile`, then `pnpm typecheck` and `pnpm vitest run --maxWorkers=4`. Vitest picks up `apps/web/src` tests.
 - Local, one area only: `pnpm vitest run apps/web/src/explorer`. Run the full CI command first.
 - Locally, through the container: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`.
 - e2e-smoke (`.github/workflows/e2e-smoke.yml`, triggered on every pull request): `pnpm build`, then in `tests/e2e`: `pnpm exec playwright test specs/01-smoke.spec.ts specs/03-guided-walkthrough.spec.ts --project=desktop-chromium --trace=off`.

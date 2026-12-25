@@ -23,6 +23,8 @@ West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the pub
 
 - Ikebukuro East five-way (2026-12-21 JST). At Exit 35, `apps/web/src/ui/exit35Walk.ts` offers a separate street preview. `planSunshineWalk` in `apps/web/src/ui/centralWalk.ts` checks the five outdoor links in each direction, trims the displayed walk to the first pair of buildings and sweeps it against the loaded scene. The entrance view is not a public search destination.
 
+- JR gate notice (2026-12-25 JST). On a free walk in the Ikebukuro preview, `createGateNotice` in `apps/web/src/explorer/gateNotice.ts` reads the `rail:jr:` gate edges and `app.ts` shows the guided card's own text as a toast, once per entry. A guide, or a card whose line runs through the gate, keeps it silent. Metro, Seibu and Tobu gates have no position in the lane data, so they give none.
+
 - B1 recovery (2026-12-22 JST). `exit35Walk.ts` records public hall detours in `centralTrail.ts` and checks the walked return with `previewWalkLeg`. `centralRetrace.ts` shows the distance back to the route separately from the distance to the destination.
 
 - M25 planner search (2026-12-22 JST). `app.ts` pairs all three indexed Central Passage gate names with Japanese signs in English results. They remain search-only.
@@ -100,7 +102,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - Language: a language change re-renders through `refreshAll` (406-425) and `layoutText`. Strings come from `i18n.ts`.
 
 ## Tests CI runs
-- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=2`. Vitest picks up every the tests in apps/web/src/ui.
+- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=4`. Vitest picks up every the tests in apps/web/src/ui.
 - Local, one area only: `pnpm vitest run apps/web/src/ui`. Run the full CI command first.
 - Through the container: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`.
 - e2e-smoke runs the browser flow in `tests/e2e`. The spec list is in [[e2e]].

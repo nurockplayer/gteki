@@ -2,8 +2,9 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- SPDX-FileCopyrightText: GTEki contributors -->
 <!-- Private pages before and after `gis floor-ocr`. Step 1 writes its ocr.json from a PNG plan. Step 2 checks its ocr-report.json
-     against the same PNG and writes the lines a person confirmed to reviewed-text.json. Open this file in a browser. The page
-     recognizes no text, makes no request and stores nothing. -->
+     against the same PNG and writes the lines a person confirmed to reviewed-text.json. The ocr-candidates.json of the same run
+     can be added to see what was read at each scale. Open this file in a browser. The page recognizes no text, makes no
+     request and stores nothing. -->
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -26,7 +27,7 @@ main, .step, #result, .work, .side, form, .column, .card { display: grid; grid-t
 main { max-width: 100rem; margin: auto; padding: 1rem }
 .caution { padding: .625rem 1rem; background: var(--caution) }
 h1 { font-size: 1.25rem; line-height: 1.4 }
-h2 { font-size: 1rem }
+h2, h3 { font-size: 1rem }
 dt { color: var(--quiet); font-size: .8125rem }
 .quiet, small { color: var(--quiet); font-size: .875rem }
 small { display: block; font-size: .8125rem; font-weight: 400 }
@@ -124,6 +125,9 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
 .choice { display: flex; align-items: center; gap: .625rem; min-height: 2.75rem; padding: .375rem 0; font-weight: 400; cursor: pointer }
 .choice:has(:disabled) { color: var(--quiet); cursor: not-allowed }
 #note:empty { display: none }
+#evidence { display: grid; gap: .5rem }
+#readings { padding: 0; list-style: none }
+#readings li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .75rem; padding: .5rem 0; border-top: 1px solid var(--line) }
 
 .filters { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem .75rem; font-size: .875rem }
 .filters .all { grid-column: 1 / -1 }
@@ -215,8 +219,8 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
       <h2 id="next-title">下載之後</h2>
       <ol>
         <li>把 ocr.json、PNG 原檔和用到的 directory.json 放在 repo 以外的同一個資料夾。PNG 和名錄不要改名或重新存檔，否則找不到檔案或 SHA-256 不符。一個樓層用一份 ocr.json。</li>
-        <li>在這台 Mac 的 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-ocr /絕對路徑/ocr.json</code>。辨識在本機離線進行。</li>
-        <li>指令會在私人 store 寫出新的 ocr-report.json。到步驟 2 選這份報告，和原圖對照。</li>
+        <li>在這台 Mac 的 repo 根目錄執行 <code>pnpm --dir tools/gis gis floor-ocr /絕對路徑/ocr.json</code>。辨識在本機離線進行。小字漏讀或店名被拆開時，可在指令最後加上 <code>--multiscale</code>，再以 2 倍和 3 倍放大讀取，並重組文字行。這樣同樣離線，但比較慢，大圖尤其明顯。重組不一定正確，可能把兩個標示併成一行，也可能仍把一個店名拆開，所以每一行都要對照原圖人工核對。</li>
+        <li>指令會在私人 store 寫出新的 ocr-report.json。到步驟 2 選這份報告，和原圖對照。用了 <code>--multiscale</code> 時，同一個資料夾裡還有 ocr-candidates.json，可以一起選來看各倍率讀到的文字。</li>
       </ol>
     </section>
   </form>
@@ -229,6 +233,10 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
     <p id="report-message" role="status"></p>
     <div class="actions"><button id="release" type="button" hidden>清空步驟 1，改看這份報告</button></div>
     <p class="quiet">報告和最上面的 PNG 都選好才會顯示，順序不拘。換報告會清空核對結果。</p>
+    <label for="candidates-file">各倍率的候選文字（ocr-candidates.json，可以不用）</label>
+    <input id="candidates-file" type="file" accept=".json,application/json" autocomplete="off" aria-describedby="candidates-message">
+    <p id="candidates-message" role="status"></p>
+    <p class="quiet">用 <code>--multiscale</code> 辨識時，這個檔和報告在同一個資料夾。只能搭配同一次辨識的報告。加上或更換它不會改動核對結果。</p>
   </div>
   <div id="result"></div>
 </section>
@@ -304,6 +312,16 @@ figcaption > * { display: inline-flex; align-items: center; gap: .5rem; min-heig
 const SCOPE = { station: "車站", store: "館別", buildingId: "建物 ID", floor_label: "名錄樓層" };
 const RIGHTS = { source: "來源", license: "授權條款", credit: "標示" };
 const LOW = 0.5; // confidence up to here is marked as low
+/** Why the report has the text of a line and not another reading of it. */
+const REASONS = {
+  single: "這裡只有一筆讀數，沒有其他讀數可以對照。",
+  agreement: "多個倍率讀到相同的文字。",
+  confidence: "讀數不一致，採用信心明顯較高的一筆。",
+  whole: "採用讀到整行的讀數，不用只讀到一段的。",
+  directory: "名錄裡有這個名稱，因此採用這個讀法。名錄只是佐證，圖上印的可能不同。",
+  joined: "由相鄰的片段接成一行。圖上可能是分開的標示。",
+  tie: "讀數互相矛盾，分不出哪一筆正確，只保守列出目前的文字。請特別仔細對照原圖。",
+};
 const $ = (id) => document.getElementById(id);
 
 // Elements are built from attributes and text nodes only, so nothing typed or read can become markup.
@@ -337,7 +355,7 @@ function save(name, data) {
   setTimeout(() => URL.revokeObjectURL(href), 10_000);
 }
 
-// ---- Reading the three files ----
+// ---- Reading the files ----
 
 /** A message that may be shown: it names a field and never quotes the file. */
 class Problem extends Error {}
@@ -406,6 +424,30 @@ async function readReport(file) {
   return { sha256, floorId, plan, manifestSha256: hash("manifestSha256"), directory, engine, lines };
 }
 
+/** What one --multiscale run read at each scale. Whether it belongs to the report on the page is for `stray` to say. */
+async function readCandidates(file) {
+  const { need, words, text, hash, number, whole, oneOf, each } = await readJson(file, "ocr-candidates.json");
+  oneOf("format", "floor-ocr-candidates/1");
+  oneOf("geometry_status", "UNVERIFIED");
+  oneOf("navigation_use", "NOT_FOR_ROUTING");
+  oneOf("routable", false);
+  const reportSha256 = hash("reportSha256");
+  const readings = each("readings", (path) => {
+    const reading = { scale: oneOf(`${path}.scale`, 1, 2, 3), text: text(`${path}.text`), box: each(`${path}.box`, whole), confidence: number(`${path}.confidence`) };
+    need(reading.box.length === 4 && reading.box[2] > 0 && reading.box[3] > 0, `${path}.box`, "有寬度和高度的框");
+    need(reading.confidence >= 0 && reading.confidence <= 1, `${path}.confidence`, " 0 到 1 的數字");
+    return reading;
+  });
+  const decisions = each("decisions", (path) => {
+    const decision = { lineId: words(`${path}.lineId`), reason: oneOf(`${path}.reason`, ...Object.keys(REASONS)), readingIndices: each(`${path}.readingIndices`, whole) };
+    const indices = new Set(decision.readingIndices);
+    need(indices.size && indices.size === decision.readingIndices.length && Math.max(...indices) < readings.length, `${path}.readingIndices`, "至少一個、不重複，而且在 readings 範圍內的索引");
+    return decision;
+  });
+  need(new Set(decisions.map(({ lineId }) => lineId)).size === decisions.length, "decisions", "不重複的 lineId");
+  return { reportSha256, readings, decisions };
+}
+
 async function readDirectory(file) {
   const { sha256, at, need, words, oneOf, each } = await readJson(file, "directory.json");
   oneOf("navigation_use", "NOT_FOR_ROUTING");
@@ -435,7 +477,7 @@ async function readPlan(file) {
 
 // ---- Choosing files ----
 
-const files = { plan: { read: readPlan, turn: 0 }, directory: { read: readDirectory, turn: 0 }, report: { read: readReport, turn: 0 } };
+const files = { plan: { read: readPlan, turn: 0 }, directory: { read: readDirectory, turn: 0 }, report: { read: readReport, turn: 0 }, candidates: { read: readCandidates, turn: 0 } };
 
 async function load(name, file) {
   const slot = files[name], turn = ++slot.turn;
@@ -443,7 +485,7 @@ async function load(name, file) {
   Object.assign(slot, { value: null, problem: "", busy: Boolean(file) });
   // What was declared for one plan says nothing about the next. The directory file can stay, but not the floor chosen in it.
   if (name === "plan") clearDeclaration();
-  if (name !== "report") chooseScope({});
+  if (name === "plan" || name === "directory") chooseScope({});
   draw();
   if (!file) return;
   let value = null, problem = "";
@@ -589,12 +631,22 @@ form.addEventListener("submit", (event) => {
 // ---- Step 2: the report against its plan and against step 1 ----
 
 let session = null; // the verified pair on the page, what a person decided for each line, and the steps to undo
+let evidence = null; // the candidates, only while they belong to the chosen report
 
 /** Why this PNG is not the one the text was read from, or an empty string. */
 function mismatch(declared, plan) {
   if (plan.sha256 !== declared.sha256) return `報告和最上面的 PNG 不是同一張圖，因此不顯示。報告記的 SHA-256 是 ${short(declared.sha256)}，選到的是 ${short(plan.sha256)}。`;
   if (plan.width !== declared.width || plan.height !== declared.height) return `圖的尺寸和報告不符，因此不顯示。報告記的是 ${size(declared)}，實際是 ${size(plan)}。`;
   return "";
+}
+
+/** Why these candidates are not those of the report, or an empty string. */
+function stray({ reportSha256, readings, decisions }, { sha256, plan, lines }) {
+  if (reportSha256 !== sha256) return `這份候選文字屬於另一份報告，因此不顯示。它記的報告 SHA-256 是 ${short(reportSha256)}，選到的報告是 ${short(sha256)}。`;
+  const outside = readings.findIndex(({ box: [left, top, width, height] }) => left + width > plan.width || top + height > plan.height);
+  if (outside >= 0) return `候選文字和報告不符，因此不顯示：readings.${outside}.box 超出圖面。`;
+  const ids = new Set(lines.map(({ id }) => id));
+  return decisions.length === ids.size && decisions.every(({ lineId }) => ids.has(lineId)) ? "" : "候選文字和報告不符，因此不顯示：decisions 的 lineId 和報告的行不是一對一。";
 }
 
 /** Where the report contradicts what a person entered in step 1. Fields left empty there contradict nothing. */
@@ -628,6 +680,8 @@ function drawReview() {
   else if (!report) say("report", "", "尚未選擇。");
   else say("report", plan ? "ok" : "", `已讀取 ${report.lines.length} 行文字。` + (plan ? "PNG 的 SHA-256 和尺寸都相符。" : "在最上面選同一張 PNG 才會顯示。"));
 
+  const candidates = files.candidates.value, wrong = report && candidates ? stray(candidates, report) : "";
+  evidence = report && !wrong ? candidates : null;
   if (!report || !plan || refusal) {
     session = null;
     $("result").replaceChildren();
@@ -636,6 +690,12 @@ function drawReview() {
   if (session && blocked) refresh(); // withdraws a pending consent to export
   $("result").hidden = blocked;
   $("release").hidden = !blocked;
+
+  // Candidates only add to the selected line. Nothing that a person decided or typed is touched.
+  if (session?.item) drawEvidence();
+  const shown = evidence && session && !blocked;
+  say("candidates", wrong ? "error" : shown ? "ok" : "", wrong || (!candidates ? "尚未選擇。沒有這個檔也能核對。"
+    : `已讀取 ${candidates.readings.length} 筆讀數${evidence ? "，和報告相符" : ""}。${shown ? "選一行就會列出它的讀數。" : evidence ? "報告顯示後才會列出。" : "選好同一次辨識的報告才會列出。"}`));
 }
 
 $("release").addEventListener("click", () => {
@@ -747,7 +807,8 @@ function drawDetail() {
   const text = html("textarea", { name: "text", rows: 2, autocomplete: "off", spellcheck: "false", lang: "ja" });
   text.value = entry.text;
   const entryForm = html("fieldset", { id: "entry", ...(entry.state !== "open" && { disabled: "" }) },
-    html("label", {}, "核對後的文字", text), html("div", { class: "actions" }, button("reset", "還原成辨識原文")));
+    html("label", {}, "核對後的文字", text), html("div", { class: "actions" }, button("reset", "還原成辨識原文")),
+    html("section", { id: "evidence", "aria-labelledby": "evidence-title" }));
   if (line.matches.length) {
     entryForm.append(html("fieldset", {}, html("legend", {}, "這行字是什麼"),
       html("p", { class: "quiet" }, line.matches.length > 1 ? "名錄裡有多筆同名紀錄。看不出是哪一筆，就只當一般文字。" : "名錄裡有同名紀錄，但同名不代表就是那家店。"),
@@ -773,11 +834,38 @@ function drawDetail() {
       confirmed: [button("next", "下一行待核對", "main"), button("reopen", "修改")],
       excluded: [button("next", "下一行待核對", "main"), button("reopen", "恢復這一行")],
     }[entry.state]));
+  drawEvidence();
+}
+
+/** What was read at each scale where the selected line is. Without candidates for this report the section stays hidden. */
+function drawEvidence() {
+  const { items, item: { line } } = session, section = $("evidence");
+  section.hidden = !evidence;
+  section.replaceChildren();
+  if (evidence) {
+    const { reason, readingIndices } = evidence.decisions.find(({ lineId }) => lineId === line.id);
+    const rows = readingIndices.map((index) => ({ index, ...evidence.readings[index] })).sort((a, b) => a.scale - b.scale).map(({ index, scale, text, confidence }) => {
+      const ids = evidence.decisions.filter(({ readingIndices }) => readingIndices.includes(index)).map(({ lineId }) => lineId);
+      const others = items.filter((one) => one.line !== line && ids.includes(one.line.id)).map(({ number }) => `${number} 號`);
+      const adopt = button("adopt", "填入這段文字");
+      adopt.dataset.reading = index;
+      adopt.setAttribute("aria-label", `填入這段文字：${scale} 倍的「${text}」`);
+      return html("li", {}, html("div", {}, html("strong", { class: "raw", lang: "ja" }, text || "（空白）"),
+        html("small", {}, `${scale} 倍，信心 ${confidence.toFixed(2)}${confidence <= LOW ? "（低）" : ""}`, html("span", { class: "same" }, "，和核對後的文字相同")),
+        ...(others.length ? [html("small", {}, `也是 ${others.join("、")}的讀數`)] : [])), adopt);
+    });
+    section.append(html("h3", { id: "evidence-title" }, "各倍率的候選文字"), html("p", { id: "reason", "data-reason": reason }, `辨識原文的依據：${REASONS[reason]}`),
+      html("ul", { id: "readings" }, ...rows),
+      html("p", { class: "quiet" }, "候選可能只是這行的一段，也可能屬於旁邊的另一行。填入只會改「核對後的文字」，仍要對照原圖並按「確認這一行」。"));
+  }
   compare();
 }
 
-/** Offers only the names that the corrected text still equals, and says so at the others. */
+/** Offers only the names that the corrected text still equals, and says so at the others. Marks the candidates that equal it. */
 function compare() {
+  for (const { dataset, parentElement } of $("detail").querySelectorAll("[data-reading]")) {
+    parentElement.querySelector(".same").hidden = evidence.readings[dataset.reading].text !== session.item.entry.text;
+  }
   for (const warning of $("detail").querySelectorAll("[data-name]")) {
     warning.hidden = isNamed(session.item, warning.dataset.name);
     warning.closest("label").querySelector("input").disabled = !warning.hidden;
@@ -844,10 +932,10 @@ function settle(state) {
 }
 
 /** Corrected text drops a shop chosen for the text before. While the text equals the name, a person can choose it again. */
-function edit(text) {
+function edit(text, typing = true) {
   const { item } = session, dropped = matchOf(item);
   if (text === item.entry.text) return;
-  change(item, dropped ? { text, choice: null } : { text }, true);
+  change(item, dropped ? { text, choice: null } : { text }, typing);
   if (dropped) {
     for (const radio of $("entry").querySelectorAll("[name=choice]")) radio.checked = false;
     $("note").textContent = `文字改了，已取消原本選的店名「${dropped.name_ja}」。文字和店名相同時才能重新選擇，否則請選「只當一般文字」。`;
@@ -870,6 +958,13 @@ const actions = {
     const text = $("entry").querySelector("textarea");
     text.value = session.item.line.text;
     edit(session.item.line.text);
+  },
+  /** Copies the text of one candidate as if a person had typed it, but as a step of its own to undo. */
+  adopt({ dataset }) {
+    const { text } = evidence.readings[dataset.reading];
+    $("note").textContent = "";
+    $("entry").querySelector("textarea").value = text;
+    edit(text, false);
   },
   next() {
     const { order, item } = session, from = order.indexOf(item) + 1;
@@ -916,7 +1011,7 @@ $("result").addEventListener("click", ({ target }) => {
   if (chosen) {
     select(session.items[chosen.dataset.item - 1]);
     if (chosen.closest("#list")) reveal();
-  } else if (act) actions[act.dataset.act]();
+  } else if (act) actions[act.dataset.act](act);
 });
 $("result").addEventListener("input", ({ target }) => {
   if (target.id === "zoom") magnify(target.value);
