@@ -1107,7 +1107,7 @@ describe("Explorer escalator crest clearance", () => {
   };
 
   it.each([false, true].flatMap((previewNext) => [1.6, 390 / 844].map((aspect) => ({ previewNext, aspect }))))(
-    "holds the trailing lens over the top rails with the cat in view, previewNext=$previewNext, aspect $aspect", ({ previewNext, aspect }) => {
+    "holds the trailing lens clear of the rails with the cat in view, previewNext=$previewNext, aspect $aspect", ({ previewNext, aspect }) => {
       const spans = guidePaceSpans(route, [{ mode: "walk" }, { mode: "escalator" }, { mode: "walk" }], []);
       const ride = spans.find((span) => span.mode === "escalator")!;
       expect(ride.toS - ride.fromS).toBeCloseTo(2 * DROP, 9);
@@ -1169,13 +1169,24 @@ describe("Explorer escalator crest clearance", () => {
           rays.far = toward.length();
           expect(rays.intersectObject(panels).length, `${name} sightline through a balustrade, ${at}`).toBe(0);
         }
-        // While the lens is over the newels, comb and crest, every rail top near it stays below it.
+        // While the lens passes the newels, comb and crest.
         const cameraAt = -camera.z;
         if (cameraAt < -NEWEL_M || cameraAt > 1.2) continue;
         crestFrames++;
-        let rail = -Infinity;
-        for (let d = cameraAt - 0.5; d <= cameraAt + 1 + 1e-9; d += 0.05) rail = Math.max(rail, railTop(d));
-        expect(camera.y - rail, `rail clearance, ${at}`).toBeGreaterThanOrEqual(0.15);
+        if (previewNext) {
+          // The preview rides below the handrails, in its own lane: no corner of the near plane reaches a balustrade.
+          const { near, fov } = state.camera, corner = near * Math.hypot(1, Math.tan(THREE.MathUtils.degToRad(fov) / 2) * Math.hypot(1, aspect));
+          expect(HALF_WIDTH_M - Math.abs(camera.x), `balustrade clearance, ${at}`).toBeGreaterThanOrEqual(corner);
+          const cat = state.pos.clone().add(new THREE.Vector3(0, 0.15, 0)).sub(camera);
+          rays.set(camera, cat.clone().normalize());
+          rays.far = cat.length();
+          expect(rays.intersectObject(panels).length, `lens to cat through a balustrade, ${at}`).toBe(0);
+        } else {
+          // The default look stays over the rails: every rail top near the lens is below it.
+          let rail = -Infinity;
+          for (let d = cameraAt - 0.5; d <= cameraAt + 1 + 1e-9; d += 0.05) rail = Math.max(rail, railTop(d));
+          expect(camera.y - rail, `rail clearance, ${at}`).toBeGreaterThanOrEqual(0.15);
+        }
         expect(Math.abs(camera.x), `lateral offset, ${at}`).toBeLessThan(0.06);
       }
       expect(crestFrames).toBeGreaterThan(60);
