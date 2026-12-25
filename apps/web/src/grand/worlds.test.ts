@@ -2,12 +2,25 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it, vi } from "vitest";
 vi.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({ GLTFLoader: class {} }));
+import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { Frame, GUIDE_REACH } from "./nav.ts";
 import { floorsOf, planFloor, storeIds } from "./store.ts";
 
 const O = new Frame(0, 0, 0);
 describe("store floors", () => {
   it("covers thirteen stores", () => expect(storeIds).toHaveLength(13));
+
+  it("keeps Odakyu 2F counters and tenants in place when the building moves in world coordinates", () => {
+    const id = "odakyu-shinjuku", index = floorsOf(id).findIndex(f => f.level === "2F");
+    const site = rollout.stores.find(s => s.id === id)!, saved = site.footprint;
+    const placement = () => planFloor(id, index).booths.map(b =>
+      [Math.round(b.x * 1000), Math.round(b.z * 1000), b.names.map(t => t.ja)]);
+    const expected = placement();
+    try {
+      site.footprint = saved.map(([x, z]) => [x! + 10, z!]);
+      expect(placement()).toEqual(expected);
+    } finally { site.footprint = saved; }
+  });
 
   it("keeps all five Nitori floors between the street and the bookshop in the South Building", () => {
     const rows = floorsOf("takashimaya-shinjuku-south");
