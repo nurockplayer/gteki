@@ -255,8 +255,10 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.getByRole("button", { name: "Shopping" }).click();
   const esola = choose.locator('[data-store="esola-ikebukuro"]');
   await esola.locator("summary").click();
-  await expect(esola.locator('[data-stop="exit-4"]')).toContainText("B1 stair foot");
-  await expect(esola.locator('[data-stop="exit-15"]')).toHaveCount(0);
+  // #2361: Esola is at Exit 5, which has no walk. The JR South Gate is the only place offered.
+  await expect(esola).toContainText("Use Exit 5.");
+  await expect(esola.locator("[data-stop]")).toHaveCount(1);
+  await expect(esola.locator('[data-stop="jr-south-gate"]')).toContainText("JR South Gate");
   await esola.locator(".cp-atlas").click();
   await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
   await page.locator(".atlas-close").click();
@@ -268,18 +270,18 @@ test("ikebukuro: Central 2 to the Yamanote platform and back, then a store @phon
   await choose.locator(".cp-directions summary").click();
   await expect(choose.locator(".cp-directions")).toContainText("Guidance ends at the exit or gate");
   await page.screenshot({ path: info.outputPath("central-shopping.png"), timeout: 60_000 });
-  await choose.locator('[data-stop="exit-4"]').click();
-  await expect(page.locator(".exit35-label")).toContainText("B1 stair foot");
+  await choose.locator('[data-stop="jr-south-gate"]').click();
+  await expect(page.locator(".exit35-label")).toContainText("JR South Gate");
   await expect(page.locator(".exit35-note")).not.toContainText("Ticket required");
   await follow("Return to Central 2", 4);
-  const stairFoot = await hooks.avatar(page);
-  expect(stairFoot).toMatchObject({ x: -121, y: -42.5 });
+  const southGate = await hooks.avatar(page);
+  expect(southGate).toMatchObject({ x: -69.5, y: -30.5 });
   await page.locator(".exit35-more").click();
   await expect(page.locator(".atlas-store")).toHaveValue("esola-ikebukuro");
   await expect(marked).toContainText("Timberland");
   await page.locator(".atlas-close").click();
   await expect(action).toHaveText("Return to Central 2");
-  expect(await hooks.avatar(page)).toEqual(stairFoot);
+  expect(await hooks.avatar(page)).toEqual(southGate);
   await action.click();
   await follow("Go again", 4);
   const finish = await hooks.avatar(page);

@@ -330,11 +330,11 @@ export function previewBundle(bundle: StationBundle): StationBundle {
       geometryEvidence:{sourceIds:[],method:"Authored street approach from the modeled Exit 18 landing to the Tobu preview entrance",checkedDate:"2026-11-28"},
     };
   });
-  const exit = bundle.nodes.find(n => n.id === esolaApproach.exitNode)!;
   const esolaNodes = esolaApproach.waypoints!.map(([x,y,z], i) => ({
     ...street, id: `depato-esola-approach-${i}`, position: { x: x!, y: -z!, z: y! },
   }));
-  const esolaRoute = [exit, ...esolaNodes, streets.find(n => n.id === esola.street.id)!];
+  // #2361: Esola is at Exit 5, which has no node, so its street strip joins no station exit.
+  const esolaRoute = [...esolaNodes, streets.find(n => n.id === esola.street.id)!];
   const esolaEvidence = { sourceIds: [esolaApproach.sourceId!], checkedDate: "2026-11-25",
     method: "Preview street walk aligned to PLATEAU roads and the operator's above-ground approach map" };
   const edges: Edge[] = [
@@ -401,8 +401,11 @@ export function previewBundle(bundle: StationBundle): StationBundle {
   // #2241: the generated B2 aisle has no strict path, so Tobu keeps its public Exit 18 connector, evidence and notes;
   // only the preview display point and aliases stay.
   const tobuPoi = bundle.pois.find(p => p.id === rolloutData.stores.find(row => row.id === tobuId)!.poiId)!;
+  // #2361: Esola keeps its public record too: Exit 5 by name, and the JR South Gate tie.
+  const esolaPoi = bundle.pois.find(p => p.id === esola.poiId)!;
+  const publicTies = new Map([tobuPoi, esolaPoi].map(p => [p.id, p]));
   return { ...preview, pois: [...preview.pois, ...tobuFloors].map(p => p.id === luminePoi.id ? { ...p, aliases: luminePoi.aliases } :
-    p.id === tobuPoi.id ? { ...p, connectorNodeIds: tobuPoi.connectorNodeIds, evidence: tobuPoi.evidence, notes: [...(tobuPoi.notes ?? []), ...(p.notes ?? [])] } : p.id !== layout.input.poiId ? p : {
+    publicTies.has(p.id) ? { ...p, connectorNodeIds: publicTies.get(p.id)!.connectorNodeIds, evidence: publicTies.get(p.id)!.evidence, notes: [...(publicTies.get(p.id)!.notes ?? []), ...(p.notes ?? [])] } : p.id !== layout.input.poiId ? p : {
     ...p, floorId: original.floorId, displayPosition: original.displayPosition, connectorNodeIds: [layout.input.entrances[0]!.outsideNode],
     evidence: {
       sourceIds: [...original.evidence.sourceIds, layout.input.sourceId, "toshima-underground-guide-2022"],
@@ -606,7 +609,7 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const streetSupports = [
     { ids: [lumineExit, ...lumineApproachIds, lumineStreet], inwardX: lumineNx, inwardZ: lumineNz, name: "" },
-    { ids: [esolaApproach.exitNode, ...esolaApproach.waypoints!.map((_, i) => `depato-esola-approach-${i}`), esola.street.id],
+    { ids: [...esolaApproach.waypoints!.map((_, i) => `depato-esola-approach-${i}`), esola.street.id],
       inwardX: esolaInwardX, inwardZ: esolaInwardZ, name: "depato-esola-street-support" },
   ].map(({ ids, inwardX, inwardZ, name }) => {
     const route = ids.map(id => {

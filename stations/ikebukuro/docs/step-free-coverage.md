@@ -36,8 +36,8 @@ range over the whole polyline, including any rise and fall between endpoints.
   8 shop or landmark ties). The other 501 have no graph anchor.
 - For the geometry-only comparison, remove all stair edges and follow walks from
   `c_w` in either direction. That component has 43 nodes and 45 edges (1,396.8 m).
-  Seventeen POIs have a connector in it, including the five gate approaches, six
-  passages or halls, two shop ties and four stair feet (4, 13, 20c and 36).
+  Eighteen POIs have a connector in it, including the five gate approaches, six
+  passages or halls, three shop ties and four stair feet (4, 13, 20c and 36).
   No street-level exit is reachable this way. The other 22 connected exits
   require stairs. See [station.json](../gteki/station.json) for the route limits.
   The Tobu Central Gate 2 tie ends on the passage at `c_w`.
