@@ -151,15 +151,6 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
   const { width, height } = pixels, { labels, parts } = split(pixels), around = lines.map(grown);
   // The bounding box is an upper bound. Measure the actual area only after restoring the lettering.
   const kept = parts.map(({ box: [, , w, h], open }) => !open && w * h >= LEAST_AREA && !(w >= SHEET * width && h >= SHEET * height));
-  // A long label can span an entire neighbouring booth. Exclude ink and its counters, not every fill inside a text box.
-  const ink = parts.map(({ dark, box }, i) => kept[i] && dark
-    && isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3])));
-  // A letter can touch a booth below it. Its counter must lie strictly inside the letter.
-  const counter = ([x, y, w, h]: Box, above: number) => {
-    if (!ink[above - 1]) return false;
-    const [left, top, width, height] = parts[above - 1].box;
-    return x > left && y > top && x + w < left + width && y + h < top + height;
-  };
   /** Gives a hole to the part around it, from one pixel of the hole. Holes are 8-connected. */
   const fill = (id: number, from: number) => {
     const stack = [from];
@@ -170,23 +161,37 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
       for (const row of [-width, 0, width]) for (const by of [-1, 0, 1]) if (labels[at + row + by] !== id) stack.push(at + row + by);
     }
   };
+  // Trace first. A thin border must not claim its interior just because the label nearly fills the cell.
+  // An enclosing part starts above its contents, so restoring holes in reverse order processes the inside first.
+  const traced: Part[] = [];
   const seen = new Uint8Array(labels.length), see = (at: number) => { seen[at] = 1; };
   for (let at = 0; at < labels.length; at++) {
     const id = labels[at];
-    // Every ring has a top edge, and the first one of a part is on its outer ring.
     if (!id || !kept[id - 1] || seen[at] || labels[at - width] === id) continue;
-    const part = parts[id - 1];
-    if (ink[id - 1] || (!part.outer && counter(part.box, labels[at - width]))) {
-      kept[id - 1] = false;
-      continue;
-    }
-    const edge = follow(labels, width, at, see);
-    if (!part.outer) part.outer = edge;
-    else if (-edge.area < SPECK || isText(edge.box, around)) fill(id, at - width);
-    else part.holes.push(edge);
+    const part = parts[id - 1], edge = follow(labels, width, at, see);
+    if (!part.outer) {
+      part.outer = edge;
+      traced.push(part);
+    } else part.holes.push(edge);
   }
+  const wide: Part[] = [];
+  for (const part of traced.reverse()) {
+    const { outer, box, holes, dark, id } = part;
+    // Preserve the inside of a frame. Test each rim without counting any lettering within it.
+    const framed = (hole: Edge) => -hole.area >= LEAST_AREA && -2 * hole.area >= LEAST_WIDTH * hole.length
+      && 2 * (outer!.area + hole.area) < LEAST_WIDTH * (outer!.length + hole.length);
+    // Thin strokes inside a longer OCR line can be letters with enclosed counters. Solid dark fills still count.
+    const letter = dark && meanWidth(part) < LEAST_DARK_WIDTH && !holes.some(framed)
+      && isText(box, lines.filter(([, , w, h]) => w * h > 1.5 * box[2] * box[3]));
+    part.holes = holes.filter(hole => {
+      if (framed(hole) || (-hole.area >= SPECK && !isText(hole.box, around))) return true;
+      fill(id, hole.start - width);
+      return false;
+    });
+    if (!letter && areaOf(part) >= LEAST_AREA && meanWidth(part) >= LEAST_WIDTH) wide.push(part);
+  }
+  const doubts = new Map<Part, string[]>(wide.map(part => [part, []]));
 
-  const wide = parts.filter(part => part.outer && areaOf(part) >= LEAST_AREA && meanWidth(part) >= LEAST_WIDTH), doubts = new Map<Part, string[]>(wide.map(part => [part, []]));
   /** Parts that were taken for letters of another part have no pixels left. */
   const owner = ({ outer }: Part) => parts[labels[outer!.start] - 1];
   let corners = 0;

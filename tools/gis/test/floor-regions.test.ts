@@ -322,6 +322,24 @@ it('keeps a small neighbouring fill even when a longer label covers the entire b
   expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([190 / 220, 30 / 220]);
 });
 
+it('counts a dark booth under a label crossing the adjacent cell', async () => {
+  const drawing = new Drawing(400, 200)
+    .fill(rect(30, 20, 300, 180), [250, 214, 203])
+    .fill(rect(300, 60, 348, 108), [20, 46, 95]);
+  const result = await find(drawing, [['Lily', [48, 60, 300, 48]]], { ink: false });
+  expect(result.regions.map((r: Json) => r.area)).toEqual([270 * 160, 48 * 48]);
+  expect(result.lines[0].assignment).toBe('ambiguous');
+  expect(result.lines[0].regions.map((p: Json) => p.coverage)).toEqual([0.84, 0.16]);
+});
+
+it.each([1, 3])('keeps the inside of a thin frame (%i px) when the label reaches the border', async thickness => {
+  const inside = rect(30 + thickness, 20 + thickness, 120 - thickness, 50 - thickness);
+  const drawing = new Drawing(150, 80).fill(rect(30, 20, 120, 50), INK).fill(inside, WHITE);
+  const result = await find(drawing, [['Lily', [35, 25, 80, 20]]]);
+  expect(result.regions).toMatchObject([{ area: (90 - 2 * thickness) * (30 - 2 * thickness), outer: inside, status: 'candidate' }]);
+  expect(result.lines[0].assignment).toBe('candidate');
+});
+
 it('keeps a filled region that touches lettering above its top edge', async () => {
   const drawing = new Drawing(300, 180).fill(rect(50, 45, 230, 140), [250, 214, 203]).fill(rect(50, 25, 70, 45), INK);
   const result = await find(drawing, [['Sign', [48, 24, 95, 21]], ['Lily', [80, 75, 80, 20]]], { ink: false });

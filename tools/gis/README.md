@@ -744,10 +744,11 @@ blue. This finds white rooms inside dark borders and neighbouring fills without 
 - anything that reaches the edge of the image, or spans 90% of it in both directions, as a sheet inside a page frame does;
 - areas of less than 256 pixels, or with a mean width (twice the area by the length of all edges) of less than 8 pixels,
   such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
-- dark lettering and its enclosed counters inside larger text boxes. A neighbouring fill can lie entirely inside a label.
+- thin dark lettering and its enclosed counters inside larger text boxes. A solid booth can lie entirely inside a label.
 
-The area and width checks run after restoring letters inside a region and filling specks of less than 64 pixels. Every other hole stays a hole, such as a
-staircase inside a shop, and can be a region of its own.
+The detector traces the outer and inner rings before filling holes. It preserves the inside of a thin frame even when a
+label spans the opening. It restores lettering and fills specks of less than 64 pixels before measuring the region.
+Other holes, such as a staircase inside a shop, can be regions of their own.
 
 **Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes
 first, and less than 0.1 is not listed.
