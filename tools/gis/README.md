@@ -780,6 +780,43 @@ Limits, on synthetic plans only. No real plan was measured:
 - The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
   regions, or 500,000 corners in all, stop the command with an error.
 
+### Shop and non-shop candidates
+
+Run this offline on a private PNG authorized for geometry. Use the same manifest and OCR report as for
+`floor-regions`. No recognition engine or truth file runs in this step.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-classify /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the resulting `region-classes.json` in [floor-regions-review.html](floor-regions-review.html).
+The buttons filter the overlay and list together. Select a region for its classification reason, original
+association status, related text and, for inferred courtyards, enclosing region. The viewer still reads
+unclassified files. The new report in `$GTEKI_GIS_STORE/out/floor-regions-classify/` has format
+`floor-regions-classes/1`. It keeps the full candidate data, adding `classification` to each region.
+No ring, hole, line, assignment or record is removed or promoted.
+
+| kind | Evidence for a candidate |
+| --- | --- |
+| shop | Unambiguous whole name in the scoped directory, OCR confidence at least 0.8, with room beyond the text box. |
+| non-shop | Only whole public labels such as 通路, 中庭, トイレ, 凡例 or EAST EXIT with reliable placement and OCR, or a likely blank courtyard. |
+| review | No useful label, no matching directory entry, conflicting or weak readings, doubtful boundaries or a potential label plate. |
+
+The geometry rule requires an unlabelled region exactly matching a hole in a labelled surround. The region
+must cover 10–100% of the surround's net area, with at least 98% of its pixels matching light paper sampled
+on all four image edges. Only islands with independent candidates are excluded from the colour sample.
+Unassigned holes such as missed logo strokes still count as ink. Blank shops on the same
+paper can still look like courtyards. Coloured, open or outlined courtyards can remain in review. Public
+labels use a finite dictionary, without substring matches. These rules do not infer the shop behind a sign.
+Results remain unverified pixel candidates. A non-shop is not necessarily walkable.
+
+For evaluation pass `region-classes.json` as the fourth argument to `floor-regions-score` in place of
+`region-candidates.json`. The evaluator independently regenerates and checks all classifications. It keeps
+the original scores and adds `classified.sha256`, `classified.retained` (shop and review) and
+`classified.shopsOnly`. Each set is paired separately at all three thresholds against **all** marked shops.
+Compare both recall and precision. A retained region may still need review, especially without a directory.
+Never use numbers from a previously inspected plan as an independent blind estimate.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its

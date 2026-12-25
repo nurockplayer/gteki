@@ -256,3 +256,26 @@ export function findShapes(pixels: Pixels, lines: Box[]): { shapes: Shape[]; cou
     },
   };
 }
+
+// Crossings on each pixel-centre scan line. Include the left edge and exclude the right, independent of winding.
+export function visitRegion({outer, holes, id}: {outer: Ring; holes: Ring[]; id: string}, width: number, pixel: (offset: number) => void) {
+  const rows = new Map<number, number[]>();
+  for (const ring of [outer, ...holes]) ring.forEach((p,i) => {
+    const q = ring[(i+1)%ring.length], [[x,y],[u,v]] = p[1]<q[1] ? [p,q] : [q,p];
+    for (let row=y; row<v; row++) {
+      const cuts = rows.get(row) ?? [];
+      cuts.push(Math.ceil(x + (u-x)*(row+.5-y)/(v-y) - .5));
+      rows.set(row,cuts);
+    }
+  });
+  let area = 0;
+  for (const [row,cuts] of rows) {
+    cuts.sort((a,b) => a-b);
+    for (let i=0; i<cuts.length; i+=2) {
+      area += cuts[i+1]-cuts[i];
+      for (let x=cuts[i]; x<cuts[i+1]; x++) pixel(row*width+x);
+    }
+  }
+  if (!area) throw new Error('No pixel centres in ' + id);
+  return area;
+}

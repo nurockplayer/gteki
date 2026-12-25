@@ -3563,11 +3563,14 @@ readInputs	function	tools/gis/src/floor-ocr.ts
 requireFields	function	tools/gis/src/floor-ocr.ts
 requireOnly	function	tools/gis/src/floor-ocr.ts
 suggest	function	tools/gis/src/floor-ocr.ts
+classifyRegions	function	tools/gis/src/floor-regions-classify.ts
+floorRegionsClassify	function	tools/gis/src/floor-regions-classify.ts
 floorRegionsScore	function	tools/gis/src/floor-regions-score.ts
 measure	function	tools/gis/src/floor-regions-score.ts
 Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
+visitRegion	function	tools/gis/src/floor-regions-shapes.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
 regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts

@@ -38,6 +38,13 @@ button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visi
 #sheet { position:relative }
 canvas,svg { width:100%; display:block }
 svg { position:absolute; inset:0; height:100% }
+.shop { --ink:#006c5c }
+.non-shop { --ink:#91335f }
+.review { --ink:#995000 }
+#classes { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+#classes button { color:var(--ink); border-color:var(--ink); font-weight:600; }
+#classes button[aria-pressed=true] { background:var(--ink,#173447); color:white }
+#classes button:first-child { --ink:#173447 }
 .candidate { --ink:#006c5c }
 .ambiguous { --ink:#ae4900 }
 .unassigned { --ink:#4f627c }
@@ -63,13 +70,14 @@ code { font-size:.87rem }
 <section>
 <div class="files">
 <label>原始樓層圖 <input id="png" type="file" accept="image/png"></label>
-<label>區域候選 <input id="json" type="file" accept=".json,application/json"></label>
+<label>區域候選或分類 <input id="json" type="file" accept=".json,application/json"></label>
 </div>
-<p id="status" role="status">選取同一張樓層圖的 PNG 與 region-candidates.json，順序不限。</p>
+<p id="status" role="status">選取同一張樓層圖的 PNG 與 region-classes.json 或 region-candidates.json。</p>
 </section>
 <div id="work" hidden>
 <section>
 <div class="bar"><h2 id="floor"></h2><small id="size"></small></div>
+<div id="classes" role="group" aria-label="篩選區域分類" hidden></div>
 <div class="tools">
 <button id="minus" aria-label="縮小">−</button><button id="fit">符合寬度</button><button id="plus" aria-label="放大">＋</button>
 <label><input type="checkbox" checked id="areas">區域</label>
@@ -92,8 +100,8 @@ code { font-size:.87rem }
 </div>
 <details><summary>如何產生區域候選？</summary>
 <p>在專案根目錄執行下列指令。請使用允許擷取幾何的原圖，將路徑換成實際檔案位置。</p>
-<code>pnpm --dir tools/gis gis floor-regions /path/ocr.json /path/ocr-report.json</code>
-<p>在輸出目錄選取 region-candidates.json。覆蓋率指文字框落在該區域的比例。同名店、多個區域或標示跨界時，請對照原圖及名錄。</p>
+<code>pnpm --dir tools/gis gis floor-regions-classify /path/ocr.json /path/ocr-report.json</code>
+<p>選取輸出的 region-classes.json。也可核對舊版 region-candidates.json。覆蓋率指文字框落在該區域的比例。同名店、多個區域或標示跨界時，請對照原圖及名錄。</p>
 </details>
 <footer>僅供人工核對。圖上的配對無法證明實際店界、入口或通行權。<br>UNVERIFIED · NOT_FOR_ROUTING · routable=false</footer>
 </main>
@@ -102,6 +110,8 @@ code { font-size:.87rem }
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas'), svg = document.querySelector('svg');
 const labels = new Map([['candidate','候選'],['ambiguous','待釐清'],['unassigned','未配對']]);
+const kinds = new Map([['shop','店舖候選'],['non-shop','非店舖候選'],['review','待核對']]);
+let category = '';
 const nameOf = item => item.text ?? item.id;
 const stateOf = item => item.assignment ?? item.status;
 const percent = n => (100*n).toFixed(1)+'%';
@@ -113,7 +123,8 @@ function check(value) {
   if (!value) throw Error('區域資料、識別碼或通行限制有誤，請重新產生候選檔。');
 }
 function validate(data) {
-  check(data.format === 'floor-regions/1' && string(data.floorId) && data.geometry_status === 'UNVERIFIED'
+  const classified = data.format === 'floor-regions-classes/1';
+  check((classified || data.format === 'floor-regions/1') && string(data.floorId) && data.geometry_status === 'UNVERIFIED'
     && data.navigation_use === 'NOT_FOR_ROUTING' && data.routable === false && digest(data.reportSha256) && digest(data.manifestSha256));
   const {width:w,height:h,usage,sha256} = data.plan;
   check(usage === 'geometry' && positive(w) && positive(h) && w*h <= 40000000 && digest(sha256));
@@ -130,6 +141,9 @@ function validate(data) {
   const regions = index(data.regions), lines = index(data.lines);
   const within = (n,max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
   for (const r of regions.values()) {
+    const c = r.classification;
+    check(classified ? c && kinds.has(c.kind) && string(c.reason) && string(c.explanation) &&
+      (c.parentId === undefined || regions.has(c.parentId) && c.parentId !== r.id) : c === undefined);
     check(labels.has(r.status) && Array.isArray(r.holes) && positive(r.area) && r.area <= w*h);
     for (const ring of [r.outer,...r.holes]) {
       check(Array.isArray(ring) && ring.length >= 3 && ring.every(p => Array.isArray(p) && p.length === 2 && within(p[0],w) && within(p[1],h)));
@@ -146,7 +160,7 @@ function validate(data) {
     check(Array.isArray(l.regions) && new Set(l.regions.map(p => p.regionId)).size === l.regions.length);
     check(l.regions.every(p => fraction(p.coverage) && regions.get(p.regionId)?.lineIds.includes(l.id)));
   }
-  return {regions,lines};
+  return {regions,lines,classified};
 }
 let version = 0, index, selected, zoom;
 const shapes = new Map();
@@ -173,20 +187,49 @@ function draw(plan) {
     shapes.set(l,rect);
   }
   for (const [item,shape] of shapes) {
-    shape.classList.add(stateOf(item));
+    shape.classList.add(item.lineIds && index.classified ? item.classification.kind : stateOf(item));
     shape.onclick = () => select(item,true);
     svg.append(shape);
   }
   layers();
 }
+function classButtons() {
+  category = '';
+  const bar = $('classes');
+  bar.replaceChildren();
+  bar.hidden = !index.classified;
+  if (!index.classified) return;
+  for (const [key,label] of [['','全部區域'],...kinds]) {
+    const count = [...index.regions.values()].filter(r => !key || r.classification.kind === key).length;
+    const button = add(bar,'button',label+' '+count);
+    button.className = key;
+    button.onclick = () => {
+      category = key;
+      $('kind').value = 'regions';
+      $('filter').value = '';
+      list();
+    };
+  }
+}
+function inCategory(item) {
+  if (!category) return true;
+  return item.lineIds ? item.classification.kind === category : linked(item).some(r => r.classification.kind === category);
+}
 function layers() {
-  for (const [item,shape] of shapes) shape.style.display = $(item.lineIds ? 'areas':'words').checked ? '' : 'none';
+  for (const [item,shape] of shapes) shape.style.display = $(item.lineIds ? 'areas':'words').checked && inCategory(item) ? '' : 'none';
 }
 function detail(item) {
   const panel = $('info');
   panel.replaceChildren();
   if (!item) { add(panel,'p','目前沒有符合條件的項目。'); return; }
   add(panel,'h2',nameOf(item));
+  if (index.classified && item.lineIds) {
+    const {kind,explanation,parentId} = item.classification;
+    add(panel,'b',kinds.get(kind)).className = kind;
+    add(panel,'p',explanation);
+    if (parentId) add(add(panel,'p',''),'button','查看外圍 '+parentId).onclick = () => select(index.regions.get(parentId),true);
+    add(panel,'small','原始配對狀態　');
+  }
   const badge = add(panel,'b',labels.get(stateOf(item)));
   badge.className = stateOf(item);
   if (item.lineIds) add(panel,'p',item.area.toLocaleString()+' 平方像素 · '+item.holes.length+' 個內孔');
@@ -204,6 +247,7 @@ function detail(item) {
 }
 function select(item,reveal) {
   if (reveal) {
+    if (!inCategory(item)) category = '';
     $('kind').value = item.lineIds ? 'regions':'lines';
     if ($('filter').value && $('filter').value !== stateOf(item)) $('filter').value = '';
     list(item);
@@ -218,13 +262,16 @@ function select(item,reveal) {
   detail(item);
 }
 function list(preferred) {
-  const matches = [...index[$('kind').value].values()].filter(i => !$('filter').value || stateOf(i) === $('filter').value);
+  for (const b of $('classes').children) b.setAttribute('aria-pressed',String(b.className === category));
+  layers();
+  const matches = [...index[$('kind').value].values()].filter(inCategory).filter(i => !$('filter').value || stateOf(i) === $('filter').value);
   $('count').textContent = matches.length+' 筆';
   $('items').replaceChildren();
   for (const item of matches) {
     const row = add($('items'),'button','');
     row.item = item;
-    add(row,'b',labels.get(stateOf(item))).className = stateOf(item);
+    if (index.classified && item.lineIds) add(row,'b',kinds.get(item.classification.kind)).className = item.classification.kind;
+    else add(row,'b',labels.get(stateOf(item))).className = stateOf(item);
     add(row,'span',item.lineIds ? [item.id,...linked(item).map(nameOf)].join(' · ') : nameOf(item));
     row.onclick = () => {
       select(item,false);
@@ -277,6 +324,7 @@ async function load() {
     $('kind').value = 'regions';
     $('filter').value = '';
     $('areas').checked = $('words').checked = true;
+    classButtons();
     draw(data.plan);
     $('work').hidden = false;
     scale(1);
@@ -286,7 +334,7 @@ async function load() {
     if (seq !== version) return;
     $('work').hidden = true;
     status.className = 'error';
-    status.textContent = e.message.startsWith('PNG') || e.message.startsWith('區域') ? e.message : '無法讀取。請選取原始 PNG 和完整的 region-candidates.json。';
+    status.textContent = e.message.startsWith('PNG') || e.message.startsWith('區域') ? e.message : '無法讀取。請選取原始 PNG 和完整的區域候選或分類 JSON。';
   }
 }
 $('png').onchange = $('json').onchange = load;
