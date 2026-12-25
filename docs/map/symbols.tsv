@@ -3686,6 +3686,9 @@ floorRegister	function	tools/gis/src/floor-register.ts
 hullOf	function	tools/gis/src/floor-register.ts
 place	const	tools/gis/src/floor-register.ts
 readRegistration	function	tools/gis/src/floor-register.ts
+floorShopsBatch	function	tools/gis/src/floor-shops-batch.ts
+floorShopsDiff	function	tools/gis/src/floor-shops-batch.ts
+compareFloors	function	tools/gis/src/floor-shops-diff.ts
 compareOpening	function	tools/gis/src/floor-shops-metrics.ts
 compareShop	function	tools/gis/src/floor-shops-metrics.ts
 crossings	function	tools/gis/src/floor-shops-metrics.ts
