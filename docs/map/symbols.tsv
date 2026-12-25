@@ -3540,6 +3540,7 @@ MIN_IOU	const	tools/gis/src/floor-ocr-score-pairs.ts
 Pair	interface	tools/gis/src/floor-ocr-score-pairs.ts
 overlap	function	tools/gis/src/floor-ocr-score-pairs.ts
 pairBoxes	function	tools/gis/src/floor-ocr-score-pairs.ts
+pairOverlaps	function	tools/gis/src/floor-ocr-score-pairs.ts
 MARKERS	const	tools/gis/src/floor-ocr-score.ts
 Reading	interface	tools/gis/src/floor-ocr-score.ts
 Score	type	tools/gis/src/floor-ocr-score.ts
@@ -3562,10 +3563,13 @@ readInputs	function	tools/gis/src/floor-ocr.ts
 requireFields	function	tools/gis/src/floor-ocr.ts
 requireOnly	function	tools/gis/src/floor-ocr.ts
 suggest	function	tools/gis/src/floor-ocr.ts
+floorRegionsScore	function	tools/gis/src/floor-regions-score.ts
+measure	function	tools/gis/src/floor-regions-score.ts
 Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
 floorRegions	function	tools/gis/src/floor-regions.ts
+regionCandidates	function	tools/gis/src/floor-regions.ts
 floorRegister	function	tools/gis/src/floor-register.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
 gapPacket	function	tools/gis/src/gaps.ts
