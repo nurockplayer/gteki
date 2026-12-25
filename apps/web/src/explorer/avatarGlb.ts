@@ -507,8 +507,10 @@ export function catClips(
       else if (turning) next = (lead > 0 ? turnL : turnR) ?? next;
     }
     // Lower into the sit and rise out of it on their own clips; setting off from a sit still goes straight to the gait.
-    if (next === sit && sitDown && active !== sit && (active !== sitDown || !sitDown.paused)) next = sitDown;
-    else if (next === idle && standUp && (active === sit || active === sitDown || (active === standUp && !standUp.paused))) next = standUp;
+    // Each starts from a finished pose, so a change of mind halfway blends straight to the other pose.
+    const rising = !!standUp && active === standUp && !standUp.paused, lowering = !!sitDown && active === sitDown && !sitDown.paused;
+    if (next === sit && sitDown && active !== sit && !rising && (active !== sitDown || lowering)) next = sitDown;
+    else if (next === idle && standUp && (active === sit || (active === sitDown && !lowering) || rising)) next = standUp;
     next ??= active;
     if (!next) return;
     if (next !== active) {

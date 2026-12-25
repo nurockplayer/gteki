@@ -890,7 +890,7 @@ describe("Explorer guide stair lens", () => {
     }
   });
 
-  it("keeps the animated cat at walking scale after a portrait escalator ride", async () => {
+  it.each([["standing", 0], ["running", 3.4]] as const)("keeps the %s cat at walking scale after a portrait escalator ride", async (_, speed) => {
     const asset = Uint8Array.from(readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url)));
     // The Node runner needs the real mesh and animation, with no browser image decoding.
     const gltf = await new GLTFLoader().register(() => ({ name: "geometry-only", loadTexture: async () => new THREE.Texture() })).parseAsync(asset.buffer, "");
@@ -904,14 +904,13 @@ describe("Explorer guide stair lens", () => {
     state.setFov = vi.fn((target: number, snap: boolean, dt: number) => {
       (Explorer.prototype as unknown as { setFov(target: number, snap: boolean, dt: number): void }).setFov.call(state, target, snap, dt);
     });
-    // A gallop gathers and stretches the silhouette, so judge the mean over the second after the lens settles, not one frame.
     const heights: number[] = [];
     for (let i = 1; i <= 120; i++) {
       state.pos.z -= 3.4 / 60;
       state.avatar.position.copy(state.pos);
-      rig.update(1 / 60, 3.4);
+      rig.update(1 / 60, speed);
       place(state);
-      if (i <= 60) continue;
+      if (speed ? i <= 60 : i % 60 !== 0) continue;
       state.camera.updateMatrixWorld();
       state.avatar.updateMatrixWorld(true);
       const vertex = new THREE.Vector3();
@@ -926,6 +925,11 @@ describe("Explorer guide stair lens", () => {
         }
       });
       heights.push((top - bottom) / 2);
+    }
+    // The standing cat checks the lens at 1 s and 2 s. A gallop flattens and stretches the cat, so it is judged over a second of strides.
+    if (!speed) for (const height of heights) {
+      expect(height).toBeGreaterThanOrEqual(0.14);
+      expect(height).toBeLessThanOrEqual(0.20);
     }
     const mean = heights.reduce((sum, height) => sum + height, 0) / heights.length;
     expect(mean).toBeGreaterThanOrEqual(0.13);
