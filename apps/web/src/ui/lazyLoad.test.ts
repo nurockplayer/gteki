@@ -16,7 +16,7 @@ afterEach(async () => {
 
 const blocked = () => { throw new Error("chunk unavailable"); };
 
-it("retries the map on reopening the same figure control after a failed import", async () => {
+it("retries the map from a fresh URL when the first import stays rejected", async () => {
   vi.doMock("./approxAreaDraw.ts", blocked);
   const anchor = document.createElement("div");
   document.body.append(anchor);
@@ -31,7 +31,7 @@ it("retries the map on reopening the same figure control after a failed import",
   toggle.click();
   const drawApproxArea = vi.fn(() => ({ rail: true }));
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ setTransform: vi.fn() } as never);
-  vi.doMock("./approxAreaDraw.ts", () => ({
+  vi.doMock("./approxAreaDraw.ts?retry", () => ({
     loadSurveyRailPlan: async () => ({}), drawApproxArea, insetView: () => ({ s: 1 }),
     W: 200, H: 100, N02_CREDIT: "Rail credit",
   }));
@@ -41,6 +41,8 @@ it("retries the map on reopening the same figure control after a failed import",
   expect(drawApproxArea).toHaveBeenCalledOnce();
   expect(area.root.textContent).toContain("Rail credit");
   area.dispose();
+  vi.doUnmock("./approxAreaDraw.ts");
+  vi.doUnmock("./approxAreaDraw.ts?retry");
 });
 
 function station() {
@@ -62,7 +64,7 @@ function station() {
   return app;
 }
 
-it.each(["routes", "picker"])("handles a missing %s chunk and opens the picker on retry", async missing => {
+it.each(["routes", "picker"])("opens the picker on retry even when the %s URL stays rejected", async missing => {
   const app = station();
   const chunk = missing === "routes" ? "./railRoutes.ts" : "./ridePicker.ts";
   vi.doMock(chunk, blocked);
@@ -72,9 +74,8 @@ it.each(["routes", "picker"])("handles a missing %s chunk and opens the picker o
   await vi.dynamicImportSettled();
   expect(app.toast.mock.calls[0]?.[0]).toMatch(/電車.*再読み込み/);
   expect(document.querySelector(".ride-picker")).toBeNull();
-  vi.doUnmock(chunk);
-  if (missing === "picker") await import("./ridePicker.ts");
   await app.chooseRailRide();
+  vi.doUnmock(chunk);
   expect(document.querySelectorAll(".ride-picker .ride-card")).toHaveLength(2);
 });
 

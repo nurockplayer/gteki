@@ -90,10 +90,15 @@ export function mountApproxArea(anchor: HTMLElement, a: ApproxArea, lang: Lang, 
   open.setAttribute("aria-controls", id);
   let fig: HTMLElement | null = null, ready: Promise<(Context & { draw: Draw }) | null> | null = null, disposed = false;
 
+  let loadDraw = () => import("./approxAreaDraw.ts");
   const load = () => ready ??= (async () => {
-    // The drawing code comes with the figure, not with the first page load.
-    const draw = await import("./approxAreaDraw.ts").catch(() => null);
-    if (!draw) { ready = null; return null; }
+    const draw = await loadDraw().catch(() => null);
+    if (!draw) {
+      // Older WebKit remembers a failed module URL. Give the next open a distinct lazy entry.
+      loadDraw = import.meta.glob<Draw>("./approxAreaDraw.ts", { query: "?retry" })["./approxAreaDraw.ts"]!;
+      ready = null;
+      return null;
+    }
     if (disposed) return null;
     const [geo, rail] = await Promise.all([
       Promise.resolve().then(() => city?.() ?? null).catch(() => null),

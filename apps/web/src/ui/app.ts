@@ -290,6 +290,8 @@ export class App {
   private railRide: RailRideDemo | null = null;
   /** The ride scene's code loads on the click that starts it, never with the cold open. */
   private railRideLoading = false;
+  private loadRailRoutes = () => import("./railRoutes.ts");
+  private loadRidePicker = () => import("./ridePicker.ts");
   private readonly ui = {
     stationSelect: el("select", "station-select"),
     banner: el("div", "banner"),
@@ -2334,19 +2336,26 @@ export class App {
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const from = this.s.entry?.key ?? "", generation = this.openGeneration;
-    const modules = await Promise.all([import("./railRoutes.ts"), import("./ridePicker.ts")]).catch(() => null);
+    // Retry only the failed chunk on the next click, with a fresh URL for browsers that cache the rejection.
+    const [routes, picker] = await Promise.all([
+      this.loadRailRoutes().catch(() => {
+        this.loadRailRoutes = import.meta.glob<typeof import("./railRoutes.ts")>("./railRoutes.ts", { query: "?retry" })["./railRoutes.ts"]!;
+      }),
+      this.loadRidePicker().catch(() => {
+        this.loadRidePicker = import.meta.glob<typeof import("./ridePicker.ts")>("./ridePicker.ts", { query: "?retry" })["./ridePicker.ts"]!;
+      }),
+    ]);
     if (generation !== this.openGeneration || this.s.entry?.key !== from || !this.stationReady) return;
-    if (!modules) {
+    if (!routes || !picker) {
       this.toast(this.s.lang === "ja" ? "電車のデモを読み込めませんでした。もう一度試すか、ページを再読み込みしてください。"
         : "Couldn’t load the train demo. Try again or refresh the page.", 6000);
       return;
     }
-    const [{ railRides }, { openRidePicker }] = modules;
     // Only rides whose destination this build carries.
-    const rides = railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
+    const rides = routes.railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
     if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
     if (this.root.querySelector(".ride-picker")) return;
-    openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
+    picker.openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
   }
 
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
