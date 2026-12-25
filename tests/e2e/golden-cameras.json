@@ -56,9 +56,9 @@
       "kind": "node",
       "node": "x35",
       "headingDeg": 306,
-      "expect": "The upper landing and closed stairwell at x35 are visible.",
+      "expect": "The paved street at the head of the closed stairwell at x35 is visible.",
       "stairFeatures": [
-        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
+        { "name": "x35 landing", "surface": "sunshine-city-walkable-street", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
       ]
     },
     {
@@ -151,6 +151,66 @@
       "headingDeg": 249,
       "pitch": 0.44,
       "position": { "x": -47.45, "y": 165.5, "z": -23.31 },
+      "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
+      "features": [
+        {
+          "name": "sign 453ea111",
+          "match": {
+            "namePrefix": "sign:",
+            "contains": "453ea111"
+          },
+          "minPixels": 30
+        }
+      ]
+    },
+    {
+      "id": "sj-sign-453ea111-try-a",
+      "station": "shinjuku",
+      "kind": "node",
+      "node": "n:ea71c5f746934d0a934c43782d861da5",
+      "headingDeg": 249,
+      "pitch": 0.44,
+      "position": { "x": -48.85, "y": 164.96, "z": -23.74 },
+      "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
+      "features": [
+        {
+          "name": "sign 453ea111",
+          "match": {
+            "namePrefix": "sign:",
+            "contains": "453ea111"
+          },
+          "minPixels": 30
+        }
+      ]
+    },
+    {
+      "id": "sj-sign-453ea111-try-b",
+      "station": "shinjuku",
+      "kind": "node",
+      "node": "n:ea71c5f746934d0a934c43782d861da5",
+      "headingDeg": 249,
+      "pitch": 0.44,
+      "position": { "x": -50.02, "y": 164.52, "z": -23.74 },
+      "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
+      "features": [
+        {
+          "name": "sign 453ea111",
+          "match": {
+            "namePrefix": "sign:",
+            "contains": "453ea111"
+          },
+          "minPixels": 30
+        }
+      ]
+    },
+    {
+      "id": "sj-sign-453ea111-try-c",
+      "station": "shinjuku",
+      "kind": "node",
+      "node": "n:ea71c5f746934d0a934c43782d861da5",
+      "headingDeg": 249,
+      "pitch": 0.44,
+      "position": { "x": -51.19, "y": 164.07, "z": -23.74 },
       "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
       "features": [
         {
