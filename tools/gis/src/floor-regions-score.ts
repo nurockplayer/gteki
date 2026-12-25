@@ -8,8 +8,9 @@ import { assertPathWithinStore, ensurePrivateStore, writeJson } from './common.j
 import { LIST, readInputs, requireFields, requireOnly, TEXT, type Rule } from './floor-ocr.js';
 import { MARKERS, readFileJson, requireNoFolder } from './floor-ocr-score.js';
 import { pairOverlaps, type Pair } from './floor-ocr-score-pairs.js';
+import { classifyRegions } from './floor-regions-classify.js';
 import { regionCandidates } from './floor-regions.js';
-import type { Ring } from './floor-regions-shapes.js';
+import { visitRegion, type Ring } from './floor-regions-shapes.js';
 
 type Region = { id: string; outer: Ring; holes: Ring[] };
 type Point = Ring[number];
@@ -53,30 +54,8 @@ function validate({ outer, holes, id }: Region, width: number, height: number) {
   }
 }
 
-// Crossings on each pixel-centre scan line. Include the left edge and exclude the right, independent of winding.
-function visit({outer, holes, id}: Region, width: number, pixel: (offset: number) => void) {
-  const rows = new Map<number, number[]>();
-  for (const ring of [outer, ...holes]) ring.forEach((p,i) => {
-    const q = ring[(i+1)%ring.length], [[x,y],[u,v]] = p[1]<q[1] ? [p,q] : [q,p];
-    for (let row=y; row<v; row++) {
-      const cuts = rows.get(row) ?? [];
-      cuts.push(Math.ceil(x + (u-x)*(row+.5-y)/(v-y) - .5));
-      rows.set(row,cuts);
-    }
-  });
-  let area = 0;
-  for (const [row,cuts] of rows) {
-    cuts.sort((a,b) => a-b);
-    for (let i=0; i<cuts.length; i+=2) {
-      area += cuts[i+1]-cuts[i];
-      for (let x=cuts[i]; x<cuts[i+1]; x++) pixel(row*width+x);
-    }
-  }
-  if (!area) throw new Error('No pixel centres in ' + id);
-  return area;
-}
-
-export function measure(marks: Region[], regions: Region[], width: number, height: number) {
+type Classes = ReturnType<typeof classifyRegions>;
+export function measure(marks: Region[], regions: Region[], width: number, height: number, classes?: Classes) {
   const map = new Uint32Array(width*height);
   const ids = new Set<string>();
   const areas = marks.map((mark, index) => {
@@ -84,7 +63,7 @@ export function measure(marks: Region[], regions: Region[], width: number, heigh
     if (ids.has(mark.id)) throw new Error('Duplicate truth id');
     ids.add(mark.id);
     validate(mark, width, height);
-    return visit(mark, width, offset => {
+    return visitRegion(mark, width, offset => {
       if (map[offset]) throw new Error('Overlapping truth regions at ' + mark.id);
       map[offset] = index+1;
     });
@@ -92,7 +71,7 @@ export function measure(marks: Region[], regions: Region[], width: number, heigh
   const edges: Pair[] = [];
   regions.forEach((region, reading) => {
     const counts = new Map<number,number>();
-    const area = visit(region, width, offset => {
+    const area = visitRegion(region, width, offset => {
       const i = map[offset]-1;
       if (i>=0) counts.set(i, (counts.get(i) ?? 0)+1);
     });
@@ -100,16 +79,21 @@ export function measure(marks: Region[], regions: Region[], width: number, heigh
   });
   edges.sort((a,b) => a.truth-b.truth || a.reading-b.reading);
   const identify = ({truth, reading, iou}: Pair) => ({truth:marks[truth].id, candidate:regions[reading].id, iou});
-  const scores = [.5,.75,.9].map(threshold => {
-    const pairs = pairOverlaps(edges.filter(edge => edge.iou >= threshold)).map(identify);
+  // Re-solve each subset from all overlaps, including edges displaced in the baseline assignment.
+  const match = (included: Set<string>) => [.5,.75,.9].map(threshold => {
+    const pairs = pairOverlaps(edges.filter(edge => edge.iou >= threshold && included.has(regions[edge.reading].id))).map(identify);
     const t = new Set(pairs.map(p => p.truth)), r = new Set(pairs.map(p => p.candidate));
-    const missed = marks.map(m => m.id).filter(id => !t.has(id)), extra = regions.map(r => r.id).filter(id => !r.has(id));
+    const missed = marks.map(m => m.id).filter(id => !t.has(id)), extra = [...included].filter(id => !r.has(id));
     const tp = pairs.length, fp = extra.length, fn = missed.length;
-    return {threshold, tp, fp, fn, precision:regions.length ? tp/regions.length : null, recall:marks.length ? tp/marks.length : null,
-      f1:marks.length+regions.length ? 2*tp/(marks.length+regions.length) : null,
+    return {threshold, tp, fp, fn, precision:included.size ? tp/included.size : null, recall:marks.length ? tp/marks.length : null,
+      f1:marks.length+included.size ? 2*tp/(marks.length+included.size) : null,
       meanIoU:tp ? pairs.reduce((sum,p) => sum+p.iou,0)/tp : null, pairs, missed, extra};
   });
-  return {scores, overlaps:edges.map(identify)};
+  const scores = match(new Set(regions.map(r => r.id))), overlaps = edges.map(identify);
+  if (!classes) return { scores, overlaps };
+  const eligible = (includeReview: boolean) => new Set(classes.regions.filter(({classification:{kind}}) =>
+    kind === 'shop' || includeReview && kind === 'review').map(r => r.id));
+  return { scores, overlaps, classified: { retained:match(eligible(true)), shopsOnly:match(eligible(false)) } };
 }
 
 export async function floorRegionsScore(manifest: string, truthPath: string, reportPath: string, savedPath?: string) {
@@ -126,12 +110,17 @@ export async function floorRegionsScore(manifest: string, truthPath: string, rep
   requireNoFolder([truth.edition,truth.regions,plan.source,plan.credit,plan.license], 'Truth or credits');
   const detected = await regionCandidates(inputs, reportPath);
   const saved = savedPath ? await readFileJson(savedPath,'region-candidates.json') : null;
-  if (saved && !isDeepStrictEqual(saved.value, detected)) throw new Error('region-candidates.json differs from this run');
+  let classes: Classes | undefined;
+  if (saved && (saved.value as {format?:string} | null)?.format === 'floor-regions-classes/1') {
+    classes = classifyRegions(detected, inputs.pixels);
+    if (!isDeepStrictEqual(saved.value, classes)) throw new Error('region-classes.json differs from this run');
+  } else if (saved && !isDeepStrictEqual(saved.value, detected)) throw new Error('region-candidates.json differs from this run');
   const {width,height} = plan, {regions} = detected;
-  const result = measure(truth.regions,regions,width,height);
+  const { scores, overlaps, classified } = measure(truth.regions,regions,width,height,classes);
   const score = {format:'floor-regions-score/1', ...MARKERS, floorId, plan, manifestSha256, truthSha256, reportSha256:detected.reportSha256,
-    candidatesSha256:saved?.sha256 ?? null, status:truth.status, edition:truth.edition, truthCount:truth.regions.length,
-    candidateCount:regions.length, ...result};
+    candidatesSha256:classes ? null : saved?.sha256 ?? null, status:truth.status, edition:truth.edition, truthCount:truth.regions.length,
+    candidateCount:regions.length, scores, overlaps,
+    ...(classified && saved ? {classified:{ sha256:saved.sha256, ...classified }} : {})};
   const store = ensurePrivateStore(), parent = join(store,'out','floor-regions-score');
   await mkdir(parent,{recursive:true});
   await assertPathWithinStore(store,parent);
@@ -148,8 +137,12 @@ function html(score: ReturnType<typeof measure> & {floorId:string; edition:strin
   const regionIds = new Map(regions.map(({id},i) => [id,'region-'+i]));
   const outline = (ids: Map<string,string>) => ({id,outer,holes}: Region) =>
     '<path id="'+ids.get(id)+'" d="'+[outer,...holes].map(ring => 'M'+ring.join(' ')+'Z').join('')+'"><title>'+escape(id)+'</title></path>';
-  const rows = score.scores.map(s => '<tr>'+[pct(s.threshold),s.tp,s.fn,s.fp,pct(s.precision),pct(s.recall),pct(s.f1),pct(s.meanIoU)]
+  const rows = (scores: typeof score.scores) => scores.map(s => '<tr>'+[pct(s.threshold),s.tp,s.fn,s.fp,pct(s.precision),pct(s.recall),pct(s.f1),pct(s.meanIoU)]
     .map(value => '<td>'+value+'</td>').join('')+'</tr>');
+  const heading = (name:string) => '<tr><th colspan="8" style="text-align:left;background:#e5f3f2;color:#155553">'+name+'</th></tr>';
+  const comparison = score.classified ? heading('排除非店舖，保留待核對') +
+    rows(score.classified.retained).join('') + heading('僅店舖候選') +
+    rows(score.classified.shopsOnly).join('') : '';
   const details = score.scores.map(s => {
     const names = (list:string[], ids: Map<string,string>) => list.map(id =>
       '<a href="#'+ids.get(id)+'">'+escape(id)+'</a>').join('、') || '無';
@@ -168,8 +161,8 @@ path:target{stroke:#a90648;stroke-width:4;stroke-dasharray:none;fill:#de1860;fil
 </style><b>GTEki　／　${score.status==='final'?'盲標評測':'對照測試 · 非盲標'}</b>
 <h1>${escape(score.floorId)}　${escape(score.edition)}</h1>標註 ${marks.length} 間 · 偵測 ${regions.length} 區 · 僅限原圖像素，禁止用於導航
 <section><table><thead><tr><th>門檻</th><th>配對</th><th>漏檢</th><th>多檢</th><th>精確率</th><th>召回率</th><th>F1</th><th>配對平均 IoU</th></tr></thead>
-<tbody>${rows.join('')}</tbody></table>每個門檻獨立配對。分母為零時顯示「—」。展開下方清單，點選漏檢或多檢編號可在圖上標紅。</section>
-<section><input type="checkbox" id="t" checked><label for="t" style="color:#006558">標註實線</label>　
+<tbody>${score.classified ? heading('全部區域') : ''}${rows(score.scores).join('')}${comparison}</tbody></table>每個門檻獨立配對。分母為零時顯示「—」。展開下方清單，點選漏檢或多檢編號可在圖上標紅。</section>
+${score.classified ? '<p>下方圖面與錯誤清單保留全部原始區域。分類不會改寫標註或刪除候選。</p>' : ''}<section><input type="checkbox" id="t" checked><label for="t" style="color:#006558">標註實線</label>　
 <input type="checkbox" id="r" checked><label for="r" style="color:#b33e0d">候選虛線</label>
 <svg role="img" aria-label="店界重疊圖" viewBox="0 0 ${score.plan.width} ${score.plan.height}">
 <g class="truth" stroke="#007b70" fill="#007b70">${marks.map(outline(markIds)).join('')}</g>
