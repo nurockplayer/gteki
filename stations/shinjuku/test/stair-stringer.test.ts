@@ -55,3 +55,36 @@ it("keeps the side faces of every flight's steps off its stringer", () => {
     scene.dispose();
   }
 }, 15_000);
+
+// #1235: the generic guard of a flight wider than its well is not drawn, so the flight's own side wall is all that stands
+// at the drop. On e:1cc1c57ea635401cac4ac6bf895feece (exit 2) a passage up to 1 m below runs along the open side.
+it("draws a side wall at the surveyed edge all along a flight whose well guard is not drawn", () => {
+  const { bundle } = loadShinjukuBundle();
+  const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
+  const { layout } = prepareLayout(bundle, plan as unknown as Plan, { reuse: true, layoutBakeText });
+  const scene = withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low" } as never, undefined, undefined, { layoutBakeText }));
+  try {
+    scene.root.updateMatrixWorld(true);
+    const drawn: THREE.Object3D[] = [];
+    scene.root.traverseVisible((o) => {
+      if (o instanceof THREE.Mesh && ["mat.wall", "mat.steel"].includes(o.material.name) && o.material.visible) drawn.push(o);
+    });
+    const unguarded = scene.root.userData.stairwellProbeOnlyRailEdges as string[];
+    expect(unguarded).toContain("e:1cc1c57ea635401cac4ac6bf895feece");
+    const open = new Set<string>();
+    for (const id of unguarded) {
+      const r = layout.runs.find((q) => q.edgeId === id)!, dx = r.b.x - r.a.x, dy = r.b.y - r.a.y, L = Math.hypot(dx, dy);
+      // The floors at both ends meet the flight in its first and last metre: people step on and off there.
+      for (const side of [1, -1]) for (let s = 1.05; s < L - 1; s += 0.2) {
+        const from = r.width / 2 - 0.02, x = r.a.x + (dx * s - dy * side * from) / L, y = r.a.y + (dy * s + dx * side * from) / L;
+        for (const h of [0.3, 0.8]) {
+          const ray = new THREE.Raycaster(new THREE.Vector3(x, r.a.z + (r.b.z - r.a.z) * s / L + h, -y), new THREE.Vector3(-dy * side / L, 0, -dx * side / L), 0, 0.02 + RUN_WALL_OFFSET + 0.02);
+          if (!ray.intersectObjects(drawn, false).length) open.add(`${id} side ${side} at ${s.toFixed(2)} m`);
+        }
+      }
+    }
+    expect([...open]).toEqual([]);
+  } finally {
+    scene.dispose();
+  }
+}, 15_000);

@@ -2924,6 +2924,7 @@ pointInRing	function	stations/shinjuku/scene/layout.ts
 pointInRings	function	stations/shinjuku/scene/layout.ts
 railingWalls	function	stations/shinjuku/scene/layout.ts
 roomFloorFill	function	stations/shinjuku/scene/layout.ts
+runWallPieces	function	stations/shinjuku/scene/layout.ts
 runWidth	function	stations/shinjuku/scene/layout.ts
 soffitHeight	function	stations/shinjuku/scene/layout.ts
 spaceRole	function	stations/shinjuku/scene/layout.ts
