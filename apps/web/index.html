@@ -93,6 +93,14 @@
       }
     </script>
     <div id="app"></div>
+    <script>
+      // Arrived by the grand Shinjuku train: offer the ride back.
+      if (new URLSearchParams(location.search).get("via") === "grand") {
+        const back = Object.assign(document.createElement("a"), { href: "./grand.html?ride=ikebukuro", textContent: "搭山手線回新宿" });
+        back.style.cssText = "position:fixed;left:50%;top:calc(max(12px,env(safe-area-inset-top)) + 88px);transform:translateX(-50%);z-index:60;background:#ffd400;color:#14181b;padding:11px 18px;font:700 15px system-ui;text-decoration:none";
+        document.body.append(back);
+      }
+    </script>
     <script type="module">
       if (document.documentElement.dataset.platform) import("./src/yamanote/play.ts");
       else import("./src/main.ts");

@@ -1,0 +1,10 @@
+{
+  "file": "apps/web/public/grand/tokyo-b1.glb",
+  "sha256": "7e99af854f64f4b15167f635f7a1e2ba4c687f072db087d6cc1ff3bd874a79a3",
+  "source": "https://www.geospatial.jp/ckan/dataset/plateau-13102-chuo-ku-2025",
+  "member": "udx/ubld/53394611_ubld_6697_op.gml",
+  "license_spdx": "CC-BY-4.0",
+  "attribution": "国土交通省 Project PLATEAU · 中央区 3D都市モデル（2025年度）を加工 · CC BY 4.0",
+  "edits": ["Existing GTEki offline conversion (FourStations-1224), copied unchanged. The app recolours its surfaces at run time."],
+  "status": "Raw conversion, unverified. NOT_FOR_ROUTING."
+}

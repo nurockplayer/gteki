@@ -1,0 +1,403 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+/** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
+import * as THREE from "three";
+import { Kit, clock, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
+import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
+import { advert } from "./trains.ts";
+
+const A = S.angle;
+const M = {
+  steel: material("metal", { metal: 0.8, rough: 0.36 }), dark: material("plain", { rough: 0.5 }), paint: material("plain", { rough: 0.55 }), rough: material("plain", { rough: 0.92 }),
+  tile: material("tile", { rough: 0.3, angle: A }), granite: material("granite", { rough: 0.45, angle: A }), marble: material("marble", { rough: 0.16, angle: A }), asphalt: material("asphalt", { rough: 0.85, angle: A }),
+  wall: material("whitetile", { rough: 0.24 }), panel: material("panel", { rough: 0.35, metal: 0.1 }), ceil: material("ceiling", { rough: 0.85, angle: A }), louver: material("louver", { rough: 0.6, angle: A }), wood: material("wood", { rough: 0.5 }),
+  brick: material("brick", { rough: 0.8 }), ballast: material("ballast", { rough: 0.95 }),
+};
+const L = lamp(2.6), warm = lamp(1.9), soft = lamp(1.25);
+const INK = "#20262b", EXIT = "#ffd400";
+
+export const jr = (rows: { ja: string; en: string; tag?: string; color?: string; exit?: boolean; arrow?: string }[]): Draw => (g, w, h) => {
+  g.fillStyle = INK; g.fillRect(0, 0, w, h);
+  const cw = w / rows.length;
+  rows.forEach((r, i) => {
+    const x = cw * i, pad = h * 0.14;
+    if (r.exit) { g.fillStyle = EXIT; g.fillRect(x, 0, cw, h); }
+    const ink = r.exit ? "#14181b" : "#fff";
+    let at = x + pad;
+    if (r.arrow) { text(g, r.arrow, at + h * 0.3, h * 0.52, h * 0.66, ink, { align: "center", weight: 800 }); at += h * 0.72; }
+    if (r.tag) {
+      g.fillStyle = r.color ?? "#fff"; g.beginPath(); g.roundRect(at, h * 0.16, h * 0.68, h * 0.68, h * 0.1); g.fill();
+      g.fillStyle = "#fff"; g.beginPath(); g.roundRect(at + h * 0.07, h * 0.23, h * 0.54, h * 0.54, h * 0.05); g.fill();
+      text(g, r.tag, at + h * 0.34, h * 0.51, h * (r.tag.length > 2 ? 0.26 : 0.4), INK, { align: "center", weight: 800, max: h * 0.5 }); at += h * 0.82;
+    }
+    text(g, r.ja, at, h * 0.38, h * 0.38, ink, { max: x + cw - at - pad, weight: 700 }); text(g, r.en, at, h * 0.76, h * 0.19, ink, { max: x + cw - at - pad, weight: 500 });
+  });
+};
+/** Station name board. */
+const nameBoard = (prev: string, next: string, code: string, color: string): Draw => (g, w, h) => {
+  g.fillStyle = "#f8f8f4"; g.fillRect(0, 0, w, h); g.fillStyle = color; g.fillRect(0, h * 0.66, w, h * 0.13);
+  g.fillStyle = "#24292d"; g.fillRect(w * 0.43, h * 0.66, w * 0.14, h * 0.13);
+  if (code) { g.strokeStyle = color; g.lineWidth = 13; g.strokeRect(w * 0.11, h * 0.14, h * 0.34, h * 0.36); text(g, code, w * 0.11 + h * 0.17, h * 0.25, h * 0.12, "#111", { align: "center", weight: 800 }); text(g, "SJK", w * 0.11 + h * 0.17, h * 0.4, h * 0.1, "#111", { align: "center", weight: 800 }); }
+  text(g, "新宿", w / 2, h * 0.25, h * 0.33, "#14181b", { align: "center", weight: 800 }); text(g, "しんじゅく", w / 2, h * 0.5, h * 0.1, "#14181b", { align: "center" }); text(g, "Shinjuku", w / 2, h * 0.605, h * 0.08, "#14181b", { align: "center" });
+  text(g, "◀ " + prev, w * 0.04, h * 0.9, h * 0.1, "#14181b"); text(g, next + " ▶", w * 0.96, h * 0.9, h * 0.1, "#14181b", { align: "right" });
+};
+const NEIGHBOURS: Record<string, [string, string]> = { yamanote: ["新大久保", "代々木"], sobu: ["大久保", "代々木"], chuo: ["中野", "四ツ谷"], saikyo: ["池袋", "渋谷"], azusa: ["立川", "四ツ谷"], nex: ["池袋", "渋谷"] };
+export interface Board { mesh: THREE.Mesh; draw(rows: { no: number; line: string; color: string; ja: string; wait: string }[]): void }
+/** Live departure board. */
+export function ledBoard(w: number, h: number): Board {
+  const canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = Math.round((1024 * h) / w);
+  const g = canvas.getContext("2d")!, map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map }));
+  let last = "";
+  return { mesh, draw(rows) {
+    const key = JSON.stringify(rows); if (key === last) return; last = key;
+    g.fillStyle = "#06080a"; g.fillRect(0, 0, canvas.width, canvas.height);
+    const rh = canvas.height / rows.length;
+    rows.forEach((r, i) => {
+      const y = rh * (i + 0.5);
+      g.fillStyle = r.color; g.fillRect(0, rh * i + 5, 12, rh - 10);
+      text(g, String(r.no), 66, y, rh * 0.62, "#fff", { align: "center" }); text(g, r.line, 120, y, rh * 0.44, "#ffb347", { max: 330 });
+      text(g, r.ja, 470, y, rh * 0.44, "#ffe9b0", { max: 350 }); text(g, r.wait, 1000, y, rh * 0.46, "#7dff9a", { align: "right", max: 170 });
+    });
+    map.needsUpdate = true;
+  } };
+}
+
+const shop = (name: string, sub: string, bg: string, ink: string): Draw => (g, w, h) => {
+  g.fillStyle = bg; g.fillRect(0, 0, w, h); text(g, name, w / 2, h * 0.44, h * 0.5, ink, { align: "center", weight: 700, max: w * 0.9 }); text(g, sub, w / 2, h * 0.83, h * 0.17, ink, { align: "center", max: w * 0.8 });
+};
+const poster = (i: number): Draw => (g, w, h) => {
+  const hue = (i * 67 + 20) % 360, grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, `hsl(${hue} 55% 72%)`); grad.addColorStop(0.62, `hsl(${hue + 30} 60% 48%)`); grad.addColorStop(1, `hsl(${hue + 50} 45% 22%)`);
+  g.fillStyle = grad; g.fillRect(0, 0, w, h);
+  for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${hue + k * 9} 42% ${56 - k * 9}%)`; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 40) g.lineTo(x, h * (0.5 + k * 0.09) - Math.sin(x * 0.006 + k * 2.1 + i) * h * 0.07 - Math.sin(x * 0.015 + i * k) * h * 0.02); g.lineTo(w, h); g.fill(); }
+  g.fillStyle = "#fff8e2"; g.beginPath(); g.arc(w * 0.7, h * 0.25, w * 0.11, 0, 7); g.fill();
+  const copy = ["雪の山へ", "港町、夕暮れ", "ひとり旅", "森と珈琲", "夜行の窓", "春を待つ"][i % 6]!;
+  [...copy].forEach((c, k) => text(g, c, w * 0.17, h * 0.13 + k * w * 0.135, w * 0.125, "#fff", { align: "center", weight: 700 }));
+  text(g, "GTEki TRAVEL", w * 0.95, h * 0.95, w * 0.05, "#fff", { align: "right" });
+};
+
+export function vending(k: Kit, x: number, y: number, z: number, ry: number, i: number) {
+  k.in(x, y, z, ry, () => {
+    const c = [0xd8dcdc, 0xb02a2a, 0x24507e, 0xe9e6dc][i % 4]!;
+    k.box(M.paint, c, 0, 0.92, 0, 1, 1.84, 0.7); k.box(M.dark, 0x15191c, 0, 0.35, 0.352, 0.8, 0.26, 0.01);
+    k.sign(0, 1.28, 0.356, 0.88, 0.96, 0, `vend-${i % 4}`, (g, w, h) => {
+      g.fillStyle = "#f7fafb"; g.fillRect(0, 0, w, h);
+      for (let r = 0; r < 3; r++) for (let q = 0; q < 8; q++) {
+        const px = 60 + q * 115, py = 40 + r * 345; g.fillStyle = `hsl(${(q * 53 + r * 97 + i * 40) % 360} 62% ${36 + ((q * 7) % 3) * 14}%)`; g.beginPath(); g.roundRect(px, py, 72, 205, 18); g.fill();
+        g.fillStyle = "#fff"; g.fillRect(px + 9, py + 78, 54, 56); g.fillStyle = q % 3 ? "#2a7bd4" : "#d8332a"; g.fillRect(px, py + 232, 72, 30);
+      }
+    }, { density: 300, lit: 1.25 });
+  });
+}
+export function bench(k: Kit, x: number, y: number, z: number, ry: number, n = 4) {
+  k.in(x, y, z, ry, () => {
+    k.box(M.steel, 0x6b747a, 0, 0.38, 0, n * 0.52, 0.05, 0.08);
+    for (let i = 0; i < n; i++) { const u = (i - (n - 1) / 2) * 0.52; k.box(M.paint, 0x3f6f8d, u, 0.44, 0, 0.46, 0.05, 0.42); k.box(M.paint, 0x3f6f8d, u, 0.7, -0.2, 0.46, 0.4, 0.05, 0, -0.18); }
+    for (const s of [-1, 1]) k.box(M.steel, 0x6b747a, s * (n * 0.52) / 2.6, 0.19, 0, 0.06, 0.38, 0.4);
+  });
+}
+/** Ceiling-hung sign with its rods. */
+export function hang(k: Kit, x: number, y: number, z: number, w: number, h: number, ry: number, key: string, draw: Draw, ceil: number, back?: { key: string; draw: Draw }) {
+  k.in(x, y, z, ry, () => {
+    k.box(M.dark, 0x171c20, 0, 0, 0, w + 0.08, h + 0.08, 0.14);
+    k.sign(0, 0, 0.074, w, h, 0, key, draw); k.sign(0, 0, -0.074, w, h, Math.PI, back?.key ?? key, back?.draw ?? draw);
+    for (const s of [-1, 1]) k.rod(M.steel, 0x596168, s * w * 0.38, (ceil - y + h / 2) / 2, 0, 0.018, ceil - y - h / 2);
+  });
+}
+
+const stepItems: { p: THREE.Vector3; d: THREE.Vector3; phase: number; len: number; ry: number }[] = [];
+/** A straight flight in the current frame, climbing along +z from (y0) to (y1), or falling when y1 < y0. */
+export function flight(k: Kit, u: number, w0: number, w1: number, y0: number, y1: number, belt: 1 | -1, world: (u: number, y: number, w: number) => THREE.Vector3, ry: number, wide: readonly [number, number] = STAIR, belts: readonly { at: readonly [number, number]; dir: 1 | -1 }[] = [{ at: BELT, dir: belt }]) {
+  const n = Math.round(Math.abs(y1 - y0) / 0.165), run = (w1 - w0) / n, rise = (y1 - y0) / n, sw = wide[1] - wide[0], sc = u + (wide[0] + wide[1]) / 2, pitch = Math.atan2(y1 - y0, w1 - w0), len = Math.hypot(w1 - w0, y1 - y0), my = (y0 + y1) / 2, mw = (w0 + w1) / 2;
+  if (sw > 0.1) for (let i = 0; i < n; i++) {
+    const y = rise > 0 ? y0 + rise * (i + 1) : y0 + rise * i, z = w0 + run * (i + 0.5);
+    k.box(M.granite, 0xa9a7a0, sc, y - 0.14, z, sw, 0.28, run + 0.015); k.box(M.paint, 0xe3b51f, sc, y + 0.003, z - Math.sign(rise) * (run / 2 - 0.03), sw, 0.008, 0.05);
+  }
+  if (sw > 0.1) k.box(M.paint, 0x7d8387, sc, my - 0.42, mw, sw, 0.1, len, 0, -pitch);
+  if (sw > 0.1) for (const x of [u + wide[0] + 0.07, u + wide[1] - 0.07]) { k.box(M.steel, 0xcfd4d6, x, my + 0.86, mw, 0.045, 0.045, len, 0, -pitch); k.box(M.steel, 0xcfd4d6, x, my + 0.62, mw, 0.035, 0.035, len, 0, -pitch); }
+  for (const b of belts) {
+    const bc = u + (b.at[0] + b.at[1]) / 2, bw = b.at[1] - b.at[0];
+    k.box(M.steel, 0x3a4146, bc, my - 0.36, mw, bw + 0.36, 0.34, len, 0, -pitch);
+    for (const s of [-1, 1]) {
+      const x = bc + s * (bw / 2 + 0.1);
+      k.box(M.steel, 0xb9bfc2, x, my + 0.06, mw, 0.18, 0.24, len + 0.3, 0, -pitch); k.box(glass(), 0xbfd4d8, x, my + 0.52, mw, 0.02, 0.72, len, 0, -pitch); k.box(M.rough, 0x15181a, x, my + 0.93, mw, 0.09, 0.07, len + 0.7, 0, -pitch);
+      for (const [w, y] of [[w0, y0], [w1, y1]] as const) { k.put("cyl", M.rough, 0x15181a, x, y + 0.66, w + (w === w0 ? -0.35 : 0.35), 0.62, 0.09, 0.62, 0, 0, Math.PI / 2); k.box(M.steel, 0xaeb5b9, bc, y + 0.006, w + (w === w0 ? -0.5 : 0.5), bw, 0.012, 1); }
+      k.box(L, 0xdff2e4, x - s * 0.1, my - 0.03, mw, 0.012, 0.03, len, 0, -pitch);
+    }
+    const a = world(bc, y0 - 0.02, w0), z = world(bc, y1 - 0.02, w1), d = z.clone().sub(a), m = Math.round(len / 0.45);
+    if (b.dir < 0) { a.copy(z); d.negate(); }
+    for (let i = 0; i < m; i++) stepItems.push({ p: a, d, phase: i / m, len: bw, ry });
+  }
+}
+/** Every escalator step in one draw, moved on the GPU. */
+export function movingSteps(speed = 0.62): THREE.InstancedMesh {
+  const g = new THREE.BoxGeometry(1, 0.34, 0.42), n = stepItems.length, start = new Float32Array(n * 3), dir = new Float32Array(n * 3), phase = new Float32Array(n * 2);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x6f777c, metalness: 0.7, roughness: 0.45 }), mesh = new THREE.InstancedMesh(g, mat, n), t = new THREE.Object3D();
+  stepItems.forEach((s, i) => { s.p.toArray(start, i * 3); s.d.toArray(dir, i * 3); phase[i * 2] = s.phase; phase[i * 2 + 1] = speed / s.d.length(); t.position.set(0, -0.15, 0); t.rotation.y = s.ry; t.scale.set(s.len, 1, 1); t.updateMatrix(); mesh.setMatrixAt(i, t.matrix); });
+  stepItems.length = 0;
+  g.setAttribute("aStart", new THREE.InstancedBufferAttribute(start, 3)); g.setAttribute("aDir", new THREE.InstancedBufferAttribute(dir, 3)); g.setAttribute("aPhase", new THREE.InstancedBufferAttribute(phase, 2));
+  mat.onBeforeCompile = s => {
+    s.uniforms.uT = clock;
+    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aStart;attribute vec3 aDir;attribute vec2 aPhase;uniform float uT;varying float vL;")
+      .replace("#include <project_vertex>", `float k=fract(aPhase.x+uT*aPhase.y);vL=position.x*1.;vec4 q=instanceMatrix*vec4(transformed,1.);q.xyz+=aStart+aDir*k;vec4 mvPosition=viewMatrix*q;gl_Position=projectionMatrix*mvPosition;`);
+    s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vL;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb*=.55+.45*step(.35,fract(vL*42.));if(abs(vL)>.46)diffuseColor.rgb=vec3(.85,.62,.06);");
+  };
+  mesh.frustumCulled = false; mesh.userData.noAO = true; mesh.name = "escalator-steps";
+  return mesh;
+}
+
+function platforms(k: Kit) {
+  const track = (u: number, a: number, b: number) => {
+    for (const s of [-1, 1]) { k.span(M.steel, 0x8c8a86, u + s * 0.5335 - 0.035, u + s * 0.5335 + 0.035, -0.1, 0.03, a, b); k.span(M.rough, 0x5b4636, u + s * 0.5335 - 0.07, u + s * 0.5335 + 0.07, -0.12, -0.09, a, b); }
+    for (let w = a; w < b; w += 0.75) k.box(M.rough, 0x716d66, u, -0.19, w, 2.3, 0.16, 0.24);
+  };
+  k.span(M.ballast, 0x8b8177, -41.4, 41.4, -0.7, -0.24, -330, 96); k.span(M.ballast, 0x8b8177, -41.4, 92, -0.7, -0.24, 96, 345);
+  ISLANDS.forEach((s, i) => {
+    const south = i > 4;
+    for (const side of [-1, 1]) track(s.u + side * 5.9, south ? 60 : -330, 345);
+    const own = FLIGHTS.filter(f => f.island === i), top = Y.platform, floor = south ? 0x8f908c : 0xa8a69e;
+    const piece = (u0: number, u1: number, w0: number, w1: number) => k.span(M.tile, floor, s.u + u0, s.u + u1, 0.62, top, w0, w1);
+    piece(-HALF + 0.35, WELL[0], s.w0, s.w1); piece(WELL[1], HALF - 0.35, s.w0, s.w1);
+    let at: number = s.w0;
+    for (const f of [...own].sort((a, b) => a.open[0] - b.open[0])) { piece(WELL[0], WELL[1], at, f.open[0]); at = f.open[1]; }
+    piece(WELL[0], WELL[1], at, s.w1);
+    for (const e of [-1, 1]) {
+      const x = s.u + e * HALF;
+      k.span(M.granite, 0xc9c6bd, Math.min(x, x - e * 0.35), Math.max(x, x - e * 0.35), 0.72, top + 0.004, s.w0, s.w1); k.span(M.rough, 0x4a4d4f, Math.min(x - e * 0.5, x - e * 0.9), Math.max(x - e * 0.5, x - e * 0.9), -0.3, 0.72, s.w0, s.w1);
+      k.span(M.paint, 0xe9b800, x - e * 1.1 - 0.15, x - e * 1.1 + 0.15, top, top + 0.012, s.w0, s.w1); k.span(M.paint, 0xf4f2ea, x - e * 0.5 - 0.04, x - e * 0.5 + 0.04, top, top + 0.008, s.w0, s.w1);
+      for (let w = s.w0 + 0.15; w < s.w1; w += 0.3) k.box(M.paint, 0xf6cf3a, x - e * 1.1, top + 0.016, w, 0.2, 0.01, 0.2);
+    }
+    const [west, east] = s.faces, lw = LINES[west.line], le = LINES[east.line];
+    // Roof: a steel butterfly canopy where the model has one, the building's underside for tracks 1–6.
+    const r0 = s.roof ? s.roof[0]! : s.w0, r1 = s.roof ? s.roof[1]! : s.w1, H = s.roof ? 5.05 : 5.6;
+    if (s.roof) {
+      for (const e of [-1, 1]) {
+        k.box(M.paint, 0xd7dad6, s.u + e * 2.85, H, (r0 + r1) / 2, 5.8, 0.1, r1 - r0, 0, 0, e * 0.06); k.box(M.louver, 0x8e8f8b, s.u + e * 2.85, H - 0.09, (r0 + r1) / 2, 5.7, 0.04, r1 - r0, 0, 0, e * 0.06);
+        k.box(M.steel, 0x5e686e, s.u + e * 5.72, H + 0.2, (r0 + r1) / 2, 0.14, 0.42, r1 - r0);
+      }
+      for (let w = r0 + 5; w < r1; w += 5) if (!own.some(f => w > f.open[0] - 1 && w < f.open[1] + 1)) for (const e of [-1, 1]) k.box(M.paint, 0x5c7a80, s.u + e * 2.8, H - 0.26, w, 5.6, 0.22, 0.14, 0, 0, e * 0.06);
+    } else {
+      k.span(M.rough, 0x8b8d8c, s.u - 8, s.u + 8, H + 0.1, H + 0.5, 100, 345);
+      for (let w = r0 + 6; w < r1; w += 6) k.span(M.rough, 0x77797a, s.u - 8, s.u + 8, H - 0.35, H + 0.1, w - 0.25, w + 0.25);
+      for (const e of [-1.2, -0.9, 0.9, 1.15]) k.rod(M.steel, e > 1 ? 0xb1473d : 0x9da3a6, s.u + e, H - 0.55, (r0 + r1) / 2, 0.07, r1 - r0, Math.PI / 2);
+    }
+    for (let w = r0 + 5; w < r1 - 1; w += 10) {
+      if (own.some(f => w > f.open[0] - 1.2 && w < f.open[1] + 1.2) || (w > 82 && w < 118)) continue;
+      k.box(M.steel, s.roof ? 0x5c7a80 : 0xa5a7a5, s.u, (top + H) / 2, w, s.roof ? 0.34 : 0.8, H - top, s.roof ? 0.34 : 0.8); k.box(M.paint, 0xe9e8e0, s.u, top + 1.35, w, s.roof ? 0.4 : 0.86, 1.7, s.roof ? 0.4 : 0.86);
+      k.box(M.paint, 0xe3b51f, s.u, top + 0.24, w, s.roof ? 0.42 : 0.88, 0.1, s.roof ? 0.42 : 0.88);
+      for (const e of [-1, 1]) k.sign(s.u, top + 1.62, w + e * (s.roof ? 0.206 : 0.436), 0.36, 1.05, e > 0 ? 0 : Math.PI, "col-name", (g, W, h) => { g.fillStyle = "#f4f3ec"; g.fillRect(0, 0, W, h); text(g, "新", W / 2, h * 0.28, 620, "#15191c", { align: "center", weight: 800 }); text(g, "宿", W / 2, h * 0.52, 620, "#15191c", { align: "center", weight: 800 }); text(g, "Shinjuku", W / 2, h * 0.76, 190, "#15191c", { align: "center" }); }, { lit: 0 });
+    }
+    for (const e of [-1, 1]) {
+      const x = s.u + e * 2.75;
+      k.box(M.steel, 0x646d72, x, H - 0.72, (r0 + r1) / 2, 0.24, 0.1, r1 - r0);
+      for (let w = r0 + 1.6; w < r1 - 1; w += 3) { k.box(L, 0xfff4e2, x, H - 0.785, w, 0.16, 0.04, 2.5); if (w % 9 < 3) k.rod(M.steel, 0x646d72, x, H - 0.48, w, 0.014, 0.46); }
+      // Name boards face the track; the line's own neighbours.
+      const f = e < 0 ? west : east, l = e < 0 ? lw : le, [p, q] = NEIGHBOURS[f.line]!;
+      for (let w = s.w0 + 24; w < s.w1 - 10; w += 44) k.in(s.u + e * 0.62, top + 2.15, w + 3.4, e * Math.PI / 2, () => {
+        k.box(M.dark, 0x9da3a5, 0, 0, 0, 2.5, 1.12, 0.12); k.sign(0, 0, 0.064, 2.4, 1.02, 0, `name-${f.line}`, nameBoard(e < 0 ? q : p, e < 0 ? p : q, l.code, l.color)); for (const c of [-0.95, 0.95]) k.rod(M.steel, 0x737b80, c, -1.05, 0, 0.04, 1.2);
+      });
+      for (let w = s.w0 + 14; w < s.w1 - 8; w += 28) if (w > r0 && w < r1 && !(w > 76 && w < 122 && i < 5)) hang(k, s.u + e * 2.1, top + 2.72, w, 3.1, 0.5, 0, `face-${f.no}`, jr([{ ja: `${f.no}  ${l.ja}`, en: `${l.en}  ${f.en}`, tag: l.code || "特急", color: l.color }]), H - 0.7, { key: `face-${f.no}`, draw: jr([]) });
+    }
+    // Kiosk, benches, machines, kept clear of the wells.
+    for (let w = s.w0 + 9; w < s.w1 - 6; w += 19) {
+      if (own.some(f => w > f.open[0] - 4 && w < f.open[1] + 4) || (w > 80 && w < 130)) continue;
+      const n = Math.round(w) + i;
+      if (n % 3 === 0) { vending(k, s.u - 0.55, top, w, 0, n); vending(k, s.u + 0.55, top, w, 0, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
+    }
+    k.in(s.u, top, s.w0 + 40, 0, () => {
+      k.box(M.paint, 0xf0efe8, 0, 1.3, 0, 2.3, 2.6, 4.2); k.box(M.steel, 0x3e474c, 0, 2.66, 0, 2.6, 0.14, 4.5);
+      for (const e of [-1, 1]) k.in(e * 1.16, 0, 0, e * Math.PI / 2, () => {
+        k.box(M.dark, 0x1b2226, 0, 1.25, 0, 3.7, 1.5, 0.03); k.box(warm, 0xffe2b8, 0, 1.3, 0.02, 3.6, 1.36, 0.01); k.box(M.wood, 0x9b6a42, 0, 0.5, 0.12, 3.7, 0.12, 0.34);
+        for (let q = 0; q < 24; q++) k.box(M.paint, [0xc4483c, 0x2f6fa3, 0xe0b43c, 0x4c8a57, 0xf0ece0][q % 5]!, -1.7 + (q % 12) * 0.31, 1.05 + Math.floor(q / 12) * 0.42, 0.07, 0.24, 0.32, 0.1);
+        k.sign(0, 2.28, 0.03, 3.7, 0.5, 0, "kiosk", shop("えき売店", "KIOSK · おにぎり · 飲みもの", "#1d6b4d", "#fff"));
+      });
+    });
+    // Station clock.
+    k.in(s.u, top + 2.95, s.w0 + 62, 0, () => { k.box(M.dark, 0x20262a, 0, 0, 0, 0.72, 0.72, 0.16); for (const e of [0, Math.PI]) k.sign(0, 0, e ? -0.084 : 0.084, 0.62, 0.62, e, "clock", (g, W) => { g.fillStyle = "#f7f7f2"; g.beginPath(); g.arc(W / 2, W / 2, 480, 0, 7); g.fill(); g.translate(500, 500); for (let q = 0; q < 12; q++) { g.fillStyle = "#111"; g.fillRect(-14, -440, 28, 90); g.rotate(Math.PI / 6); } g.save(); g.rotate(5.55); g.fillRect(-20, -260, 40, 290); g.restore(); g.rotate(4.1); g.fillRect(-13, -390, 26, 420); }); });
+  });
+  // Catenary masts over the open tracks.
+  for (let w = -300; w < 80; w += 38) {
+    for (const u of [-40.6, 40.6]) k.box(M.steel, 0x767f84, u, 3.6, w, 0.3, 7.6, 0.3);
+    k.box(M.steel, 0x767f84, 0, 7.1, w, 81, 0.16, 0.16); k.box(M.steel, 0x767f84, 0, 6.5, w, 81, 0.12, 0.12);
+    for (let u = -39; u < 40; u += 2) k.box(M.steel, 0x767f84, u, 6.8, w, 0.06, 0.86, 0.06, 0, 0, u % 4 ? 0.7 : -0.7);
+  }
+  for (const s of ISLANDS.slice(0, 5)) for (const e of [-1, 1]) { k.span(M.dark, 0x2a2d2f, s.u + e * 5.9 - 0.012, s.u + e * 5.9 + 0.012, 5.3, 5.324, -330, 84); }
+  // The south end disappears under the terrace.
+  k.span(M.rough, 0x4d5153, -41.5, 92, 6.1, 6.6, 160, 346); k.span(M.rough, 0x15181a, -41.5, 92, -0.7, 6.2, 345, 345.6);
+  k.span(M.rough, 0x9a9c99, -41.7, -41.4, -0.7, 1.1, -330, 345); k.span(M.rough, 0x9a9c99, 41.4, 41.7, -0.7, 1.1, -330, 96); k.span(M.rough, 0x9a9c99, 92, 92.3, -0.7, 6.2, 96, 345); k.span(M.rough, 0x9a9c99, 41.5, 92, -0.7, 6.2, 95.6, 96);
+}
+
+export function shopfront(k: Kit, x: number, y: number, z: number, ry: number, w: number, h: number, i: number) {
+  const names: [string, string, string, string, number][] = [["麦の香ベーカリー", "Boulangerie", "#f2e3c6", "#5b3417", 0xb8743a], ["駅ナカ書房", "Books & Stationery", "#17314a", "#f4efe0", 0x35506b], ["花と緑", "Fleuriste", "#e8efe4", "#2f5d3a", 0x4f8a55], ["珈琲スタンド 八", "Coffee Stand", "#2b2320", "#f0d9b0", 0x6e4a33], ["東京みやげ処", "Tokyo Souvenirs", "#b3262b", "#fff6e2", 0xc6533a], ["おむすび 米の音", "Omusubi", "#f6f3ea", "#22262a", 0xd9c89a], ["くすりの新都", "Pharmacy", "#0f7a5a", "#ffffff", 0x8fd0b8], ["めがね工房", "Optical", "#e9e9e6", "#1e2933", 0x9aa6ad]];
+  const [ja, en, bg, ink, tint] = names[i % names.length]!;
+  k.in(x, y, z, ry, () => {
+    k.box(M.dark, 0x23292d, 0, h - 0.36, 0, w, 0.72, 0.3); k.sign(0, h - 0.36, 0.156, w - 0.3, 0.6, 0, `shop-${i % names.length}-${w}`, shop(ja, en, bg, ink));
+    k.box(M.panel, 0xefe9dc, 0, (h - 0.7) / 2, -1.9, w, h - 0.7, 0.1); k.box(M.wood, 0xa57b52, 0, 0.01, -1, w, 0.03, 1.9);
+    for (const s of [-1, 1]) k.box(M.dark, 0x2d3438, s * (w / 2 - 0.06), (h - 0.7) / 2, -0.95, 0.12, h - 0.7, 2);
+    k.box(warm, 0xffe6bf, 0, h - 0.76, -1, w - 0.5, 0.03, 1.4);
+    for (let q = 0; q < 3; q++) { const by = 0.65 + q * 0.5; k.box(M.wood, 0x8a6240, 0, by, -1.72, w - 0.5, 0.04, 0.34); for (let c = 0; c < (w - 0.8) / 0.3; c++) k.box(M.paint, new THREE.Color(tint).offsetHSL(((c * 7 + q * 3) % 5) * 0.02, 0, (((c * 5 + q) % 4) - 1.5) * 0.07).getHex(), -w / 2 + 0.55 + c * 0.3, by + 0.14, -1.7, 0.2, 0.2 + ((c + q) % 3) * 0.05, 0.2); }
+    k.box(M.wood, 0xb98a5b, 0, 0.45, -0.45, w * 0.55, 0.9, 0.6); k.box(glass(), 0xd4e2e4, 0, 1.06, -0.45, w * 0.55, 0.34, 0.56);
+    for (let c = 0; c < w * 1.6; c++) k.put(c % 2 ? "ball" : "box", M.paint, tint, -w * 0.26 + c * 0.3, 0.98, -0.45 + ((c * 3) % 3) * 0.14, 0.2, 0.12, 0.17);
+  });
+}
+
+function gates(k: Kit) {
+  for (const g of GATES) {
+    for (let u = g.u0 + 0.5, i = 0; u < g.u1; u++, i++) k.in(u, g.y, g.w, 0, () => {
+      k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, 0x6fb23c, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, 0x6fb23c, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
+      for (const s of [-1, 1]) {
+        k.sign(0, 1.03, s * 0.66, 0.19, 0.24, 0, "ic", (c, W, h) => { c.fillStyle = "#1b63b5"; c.fillRect(0, 0, W, h); text(c, "IC", W / 2, h * 0.45, 460, "#fff", { align: "center", weight: 800 }); text(c, "タッチ", W / 2, h * 0.8, 210, "#fff", { align: "center" }); }, { pitch: -Math.PI / 2 + s * 0.24, lit: 1.3 });
+        k.box(lamp(2), i % 5 === 2 ? 0xff4030 : 0x35e07a, 0, 0.86, s * 0.905, 0.12, 0.1, 0.012); k.box(M.dark, 0x9fa9ad, s * 0.17, 0.62, s * 0.5, 0.14, 0.44, 0.03);
+      }
+    });
+    const mid = (g.u0 + g.u1) / 2, out = g.out, ceil = g.id === "south" ? Y.southCeil : Y.b1Ceil;
+    k.in(mid, g.y + 2.72, g.w + out * 1.4, out > 0 ? 0 : Math.PI, () => {
+      k.box(M.dark, 0x1b2125, 0, 0, 0, g.u1 - g.u0, 0.78, 0.2);
+      k.sign(0, 0, 0.106, 9, 0.7, 0, `gate-out-${g.id}`, jr([{ ja: `JR線 ${g.ja}`, en: `JR Lines  ${g.en}`, tag: "JR", color: "#3b9e3f" }, { ja: "のりば 1–16", en: "Platforms 1–16" }]));
+      k.sign(0, 0, -0.106, 9, 0.7, Math.PI, `gate-in-${g.id}`, g.id === "south" ? jr([{ ja: "南口・新宿高島屋・甲州街道", en: "South Exit · Kōshū-kaidō", exit: true }]) : jr([{ ja: g.id === "east" ? "東口・ルミネエスト" : "西口・京王・小田急", en: g.id === "east" ? "East Exit · Lumine Est" : "West Exit · Keio · Odakyu", exit: true }]));
+      k.box(M.dark, 0x1b2125, 0, (ceil - g.y - 2.72 + 0.39) / 2, 0, g.u1 - g.u0, ceil - g.y - 2.72 - 0.39 > 0 ? ceil - g.y - 2.72 - 0.39 : 0.01, 0.12);
+    });
+    // Staffed window beside each line.
+    k.in(g.u1 + 1.6, g.y, g.w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
+  }
+}
+
+export function lightPanels(k: Kit, u0: number, u1: number, w0: number, w1: number, y: number, du: number, dw: number, skip: (u: number, w: number) => boolean = () => false) {
+  for (let u = u0 + du / 2; u < u1; u += du) for (let w = w0 + dw / 2; w < w1; w += dw) if (!skip(u, w)) { k.box(L, 0xfff7ea, u, y - 0.02, w, Math.min(3.2, du * 0.6), 0.03, 0.24); k.box(M.dark, 0x9b9d99, u, y - 0.005, w, Math.min(3.4, du * 0.64), 0.02, 0.36); }
+}
+
+function basement(k: Kit) {
+  const y = Y.b1, c = Y.b1Ceil, wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1), over = (u: number, w: number, m = 0.6) => wells.some(f => { const x = ISLANDS[f.island]!.u; return u > x + WELL[0] - m && u < x + WELL[1] + m && w > f.w0 - m && w < f.w1 + m; });
+  k.span(M.marble, 0xcfcac0, B1.u0, B1.u1, y - 0.2, y, B1.w0, B1.w1); k.span(M.granite, 0xb5b2ab, PASS.u0, PASS.u1, y - 0.2, y, PASS.w0, PASS.w1);
+  for (const w of [-55.2, -40.8]) k.span(M.paint, 0xe5b718, PASS.u0, PASS.u1, y, y + 0.01, w - 0.15, w + 0.15);
+  for (const g of GATES.slice(0, 2)) k.span(M.granite, 0x9c9a94, g.u0, g.u1, y - 0.2, y + 0.002, PASS.w1, B1.w0);
+  // Ceilings, opened over the flights.
+  const cols = [...new Set([B1.u0, B1.u1, ...ISLANDS.slice(0, 5).flatMap(s => [s.u + WELL[0], s.u + WELL[1]])])].sort((a, b) => a - b);
+  for (let i = 0; i + 1 < cols.length; i++) for (const [a, b] of [[B1.w0, -20], [-20, -8], [-8, 6], [6, 18], [18, B1.w1]] as const) if (!over((cols[i]! + cols[i + 1]!) / 2, (a + b) / 2, 0)) k.span(M.ceil, 0xe9e8e2, cols[i]!, cols[i + 1]!, c, c + 0.3, a, b);
+  k.span(M.louver, 0xd9d3c6, PASS.u0, PASS.u1, c, c + 0.3, PASS.w0, PASS.w1);
+  for (const g of GATES.slice(0, 2)) k.span(M.ceil, 0xe9e8e2, g.u0, g.u1, c, c + 0.3, PASS.w1, B1.w0);
+  lightPanels(k, B1.u0, B1.u1, B1.w0, B1.w1, c, 5.4, 2.9, over); lightPanels(k, PASS.u0, PASS.u1, PASS.w0 + 1, PASS.w1 - 1, c, 5, 3.8);
+  // Shaft linings from the ceiling to the platform.
+  for (const f of wells) {
+    const u = ISLANDS[f.island]!.u, high = f.y1 > f.y0 ? f.w1 : f.w0;
+    for (const x of [WELL[0], WELL[1]]) k.span(M.wall, 0xe6e5dd, u + x - (x < 0 ? 0.12 : 0), u + x + (x < 0 ? 0 : 0.12), c, Y.platform - 0.02, f.w0, f.w1);
+    k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], y, Y.platform - 2.2, high - 0.06, high + 0.06);
+    const low = f.y1 > f.y0 ? f.w0 : f.w1; k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], c, 0.62, Math.min(low, low + Math.sign(high - low) * 0.1), Math.max(low, low + Math.sign(high - low) * 0.1));
+    for (const x of [WELL[0], WELL[1]]) for (let q = 0; q < 6; q++) { const w = f.w0 + 1 + q * 2, t = (w - f.w0) / (f.w1 - f.w0), h = f.y0 + (f.y1 - f.y0) * t; k.box(M.wall, 0xdedcd3, u + x, (y + h) / 2, w, 0.14, Math.max(0.05, h - y), 2); }
+    const s = ISLANDS[f.island]!, w = f.y1 > f.y0 ? f.w0 - 1.6 : f.w1 + 1.6;
+    hang(k, u - 0.3, y + 2.85, w, 5.2, 0.62, 0, `down-${f.island}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c);
+  }
+  const wall = (u0: number, u1: number, w: number, face: 1 | -1, tint = 0xf0efe8) => {
+    if (u1 - u0 < 0.3) return;
+    k.span(M.wall, tint, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.granite, 0x4f5355, u0, u1, y, y + 0.32, w - 0.13, w + 0.13); k.span(M.steel, 0x9acd32, u0, u1, y + 2.45, y + 2.55, w - 0.115, w + 0.115);
+    void face;
+  };
+  for (const w of [B1.w0, PASS.w1]) { let at: number = w === B1.w0 ? B1.u0 : PASS.u0; for (const g of GATES.slice(0, 2)) { wall(at, g.u0, w, 1); at = g.u1; } wall(at, w === B1.w0 ? B1.u1 : PASS.u1, w, 1); }
+  wall(B1.u0, B1.u1, B1.w1, -1); wall(PASS.u0, PASS.u1, PASS.w0, 1);
+  for (const u of [B1.u0, B1.u1]) k.span(M.wall, 0xf0efe8, u - 0.1, u + 0.1, y, c, B1.w0, B1.w1);
+  for (const [i, [u, w]] of COLUMNS.entries()) {
+    k.box(M.panel, 0xdcdad2, u, (y + c) / 2, w, 0.84, c - y, 0.84); k.box(M.steel, 0x565e63, u, y + 0.16, w, 0.9, 0.32, 0.9); k.box(M.steel, 0x565e63, u, c - 0.1, w, 0.96, 0.2, 0.96);
+    for (const [dx, dz, r] of [[0, 0.43, 0], [0, -0.43, Math.PI], [0.43, 0, Math.PI / 2], [-0.43, 0, -Math.PI / 2]] as const) if ((i + Math.round(dx * 3)) % 2 === 0 || Math.abs(dz) > 0) k.sign(u + dx, y + 1.62, w + dz, 0.72, 1.28, r, `poster-${(i * 3 + Math.round(r)) % 6}`, poster((i * 3 + Math.round(r)) % 6), { lit: 1.05, density: 230 });
+  }
+  // Shops and machines along the blind walls.
+  for (let i = 0; i < 6; i++) shopfront(k, -30 + i * 13, y, B1.w1 - 0.12, Math.PI, 9, 3.2, i);
+  for (let i = 0; i < 4; i++) shopfront(k, -9.5 + i * 7.2, y, PASS.w1 - 0.12, Math.PI, 6.4, 3.2, i + 3);
+  k.in(46.5, y, PASS.w1 - 0.14, Math.PI, () => {
+    k.box(M.panel, 0xf1f2ef, 0, 1.55, 0.1, 15, 3.1, 0.3);
+    k.sign(0, 2.62, 0.262, 14.6, 0.62, 0, "tickets", jr([{ ja: "きっぷうりば", en: "Tickets", tag: "切", color: "#3b9e3f" }, { ja: "のりこし精算・チャージ", en: "Fare adjustment · IC top-up" }]));
+    k.sign(3.3, 1.72, 0.262, 7.4, 1.08, 0, "faremap", (g, w, h) => {
+      g.fillStyle = "#fbfbf7"; g.fillRect(0, 0, w, h); g.lineWidth = 7; g.lineCap = "round";
+      const line = (c: string, p: number[][]) => { g.strokeStyle = c; g.beginPath(); p.forEach(([x, y2], i) => (i ? g.lineTo(x!, y2!) : g.moveTo(x!, y2!))); g.stroke(); };
+      line("#9acd32", [[330, 30], [620, 30], [690, 60], [690, 90], [620, 122], [330, 122], [270, 90], [270, 60], [330, 30]]); line("#f15a22", [[20, 75], [270, 75], [690, 75]]); line("#ffd400", [[20, 82], [500, 86], [960, 60]]); line("#00ac9a", [[190, 8], [268, 60], [268, 95], [360, 140]]);
+      const dots: [string, number, number][] = [["新宿", 270, 75], ["池袋", 330, 30], ["東京", 690, 75], ["渋谷", 300, 112], ["上野", 660, 46], ["品川", 480, 122], ["中野", 120, 78], ["三鷹", 40, 76], ["秋葉原", 640, 86], ["千葉", 940, 62]];
+      for (const [s, x, y2] of dots) { g.fillStyle = s === "新宿" ? "#d8232a" : "#fff"; g.strokeStyle = "#222"; g.lineWidth = 2.5; g.beginPath(); g.arc(x, y2, 6.5, 0, 7); g.fill(); g.stroke(); text(g, s, x + 9, y2 - 10, 14, "#111"); }
+    }, { density: 260 });
+    for (let i = 0; i < 9; i++) { const u = -6.8 + i * 0.98; k.box(M.panel, i > 6 ? 0x2c9a6a : 0xd0d4d5, u, 0.98, 0.34, 0.82, 1.96, 0.34); k.sign(u, 1.36, 0.515, 0.6, 0.46, 0, `tvm-${i > 6 ? 1 : 0}`, (g, w, h) => { g.fillStyle = i > 6 ? "#0f6f49" : "#183a63"; g.fillRect(0, 0, w, h); for (let q = 0; q < 12; q++) { g.fillStyle = "#e8f1f7"; g.fillRect(50 + (q % 4) * 230, 240 + Math.floor(q / 4) * 165, 200, 130); } text(g, i > 6 ? "チャージ" : "きっぷ", 50, 120, 130, "#fff"); }, { lit: 1.4 }); }
+  });
+  // Coin lockers.
+  for (let i = 0; i < 26; i++) for (let q = 0; q < 4; q++) k.box(M.paint, q === 3 ? 0x506f86 : 0xe2ddd0, -98 + i * 0.46, y + 0.3 + q * 0.5, PASS.w1 - 0.35, 0.43, 0.47, 0.5);
+  for (let i = 0; i < 4; i++) vending(k, -84 + 8 + i * 1.1, y, PASS.w1 - 0.5, Math.PI, i);
+  // Overhead guidance along the passage.
+  const guide = (u: number) => hang(k, u, y + 2.86, -48, 9.5, 0.62, Math.PI / 2, "pass-e", jr([{ ja: "東口", en: "East Exit · Isetan · Kabukichō", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "→" }]), c, { key: "pass-w", draw: jr([{ ja: "西口", en: "West Exit · Keio · Odakyu", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "←" }]) });
+  for (const u of [-84, -52, -10, 44, 82]) guide(u);
+}
+
+/** The long LED wall in the free passage, drawn by one shader. */
+export function mediaWall(): THREE.Mesh {
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { t: clock }, vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec2 v;uniform float t;
+      vec3 hsl(float h,float s,float l){vec3 k=clamp(abs(mod(h*6.+vec3(0,4,2),6.)-3.)-1.,0.,1.);return l+s*(k-.5)*(1.-abs(2.*l-1.));}
+      void main(){vec2 p=v*vec2(45.6,2.4);float scene=mod(floor(t/11.),3.),f=fract(t/11.);vec3 c;
+      if(scene<1.){float w=0.;for(int i=0;i<5;i++){float k=float(i);w+=sin(p.x*(.21+k*.13)+t*(.5+k*.17)+k*2.)*(.34-k*.05);}float d=p.y-1.2-w*.6;c=mix(hsl(.58,.7,.13),hsl(.08+p.x*.004,.85,.6),smoothstep(.5,-.7,d));c+=vec3(1.,.8,.5)*exp(-abs(d)*7.)*.9;}
+      else if(scene<2.){vec2 g=fract(p*vec2(.55,.8)+vec2(t*.08,0.))-.5;vec2 id=floor(p*vec2(.55,.8)+vec2(t*.08,0.));float r=fract(sin(dot(id,vec2(12.9,78.2)))*4375.);c=mix(vec3(.98,.93,.9),hsl(.95+r*.09,.7,.72),smoothstep(.42,.38,length(g*vec2(1.,1.2)+.1*sin(t+r*6.))));}
+      else{float h=.5+.4*sin(floor(p.x*.8)*7.3)+.3*sin(floor(p.x*2.1)*3.1);float b=step(p.y,.35+h*.8);c=mix(mix(vec3(.05,.07,.2),vec3(.95,.45,.4),exp(-p.y*1.1)),vec3(.03,.04,.09),b);vec2 w=fract(p*vec2(4.,5.));c+=b*step(.6,fract(sin(dot(floor(p*vec2(4.,5.)),vec2(3.1,17.7)))*911.))*step(.25,w.x)*step(.3,w.y)*vec3(1.,.8,.45);}
+      c*=smoothstep(0.,.05,f)*smoothstep(1.,.95,f);vec2 px=abs(fract(p*42.)-.5);c*=mix(1.,1.25*(1.-smoothstep(.3,.5,max(px.x,px.y))),smoothstep(.6,.1,length(fwidth(p*42.))));
+      gl_FragColor=vec4(c*1.15,1.);
+      #include <colorspace_fragment>
+      }`,
+  });
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(45.6, 2.4), mat), [x, z] = S.to(6, PASS.w0 + 0.16);
+  m.position.set(x, Y.b1 + 1.62, z); m.rotation.y = A; m.name = "media-wall";
+  return m;
+}
+
+function southHall(k: Kit) {
+  const y = Y.south, c = Y.southCeil, U = SOUTH, blocked = (u: number) => [0, 1, 2, 3, 4].some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2);
+  k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, U.w1, HALL.w1);
+  k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, U.w1, 153);
+  lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); lightPanels(k, HALL.u0, HALL.u1, U.w1, 153, c, 6, 3.4);
+  // Glazed north front over the tracks.
+  for (let u = U.u0; u < U.u1; u += 2) { k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
+  const solid = (u0: number, u1: number, w: number) => { k.span(M.panel, 0xe6e2d8, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.steel, 0x535b60, u0, u1, y, y + 0.2, w - 0.12, w + 0.12); };
+  solid(U.u0, 10, U.w1);
+  let at = 40; for (const i of [5, 6, 7]) { const u = ISLANDS[i]!.u; solid(at, u + WELL[0], U.w1); at = u + WELL[1]; } solid(at, U.u1, U.w1);
+  for (const u of [U.u0, U.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, U.w0, U.w1);
+  for (const u of [HALL.u0, HALL.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, HALL.w0, 153);
+  for (let i = 0; i < 5; i++) shopfront(k, -36 + i * 9, y, U.w1 - 0.12, Math.PI, 8, 3.5, i + 4);
+  for (let u = -36; u < 90; u += 14) k.box(M.panel, 0xd8d3c8, u, (y + c) / 2, 108, 0.9, c - y, 0.9);
+  ISLANDS.forEach((s, i) => hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c));
+  // Façade on the deck.
+  k.box(M.steel, 0x3b4348, 25, c + 0.9, 153, 35, 2.2, 0.8); k.sign(25, c + 0.95, 153.42, 22, 1.7, 0, "south-front", (g, w, h) => { g.fillStyle = "#2c3338"; g.fillRect(0, 0, w, h); text(g, "JR 新宿駅", 300, h * 0.5, h * 0.62, "#fff", { align: "center", weight: 800 }); text(g, "南口  South Exit", 720, h * 0.52, h * 0.42, "#ffd400", { align: "center", weight: 700 }); }, { density: 90, lit: 1.2 });
+  for (const u of [8.5, 16.5, 25, 33.5, 41.5]) k.box(M.panel, 0xc9c5bb, u, (y + c) / 2, 152.6, 1, c - y, 1);
+}
+
+function exits(k: Kit) {
+  for (const e of EXITS) {
+    const up = e.head > e.foot, mid = (e.u0 + e.u1) / 2;
+    // Turn so the flight climbs along +z.
+    k.in(e.foot, 0, (PASS.w0 + PASS.w1) / 2, up ? Math.PI / 2 : -Math.PI / 2, () => {
+      const v = (w: number) => (up ? -1 : 1) * (w + 48), pair = (r: readonly [number, number]): [number, number] => { const a = v(r[0]), b = v(r[1]); return [Math.min(a, b), Math.max(a, b)]; };
+      flight(k, 0, 0, 12, Y.b1, 0, 1, (x, y, z) => { const [wx, wz] = S.to(e.foot + (up ? z : -z), -48 + (up ? -x : x)); return new THREE.Vector3(wx, y, wz); }, A + (up ? Math.PI / 2 : -Math.PI / 2), pair(EXIT_W.stair), [{ at: pair(EXIT_W.up), dir: 1 }, { at: pair(EXIT_W.down), dir: -1 }]);
+    });
+    for (const w of [EXIT_W.hole[0], EXIT_W.hole[1]]) { k.span(M.wall, 0xe8e6dd, e.u0, e.u1, Y.b1, 0.02, w - 0.1, w + 0.1); k.span(M.granite, 0x8f8e88, e.u0, e.u1, 0, 1, w - 0.16, w + 0.16); }
+    k.span(M.granite, 0x8f8e88, e.foot - 0.16, e.foot + 0.16, Y.b1Ceil, 1, EXIT_W.hole[0], EXIT_W.hole[1]);
+    k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, PASS.w0, EXIT_W.hole[0]); k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, EXIT_W.hole[1], PASS.w1);
+    // Glass canopy with the exit's name.
+    const cw = (EXIT_W.hole[0] + EXIT_W.hole[1]) / 2;
+    for (const u of [e.u0 + 0.3, mid, e.u1 - 0.3]) for (const w of EXIT_W.hole) k.box(M.steel, 0x4d565b, u, 1.75, w, 0.18, 3.5, 0.18);
+    k.box(M.steel, 0x4d565b, mid, 3.55, cw, 13, 0.18, 16.6); k.box(L, 0xfff2dc, mid, 3.44, cw, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.44, cw - 5, 11, 0.03, 0.3); k.box(L, 0xfff2dc, mid, 3.44, cw + 5, 11, 0.03, 0.3);
+    const dir = up ? 1 : -1;
+    k.box(M.dark, 0x23292d, e.head + dir * 0.5, 3.95, cw, 0.3, 1.1, 13); k.sign(e.head + dir * 0.66, 3.95, cw, 12.6, 0.95, dir * Math.PI / 2, `exit-${e.id}`, jr([{ ja: `新宿駅 ${e.ja}`, en: `Shinjuku Station  ${e.en}`, tag: "JR", color: "#3b9e3f" }, { ja: "東西自由通路", en: "East–West Free Passage", exit: true, arrow: "↓" }]), { lit: 1.2 });
+  }
+}
+
+export interface Station { group: THREE.Group; boards: Board[]; b1: THREE.Group }
+export function buildStation(): Station {
+  const world = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
+  const root = new THREE.Group(); root.name = "station";
+  const make = (name: string, fn: (k: Kit) => void) => { const k = new Kit(name, undefined, 60); k.in(S.x, 0, S.z, A, () => fn(k)); const g = k.build(); root.add(g); return g; };
+  make("platforms", platforms);
+  make("flights", k => {
+    for (const f of FLIGHTS) flight(k, ISLANDS[f.island]!.u, f.w0, f.w1, f.y0, f.y1, f.belt, world, A);
+    for (const f of FLIGHTS as Flight[]) if (f.y0 === Y.b1 || f.y1 === Y.b1) { const u = ISLANDS[f.island]!.u, [a, b] = f.open; for (const x of [WELL[0], WELL[1]]) { k.box(glass(), 0xbfd4d8, u + x, Y.platform + 0.55, (a + b) / 2, 0.03, 1, b - a); k.box(M.steel, 0xcfd4d6, u + x, Y.platform + 1.08, (a + b) / 2, 0.06, 0.06, b - a); } const e = f.y1 > f.y0 ? a : b; k.box(M.panel, 0xe9e8e0, u - 0.3, Y.platform + 0.55, e, 4, 1.1, 0.1); k.sign(u - 0.3, Y.platform + 0.62, e + (f.y1 > f.y0 ? -0.06 : 0.06), 3.8, 0.7, f.y1 > f.y0 ? Math.PI : 0, "to-gates", jr([{ ja: "東口・西口・中央通路", en: "East & West Exits", exit: true }]), { lit: 1 }); } else for (const x of [WELL[0], WELL[1]]) { k.box(M.panel, 0xd9d6cc, ISLANDS[f.island]!.u + x, 4, (f.w0 + f.w1) / 2, 0.08, 6, f.w1 - f.w0); }
+  });
+  const b1 = make("basement", basement); b1.add(mediaWall());
+  make("gates", gates); make("south", southHall); make("exits", exits);
+  root.add(movingSteps());
+  const boards: Board[] = [];
+  const board = (u: number, y: number, w: number, W: number, H: number, ry: number) => { const b = ledBoard(W, H), [x, z] = S.to(u, w); b.mesh.position.set(x, y, z); b.mesh.rotation.y = A + ry; root.add(b.mesh); boards.push(b); };
+  board(27, Y.b1 + 2.72, -30.2, 7, 1.15, 0); board(-28, Y.b1 + 2.72, -30.2, 7, 1.15, 0); board(25, Y.south + 3.2, 120.2, 9, 1.5, 0);
+  return { group: root, boards, b1 };
+}
+export { poster, advert };

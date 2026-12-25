@@ -13,6 +13,8 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Grand Shinjuku, `grand.html` (2026-12-25 JST): walkable JR station, district, 13 department stores and rides to Ikebukuro and Tokyo; illustrative interiors · `apps/web/src/grand/main.ts` · [[web-grand]]
+
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
