@@ -1,2 +1,4 @@
-/** The accepted walk is the default; `?next=0` opens the old one. index.html repeats this rule, for its poster and the build's preload script, before any module loads. */
-export const nextRequested = (params: URLSearchParams): boolean => params.get("next") !== "0";
+/** The two landings default to the next walk (also used by index.html for their posters).
+ * Tokyo and Shibuya still opt in. During a ride the URL can still name the departure station. */
+export const nextRequested = (params: URLSearchParams, station = params.get("station")): boolean =>
+  station === "tokyo" || station === "shibuya" ? params.get("next") === "1" : params.get("next") !== "0";

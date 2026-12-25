@@ -13,11 +13,15 @@ Read this first, then open the note for your area, then open exactly the files a
 
 ## Areas
 
+- Tokyo and Shibuya stations, and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
+
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 - Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
 - Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
+- Metric shop spaces and offline collision inspection from private plans (2026-12-26 JST) · `tools/gis/src/floor-shops.ts` · [[gis]]
+- Blind labelling and one-to-one evaluation of shop entrances (2026-12-26 JST) · `tools/gis/floor-entrances-truth.html` · [[gis]]
 - Shop entrance candidates from interrupted wall strokes on private plans (2026-12-25 JST) · `tools/gis/src/floor-entrances.ts` · [[gis]]
 - Classify private floor plan regions as shop, non-shop or review (2026-12-25 JST) · `tools/gis/src/floor-regions-classify.ts` · [[gis]]
 - Blind shop outlines and pixel overlap on private floor plans (2026-12-25 JST) · `tools/gis/floor-regions-truth.html` and `tools/gis/src/floor-regions-score.ts` · [[gis]]

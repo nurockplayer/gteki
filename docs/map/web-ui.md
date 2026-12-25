@@ -76,7 +76,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - `apps/web/src/ui/minimapGeometry.ts:12-22` — currentFloorId(); `25-40` floorWalkGraph(); `43-47` toMinimap(); `58-84` routeOnFloor(); `102-118` floorTransitions(); `201-214` advanceRouteSeg(); `223-230` rimBearing().
 - `apps/web/src/ui/identityCard.ts:54-111` — class StationIdentityView: station identity card and overview; `66-77` showCard(); `81-103` renderOverview().
 - `apps/web/src/ui/merchantCard.ts:19-26` — merchantPrecision() (point, area or search); `45-60` merchantCardModel(); `70-96` merchantCardEl().
-- `apps/web/src/ui/railTravel.ts:36-39` — railDemoLink(); `41-45` railStationName(). Only the Ikebukuro and Shinjuku keys.
+- `apps/web/src/ui/railTravel.ts` — hasRailRides(), railStationName(), platformRide(). `railRoutes.ts` lists every ride of a station (`railRides()`) and `ridePicker.ts` chooses one; both load on request, as do `feedback.ts` and `approxAreaDraw.ts`, to keep the first page load within 6 MB ([[station-tokyo-shibuya]]).
 - `apps/web/src/ui/railRideDemo.ts:13-313` — class RailRideDemo: the rail ride modal; `114-169` buildCabin(); `171-202` setStage(); `210-219` arrive(); `289-312` dispose().
 - `apps/web/src/ui/labels.ts:13-16` — poiLabel(); `22-25` nodeLabel().
 - `apps/web/src/ui/live.ts:25-36` — routeLiveMessage(); `39-41` searchLiveMessage(); `49-71` class LiveRegion, announce().

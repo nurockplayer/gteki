@@ -4,6 +4,17 @@ import { crossingRequest } from "./stationCrossing.ts";
 export const LANDING_STATIONS = ["shinjuku", "ikebukuro"] as const;
 export type LandingStation = typeof LANDING_STATIONS[number];
 
+/** The station switch, in the Yamanote inner loop's order from Tokyo. */
+export const SWITCH_STATIONS = ["tokyo", "ikebukuro", "shinjuku", "shibuya"] as const;
+export type SwitchStation = typeof SWITCH_STATIONS[number];
+
+/** The switch's link: a landing, or for a station without one its own opening walk. */
+export function stationHref(station: SwitchStation, lang: string, preview: boolean | "0", hash = ""): string {
+  if (isLandingStation(station)) return landingHref(station, lang, preview === true, hash);
+  const next = preview === true ? "1" : preview;
+  return `?${new URLSearchParams({ station, ...(next && { next }), lang })}${hash}`;
+}
+
 export function isLandingStation(key: string | null | undefined): key is LandingStation {
   return (LANDING_STATIONS as readonly string[]).includes(key ?? "");
 }

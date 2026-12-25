@@ -842,6 +842,97 @@ no evidence. Plans with thin breaks, diagonals, symbols across the gap, open fro
 fills or unlabelled concourses need manual checking. Missing ink can mimic a door. Neither a candidate
 nor its absence establishes access, direction, accessibility or closure. Never route through these pixels.
 
+### Blind shop entrance evaluation
+
+Keep the annotator separate from recognition. Give them only the exact geometry-authorized PNG and
+`ocr.json`. Open [floor-entrances-truth.html](floor-entrances-truth.html) from disk. Mark the two jambs of
+**every visible shop opening**, along the centre of the wall stroke, once per opening even on the same
+shop. Either direction works, including diagonal openings. Do not mark exits or passage intersections.
+Use original pixel-edge coordinates, zoom or type integer endpoints. A plan with no openings can be
+attested complete. Use a new edition when correcting labels.
+
+Save and resume `entrance-draft.json` before leaving. Changes clear the declarations. Confirm coverage
+and unseen predictions for `entrance-truth.json` (final). If predictions were seen, confirm only coverage
+and export `entrance-control.json`. Blindness is self-declared. Freeze the file before running detection.
+Keep controls separate from held-out material. No independent accuracy estimate follows from a demo.
+
+```sh
+pnpm --dir tools/gis gis floor-entrances-score /private/ocr.json /private/entrance-truth.json /private/ocr-report.json /private/entrances.json
+```
+
+The last path is optional. The scorer always validates the manifest, image, directory and OCR report,
+regenerates openings and checks any supplied candidate file for exact agreement. It rejects drafts,
+incomplete declarations, mismatched hashes and duplicate or degenerate segments. The private output
+directory contains `score.json` and an offline `score.html`. Click a missing, extra or paired ID to
+highlight the segment against detected outlines. The source image is not copied into the report.
+
+The long centreline of each candidate box is compared to the mark in either direction. Require an
+angle within 15 degrees and projected overlap along the candidate of at least half the longer length.
+At each inclusive 4, 8 and 16 pixel tolerance **both** endpoint distances must qualify. Maximize the
+number of one-to-one pairs, then minimize the sum of their largest endpoint distances. The report gives
+precision, recall and F1 over all candidates and marks, plus Euclidean midpoint displacement and
+absolute length difference for matched pairs only. Undefined ratios and means are null. Distances are
+source pixels, so compare like resolutions. Nearby parallel openings can be confused. This measures
+geometry only and establishes neither shop identity nor permission to pass.
+
+### Reconstruct private shop spaces
+
+Run this on an authorized plan with its scoped directory and the matching OCR report. The command
+revalidates the image, listing and readings, then reruns classification and the entrance detector.
+It does not consume edited predictions or the blind labels. Only uniquely supported shops become
+spaces. Explicitly labelled passage floors provide context. An unlabelled unit, exit label or
+unresolved region stays in the evidence without becoming a store.
+
+```sh
+pnpm --dir tools/gis gis floor-shops /private/ocr.json /private/ocr-report.json /private/space.json --viewer
+```
+
+For a **local** inspection, give the exact floor ID and PNG digest from the manifest in `space.json`.
+These sample dimensions are fictional. Supply your own scale, elevations and source.
+
+```json
+{
+  "floorId": "example:2F",
+  "planSha256": "<64 lowercase hex digits>",
+  "baseM": 4.2,
+  "wallHeightM": 3.4,
+  "openingHeightM": 2.35,
+  "scaleMPerPx": 0.032,
+  "source": "Example measurements from the approved drawing"
+}
+```
+
+The upper left is (0, 0), right is +X and down is +Z. Heights are metres above the base except
+for `baseM` itself, the floor elevation. All openings must be lower than the wall. There is no
+default scale or automatic floor number to elevation conversion. The maximum plan dimension and
+absolute elevations must be within 10 km.
+
+For **station coordinates**, replace `scaleMPerPx` with both `stationDir` (a station-build output)
+and `registrationManifest` (the original floor-register input). Paths are relative to `space.json`.
+Supply the base in that station's vertical datum. The tool reruns registration, requires an accepted
+fit for the same floor and image, and preserves the station frame, sources, access declarations and
+check residuals. Any shop extending beyond the fit landmarks' convex hull is marked extrapolated.
+A good fit alone cannot verify heights, access, drawing accuracy or rights.
+
+The new directory under `$GTEKI_GIS_STORE/out/floor-shops/` contains private outputs.
+
+- `shops.json` (`floor-shops/1`) retains the pixel evidence, hashes, transform, metric areas,
+  opening widths, feature-to-triangle spans and model digest. Collision segments use planar
+  `a` and `b` in metres (x east, y north in a station frame) with `zMin` and `zMax` elevations.
+  Shared wall segments list both region IDs. With no accepted shops the report has `model: null`
+  and no GLB or viewer is written.
+- `shops.glb` uses metres and Y up (station east, height, negative north). The floor follows the
+  traced fill including holes. Walls are vertical faces of zero thickness. At a detected gap the
+  lintel sits above a **blocking** `door` face. This face marks an unverified opening. Keep it in
+  collision checks. Nothing fills gaps in the source or infers a door into a closed unit.
+- With `--viewer`, open `index.html` directly in a WebGL 2 browser. It embeds the model and
+  report. Select a shop for dimensions, switch between 3D and plan, or drag to look around and
+  use WASD or the onscreen controls to test a supported starting point. Escape exits the walk.
+  The collision button changes only the overlay. Colours and striping are inspection aids.
+
+Keep all three files private. They carry unverified geometry for inspection only. This step neither
+adds shops to a station nor opens routes, decides paid boundaries or publishes the plan.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its

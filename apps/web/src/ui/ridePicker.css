@@ -1,0 +1,14 @@
+.ride-picker { width: min(440px, calc(100vw - 32px)); padding: 22px; border: 1px solid #ebeef429; border-radius: 22px; background: linear-gradient(115deg, #18242df7, #08121cf7); color: #fbfcfc; }
+.ride-picker::backdrop { background: #020811a6; }
+.ride-picker h2 { margin: 0 44px 16px 0; font-size: 22px; font-weight: 850; }
+.ride-picker-close { position: absolute; top: 14px; right: 14px; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: #cfd9df; font-size: 24px; cursor: pointer; }
+.ride-picker-list { display: grid; gap: 10px; }
+.ride-card { --line: #4fae6a; display: grid; grid-template-columns: 6px 1fr auto; gap: 2px 14px; align-items: center; min-height: 68px; padding: 10px 16px 10px 10px; border: 1px solid #ebeef424; border-radius: 14px; background: #ffffff0d; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ride-card:hover, .ride-card:focus-visible { background: #ffffff1f; border-color: var(--line); }
+.ride-card[data-line="jr-yamanote"] { --line: #9acd32; }
+.ride-card[data-line="jr-chuo-rapid"] { --line: #f15a22; }
+.ride-card-line { grid-row: 1 / 3; align-self: stretch; border-radius: 3px; background: var(--line); }
+.ride-card-to { font-size: 20px; }
+.ride-card-name { font-size: 12px; color: #dfe7eb; }
+.ride-card-via { grid-column: 2 / 4; font-size: 12px; color: #a9b8c0; }
+.ride-picker-note { margin: 14px 0 0; font-size: 12px; line-height: 1.6; color: #a9b8c0; }

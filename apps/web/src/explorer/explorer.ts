@@ -471,7 +471,7 @@ export class Explorer {
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
   /** The next walk, the default since #2255; false on `?next=0`, the old walk. */
-  readonly previewNext: boolean;
+  previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
@@ -748,7 +748,7 @@ export class Explorer {
       gate: () => ({
         overview: this.mode === "overview",
         ready: this.phase === "ready",
-        realStation: this.stationScene !== null && this.sceneError === null && (this.station?.key === "shinjuku" || this.station?.key === "ikebukuro"),
+        realStation: this.stationScene !== null && this.sceneError === null && ["shinjuku", "ikebukuro", "tokyo", "shibuya"].includes(this.station?.key ?? ""),
         held: this.framesHeld,
       }),
       reducedMotion: () => this.reducedMotion,

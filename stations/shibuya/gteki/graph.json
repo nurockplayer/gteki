@@ -1,0 +1,1496 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "shibuya",
+ "nodes": [
+  {
+   "id": "hachiko",
+   "floorId": "street",
+   "position": {
+    "x": -54.5,
+    "y": 67,
+    "z": 15.1
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hachiko"
+    }
+   ]
+  },
+  {
+   "id": "square-gate",
+   "floorId": "street",
+   "position": {
+    "x": -34,
+    "y": 54.5,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:square-gate"
+    }
+   ]
+  },
+  {
+   "id": "crossing-se",
+   "floorId": "street",
+   "position": {
+    "x": -57,
+    "y": 96,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:crossing-se"
+    }
+   ]
+  },
+  {
+   "id": "crossing-sw",
+   "floorId": "street",
+   "position": {
+    "x": -93,
+    "y": 97,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:crossing-sw"
+    }
+   ]
+  },
+  {
+   "id": "crossing-nw",
+   "floorId": "street",
+   "position": {
+    "x": -91,
+    "y": 124,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:crossing-nw"
+    }
+   ]
+  },
+  {
+   "id": "crossing-ne",
+   "floorId": "street",
+   "position": {
+    "x": -56,
+    "y": 121,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:crossing-ne"
+    }
+   ]
+  },
+  {
+   "id": "hachiko-exit",
+   "floorId": "street",
+   "position": {
+    "x": -14.04,
+    "y": 54.48,
+    "z": 15.1
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hachiko-exit"
+    }
+   ]
+  },
+  {
+   "id": "east-exit",
+   "floorId": "street",
+   "position": {
+    "x": 56.16,
+    "y": -25.68,
+    "z": 15.1
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:east-exit"
+    }
+   ]
+  },
+  {
+   "id": "hachiko-out",
+   "floorId": "street",
+   "position": {
+    "x": -8.26,
+    "y": 55.71,
+    "z": 15.1
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hachiko-out"
+    }
+   ]
+  },
+  {
+   "id": "hachiko-in",
+   "floorId": "street",
+   "position": {
+    "x": -3.18,
+    "y": 56.79,
+    "z": 15.1
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hachiko-in"
+    }
+   ]
+  },
+  {
+   "id": "east-out",
+   "floorId": "street",
+   "position": {
+    "x": 51.37,
+    "y": -26.7,
+    "z": 15.1
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:east-out"
+    }
+   ]
+  },
+  {
+   "id": "east-in",
+   "floorId": "street",
+   "position": {
+    "x": 46.28,
+    "y": -27.78,
+    "z": 15.1
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:east-in"
+    }
+   ]
+  },
+  {
+   "id": "hall-n",
+   "floorId": "street",
+   "position": {
+    "x": 11.4,
+    "y": 59.89,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hall-n"
+    }
+   ]
+  },
+  {
+   "id": "hall-w-n",
+   "floorId": "street",
+   "position": {
+    "x": 2.73,
+    "y": 54.98,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hall-w-n"
+    }
+   ]
+  },
+  {
+   "id": "hall-w-s",
+   "floorId": "street",
+   "position": {
+    "x": 21.44,
+    "y": -33.06,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hall-w-s"
+    }
+   ]
+  },
+  {
+   "id": "hall-e-n",
+   "floorId": "street",
+   "position": {
+    "x": 21.31,
+    "y": 58.93,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hall-e-n"
+    }
+   ]
+  },
+  {
+   "id": "hall-e-s",
+   "floorId": "street",
+   "position": {
+    "x": 40.02,
+    "y": -29.11,
+    "z": 15.1
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:hall-e-s"
+    }
+   ]
+  },
+  {
+   "id": "stair-foot",
+   "floorId": "street",
+   "position": {
+    "x": 12.75,
+    "y": 53.53,
+    "z": 15.1
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:stair-foot"
+    }
+   ]
+  },
+  {
+   "id": "stair-head",
+   "floorId": "platform",
+   "position": {
+    "x": 15.34,
+    "y": 41.34,
+    "z": 21
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:stair-head"
+    }
+   ]
+  },
+  {
+   "id": "platform-outer",
+   "floorId": "platform",
+   "position": {
+    "x": 16.59,
+    "y": 13.8,
+    "z": 21
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:platform-outer"
+    }
+   ]
+  },
+  {
+   "id": "platform-inner",
+   "floorId": "platform",
+   "position": {
+    "x": 25.4,
+    "y": 15.67,
+    "z": 21
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:platform-inner"
+    }
+   ]
+  },
+  {
+   "id": "b1-n-w",
+   "floorId": "b2",
+   "position": {
+    "x": -61.5,
+    "y": 116,
+    "z": 4.94
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-n-w"
+    }
+   ]
+  },
+  {
+   "id": "b1-n-m",
+   "floorId": "b2",
+   "position": {
+    "x": -10,
+    "y": 108,
+    "z": 4.85
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-n-m"
+    }
+   ]
+  },
+  {
+   "id": "b1-n-e",
+   "floorId": "b2",
+   "position": {
+    "x": 40,
+    "y": 110,
+    "z": 4.7
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-n-e"
+    }
+   ]
+  },
+  {
+   "id": "b1-hub",
+   "floorId": "b2",
+   "position": {
+    "x": 61,
+    "y": 84,
+    "z": 4.66
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-hub"
+    }
+   ]
+  },
+  {
+   "id": "b1-hub-s",
+   "floorId": "b2",
+   "position": {
+    "x": 55,
+    "y": 50,
+    "z": 7.14
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-hub-s"
+    }
+   ]
+  },
+  {
+   "id": "b1-dogen",
+   "floorId": "b1",
+   "position": {
+    "x": -83,
+    "y": 95,
+    "z": 10.4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-dogen"
+    }
+   ]
+  },
+  {
+   "id": "b1-mark",
+   "floorId": "b1",
+   "position": {
+    "x": -100.5,
+    "y": 78.5,
+    "z": 10.53
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-mark"
+    }
+   ]
+  },
+  {
+   "id": "b1-hachi",
+   "floorId": "b1",
+   "position": {
+    "x": -43.5,
+    "y": 84.5,
+    "z": 10.55
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-hachi"
+    }
+   ]
+  },
+  {
+   "id": "b1-east",
+   "floorId": "b2",
+   "position": {
+    "x": 89,
+    "y": 92.5,
+    "z": 4.64
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-east"
+    }
+   ]
+  },
+  {
+   "id": "b1-ne",
+   "floorId": "b2",
+   "position": {
+    "x": 89,
+    "y": 128.5,
+    "z": 4.45
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "plateau-shibuya-ubld-2025",
+     "featureId": "floor:b1-ne"
+    }
+   ]
+  },
+  {
+   "id": "door-shibuya-scramble-square",
+   "floorId": "street",
+   "position": {
+    "x": 55.19,
+    "y": -25.34,
+    "z": 14.47
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:door-shibuya-scramble-square"
+    }
+   ]
+  },
+  {
+   "id": "door-shibuya-hikarie",
+   "floorId": "street",
+   "position": {
+    "x": 161.78,
+    "y": 73.98,
+    "z": 17.72
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:door-shibuya-hikarie"
+    }
+   ]
+  },
+  {
+   "id": "door-shibuya-stream",
+   "floorId": "street",
+   "position": {
+    "x": 160.08,
+    "y": -105.69,
+    "z": 13.51
+   },
+   "kind": "facility",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-shibuya-notes",
+     "featureId": "authored:door-shibuya-stream"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "hachiko-out__hachiko-in",
+   "from": "hachiko-out",
+   "to": "hachiko-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 5.19,
+   "geometry": [
+    {
+     "x": -8.26,
+     "y": 55.71,
+     "z": 15.1
+    },
+    {
+     "x": -3.18,
+     "y": 56.79,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "east-out__east-in",
+   "from": "east-out",
+   "to": "east-in",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 5.2,
+   "geometry": [
+    {
+     "x": 51.37,
+     "y": -26.7,
+     "z": 15.1
+    },
+    {
+     "x": 46.28,
+     "y": -27.78,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hachiko__square-gate",
+   "from": "hachiko",
+   "to": "square-gate",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 24.01,
+   "geometry": [
+    {
+     "x": -54.5,
+     "y": 67,
+     "z": 15.1
+    },
+    {
+     "x": -34,
+     "y": 54.5,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "square-gate__hachiko-exit",
+   "from": "square-gate",
+   "to": "hachiko-exit",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 19.96,
+   "geometry": [
+    {
+     "x": -34,
+     "y": 54.5,
+     "z": 15.1
+    },
+    {
+     "x": -14.04,
+     "y": 54.48,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hachiko-exit__hachiko-out",
+   "from": "hachiko-exit",
+   "to": "hachiko-out",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.91,
+   "geometry": [
+    {
+     "x": -14.04,
+     "y": 54.48,
+     "z": 15.1
+    },
+    {
+     "x": -8.26,
+     "y": 55.71,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hachiko-in__hall-w-n",
+   "from": "hachiko-in",
+   "to": "hall-w-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6.18,
+   "geometry": [
+    {
+     "x": -3.18,
+     "y": 56.79,
+     "z": 15.1
+    },
+    {
+     "x": 2.73,
+     "y": 54.98,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-w-n__hall-n",
+   "from": "hall-w-n",
+   "to": "hall-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.96,
+   "geometry": [
+    {
+     "x": 2.73,
+     "y": 54.98,
+     "z": 15.1
+    },
+    {
+     "x": 11.4,
+     "y": 59.89,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-n__hall-e-n",
+   "from": "hall-n",
+   "to": "hall-e-n",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.96,
+   "geometry": [
+    {
+     "x": 11.4,
+     "y": 59.89,
+     "z": 15.1
+    },
+    {
+     "x": 21.31,
+     "y": 58.93,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-w-n__hall-w-s",
+   "from": "hall-w-n",
+   "to": "hall-w-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 90.01,
+   "geometry": [
+    {
+     "x": 2.73,
+     "y": 54.98,
+     "z": 15.1
+    },
+    {
+     "x": 21.44,
+     "y": -33.06,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-e-n__hall-e-s",
+   "from": "hall-e-n",
+   "to": "hall-e-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 90.01,
+   "geometry": [
+    {
+     "x": 21.31,
+     "y": 58.93,
+     "z": 15.1
+    },
+    {
+     "x": 40.02,
+     "y": -29.11,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-w-s__hall-e-s",
+   "from": "hall-w-s",
+   "to": "hall-e-s",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 19,
+   "geometry": [
+    {
+     "x": 21.44,
+     "y": -33.06,
+     "z": 15.1
+    },
+    {
+     "x": 40.02,
+     "y": -29.11,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-e-s__east-in",
+   "from": "hall-e-s",
+   "to": "east-in",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6.4,
+   "geometry": [
+    {
+     "x": 40.02,
+     "y": -29.11,
+     "z": 15.1
+    },
+    {
+     "x": 46.28,
+     "y": -27.78,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "east-out__east-exit",
+   "from": "east-out",
+   "to": "east-exit",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.9,
+   "geometry": [
+    {
+     "x": 51.37,
+     "y": -26.7,
+     "z": 15.1
+    },
+    {
+     "x": 56.16,
+     "y": -25.68,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-n__stair-foot",
+   "from": "hall-n",
+   "to": "stair-foot",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6.5,
+   "geometry": [
+    {
+     "x": 11.4,
+     "y": 59.89,
+     "z": 15.1
+    },
+    {
+     "x": 12.75,
+     "y": 53.53,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-foot__stair-head",
+   "from": "stair-foot",
+   "to": "stair-head",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 13.79,
+   "geometry": [
+    {
+     "x": 12.75,
+     "y": 53.53,
+     "z": 15.1
+    },
+    {
+     "x": 15.34,
+     "y": 41.34,
+     "z": 21
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-head__platform-outer",
+   "from": "stair-head",
+   "to": "platform-outer",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 27.57,
+   "geometry": [
+    {
+     "x": 15.34,
+     "y": 41.34,
+     "z": 21
+    },
+    {
+     "x": 16.59,
+     "y": 13.8,
+     "z": 21
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "stair-head__platform-inner",
+   "from": "stair-head",
+   "to": "platform-inner",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 27.57,
+   "geometry": [
+    {
+     "x": 15.34,
+     "y": 41.34,
+     "z": 21
+    },
+    {
+     "x": 25.4,
+     "y": 15.67,
+     "z": 21
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hachiko__crossing-se",
+   "from": "hachiko",
+   "to": "crossing-se",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 29.11,
+   "geometry": [
+    {
+     "x": -54.5,
+     "y": 67,
+     "z": 15.1
+    },
+    {
+     "x": -57,
+     "y": 96,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-se__crossing-sw",
+   "from": "crossing-se",
+   "to": "crossing-sw",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 36.01,
+   "geometry": [
+    {
+     "x": -57,
+     "y": 96,
+     "z": 15.1
+    },
+    {
+     "x": -93,
+     "y": 97,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-sw__crossing-nw",
+   "from": "crossing-sw",
+   "to": "crossing-nw",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 27.07,
+   "geometry": [
+    {
+     "x": -93,
+     "y": 97,
+     "z": 15.1
+    },
+    {
+     "x": -91,
+     "y": 124,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-nw__crossing-ne",
+   "from": "crossing-nw",
+   "to": "crossing-ne",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 35.13,
+   "geometry": [
+    {
+     "x": -91,
+     "y": 124,
+     "z": 15.1
+    },
+    {
+     "x": -56,
+     "y": 121,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-ne__crossing-se",
+   "from": "crossing-ne",
+   "to": "crossing-se",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 25.02,
+   "geometry": [
+    {
+     "x": -56,
+     "y": 121,
+     "z": 15.1
+    },
+    {
+     "x": -57,
+     "y": 96,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-se__crossing-nw",
+   "from": "crossing-se",
+   "to": "crossing-nw",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44.05,
+   "geometry": [
+    {
+     "x": -57,
+     "y": 96,
+     "z": 15.1
+    },
+    {
+     "x": -91,
+     "y": 124,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "crossing-sw__crossing-ne",
+   "from": "crossing-sw",
+   "to": "crossing-ne",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44.1,
+   "geometry": [
+    {
+     "x": -93,
+     "y": 97,
+     "z": 15.1
+    },
+    {
+     "x": -56,
+     "y": 121,
+     "z": 15.1
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-bldg-2025"
+    ],
+    "method": "authored plan inside the PLATEAU outline; illustrative, not surveyed",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-n-m__b1-n-e",
+   "from": "b1-n-m",
+   "to": "b1-n-e",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 50.04,
+   "geometry": [
+    {
+     "x": -10,
+     "y": 108,
+     "z": 4.85
+    },
+    {
+     "x": 40,
+     "y": 110,
+     "z": 4.7
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "b1-mark__b1-hachi",
+   "from": "b1-mark",
+   "to": "b1-hachi",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 57.31,
+   "geometry": [
+    {
+     "x": -100.5,
+     "y": 78.5,
+     "z": 10.53
+    },
+    {
+     "x": -43.5,
+     "y": 84.5,
+     "z": 10.55
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "plateau-shibuya-ubld-2025"
+    ],
+    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "checkedDate": "2026-12-25"
+   },
+   "accessEvidence": null
+  }
+ ]
+}

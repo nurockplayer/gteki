@@ -51,7 +51,7 @@ const STRINGS = {
     },
     staleBuild: { message: "新しいバージョンがあります", reload: "再読み込み", close: "閉じる" },
     storeAtlas: { open: "百貨店フロア", openShort: "百貨店", failed: "百貨店フロアを開けませんでした", interiorFailed: "店内表示を開けませんでした", chooseOrigin: (exit: string) => `${exit}を目的地にしました。出発地を選んでください` },
-    stationSwitch: { label: "駅を切り替え", shinjuku: "新宿", ikebukuro: "池袋", all: "すべての駅" },
+    stationSwitch: { label: "駅を切り替え", tokyo: "東京", shinjuku: "新宿", shibuya: "渋谷", ikebukuro: "池袋", all: "すべての駅" },
     layerPreview: { label: "JR・百貨店 3D (プレビュー)", name: "JR・百貨店 3D", sep: " ", tag: "(プレビュー)", leave: "終了して標準マップへ" },
     landmarkPicker: {
       title: "行き先を選ぶ",
@@ -341,7 +341,7 @@ const STRINGS = {
     },
     staleBuild: { message: "A new version is available", reload: "Reload", close: "Close" },
     storeAtlas: { open: "Store floors", openShort: "Stores", failed: "Couldn't open the store floors", interiorFailed: "Couldn't open the interior view", chooseOrigin: (exit: string) => `${exit} set as the destination. Choose where you start` },
-    stationSwitch: { label: "Switch station", shinjuku: "Shinjuku", ikebukuro: "Ikebukuro", all: "All stations" },
+    stationSwitch: { label: "Switch station", tokyo: "Tokyo", shinjuku: "Shinjuku", shibuya: "Shibuya", ikebukuro: "Ikebukuro", all: "All stations" },
     layerPreview: { label: "JR & stores · Preview", name: "JR & stores", sep: " · ", tag: "Preview", leave: "leave, back to verified map" },
     landmarkPicker: {
       title: "Choose a place",

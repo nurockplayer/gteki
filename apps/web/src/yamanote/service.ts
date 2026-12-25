@@ -1,5 +1,5 @@
 import { MathUtils } from "three";
-import type { Place } from "../../../../stations/shared/yamanote/kit.ts";
+import type { HubPlace } from "../../../../stations/shared/yamanote/kit.ts";
 import { town, wing } from "./passage.ts";
 import { lines, type LineId, type MetroLine } from "./network.ts";
 
@@ -9,7 +9,7 @@ export const cabinDepth = wing.limit + 1.86;
 
 export type { MetroLine, MetroStop, LineId } from "./network.ts";
 // Each game's own line, from its JR hub. The whole network is in network.ts.
-export const metroLines: Record<Place, MetroLine> = { ikebukuro: lines.Y, shinjuku: lines.E };
+export const metroLines: Record<HubPlace, MetroLine> = { ikebukuro: lines.Y, shinjuku: lines.E };
 
 // The two cabs stop short of the stripes on opposing lanes. Hold the
 // pedestrian phase until even a player who stopped on the road is clear.

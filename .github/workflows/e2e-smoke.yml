@@ -209,6 +209,17 @@ jobs:
           RIDE_FACE: ${{ matrix.group == 'ikebukuro-central-phone-2' && '6' || '1' }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off
 
+      # Eight of the twelve rides, one round each way, on the two shortest Ikebukuro runners.
+      - name: Ride around the four stations
+        if: (matrix.group == 'ikebukuro-central-desktop-2' || matrix.group == 'ikebukuro-central-phone') && !cancelled()
+        timeout-minutes: 16
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          GTEKI_GUIDE_FLOW_ONLY: "1"
+          RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone' && 'phone-chromium' || 'desktop-chromium' }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations" --trace=off
+
       - name: Upload Ikebukuro evidence
         if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
         uses: actions/upload-artifact@v4
