@@ -20,7 +20,7 @@ Read this first, then open the note for your area, then open exactly the files a
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 - Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
 - Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
-- Shop reconstruction audits against private annotated plans (2026-12-26 JST) · `tools/gis/src/floor-shops-score.ts` · [[gis]]
+- Single-floor shop audits, multi-floor batches and version comparisons (2026-12-26 JST) · `tools/gis/src/floor-shops-score.ts` and `tools/gis/src/floor-shops-batch.ts` · [[gis]]
 - Metric shop spaces and offline collision inspection from private plans (2026-12-26 JST) · `tools/gis/src/floor-shops.ts` · [[gis]]
 - Blind labelling and one-to-one evaluation of shop entrances (2026-12-26 JST) · `tools/gis/floor-entrances-truth.html` · [[gis]]
 - Shop entrance candidates from interrupted wall strokes on private plans (2026-12-25 JST) · `tools/gis/src/floor-entrances.ts` · [[gis]]

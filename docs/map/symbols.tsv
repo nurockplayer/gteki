@@ -3692,7 +3692,10 @@ crossings	function	tools/gis/src/floor-shops-metrics.ts
 openingFace	function	tools/gis/src/floor-shops-metrics.ts
 readMesh	function	tools/gis/src/floor-shops-metrics.ts
 wallEdges	function	tools/gis/src/floor-shops-metrics.ts
+ShopScore	type	tools/gis/src/floor-shops-score.ts
+evaluateShopFloor	function	tools/gis/src/floor-shops-score.ts
 floorShopsScore	function	tools/gis/src/floor-shops-score.ts
+writeShopScore	function	tools/gis/src/floor-shops-score.ts
 buildShops	function	tools/gis/src/floor-shops.ts
 floorShops	function	tools/gis/src/floor-shops.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
