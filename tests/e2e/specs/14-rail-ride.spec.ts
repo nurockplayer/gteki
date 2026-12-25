@@ -1,6 +1,8 @@
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 import { hooks, openStation, save, shotPath, watch } from "../lib/gteki.ts";
+const flowOnly = !!process.env.GTEKI_GUIDE_FLOW_ONLY;
 test.use({ trace: "off" });
+if (flowOnly) test.use({ video: "off" });
 
 /**
  * #240's JR Saikyo ride demo: Ikebukuro → Shinjuku → back, from the "Ride train" button, as a user plays it.
@@ -149,22 +151,17 @@ for (const face of [1, 6]) test(`Central 2 walk to platform ${face}, cancel in p
   expect(diag.pageErrors).toEqual([]);
 });
 
-test.describe("four-station circuit", () => {
-  const flowOnly = !!process.env.CI;
-  if (flowOnly) test.use({ video: "off" });
-
-  for (const [round, stops] of [
-    ["one way", ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"]],
-    ["the other way", ["tokyo", "shinjuku", "shibuya", "ikebukuro", "tokyo"]],
-  ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
-    test.setTimeout(420_000);
-    const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
-    await openStation(page, "tokyo");
-    // Pause only the background station. The train runs on its own animation loop.
-    if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-    const legs = [];
-    for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!, flowOnly));
-    save(testInfo, `rail-ride-${tag}.json`, { project: testInfo.project.name, legs, diag });
-    expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
-  });
+for (const [round, stops] of [
+  ["one way", ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"]],
+  ["the other way", ["tokyo", "shinjuku", "shibuya", "ikebukuro", "tokyo"]],
+] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
+  test.setTimeout(420_000);
+  const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
+  await openStation(page, "tokyo");
+  // Pause only the background station. The train runs on its own animation loop.
+  if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const legs = [];
+  for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!, flowOnly));
+  save(testInfo, `rail-ride-${tag}.json`, { project: testInfo.project.name, legs, diag });
+  expect.soft(diag.pageErrors, "uncaught page errors").toEqual([]);
 });
