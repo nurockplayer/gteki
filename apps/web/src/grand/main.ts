@@ -70,7 +70,7 @@ async function buildShinjuku() {
     options(f) {
       if (aboard) { const t = aboard; return leaving < 0 && t.state.open ? [{ label: `現在發車　往${t.dest === "tokyo" ? "東京" : "池袋"}`, run: () => depart(t) }] : []; }
       if (f?.zone === "platform") { const t = TRACKS.filter(t => t.dest && t.island === islandHere()).sort((a, b) => traffic.wait(a) - traffic.wait(b))[0]; if (t && !t.state.open) return [{ label: `叫 ${t.no} 番線列車進站（往${t.dest === "tokyo" ? "東京" : "池袋"}）`, run: () => traffic.stand(t) }]; }
-      const d = doors.find(d => Math.hypot(d.x - me.x, d.z - me.z) < 5 && Math.abs(d.y - me.y) < 1.5); return d ? [{ label: `進入 ${storeName(d.id)}（${d.level}）`, run: () => void goStore(d.id, d.level, "door") }] : [];
+      const d = doors.find(d => Math.hypot(d.x - me.x, d.z - me.z) < 5 && Math.abs(d.y - me.y) < 1.5); return d ? [{ label: `進入 ${storeName(d.id)}（${d.level}）${d.note ?? ""}`, run: () => void goStore(d.id, d.level, "door") }] : [];
     },
   };
 }
@@ -94,11 +94,19 @@ const placeName = (p: Place) => p.id.startsWith("door-") ? `${storeName(p.ja)}${
 
 // ---- Stores ----------------------------------------------------------------------------------------------------
 let inside: Interior | null = null;
+function leaveStore(id: string, level = "1F") {
+  const p = spots.find(s => s.id === `door-${id}${level === "B1" ? "-b1" : ""}`)!;
+  void goShinjuku({ ...p.at, face: p.face + Math.PI });
+}
+const entranceNote = (id: string) => {
+  const note = doors.find(d => d.id === id)?.note;
+  return note ? `・${note}` : "";
+};
 async function goStore(id: string, level: string | number, by: "lift" | "up" | "down" | "door") {
   const m = await fetched(import("./store.ts")); if (!m) return; const rows = m.floorsOf(id), index = typeof level === "number" ? level : Math.max(0, rows.findIndex(r => r.level === level)), row = rows[index]!;
   await swap(`${storeName(id)}　${row.level}`, () => {
     const it = (inside = m.buildFloor(id, index, low)); let turning = false;
-    const out = () => { const d = doors.find(d => d.id === id && (d.level === row.level)) ?? doors.find(d => d.id === id); if (!d) return void goPlace("door-shinjuku-marui-main"); const p = spots.find(s => s.id.startsWith(`door-${id}`) && Math.abs(s.at.y - d.y) < 1)!; void goShinjuku({ ...p.at, face: p.face + Math.PI }, "新宿"); };
+    const out = () => leaveStore(id, row.level);
     return {
       id: `store:${id}:${index}`, root: it.group, nav: it.plan.nav, frame: m.outline(id) && FLAT, mood: () => it.plan.roof ? "roof" : "floor",
       name: () => [row.level, storeName(id), m.label(row)],
@@ -167,13 +175,13 @@ async function showPanel(t: Tab = tab) {
     el("h3", "", "出口與改札", list); for (const p of spots.slice(0, 6)) row(list, p.zh, "", jump(p.id)); el("h3", "", "月台", list); for (const t of [...TRACKS].sort((a, b) => a.no - b.no)) row(list, LINES[t.line].ja, `${t.ja}${t.dest ? "・可搭乘" : ""}`, jump(`track-${t.no}`), badge(t));
   } else if (tab === "stores") {
     const m = await import("./store.ts"), find = el("input", "find", "", list); find.placeholder = "找店名，例如 紀伊國屋"; find.setAttribute("aria-label", "搜尋店名"); const out = el("div", "", "", list);
-    const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`); row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${f.reduce((s, r) => s + r.tenants.length, 0)} 個櫃位名稱${d ? "" : "・街道位置未收錄"}`, [...(d && here ? [["帶路", () => guide(d.at, true)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
-    find.oninput = () => { const s = find.value.trim().toLowerCase(); if (!s) return all(); out.innerHTML = ""; let n = 0; for (const id of m.storeIds) m.floorsOf(id).forEach((f, i) => { for (const t of f.tenants) if (n < 40 && `${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) { n++; row(out, t.ja, `${storeName(id)} ${f.level}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true); })]]); } }); if (!n) el("p", "note", "找不到這個店名。", out); }; all();
+    const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${f.reduce((s, r) => s + r.tenants.length, 0)} 個櫃位名稱${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
+    find.oninput = () => { const s = find.value.trim().toLowerCase(); if (!s) return all(); out.innerHTML = ""; let n = 0; for (const id of m.storeIds) m.floorsOf(id).forEach((f, i) => { for (const t of f.tenants) if (n < 40 && `${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) { n++; row(out, t.ja, `${storeName(id)} ${f.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true); })]]); } }); if (!n) el("p", "note", "找不到這個店名。", out); }; all();
   } else if (tab === "floors" && inside) {
     const m = await import("./store.ts"), { id, index } = inside.plan, rows = m.floorsOf(id); el("h3", "", storeName(id), list); rows.map((f, i) => ({ f, i })).reverse().forEach(({ f, i }) => row(list, m.label(f), f.tenants.slice(0, 4).map(t => t.ja).join("、"), i === index ? [] : [["前往", () => { tone(CHIME.arrive, 0.04); void goStore(id, i, "lift"); }]], `<i style="background:#11181e">${f.level}</i>`, i === index));
     if (inside.plan.booths.some(b => b.names.length)) { el("h3", "", `這一層的店（${rows[index]!.level}）`, list); for (const b of inside.plan.booths) for (const t of b.names.slice(0, 6)) row(list, t.ja, t.category ?? "", [["帶路", () => guide({ x: b.stand.x, y: 0, z: b.stand.z }, true)]]); }
-    row(list, "離開百貨", "回到街上", [["離開", () => { const d = spots.find(s => s.id === `door-${id}`) ?? spots[0]!; void goPlace(d.id); }]]);
-  } else el("div", "note", `<h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。</p><h3>哪些依據資料</h3><p>建築外形與高度、道路、百貨街道入口、各樓層的店名、7–16 番線的位置與間距，以及東京地下街模型。東口以東的車道是從建築之間的空隙推算的。</p><h3>哪些是示意</h3><p>JR 站內的隔間、樓梯、改札位置與裝修，1–6 番線的位置，百貨內的櫃位位置與裝潢，車窗外的風景，伊勢丹東南側資料未涵蓋處補上的街區，東京駅的月台、大廳、圓頂與立面。不能用來找路。</p><h3>資料來源</h3><p>国土交通省 Project PLATEAU 3D都市モデル（新宿区・渋谷区、中央区 2025年度）を加工，CC BY 4.0。樓層資訊取自各百貨公開的樓層介紹，未使用商標圖樣。</p>`, list);
+    row(list, "離開百貨", `回到街上${entranceNote(id)}`, [["離開", () => leaveStore(id)]]);
+  } else el("div", "note", `<h3>操作</h3><p>WASD 或方向鍵走路，Shift 跑步，拖曳轉頭，E 互動，M 開地圖。手機用左下搖桿。</p><h3>哪些依據資料</h3><p>建築外形與高度、道路、11 間百貨的街道入口、各樓層的店名、7–16 番線的位置與間距，以及東京地下街模型。東口以東的車道是從建築之間的空隙推算的。</p><h3>哪些是示意</h3><p>新宿マルイ メン與タカシマヤ タイムズスクエア 南館的建築對應及入口位置為示意。JR 站內的隔間、樓梯、改札位置與裝修，1–6 番線的位置，百貨內的櫃位位置與裝潢，車窗外的風景，伊勢丹東南側資料未涵蓋處補上的街區，東京駅的月台、大廳、圓頂與立面。不能用來找路。</p><h3>資料來源</h3><p>国土交通省 Project PLATEAU 3D都市モデル（新宿区・渋谷区、中央区 2025年度）を加工，CC BY 4.0。樓層資訊取自各百貨公開的樓層介紹，未使用商標圖樣。</p>`, list);
   panel.classList.add("on"); (panel.querySelector("header button") as HTMLElement).focus({ preventScroll: true });
 }
 openButton.onclick = () => void showPanel(inside ? "floors" : tab);

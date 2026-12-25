@@ -4,10 +4,12 @@
  * The plan everything else is drawn on: metres, x = east, z = -north of 35.687 N 139.6994 E, y = 0 at street level.
  *
  * From data: building outlines and heights, the axis and spacing of tracks 7–16 (the platform canopies in the
- * PLATEAU model), street polygons, store doors. Track numbers and services: stations/shinjuku/data/rail/plans/jr.json.
+ * PLATEAU model), street polygons, store doors except Marui Men and Times Square South (illustrative).
+ * Track numbers and services: stations/shinjuku/data/rail/plans/jr.json.
  * Illustrative: everything indoors in the JR station, tracks 1–6 (they lie under buildings), stairs, gates, heights.
  */
 import { Frame, inside, type Floor, type Nav, type P2 } from "./nav.ts";
+import { modeledStores } from "./frontages.ts";
 
 export const S = new Frame(80, -420, 0.0749);
 export const Y = { platform: 1.1, b1: -5.4, b1Ceil: -1.95, south: 7, southCeil: 11.2, train: 1.14 } as const;
@@ -87,14 +89,15 @@ export const deckEdge = (() => {
 /** The cutting the tracks run in, open to the sky north of the deck. */
 export const CORRIDOR: P2[] = [S.to(-41.5, -330), S.to(41.5, -330), S.to(41.5, 96), S.to(92, 96), S.to(92, 345), S.to(-41.5, 345)];
 export const inCorridor = (x: number, z: number) => inside(CORRIDOR, x, z);
-export const GROUND: P2[] = [[-330, -700], [720, -700], [720, 60], [-330, 60]];
+export const GROUND: P2[] = [[-330, -700], [720, -700], [720, 170], [-330, 170]];
 
 export interface Door { id: string; x: number; z: number; y: number; /** Unit vector into the building. */ in: P2; level: string; note?: string }
-interface RolloutRow { id: string; entrance: { point: number[]; inward: number[]; level: string } }
+interface RolloutRow { id: string; entrance: { point: number[]; inward: number[]; level: string }; note?: string }
 export function storeDoors(rows: readonly RolloutRow[]): Door[] {
-  const doors: Door[] = rows.map(r => ({
+  const doors: Door[] = [...rows, ...modeledStores].map(r => ({
     id: r.id, x: r.entrance.point[0]!, z: r.entrance.point[1]!, y: r.id === "lumine-2-shinjuku" ? Y.south : 0,
     in: [r.entrance.inward[0]!, r.entrance.inward[1]!] as P2, level: r.entrance.level,
+    note: r.note,
   }));
   const south = [S.sin, S.cos] as const;
   for (const [id, u] of [["lumine-est-shinjuku", 64], ["keio-shinjuku", -84]] as const) {
@@ -237,7 +240,7 @@ export function places(doors: readonly Door[]): Place[] {
     spot("west-gate", "西改札", "西改札", -28, -40, Y.b1, 0, 1),
     spot("south-gate", "南改札", "南改札", 25, 124, Y.south, 0, -1),
     ...TRACKS.map(t => spot(`track-${t.no}`, `${t.no}番線`, `${t.no} 番線`, ISLANDS[t.island]!.u + t.side * 3, t.island < 5 ? 26 : 140, Y.platform, t.side, 0.6)),
-    ...doors.map((d, i) => ({ id: `door-${d.id}${i > 10 ? "-b1" : ""}`, ja: d.id, zh: d.id, at: { x: d.x - d.in[0] * 2.4, y: d.y, z: d.z - d.in[1] * 2.4 }, face: Math.atan2(-d.in[0], -d.in[1]) })),
+    ...doors.map(d => ({ id: `door-${d.id}${d.level === "B1" ? "-b1" : ""}`, ja: d.id, zh: d.id, at: { x: d.x - d.in[0] * 2.4, y: d.y, z: d.z - d.in[1] * 2.4 }, face: Math.atan2(-d.in[0], -d.in[1]) })),
   ];
 }
 export const zoneOf = (f: Floor | null) => f?.zone ?? "street";

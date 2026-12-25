@@ -2,17 +2,14 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { inside, type P2 } from "./nav.ts";
 import { isRedrawn, type Block } from "./plan.ts";
+import { ringOf } from "./frontages.ts";
+import maruiMen from "./marui-men.json";
 
 export interface Outline { id: string; rings: number[][][]; height: number }
-const ringOf = (b: Outline): P2[] => {
-  const r = b.rings[0]!.map(p => [p[0]!, -p[1]!] as P2), a = r[0]!, z = r[r.length - 1]!;
-  if (a[0] === z[0] && a[1] === z[1]) r.pop();
-  return r;
-};
 /** Every building once, less those this scene draws itself. */
 export function blocksFrom(...lists: readonly (readonly Outline[])[]): Block[] {
   const seen = new Set<string>(), out: Block[] = [];
-  for (const b of lists.flat()) {
+  for (const b of [...lists.flat(), maruiMen]) {
     if (seen.has(b.id) || isRedrawn(b.id)) continue;
     seen.add(b.id); out.push({ id: b.id, ring: ringOf(b), h: b.height });
   }

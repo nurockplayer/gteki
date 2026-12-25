@@ -170,6 +170,7 @@ path = [
   "stations/ikebukuro/scene/*.json",
   "tools/gis/test/fixtures/plateau-catalog-meshes-13116-13104.json",
   "stations/shinjuku/data/surface.json",
+  "apps/web/src/grand/marui-men.json",
   "stations/shinjuku/data/department-stores.json",
   "stations/ikebukuro/data/plateau-section.json",
   "stations/ikebukuro/data/plateau-envelope.json",
