@@ -68,6 +68,14 @@ describe("entrance to platform replay", () => {
     const w = walkGuide(world,points);
     expect(w.status).toBe("arrived");
     expect(w.checkpoints.map(c=>c.support)).toEqual(["in-car","in-car","ground"]);
+    const approach = walkGuide(world,[{nodeId:"approach",x:-0.8,y:0,z:0},...points]);
+    const boarding = approach.liftEvents[0]!;
+    expect(boarding.frame-1).toBe(approach.checkpoints[0]!.reachedFrame);
+    for (const { frame, step } of approach.liftEvents) {
+      const before = approach.trace.filter(p=>p[0]===frame-1);
+      expect(before).toHaveLength(1);
+      expect(before[0]![4]).toBe(step);
+    }
     expect(walkGuide(world,points.slice(0,-1)).status).toBe("no-ground");
     expect(walkGuide(world,points.map(p=>({...p,liftCar:false}))).status).toBe("no-ground");
   });

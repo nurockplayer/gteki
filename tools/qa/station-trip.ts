@@ -53,7 +53,15 @@ export function walkGuide(world: WalkWorld, points: (GuidePoint & { liftCar?: bo
     frame++;
     player.update(1 / fps, still, player.heading);
     if (player.carriedByEscalator) escalatorFrames++;
-    const transfer = liftEvents.at(-1)?.frame === frame;
+    const lift = liftEvents.at(-1);
+    const transfer = lift?.frame === frame;
+    // The guide can finish the approach and teleport within the same update.
+    // Store the actual boarding pose once, including back-to-back transfers.
+    if (transfer) {
+      const last = trace.at(-1)!;
+      if (last[0] === frame-1) last[4] = lift.step;
+      else trace.push([frame-1,round(x),round(y),round(z),lift.step]);
+    }
     if (frame % 6 === 0 || player.guideIndex !== target || arrived || frame === limit) sample();
     if (!transfer && Math.hypot(player.x - x, player.y - y, player.z - z) > 1) {
       if (trace.at(-1)![0] !== frame) sample();

@@ -31,7 +31,8 @@ A completed report can contain failures. Check each status, including the attemp
 The same E27 `Player` and `WalkWorld` as the station guide run continuously at 30 Hz from the
 selected entrance connector to the chosen platform connector, or vice versa. Each trace
 row records frame, east, north, scene height in metres and a zero-based step cursor.
-Sampling is every six frames and at step changes or termination. The cursor may equal the
+Sampling is every six frames, immediately before each lift transfer, and at step changes
+or termination. Selecting a lift shows the last frame before its position changes. The cursor may equal the
 step count after the last step. Checkpoint errors describe where the controller accepted
 a waypoint. On stairs the guide can switch targets early. Each `reachedFrame` records
 the body's actual visit within the same tolerance, checked at full frame rate, including

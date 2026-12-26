@@ -178,7 +178,8 @@ function select(){
   for(const [i,s] of steps.entries()){
     if(s.mode==='walk'&&s.fromFloorId===s.toFloorId)continue
     const b=add($('events'),'button');b.className='event';b.dataset.step=i;b.title=s.edgeId
-    const start=i?walk.checkpoints[i-1]?.frame:0
+    const lift=walk.liftEvents.find(e=>e.step===i)
+    const start=s.mode==='elevator'?(lift?lift.frame-1:undefined):i?walk.checkpoints[i-1]?.frame:0
     add(b,'b',label(modes,s.mode));add(b,'span',floor(s.fromFloorId)+(s.toFloorId!==s.fromFloorId?' → '+floor(s.toFloorId):''))
     add(b,'small',start===undefined?'未到':secs(start));b.disabled=start===undefined
     b.onclick=()=>{stop();seek(start)}
