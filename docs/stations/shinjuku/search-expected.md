@@ -89,7 +89,8 @@ All of these return no hit with score >= 30. `Yamanote`, `都営新宿線` and `
 
 Source: `tokyo-s03-zip`, 「出典：東京都都市整備局「新宿駅周辺の施設情報等」」 (CC BY 4.0, modified: names only; dataset 2020-03; ZIP sha256 in `station.json`). Facts only: the names are copied as printed, and no position, floor, connector, fare or English is added.
 
-- 45 POIs, appended after every E27 POI: 23 `ticket_gate`, 19 `platform` and 3 `transfer`. Each has `floorId`, `displayPosition`, `paid` and `connectorNodeIds` empty, and cites only `tokyo-s03-zip`.
+- 45 POIs, appended after every E27 POI: 23 `ticket_gate`, 19 `platform` and 3 `transfer`. Each has `floorId`, `displayPosition`, `paid` and `connectorNodeIds` empty, and cites `tokyo-s03-zip`. Two Marunouchi gates also cite the English line names (#526).
+- For #2512, the [JR gate renames](https://www.watch.impress.co.jp/docs/news/1256405.html) supply five additional search names. 東改札, 西改札, 中央東改札, 南改札 and 東南改札 each find the corresponding JR gate first with or without the JR prefix. The old names still work. 中央西改札 could refer to either the exit-only gate or the Keio entrance, so neither record gets that alias.
 - Level labels (B1F, 1F, 2F, B2F) are S03's own. They are AREA_ONLY, not E27 floors and not elevations.
 - Each note says 「2020年3月時点のデータです」 / "As of March 2020 data" and 「検索のみ（入口未確認）」 / "search only, entrance not verified". Current status is unknown.
 - Routing answers `unknown_goal`, so these POIs never produce a route. The guided-walk tests skip them.
