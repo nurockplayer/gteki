@@ -66,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-desktop-3, ikebukuro-central-phone, ikebukuro-central-phone-2]
+        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, search-route-desktop, search-route-phone, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-desktop-3, ikebukuro-central-phone, ikebukuro-central-phone-2]
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -173,13 +173,15 @@ jobs:
           GTEKI_ROOT: ${{ github.workspace }}
         run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
 
-      - name: Search & route from the walk view, and the ticket gate notice (desktop + phone)
-        if: matrix.group == 'ikebukuro-overview' && !cancelled()
-        timeout-minutes: 25  # 12.6 min on one runner; another hit 15 with every finished test passing (#2389)
+      # Split off ikebukuro-overview (was 20.9 min serial inside a 36.5 min job, #2566).
+      - name: Search & route from the walk view, and the ticket gate notice
+        if: startsWith(matrix.group, 'search-route-') && !cancelled()
+        timeout-minutes: 18
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+          SEARCH_ROUTE_PROJECT: ${{ matrix.group == 'search-route-phone' && 'phone-chromium' || 'desktop-chromium' }}
+        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project="$SEARCH_ROUTE_PROJECT" --trace=off
 
       # Four round trips exceeded 12 min on one runner after #2286.
       # Split by test like cold open, retaining one WebGL worker per runner.
