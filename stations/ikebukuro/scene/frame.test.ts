@@ -13,7 +13,7 @@
 //
 // What it cannot prove: the PLATEAU source GML (35 MB, not committed; fetch_sources.sh) is not read here, so
 // "GML lat/lon/h -> GLB vertex" is shown as Python-vs-TS agreement on synthetic points plus extract-JSON ->
-// GLB, never from the GML's own coordinates. Run with GTEKI_UBLD_ENU=<path to ubld_enu.json> for check 4.
+// GLB, never from the GML's own coordinates. Check 4 uses the signage build's extract by default.
 import fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import * as THREE from "three";
@@ -215,9 +215,10 @@ describe("station frame: station.json origin, Python pipeline, packages/geo and 
   });
 });
 
-describe.skipIf(!process.env.GTEKI_UBLD_ENU || !fs.existsSync(process.env.GTEKI_UBLD_ENU))("extracted PLATEAU JSON (git-ignored build output) -> committed GLB", () => {
+const extract = process.env.GTEKI_UBLD_ENU ?? ROOT + "build/ubld_enu.json";
+describe.skipIf(!fs.existsSync(extract))("extracted PLATEAU JSON (git-ignored build output) -> committed GLB", () => {
   it("records the station.json source hash, and its polygon vertices are in the GLB (renderer frame, <= 1 cm)", () => {
-    const ubld = JSON.parse(fs.readFileSync(process.env.GTEKI_UBLD_ENU!, "utf8")) as {
+    const ubld = JSON.parse(fs.readFileSync(extract, "utf8")) as {
       source: { sha256: string };
       rooms: { surfaces: { polygons: { outer: number[][] }[] }[]; openings: { polygons: { outer: number[][] }[] }[] }[];
       installations: { polygons: { outer: number[][] }[] }[];
