@@ -41,15 +41,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       if (typeof document === "undefined") return;
       const faces = y > 0 || (y === -1.34 && !yellow) ? wayfinding : signs;
       faces.add([badge, ja, en, w, h].join("|"), w, h, 0, 0, 0.053, 0, 220, (g, W, H) => {
-        const fg = yellow ? "#172331" : "#ffffff";
-        g.fillStyle = yellow ? "#ffda47" : "#142536"; g.fillRect(0, 0, W, H);
+        const white = ja.endsWith("改札 ↑") || ja.startsWith("新高円寺駅");
+        const fg = yellow || white ? "#172331" : "#ffffff";
+        g.fillStyle = yellow ? "#ffda47" : white ? "#fafaf6" : "#142536"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#e83249"; g.fillRect(0, H * 0.936, W, H * 0.064);
         g.fillStyle = badge === "M03" ? "#df233e" : yellow ? "#142536" : "#f5f6f2";
         g.beginPath(); g.arc(H * 0.48, H * 0.465, H * 0.39, 0, 2 * pi); g.fill();
         text(g, badge, H * 0.48, H * 0.48, H * (badge.length > 1 ? 0.27 : 0.54),
           yellow || badge === "M03" ? "#fff" : "#182838", "center", H * 0.67);
         text(g, ja, H, H * 0.33, H * 0.42, fg, "left", W - H * 1.12);
-        text(g, en, H, H * 0.733, H * 0.215, yellow ? fg : "#d6e6ed", "left", W - H * 1.12, 550);
+        text(g, en, H, H * 0.733, H * 0.215, yellow || white ? fg : "#d6e6ed", "left", W - H * 1.12, 550);
       });
     });
   }
@@ -64,13 +65,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const X = x - w / 2 + (i + 0.5) * dx, Z = z - d / 2 + (j + 0.5) * dz;
       const rim = !i || !j || i === nx - 1 || j === nz - 1;
       const shade = 0.84 + random() * 0.09 + 0.12 * Math.cos((X + 1) * pi / 2);
-      const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0xa6a5a0 : 0xd7d2c6).multiplyScalar(shade);
+      const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0x98999b : 0xc4c4c2).multiplyScalar(shade);
       box(X, y - 0.01, Z, dx - 0.006, 0.02, dz - 0.006, tint.getHex(), "stone");
     }
   }
-  function roof(x: number, y: number, z: number, w: number, d: number) {
+  function roof(x: number, y: number, z: number, w: number, d: number, finish = 0xd4d4ca) {
     volume("camera_blocker", x, y + 0.08, z, w, 0.16, d);
-    box(x, y + 0.08, z, w, 0.16, d, 0xd4d4ca);
+    box(x, y + 0.08, z, w, 0.16, d, finish);
     for (let i = -w / 2 + 0.2; i < w / 2; i += 0.4)
       box(x + i, y - 0.015, z, 0.02, 0.03, d, 0x838989);
     const n = Math.ceil(w / 4);
@@ -113,11 +114,20 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     for (let i = -27.6; i < 28; i += 0.8) box(i, -4.8, 1.95, 0.2, 0.12, 2.5, 0x56514e);
     box(0, -4.43, 4, 56, 0.87, 0.17, 0x464646);
     barrier(0, -2.8, 4.15, 56, 2.4, 0.2);
-    roof(0, -0.5, 9.7, 56, 11.4);
+    // Longitudinal fluorescent rows and warm ceiling panels (P1/P2).
+    b.at(0, 0, 9.7, pi / 2, () => roof(0, -0.5, 0, 11.4, 56, 0xd2bc97));
+    for (const x of [-20, -10, 7, 17, 25]) {
+      for (const direction of [-1, 1])
+        board(x + direction * 0.06, -1.02, 7.45, direction * pi / 2, 2.48, 0.51, num, dest, en);
+      for (const dz of [-0.94, 0.94]) box(x, -0.62, 7.45 + dz, 0.04, 0.26, 0.04, ink, "metal");
+    }
     for (const e of [-1, 1]) {
-      floor(e * 14.725, -4, 9.7, 26.55, 11.4);
-      wall(e * 28, -4, 9.7, 11.4, 3.5, pi / 2);
-      board(e * 27.82, -2.3, 9.7, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
+      floor(e * 14.725, -4, 7.2, 26.55, 6.4);
+      const edge = e < 0 ? -14 : 3;
+      floor((edge + e * 1.45) / 2, -4, 12.9, Math.abs(edge) - 1.45, 5);
+      wall(edge, -4, 12.9, 5, 3.5, pi / 2);
+      wall(e * 28, -4, 7.2, 6.4, 3.5, pi / 2);
+      board(e * 27.82, -2.3, 7.25, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
       wall(e * 1.45, -8, 10.2, 10.4, 5.15, pi / 2);
       box(e * 1.45, -2.83, 10.2, 0.22, 0.07, 10.4, steel, "metal");
       for (let i = 0; i <= 10; i++) box(e * 1.45, -3.43, 5.2 + i, 0.09, 1.15, 0.09, steel);
@@ -130,24 +140,27 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     for (const x of [-0.94, 0.94]) box(x, -5.25, 4.86, 0.04, 0.4, 0.04, ink, "metal");
     board(0, -5.58, 4.86, pi, 2.4, 0.52, num, dest, en);
     board(0, -5.58, 4.97, 0, 2.4, 0.52, other, cross, "Other platform");
-    wall(-21, -4, 15.4, 14);
-    wall(15.5, -4, 15.4, 25);
+    for (const [x, w] of [[-21, 14], [15.5, 25]] as const) {
+      wall(x, -4, 10.4, w);
+      // Small ceramic tiles. A single atlas face per bay keeps grout out of the mesh budget.
+      if (typeof document !== "undefined") signs.add("ceramic-" + w, w, 2.85, x, -2.3, 10.29, pi, 76, (g, W, H) => {
+        g.fillStyle = "#715d54"; g.fillRect(0, 0, W, H);
+        const cols = w * 9, rows = 26, dx = W / cols, dy = H / rows;
+        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+          g.fillStyle = ["#b78e7b", "#c29b89", "#bd9584"][(i * 17 + j * 7 + i * j) % 3]!;
+          g.fillRect(i * dx, j * dy, dx - 0.75, dy - 0.75);
+        }
+      });
+      box(x, -0.86, 10.26, w, 0.22, 0.1, red);
+    }
     for (const x of [-24, -18, 9, 15, 21]) {
-      board(x, -2.18, 15.2, pi, 3.5, 0.8, "M03", "新高円寺", "Shin-koenji   ·   " + en);
-      box(x, -3.99, 14.7, 1.95, 0.015, 0.66, 0x757471);
+      board(x, -2.18, 10.18, pi, 3.5, 0.8, "M03", "新高円寺", "Shin-koenji   ·   " + en);
+      box(x, -3.99, 9.75, 1.95, 0.015, 0.66, 0x757471);
     }
-    for (let i = 0; i < 10; i++) {
-      const x = -25.2 + 5.6 * i;
-      box(x, -1.05, 4.2, 5.59, 1.1, 0.34, 0x37414a);
-      box(x, -1.54, 4.2, 5.59, 0.09, 0.36, red);
-      board(x, -1.06, 4.42, 0, 3.7, 0.68, num, dest, en);
-    }
-    for (const x of [-25, -19, -13, 6, 12, 18, 24]) {
-      box(x, -1.09, 7, 0.6, 0.24, 0.6, 0xe3e0d6);
-      box(x, -1.18, 7, 0.615, 0.12, 0.615, red);
-      box(x, -0.76, 7, 0.74, 0.52, 0.74, ink);
-      board(x, -1.99, 7.35, 0, 0.47, 0.32, num, "乗場", "B1");
-    }
+    // Keep the shared door assembly. The beam and structure sit over the track.
+    box(0, -0.87, 2.9, 56, 0.74, 1.4, 0x555354);
+    for (const x of [-25, -19, -13, 6, 12, 18, 24])
+      box(x, -0.94, 0, 0.96, 0.88, 1, 0x686662);
 
     // Paid cross aisle and unpaid ticket lobby. End partitions meet the outside cabinets.
     floor(-5.5, -4, 18.2, 17, 5.6);
@@ -217,6 +230,23 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         box(edge, y - 0.35, 30, 0.28, 0.16, 9, 0xaaa9a6, "stone");
       }
       if (typeof document !== "undefined") for (const dx of [-2.5, 2.5]) shopfront(b, signs, {x: x + dx, y: -0.03, z: 34.52, w: 5, yaw: 0}, Math.round(x + dx + 33 + side));
+    }
+    // E1 has a low projecting canopy against a building, flanked by machines.
+    // Storeys, bays and occupancy are illustrative. Keep this frontage off the stairs.
+    if (south) {
+      box(-9, 8.25, 32, 12, 9.5, 10, 0xd3cabb, "stone");
+      for (const y of [5.35, 8.35, 11.35]) {
+        for (const x of [-13, -9, -5]) {
+          box(x, y, 37.09, 3.1, 1.62, 0.2, steel, "metal");
+          box(x, y, 37.21, 2.91, 1.46, 0.07, 0x435465, "metal");
+          for (const dx of [-0.52, 0.52]) box(x + dx, y, 37.26, 0.055, 1.46, 0.08, steel);
+        }
+        box(-9, y - 1.14, 37.18, 12, 0.14, 0.49, 0xc2b7a8, "stone");
+      }
+      for (const x of [-12.85, -5.15]) {
+        box(x, 1.76, 32, 4.3, 3.52, 10, 0xb5a998, "stone");
+        if (x > -9 && typeof document !== "undefined") shopfront(b, signs, {x, y: 0, z: 37.04, w: 4.25, yaw: 0}, 5);
+      }
     }
     // Close the street slab along both sides of the open stair box.
     for (const e of [-1, 1]) {

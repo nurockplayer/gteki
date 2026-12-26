@@ -1,0 +1,118 @@
+{
+  "station": "shin-koenji",
+  "reviewed": "2026-12-27 JST",
+  "policy": "Links only. All dimensions and camera poses are illustrative. No access, metric or navigation evidence.",
+  "devices": [
+    "desktop",
+    "phone-low"
+  ],
+  "views": [
+    {
+      "name": "P1",
+      "area": "platform 1",
+      "angle": "down platform, track right",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,22,-2.4,7.55,0,0.6993804417449719,0,0.7147496048999312,65,22,-4,7.55,1.5490606199531038,1.5490606199531038,0,2.3",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-Koenji-STA_Platform1.jpg",
+      "author": "MaedaAkihiko",
+      "taken": "2023-08-06",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Warm narrow ceiling panels, continuous edge light, tile mosaic, silver half-height barriers with red leaves.",
+      "decision": "Move columns off walking line, turn lights, narrow end bays, warm tiles. High glass doors and bench density still differ."
+    },
+    {
+      "name": "P2",
+      "area": "platform 2",
+      "angle": "down platform, track left",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,-7,-2.4,-7.55,0,0.716347221006766,0,0.6977439780864351,65,-7,-4,-7.55,1.5971060440478189,1.5971060440478189,0,2.3",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-Koenji-STA_Platform2.jpg",
+      "author": "MaedaAkihiko",
+      "taken": "2023-08-06",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Framed adverts below a red cornice, parallel light and tactile lines.",
+      "decision": "Reuse poster lightboxes and tactile bars. Reduce the depth behind seats. Poster count and lighting are illustrative."
+    },
+    {
+      "name": "G1",
+      "area": "Umezato gate",
+      "angle": "unpaid side looking through gates",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,-10.25,-2.45,25.4,0,0,0,1,63,-10.25,-4,25.4,0,0,0,2.3",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-Koenji-STA_Umezato-Gate.jpg",
+      "author": "MaedaAkihiko",
+      "taken": "2023-08-06",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Pale overhead sign, cool grey tile, bright gate flaps, platform doors directly beyond.",
+      "decision": "Light sign face and grey tile. Retain accessible-width game aisle. Flaps, setback and gate count differ."
+    },
+    {
+      "name": "G2",
+      "area": "Koenji-minami gate",
+      "angle": "unpaid side looking through gates",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,10.25,-2.45,-25.4,0,1,0,6.123233995736766e-17,63,10.25,-4,-25.4,3.141592653589793,3.141592653589793,0,2.3",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-Koenji-STA_Koenji-South-Gate.jpg",
+      "author": "MaedaAkihiko",
+      "taken": "2023-08-06",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Split white fascia and a station-number column within gate row.",
+      "decision": "Use the light sign treatment. Single bank and no central column remain an approximation."
+    },
+    {
+      "name": "E1",
+      "area": "exit 1",
+      "angle": "street oblique, looking into stairs",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,-13,1.6,45,0,-0.24253562503633297,0,0.9701425001453319,62,-13,0,45,-0.4899573262537283,-0.4899573262537283,0,2.3",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-koenji-station-Exit1.jpg",
+      "author": "Tokyo-Good",
+      "taken": "2019-08-29",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Building above stair mouth, shutter at left, vending at both sides, projecting canopy.",
+      "decision": "Reuse closed shutter, vending and shopfront. Upper floors, retail, setback and canopy dimensions invented for play."
+    }
+  ],
+  "context": [
+    {
+      "area": "platform",
+      "angle": "along arriving train",
+      "source": "https://commons.wikimedia.org/wiki/File:Shin-Koenji_Station_2019a.jpg",
+      "author": "江戸村のとくぞう",
+      "taken": "2019-03-01",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "seen": "Older photo also shows waist-level barriers. Train operation is out of scope."
+    },
+    {
+      "area": "exit 1 to street",
+      "angle": "outbound walking sequence",
+      "source": "https://www.youtube.com/watch?v=WlR92zklnOc&t=47s",
+      "author": "peakysaltsy(ピーソル)",
+      "taken": null,
+      "license": "unknown, link only",
+      "seen": "Description only. 00:47 exit 1, 01:31 intersection. No frame inspection."
+    },
+    {
+      "area": "district",
+      "angle": "street walk",
+      "source": "https://www.youtube.com/watch?v=WSHlM5C_BBk",
+      "author": "WALK JAPAN",
+      "taken": null,
+      "license": "unknown, link only",
+      "seen": "Metadata only. No geolocation or frame verified."
+    },
+    {
+      "area": "station",
+      "angle": "operator diagram and exit index",
+      "source": "https://www.tokyometro.jp/station/shin-koenji/yardmap/index.html",
+      "author": "Tokyo Metro",
+      "taken": null,
+      "license": "no reuse established, link only",
+      "seen": "Exit list revision 2019-07-05 JST. Diagram revision unknown. Not a scale drawing."
+    },
+    {
+      "area": "exit 2 and paid underpass",
+      "angle": "both travel directions",
+      "source": null,
+      "author": null,
+      "taken": null,
+      "license": null,
+      "seen": "Unknown. No matching photo reviewed. Do not mirror exit 1 as evidence."
+    }
+  ]
+}

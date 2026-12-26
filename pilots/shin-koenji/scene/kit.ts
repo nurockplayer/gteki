@@ -2,6 +2,10 @@ import { catalogPart, placeCatalogPart } from "../../../stations/shared/catalog-
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 
 const assets = {
+  shutter: {
+    high: new URL("../../../assets/library/glb/gteki_shopfront_shutter_w2400_closed.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_shopfront_shutter_w2400_closed.glb", import.meta.url),
+  },
   lift: {
     high: new URL("../../../assets/library/glb/gteki_lift_portal_w1000.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_lift_portal_w1000.glb", import.meta.url),
@@ -82,8 +86,12 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     put("stairs", 0, -8, 5, Math.PI);
     put("lift", -5.13, -4, 24, -Math.PI / 2);
     put("drink", 2.85, -4, 19.8, -Math.PI / 2);
-    for (const x of [-25, -19, -13, 6, 12, 18, 24]) put("column", x, -4, 7);
-    for (const x of [-21, -16, 6, 12, 18, 24]) put("poster", x, -4, 15.28, Math.PI);
+    for (const x of [-25, -19, -13, 6, 12, 18, 24]) put("column", x, -4, 0.33);
+    for (const x of [-21, -16, 6, 12, 18, 24]) put("poster", x, -4, 10.25, Math.PI);
+    if (yaw === 0) {
+      put("shutter", -12.85, 0, 37.04, 0, 4.25 / 2.4);
+      for (const x of [-11.5, -6.5]) put("drink", x, 0, 37.72);
+    }
     for (const x of [-14.75, -3.25]) put("light", x, 0, 45, Math.PI);
     for (const x of [-13.25, -4.75]) {
       put("planter", x, 0, 38.25);
@@ -99,7 +107,7 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     put("gate", -10.23, -4, 21.95);
     for (let i = 0; i < 10; i++) put("doors", -28 + i * 5.6, -4, 4, -Math.PI / 2);
     for (let i = -4; i <= 4; i++) put("edge", i * 6 - 3, -3.995, 4.68, -Math.PI / 2);
-    for (const x of [-24, -18, 9, 15, 21]) put("bench", x, -4, 14.7, Math.PI);
+    for (const x of [-24, -18, 9, 15, 21]) put("bench", x, -4, 9.75, Math.PI);
     for (const z of [23.2, 24, 24.8]) put("kiosk", -13.86, -4, z, Math.PI / 2);
     for (const z of [26.6, 23.6, 20.6, 17.6, 14.6, 11.6]) put("bars", -9, -3.99, z);
     for (const x of [-27, -24, -21, -18, -15, -12, -9, -6, 3, 6, 9, 12, 15, 18, 21, 24])
