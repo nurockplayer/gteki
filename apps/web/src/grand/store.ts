@@ -10,7 +10,7 @@ import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { modeledStores } from "./frontages.ts";
 import { type City, figure, flat, outward } from "./city.ts";
 import { Kit, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
-import { Frame, Nav, inside, type P2 } from "./nav.ts";
+import { Frame, Nav, inside, type P2, type Spot } from "./nav.ts";
 import { POSE, People, route, type Person } from "./people.ts";
 import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts";
 import { THEMES } from "./themes.ts";
@@ -400,6 +400,51 @@ function displays(k: Kit, p: FloorPlan, theme: (typeof THEMES)[string]) {
   });
 }
 
+/** Fittings can leave a perimeter counter's planned stop behind a neighbouring partition.
+ * Check the last straight segment the guide actually uses, then look along the same shopfront. */
+function fittedStand(b: Booth, nav: Nav, lift: Booth["stand"]): Booth["stand"] {
+  const from = { x: lift.x, y: 0, z: lift.z };
+  const reachable = (p: Spot) => {
+    if (!nav.clear(p.x, p.z, 0)) return false;
+    const end = nav.route(O, from, p)?.at(-1);
+    return end && nav.straight(end, p);
+  };
+  if (reachable({ ...b.stand, y: 0 })) return b.stand;
+  const front = new Frame(b.x, b.z, b.a);
+  const point = (u: number, depth: number) => {
+    const [x, z] = front.to(u, depth);
+    return { x, y: 0, z };
+  };
+  // Sample at eye height (clear starts 0.35 m above the supplied height). Low cases are fine.
+  const sees = (p: Spot, q: Spot) => {
+    const steps = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.15);
+    for (let i = 0; i <= steps; i++)
+      if (!nav.clear(p.x + (q.x - p.x) * i / steps, p.z + (q.z - p.z) * i / steps, 1.2, 0.12)) return false;
+    return true;
+  };
+  // Look into the shop, aiming a little to one side if the centre is hidden.
+  const centre = point(0, -0.75);
+  for (let offset = 0; offset < b.w / 2 - 0.14; offset += 0.25) {
+    for (const u of offset ? [-offset, offset] : [0]) {
+      const side = point(u / 2, -0.75);
+      for (const depth of [2.2, 1.8, 1.4, 1, 0.7, 0.45, 0.2, 0, -0.2, 2.6]) {
+        const p = point(u, depth), aim = sees(p, centre) ? centre : side;
+        if ((aim === side && !sees(p, side)) || !reachable(p)) continue;
+        return { x: p.x, z: p.z, face: Math.atan2(p.x - aim.x, p.z - aim.z) };
+      }
+    }
+  }
+  // When the dining entrance is hidden, face its glass food display to the right instead.
+  if (b.kind === "dining") for (const u of [0.35, 0.4, 0.3]) {
+    const window = point(u * b.w, 0.2);
+    for (const depth of [2.4, 2, 1.6, 1.2]) {
+      const p = point(u * b.w, depth);
+      if (sees(p, window) && reachable(p)) return { x: p.x, z: p.z, face: b.a };
+    }
+  }
+  return b.stand;
+}
+
 export interface Interior { group: THREE.Group; plan: FloorPlan; people: People; spawn: Record<"lift" | "up" | "down" | "door", { x: number; z: number; face: number }>; lift: P2; update(dt: number): void }
 export function buildFloor(id: string, index: number, low: boolean): Interior {
   const p = planFloor(id, index), theme = THEMES[id]!, all = floorsOf(id), root = new THREE.Group(), k = new Kit("floor", undefined, 24), [cx, cz] = p.core, crowd: Person[] = [], r = seeded(hash(id) * 3 + index);
@@ -454,6 +499,16 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
     door.z += 2.3;
     door.face = 1.82;
   }
+  // Resolve only the selected counter, once, after all the furniture is in place.
+  // As in the directory, a tenant spanning multiple booths uses the first one.
+  const assigned = new Set<Tenant>();
+  p.booths = p.booths.map(b => {
+    const first = b.names.some(t => !assigned.has(t));
+    for (const t of b.names) assigned.add(t);
+    if (!b.wall || !first) return b;
+    let stand: Booth["stand"] | undefined;
+    return { ...b, get stand() { return stand ??= fittedStand(b, p.nav, spawn.lift); } };
+  });
   root.add(k.build()); root.add(movingSteps(0.55));
   const people = new People(crowd, low, index + 3); root.add(people.group);
   return { group: root, plan: p, people, spawn, lift: [cx - 5.4, cz], update: dt => people.update(dt) };
