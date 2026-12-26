@@ -622,8 +622,8 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
 
 // A fresh load exercises the opening shortcut and gives the free walk its own
 // timeout, independent of the exhaustive pair sweep on software-rendered CI.
-async function walkToFountainPlaza(page: Page, mobile?: boolean) {
-  const { diagnostics, action } = await startAtCentral2(page, mobile ? "low" : "high", "guide");
+test("ikebukuro: through the B1 west entrance to Fountain Plaza and back @phone", async ({ page }, info) => {
+  const { diagnostics, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high", "guide");
   const next = page.locator(".exit35-onward");
   const onward = async (label: string) => {
     await expect(next).toContainText(label);
@@ -678,7 +678,7 @@ async function walkToFountainPlaza(page: Page, mobile?: boolean) {
   expect(plaza.x).toBeCloseTo(678.655,1);
   expect(plaza.y).toBeCloseTo(-54.84,1);
   await expect(page.locator(".exit35-cue")).toContainText("Facing the stage");
-  await page.screenshot({ path: test.info().outputPath("fountain-b1.png"), timeout: 60_000 });
+  await page.screenshot({ path: info.outputPath("fountain-b1.png"), timeout: 60_000 });
   // Retain the original one-button return from the audience floor.
   await action.click();
   expect(await hooks.avatar(page)).toEqual(plaza);
@@ -688,79 +688,60 @@ async function walkToFountainPlaza(page: Page, mobile?: boolean) {
   expect(await hooks.avatar(page)).toEqual(west);
   await cross("Back to West Entrance");
   expect(await hooks.avatar(page)).toEqual(plaza);
-  return { diagnostics, action, next, onward, cross, west, plaza };
-}
-
-test.describe(() => {
-  test.describe.configure({ mode: "serial" });
-  // Continue on the same page so the return starts where the visitor walked.
-  let page: Page;
-  let arrival: Awaited<ReturnType<typeof walkToFountainPlaza>>;
-  test.beforeAll(async ({ browser }) => { page = await browser.newPage(); });
-  test.afterAll(async () => { await page.close(); });
-
-  test("ikebukuro: walk through the B1 west entrance to Fountain Plaza and revisit the stage @phone", async ({}, info) => {
-    arrival = await walkToFountainPlaza(page, info.project.use.isMobile);
-  });
-
-  test("ikebukuro: ride to Sunshine Aquarium and return via Fountain Plaza to the overpass @phone", async ({}, info) => {
-    const { diagnostics, action, next, onward, cross, west, plaza } = arrival;
-    if (process.env.CI && !info.project.use.isMobile) test.setTimeout(300_000);
-    const reach = async (label: string, batch = 20) => {
-      for (let t = 0; t < 120 && await action.textContent() !== label; t += batch) await hooks.simulate(page, batch);
-      await expect(action).toHaveText(label);
-    };
-    await onward("Continue to Sunshine Aquarium");
-    await reach("Ride to RF · 10F", 40);
-    const lobby = await hooks.avatar(page);
-    expect(lobby.x).toBeCloseTo(795, 1);
-    expect(lobby.z).toBeCloseTo(31.6, 1);
-    await action.click();
-    const cabin = page.locator(".walk-lift.express-cabin");
-    await hooks.simulate(page, 4);
-    await expect(cabin).toBeVisible();
-    const mid = await hooks.avatar(page);
-    expect(mid.x).toBeCloseTo(lobby.x, 1);
-    expect(mid.y).toBeCloseTo(lobby.y, 1);
-    expect(mid.z).toBeGreaterThan(lobby.z);
-    expect(mid.z).toBeLessThan(79.6);
-    await reach("Back to Fountain Plaza");
-    await expect(cabin).toBeHidden();
-    const entrance = await hooks.avatar(page);
-    expect(entrance.x).toBeCloseTo(795, 1);
-    expect(entrance.y).toBeCloseTo(-40, 1);
-    expect(entrance.z).toBeCloseTo(79.6, 1);
-    await page.screenshot({ path: info.outputPath("aquarium-entrance.png"), timeout: 60_000 });
-    await action.click();
-    expect(await hooks.avatar(page)).toEqual(entrance);
-    await reach("Ride down to 1F");
-    // Take over on the landing. The car must not restart the guide on 1F.
-    await hooks.simulate(page, .05, ["KeyA"]);
-    await expect(action).toHaveText("Ride down to 1F");
-    await action.click();
-    await hooks.simulate(page, 14);
-    await expect(action).toHaveText("Guide me");
-    const free = await hooks.avatar(page);
-    expect(free.x).toBeCloseTo(lobby.x, 1);
-    expect(free.y).toBeCloseTo(lobby.y, 1);
-    expect(free.z).toBeCloseTo(lobby.z, 1);
-    await action.click();
-    expect(await hooks.avatar(page)).toEqual(free);
-    await reach("Visit the Aquarium again", 40);
-    expect(await hooks.avatar(page)).toEqual(plaza);
-    // Three reports failed shaders without raising a page error.
-    expect(await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.renderer.info.programs
-      .filter((program: any) => program.diagnostics?.runnable === false).length)).toBe(0);
-    await onward("Back to West Entrance");
-    expect(await hooks.avatar(page)).toEqual(plaza);
-    await cross("Visit Fountain Plaza again");
-    expect(await hooks.avatar(page)).toEqual(west);
-    await onward("Back to the overpass");
-    await hooks.simulate(page,65);
-    await expect(next).toHaveText("Back to Sunshine 60 St entrance");
-    expect((await hooks.avatar(page)).x).toBeCloseTo(480.53,1);
-    expect(diagnostics.pageErrors).toEqual([]);
-  });
+  const reach = async (label: string, batch = 20) => {
+    for (let t = 0; t < 120 && await action.textContent() !== label; t += batch) await hooks.simulate(page, batch);
+    await expect(action).toHaveText(label);
+  };
+  await onward("Continue to Sunshine Aquarium");
+  await reach("Ride to RF · 10F", 40);
+  const lobby = await hooks.avatar(page);
+  expect(lobby.x).toBeCloseTo(795, 1);
+  expect(lobby.z).toBeCloseTo(31.6, 1);
+  await action.click();
+  const cabin = page.locator(".walk-lift.express-cabin");
+  await hooks.simulate(page, 4);
+  await expect(cabin).toBeVisible();
+  const mid = await hooks.avatar(page);
+  expect(mid.x).toBeCloseTo(lobby.x, 1);
+  expect(mid.y).toBeCloseTo(lobby.y, 1);
+  expect(mid.z).toBeGreaterThan(lobby.z);
+  expect(mid.z).toBeLessThan(79.6);
+  await reach("Back to Fountain Plaza");
+  await expect(cabin).toBeHidden();
+  const entrance = await hooks.avatar(page);
+  expect(entrance.x).toBeCloseTo(795, 1);
+  expect(entrance.y).toBeCloseTo(-40, 1);
+  expect(entrance.z).toBeCloseTo(79.6, 1);
+  await page.screenshot({ path: info.outputPath("aquarium-entrance.png"), timeout: 60_000 });
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(entrance);
+  await reach("Ride down to 1F");
+  // Take over on the landing. The car must not restart the guide on 1F.
+  await hooks.simulate(page, .05, ["KeyA"]);
+  await expect(action).toHaveText("Ride down to 1F");
+  await action.click();
+  await hooks.simulate(page, 14);
+  await expect(action).toHaveText("Guide me");
+  const free = await hooks.avatar(page);
+  expect(free.x).toBeCloseTo(lobby.x, 1);
+  expect(free.y).toBeCloseTo(lobby.y, 1);
+  expect(free.z).toBeCloseTo(lobby.z, 1);
+  await action.click();
+  expect(await hooks.avatar(page)).toEqual(free);
+  await reach("Visit the Aquarium again", 40);
+  expect(await hooks.avatar(page)).toEqual(plaza);
+  // Three reports failed shaders without raising a page error.
+  expect(await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.renderer.info.programs
+    .filter((program: any) => program.diagnostics?.runnable === false).length)).toBe(0);
+  await onward("Back to West Entrance");
+  expect(await hooks.avatar(page)).toEqual(plaza);
+  await cross("Visit Fountain Plaza again");
+  expect(await hooks.avatar(page)).toEqual(west);
+  await onward("Back to the overpass");
+  await hooks.simulate(page,65);
+  await expect(next).toHaveText("Back to Sunshine 60 St entrance");
+  expect((await hooks.avatar(page)).x).toBeCloseTo(480.53,1);
+  expect(diagnostics.pageErrors).toEqual([]);
 });
 
 test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass and back @phone", async ({ page }, info) => {
@@ -958,8 +939,8 @@ test("ikebukuro: Green-dori, East five-way and Sunshine 60 St to the overpass an
   expect(diagnostics.pageErrors).toEqual([]);
 });
 
-async function walkToSeibuAnnex(page: Page, mobile?: boolean) {
-  const { diagnostics, choose, origin, action } = await startAtCentral2(page, mobile ? "low" : "high");
+test("ikebukuro: Seibu Annex via the food hall and back to Central 2 @phone", async ({ page }, info) => {
+  const { diagnostics, choose, origin, action } = await startAtCentral2(page, info.project.use.isMobile ? "low" : "high");
   await choose.getByRole("button", { name: "Shopping" }).click();
   await choose.locator('[data-store="seibu-ikebukuro"] summary').click();
   await choose.locator('[data-store="seibu-ikebukuro"] [data-stop="south-passage"]').click();
@@ -999,60 +980,42 @@ async function walkToSeibuAnnex(page: Page, mobile?: boolean) {
   await expect(action).toHaveText("Back to South Passage");
   const annex = await hooks.avatar(page);
   expect(annex.y).toBeLessThan(-220);
-  return { diagnostics, action, onward, sameSpot, cross, origin, south, annex };
-}
-
-test.describe(() => {
-  test.describe.configure({ mode: "serial" });
-  // Continue on the same page so the return starts where the visitor walked.
-  let page: Page;
-  let arrival: Awaited<ReturnType<typeof walkToSeibuAnnex>>;
-  test.beforeAll(async ({ browser }) => { page = await browser.newPage(); });
-  test.afterAll(async () => { await page.close(); });
-
-  test("ikebukuro: walk to Seibu Annex via the food hall @phone", async ({}, info) => {
-    arrival = await walkToSeibuAnnex(page, info.project.use.isMobile);
-  });
-
-  test("ikebukuro: visit the Seibu Annex rooftop and walk back to Central 2 @phone", async () => {
-    const { diagnostics, action, onward, sameSpot, cross, origin, south, annex } = arrival;
-    await onward.click();
-    const visit = page.locator(".annex-visit");
-    const atFloor = async (level: string) => {
-      await expect(visit).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
-      await expect(visit).toHaveAttribute("data-level", level);
-      await sameSpot(annex);
-      expect(await visit.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
-    };
-    await atFloor("B1");
-    await visit.locator('[data-flight="1F"]').click();
-    await visit.getByText("Pause", { exact: true }).click();
-    await visit.getByText("Speed 1×").click();
-    await visit.getByText("Speed 2×").click();
-    await visit.getByText("Resume").click();
-    await atFloor("1F");
-    await visit.locator('[data-flight="B1"]').click();
-    await atFloor("B1");
-    await visit.locator(".annex-lift").click();
-    await expect(visit.locator("[data-floor]")).toHaveCount(10);
-    await expect(visit.locator('[data-floor="7F"], [data-floor="RF"]')).toHaveCount(0);
-    await visit.locator('[data-floor="9F"]').click();
-    await atFloor("9F");
-    await visit.getByText("View RF").click();
-    await atFloor("RF");
-    await expect(visit.locator(".annex-lift")).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(visit).toHaveCount(0);
-    await expect(onward).toBeFocused();
+  await onward.click();
+  const visit = page.locator(".annex-visit");
+  const atFloor = async (level: string) => {
+    await expect(visit).toHaveAttribute("data-state", "ready", { timeout: 60_000 });
+    await expect(visit).toHaveAttribute("data-level", level);
     await sameSpot(annex);
-    await action.click();
-    await sameSpot(annex);
-    await cross(true);
-    await sameSpot(south);
-    await expect(onward).toHaveText("Return to Central 2");
-    await onward.click();
-    await hooks.simulate(page, 95);
-    await sameSpot(origin);
-    expect(diagnostics.pageErrors).toEqual([]);
-  });
+    expect(await visit.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+  };
+  await atFloor("B1");
+  await visit.locator('[data-flight="1F"]').click();
+  await visit.getByText("Pause", { exact: true }).click();
+  await visit.getByText("Speed 1×").click();
+  await visit.getByText("Speed 2×").click();
+  await visit.getByText("Resume").click();
+  await atFloor("1F");
+  await visit.locator('[data-flight="B1"]').click();
+  await atFloor("B1");
+  await visit.locator(".annex-lift").click();
+  await expect(visit.locator("[data-floor]")).toHaveCount(10);
+  await expect(visit.locator('[data-floor="7F"], [data-floor="RF"]')).toHaveCount(0);
+  await visit.locator('[data-floor="9F"]').click();
+  await atFloor("9F");
+  await visit.getByText("View RF").click();
+  await atFloor("RF");
+  await expect(visit.locator(".annex-lift")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(visit).toHaveCount(0);
+  await expect(onward).toBeFocused();
+  await sameSpot(annex);
+  await action.click();
+  await sameSpot(annex);
+  await cross(true);
+  await sameSpot(south);
+  await expect(onward).toHaveText("Return to Central 2");
+  await onward.click();
+  await hooks.simulate(page, 95);
+  await sameSpot(origin);
+  expect(diagnostics.pageErrors).toEqual([]);
 });
