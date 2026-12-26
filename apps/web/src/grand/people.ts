@@ -10,7 +10,7 @@ const OUTFITS = ["suit", "overcoat", "trench", "cardigan", "knit", "bomber"] as 
 const COATS = [0x262b33, 0x3c4450, 0x6b5a48, 0x8a8f94, 0x5b2f33, 0x2f4a43, 0xb9a88c, 0x44506b, 0x7a4a34, 0xd2ccc0, 0x1d1f22, 0x536b52];
 export const POSE = { walk: 0, stand: 1, sit: 2, serve: 3, phone: 4 } as const;
 export interface Person { x: number; y: number; z: number; ry: number; pose: number; speed: number; path?: Route; s?: number; side?: number }
-export interface Route { pts: { x: number; y: number; z: number }[]; len: number[]; total: number }
+export interface Route { pts: { x: number; y: number; z: number }[]; len: number[]; total: number; roundEnds?: boolean }
 export function route(pts: { x: number; y: number; z: number }[]): Route {
   const len = [0]; for (let i = 1; i < pts.length; i++) len.push(len[i - 1]! + Math.hypot(pts[i]!.x - pts[i - 1]!.x, pts[i]!.y - pts[i - 1]!.y, pts[i]!.z - pts[i - 1]!.z));
   return { pts, len, total: len[len.length - 1]! };
@@ -96,9 +96,20 @@ export class People {
       if (p.path) {
         p.s = (p.s! + p.speed * dt) % p.path.total;
         const { pts, len } = p.path; let k = 1; while (k < len.length - 1 && len[k]! < p.s) k++;
-        const a = pts[k - 1]!, b = pts[k]!, f = (p.s - len[k - 1]!) / (len[k]! - len[k - 1]! || 1), dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1, o = p.side ?? 0;
-        const want = Math.atan2(-dx, -dz), turn = Math.atan2(Math.sin(want - p.ry), Math.cos(want - p.ry));
-        p.ry += all ? turn : turn * Math.min(1, dt * 5);
+        const a = pts[k - 1]!, b = pts[k]!, dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz) || 1;
+        let f = (p.s - len[k - 1]!) / (len[k]! - len[k - 1]! || 1), o = p.side ?? 0;
+        const want = Math.atan2(-dx, -dz);
+        if (p.path.roundEnds) {
+          // Each straight leg contributes a quarter-circle at either end. Replace the arc
+          // length rθ by its forward projection r sin θ and face the tangent throughout.
+          const bend = (f < 0.5 ? -1 : 1) * Math.max(0, Math.PI / 2 - Math.min(f, 1 - f) * d / o);
+          f += o * (Math.sin(bend) - bend) / d;
+          o *= Math.cos(bend);
+          p.ry = want + bend;
+        } else {
+          const turn = Math.atan2(Math.sin(want - p.ry), Math.cos(want - p.ry));
+          p.ry += all ? turn : turn * Math.min(1, dt * 5);
+        }
         t.position.set(a.x + dx * f - (dz / d) * o, a.y + (b.y - a.y) * f, a.z + dz * f + (dx / d) * o);
       } else if (all) t.position.set(p.x, p.y, p.z); else return;
       t.rotation.y = p.ry; t.updateMatrix(); t.matrix.toArray(at, i * 16);
