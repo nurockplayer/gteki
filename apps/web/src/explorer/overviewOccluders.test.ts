@@ -36,7 +36,7 @@ it("keeps exits clear of the phone planner and ride buttons without moving the c
   e.host.parentElement = { dataset: { panel: "open" }, querySelector: (selector: string) => buttons.get(selector) };
   e.camera = new THREE.OrthographicCamera(0, 390, 844, 0, 0, 10);
   e.identityRegions = [];
-  e.poiLabels = [[90, 529], [330, 529], [190, 738]].map(([x, y]) => ({
+  e.poiLabels = ([[90, 529], [330, 529], [190, 738]] as const).map(([x, y]) => ({
     poiId: String(x), klass: 2, identityOffsetY: 0, size: { w: 76, h: 28 },
     obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, 844 - y, -1), element: { style: {} } },
   }));
