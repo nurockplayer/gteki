@@ -4,6 +4,17 @@ import { crossingRequest } from "./stationCrossing.ts";
 export const LANDING_STATIONS = ["shinjuku", "ikebukuro"] as const;
 export type LandingStation = typeof LANDING_STATIONS[number];
 
+/** The station switch, in the Yamanote inner loop's order from Tokyo. */
+export const SWITCH_STATIONS = ["tokyo", "ikebukuro", "shinjuku", "shibuya"] as const;
+export type SwitchStation = typeof SWITCH_STATIONS[number];
+
+/** The switch's link: a landing, or for a station without one its own opening walk. */
+export function stationHref(station: SwitchStation, lang: string, preview: boolean | "0", hash = ""): string {
+  if (isLandingStation(station)) return landingHref(station, lang, preview === true, hash);
+  const next = preview === true ? "1" : preview;
+  return `?${new URLSearchParams({ station, ...(next && { next }), lang })}${hash}`;
+}
+
 export function isLandingStation(key: string | null | undefined): key is LandingStation {
   return (LANDING_STATIONS as readonly string[]).includes(key ?? "");
 }
@@ -26,18 +37,18 @@ export function landingFor(params: URLSearchParams): LandingStation | null {
   return jump === null && !params.has("open") ? "ikebukuro" : null;
 }
 
-/** A full-page link to a station's landing, optionally in the `next=1` preview. */
+/** A full-page link to a station's landing in the next walk (`next=1`, the default) or the old one (`next=0`). */
 export function landingHref(station: LandingStation, lang: string, preview: boolean, hash = ""): string {
   const p = new URLSearchParams({ station });
-  if (preview) p.set("next", "1");
+  p.set("next", preview ? "1" : "0");
   if (station === "ikebukuro") p.set("jump", "central");
   p.set("lang", lang);
   return `?${p}${hash}`;
 }
 
 /** The Explorer home: the default Ikebukuro landing in the current language. Never the rally. */
-export function homeHref(lang: string): string {
-  return `./?${new URLSearchParams({ lang })}`;
+export function homeHref(lang: string, next = true): string {
+  return `./?${new URLSearchParams({ lang, ...(next ? {} : { next: "0" }) })}`;
 }
 
 /**

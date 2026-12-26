@@ -36,10 +36,10 @@ let walk: Walk | null = null;
 let walkState: "idle" | "loading" | "ready" | "failed" = "idle";
 
 /** The same modules the station loader imports (one chunk); resolved once per session. */
-function loadWalk(root: THREE.Object3D) {
+function loadWalk(root: THREE.Object3D, holdLift?: (piece: Promise<unknown>) => void) {
   if (walkState !== "idle") return;
   walkState = "loading";
-  Promise.all([import("../../../../stations/shinjuku/gteki/graph.json"), import("../../../../stations/shinjuku/navmesh-paths.json")])
+  const piece = Promise.all([import("../../../../stations/shinjuku/gteki/graph.json"), import("../../../../stations/shinjuku/navmesh-paths.json")])
     .then(([graph, nav]) => {
       walk = walkOf(graph.default as unknown as GraphJson, nav.default as unknown as NavJson);
       walkState = "ready";
@@ -49,6 +49,7 @@ function loadWalk(root: THREE.Object3D) {
       root.add(marker);
     })
     .catch(() => { walkState = "failed"; });
+  holdLift?.(piece);
 }
 
 function walkOf(graph: GraphJson, nav: NavJson): Walk {
@@ -905,9 +906,9 @@ const PLATFORM_WALLS = ["benchBins", "posters", "vending", "poster", "bench", "p
  * Furnish Shinjuku below the street (B1 hall and gates, B2–B5 concourses, the Oedo platform). Waits for the
  * walk data on its first passes (null); then dresses once and returns the disposer.
  */
-export function dressShinjukuProps(root: THREE.Object3D): (() => void) | null {
+export function dressShinjukuProps(root: THREE.Object3D, holdLift?: (piece: Promise<unknown>) => void): (() => void) | null {
   if (root.userData.astraDress) return null;
-  loadWalk(root);
+  loadWalk(root, holdLift);
   if (!walk) return null;
   const atlas = new FaceAtlas();
   const stats: Record<string, Record<string, number>> = {};

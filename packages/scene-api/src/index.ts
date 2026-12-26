@@ -265,6 +265,8 @@ export interface SceneContext {
   look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
   mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
+  /** `?next=1`: a piece near the walker is on its way. A loading card still up waits until it settles, within its own limit. */
+  holdLift?(piece: Promise<unknown>): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */
   privateShops?: { shops: unknown[]; openings: unknown[] };
   enuToRenderer(p: { x: number; y: number; z: number }): [number, number, number];

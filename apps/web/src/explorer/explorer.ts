@@ -45,7 +45,7 @@ import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPEN
 import { OverviewLook } from "./overviewLook.ts";
 import { OverviewCompass, stopOrbitGlide } from "./overviewCompass.ts";
 import { LevelSection, hideSectionFixtures, restoreSectionFixtures, sectionFixtures } from "./stationSection.ts";
-import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
+import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, overviewPoints, pointsBounds, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameBehind, identityNameCentre, identityNameCorners, identityNameSamples, identityRegionRect, intersectsRect, protectIdentityChip, withinObject, type IdentityBoard, type ScreenRect } from "./identityBoards.ts";
 import { IDENTITY_RANGE_M, LOOK_PITCH, identityFraming, type FramingRig } from "./identityFraming.ts";
@@ -90,7 +90,7 @@ export interface ExplorerOptions {
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
   strayCamera?: boolean;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk (src/next.ts). */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -138,10 +138,17 @@ const STAIR_POSE = { lift: 0.218, desktop: { distance: 2.25, lens: 55, feetNdc: 
  * top to the camera's trailing station: in over `lead`, held to `holdM`, released over `releaseM` into the steady shaft
  * shot; hold and release shrink to their share of a short ride. Needs `approachM` of walked route before the ride and
  * a drop of at least `minDropM`.
+ *
+ * `next` is the cat-scale preview shot. From above the floor, a lens hung back from the cat puts the handrails, floor
+ * guards and slab edges of the well between itself and the cat, and the wide shaft lens spreads them over the frame.
+ * So it stays at the short ride boom with the walking lens and at its walking height over the cat, centred between its
+ * own handrails, from the first frame of the ride shot, and opens into the shaft shot over `closeReleaseM` once it has
+ * sunk past the floor.
  */
 const ESCALATOR_CREST = {
   clearM: 1.3, lead: [-3.2, -2], holdM: 1.5, holdShare: 0.12, releaseM: 2, releaseShare: 0.16,
   backM: 0.8, maxDepression: THREE.MathUtils.degToRad(48), feetNdc: 0.62, feetFraction: 0.82, approachM: 1, minDropM: 1,
+  next: { holdM: 1.4, releaseM: 1.2, closeReleaseM: 3 },
 } as const;
 const RADIUS = WALKER_BODY.radiusM;
 const WALK = WALKER_SPEED.walkMps;
@@ -463,8 +470,8 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
-  readonly previewNext: boolean;
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk. */
+  previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
@@ -523,10 +530,19 @@ export class Explorer {
    * disconnects its bus at once, so a superseded (even still-building) scene can never stay audible.
    */
   private stationAudio: GainNode | null = null;
-  /** Shinjuku preview recordings wait for the first ready frame or cold-open poster lift. */
+  /** Shinjuku recordings wait for the first ready frame or cold-open poster lift. */
   private stationAudioDeferred = false;
   /** The landing releases its optional actors and audio after showing the first controls. */
   presentationDeferred = false;
+  /** The loading card still covers the scene: the cat stands, and its idle time counts from the lift. */
+  cardUp = false;
+  /** `?next=1` pieces of the opening view still loading; the loading card waits for them. */
+  private readonly latePieces = new Set<Promise<unknown>>();
+  get openingLate(): boolean { return this.latePieces.size > 0; }
+  private holdLift(piece: Promise<unknown>): void {
+    this.latePieces.add(piece);
+    void piece.finally(() => this.latePieces.delete(piece));
+  }
   private audioUnlock: (() => void) | null = null;
   private catMeowSound: ((context: AudioContext, destination: AudioNode) => void) | null = playCatMeow;
   private readonly catVerbBar: HTMLElement | null;
@@ -622,14 +638,15 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterControl?: DOMRect;
+  private declutterEntries = "";
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
   private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
-  /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
+  /** The default overview's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
-  /** The routable network's points (the bounds' source), for the overviewFrame QA hook. */
+  /** The default overview's points (the bounds' source), for the overviewFrame QA hook. */
   private routablePts: THREE.Vector3[] = [];
   /** What the overview is framed on, so a resize can refit; cleared by the user's own orbit/zoom/pan. */
   private framed: THREE.Box3 | null = null;
@@ -732,7 +749,7 @@ export class Explorer {
       gate: () => ({
         overview: this.mode === "overview",
         ready: this.phase === "ready",
-        realStation: this.stationScene !== null && this.sceneError === null && (this.station?.key === "shinjuku" || this.station?.key === "ikebukuro"),
+        realStation: this.stationScene !== null && this.sceneError === null && ["shinjuku", "ikebukuro", "tokyo", "shibuya"].includes(this.station?.key ?? ""),
         held: this.framesHeld,
       }),
       reducedMotion: () => this.reducedMotion,
@@ -1547,8 +1564,10 @@ export class Explorer {
     this.bloomThreshold = plan.bloomThreshold;
     this.composer?.setBloomThreshold(plan.bloomThreshold);
     this.applyOverlayTone();
-    // The PMREM is only built when something samples it: the high tier's scene.environment, or a scene-lit station's avatar.
-    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
+    // Shinjuku already baked the same RoomEnvironment at 0.04. Borrow it for the avatar
+    // instead of submitting a second PMREM just before the greybox and stairwell cuts.
+    const room = this.station?.key === "shinjuku" ? this.stationScene?.generatedMeshEnvMap : undefined;
+    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? room ?? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
     this.envProbe.intensity = plan.environmentIntensity;
@@ -1821,6 +1840,11 @@ export class Explorer {
         shadow.material.map!.repeat.x = 1.35;
         shadow.material.map!.offset.x = -0.175;
       }
+      if (this.catAvatar && this.previewNext) for (const { material } of [shadow, ...this.pawShadows]) {
+        // Blend among the opaque meshes, before the cat (renderOrder 2): the discs shade the floor, not the toes.
+        material.transparent = false;
+        material.blending = THREE.CustomBlending;
+      }
       this.avatarMarker = [shadow, ring, ...this.pawShadows];
       this.avatarMarkerGroup.add(...this.avatarMarker);
     }
@@ -1877,14 +1901,21 @@ export class Explorer {
     this.clearStation(leaving);
     void this.avatarRig?.loadGlb();
     this.station = station;
-    this.stationAudioDeferred = this.previewNext && station.key === "shinjuku";
+    this.stationAudioDeferred = station.key === "shinjuku";
+    const audio = this.audio;
+    const limitAudio = this.previewNext || this.stationAudioDeferred;
+    if (audio && limitAudio !== (audio.output !== audio.master)) {
+      audio.master.disconnect();
+      if (audio.output !== audio.master) audio.output.disconnect();
+      audio.output = this.connectAudioOutput(audio.context, audio.master, limitAudio);
+    }
     if (this.requestedLook && this.catAvatar) this.buildAvatarMarker();
     this.catLight.rim.value.set(0);
     this.catLight.fur.value = 1;
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
+    this.routablePts = overviewPoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
@@ -1905,6 +1936,7 @@ export class Explorer {
       bundle,
       baseBundle: station.baseBundle,
       previewNext: this.previewNext,
+      ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}),
       ...(this.look ? { look: this.look } : {}),
       mountChunk: (chunk) => {
         if (generation !== this.loadGeneration || this.disposed) return;
@@ -2054,7 +2086,7 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
+        tier: this.quality, recipe, replayCompatibleMeshes: this.replayCompatibleMeshes(station.key),
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -2173,6 +2205,10 @@ export class Explorer {
     this.phase = "ready";
     this.compass?.sync();
     return true;
+  }
+
+  private replayCompatibleMeshes(key: string): boolean {
+    return ((key === "shinjuku" || key === "ikebukuro") && this.previewNext) || this.astraSkin;
   }
 
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
@@ -2350,7 +2386,7 @@ export class Explorer {
   }
 
   /**
-   * Frame a box (default: the routable slice, else the station scene without the street surfaces it
+   * Frame a box (default: the routable slice or preview paths, else the station scene without the street surfaces it
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
@@ -2558,7 +2594,8 @@ export class Explorer {
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
-      this.framedFill,
+      // Use the tighter level fit in the short band above a phone route sheet.
+      this.framedFill ?? (sheetOpen && this.framedPts === this.routablePts ? 0.78 : undefined),
       OVERVIEW_OFFSET,
     );
     this.orbit.target.copy(pose.target);
@@ -2803,7 +2840,7 @@ export class Explorer {
   }
 
   /** Start free walking at a station ENU point (nearest walkable ground below/above it). */
-  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0): boolean {
+  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0, framing: "identity" | "platform" = "identity"): boolean {
     const p = R(enu.x, enu.y, enu.z);
     const ground = this.groundAt(p.x, p.y + 1.5, p.z, 4);
     if (ground === null) return false;
@@ -2824,14 +2861,22 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
-    this.frameInitialIdentity();
+    if (framing === "platform") {
+      // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
+      this.identityPlaced = true;
+      this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
+      if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
+    } else this.frameInitialIdentity();
     return true;
   }
 
-  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number): boolean {
+  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number, source?: "railArrival"): boolean {
     const n = bundle.nodes.find((x) => x.id === nodeId);
     if (!n) return false;
     const z = nodeDisplayZ(n, bundle.floors.find((f) => f.id === n.floorId)).z;
+    if (source === "railArrival" && this.camera.aspect < 1 && this.catAvatar) {
+      return this.walkFrom({ ...n.position, z }, headingDeg, "platform");
+    }
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
@@ -3803,6 +3848,20 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
+    // Only the open phone planner with a visible directory has the paired entry row.
+    const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
+    const store = root?.dataset?.panel === "open"
+      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
+    const entries = store?.width
+      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
+    // The tighter station framing can put an exit behind the ride button below the map.
+    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
+    if (ride?.width) entries.push(ride);
+    const entryBounds = entries.map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    if (this.declutterEntries !== entryBounds) {
+      this.declutterEntries = entryBounds;
+      this.declutterDirty = true;
+    }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
@@ -3819,8 +3878,13 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
+    // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
+    const shopBayRegions: ScreenRect[] = [];
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
+      for (const q of entries) {
+        shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
+      }
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3832,7 +3896,6 @@ export class Explorer {
       if (compass) blocked.push(compass);
     }
     const p = new THREE.Vector3();
-    const shopBayRegions: ScreenRect[] = [];
     if (this.previewNext && this.stationScene?.shopBays) {
       const eye = new THREE.Vector3().setFromMatrixPosition(view);
       const inverse = new THREE.Matrix4();
@@ -4350,15 +4413,15 @@ export class Explorer {
     this.sectionFixtureCache = null;
     try {
       if (skinned.length && (station === "shinjuku" || station === "ikebukuro")) {
-        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low" }));
+        this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low", ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}) }));
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
-        this.astraState.applyStreet(this.street.group);
+        this.astraState.applyStreet(this.street.group, station === "tokyo" || station === "shibuya");
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
-        toneKeptMaterials(subtree);
+        toneKeptMaterials(subtree, this.qualityLevel === "low");
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
@@ -4405,6 +4468,7 @@ export class Explorer {
   }
 
   private render(dt: number): void {
+    this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
       this.renderer.render(this.surveyScene, this.inspectCamera?.(dt) ?? this.camera);
       return;
@@ -4621,7 +4685,7 @@ export class Explorer {
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.avatarRig?.update(dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed);
+    this.stepAvatarRig(dt, motion.speed);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -4713,6 +4777,11 @@ export class Explorer {
       this.pitch = 0;
       this.camDistance = Math.min(this.camDistance, this.previewNext && this.catAvatar ? CAT_SCALE.distance : FOLLOW_CAT_NEXT.distance);
       this.teleported = true;
+      // The station picks its visible storey from the body and the camera before step() next poses either, so move
+      // both now: otherwise the first frames up here still show the floor the ride left.
+      this.avatar.position.copy(this.pos);
+      this.avatar.rotation.set(0, 0, 0);
+      this.placeCamera(0, true);
       this.publishInteraction(this.interactionController.update(0, { position: this.pos, moving: false, mode: this.mode }));
       return;
     }
@@ -4820,7 +4889,7 @@ export class Explorer {
       return;
     }
     const motion = this.input.move();
-    if (speed > 0.05 || motion.x || motion.y) this.catStillSeconds = 0;
+    if (speed > 0.05 || motion.x || motion.y || this.cardUp) this.catStillSeconds = 0;
     else this.catStillSeconds += dt;
     if (this.catPose?.kind === "idle" && this.catStillSeconds < 5) this.catPose = null;
     if (this.catPose && this.catPose.kind !== "idle" && this.catPose.seconds >= CAT_VERB_SECONDS) this.catPose = null;
@@ -4911,6 +4980,11 @@ export class Explorer {
     const at = this.pos.clone().add(new THREE.Vector3(0, 0.15, 0)).project(this.camera);
     const cat = { x: rect.left + ((at.x + 1) * rect.width) / 2, y: rect.top + ((1 - at.y) * rect.height) / 2, behind: at.z > 1 };
     if (catTapHit(tap, cat)) this.meow();
+  }
+
+  /** The rig's own clock (idle clip, 4 s to the sit) starts at the lift: nobody sees it under the loading card. */
+  private stepAvatarRig(dt: number, speed: number): void {
+    this.avatarRig?.update(this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed);
   }
 
   private publishInteraction(state: InteractionState): void {
@@ -5174,7 +5248,8 @@ export class Explorer {
       g.s += cut.toS - cut.fromS;
       this.teleported = true;
     }
-    if (this.previewNext && this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
+
+    if (this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);
     }
@@ -5328,7 +5403,13 @@ export class Explorer {
     return anchor;
   }
 
+  /** What the last sweep stopped at, or null when the boom was clear. */
+  private catBoomStop: THREE.Object3D | null = null;
+  /** 0..1: how far the lens keeps its open-hall tilt in front of a `gtekiCameraLevel` wall. */
+  private catLevelHold = 0;
+
   private sweepCatCamera(position: THREE.Vector3): number {
+    this.catBoomStop = null;
     const pivot = this.followHead();
     const offset = position.clone().sub(pivot);
     const length = offset.length();
@@ -5341,7 +5422,10 @@ export class Explorer {
     for (const below of [0, 0.12]) {
       this.ray.set(pivot.clone().setY(pivot.y - below), offset);
       const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
-      if (hit) clear = Math.max(0, Math.min(clear, hit.distance - 0.12));
+      if (hit && hit.distance - 0.12 < clear) {
+        clear = Math.max(0, hit.distance - 0.12);
+        this.catBoomStop = hit.object;
+      }
     }
     position.copy(pivot).addScaledVector(offset, clear);
     return clear;
@@ -5349,10 +5433,10 @@ export class Explorer {
 
   /**
    * ESCALATOR_CREST window for the trailing lens `trailM` (horizontal) behind the cat on a guided down escalator, and the
-   * height it clears there. The window runs over the escalator step's own tread interval, so it never reaches the
-   * bottom landing. Null outside the window, on rides up or level, and on routes that start on the treads.
+   * height the default shot clears there; in the preview shot `close` outlasts `weight`. The window runs over the escalator step's own
+   * tread interval, so it never reaches the bottom landing. Null outside the window, on rides up or level, and on routes that start on the treads.
    */
-  private escalatorCrest(trailM: number): { weight: number; clearY: number } | null {
+  private escalatorCrest(trailM: number): { weight: number; close: number; clearY: number } | null {
     const g = this.guide;
     if (!g || this.mode !== "guide") return null;
     const span = escalatorSpanAt(g.s, g.spans, ESCALATOR_SHOT.leadM);
@@ -5372,11 +5456,15 @@ export class Explorer {
     if (from < ESCALATOR_CREST.approachM || length <= 0 || top.y - foot.y < ESCALATOR_CREST.minDropM) return null;
     const run = THREE.MathUtils.clamp(Math.hypot(foot.x - top.x, foot.z - top.z) / length, 0.5, 1);
     const camera = g.s - trailM / run - from;
-    const hold = Math.min(ESCALATOR_CREST.holdM, ESCALATOR_CREST.holdShare * length);
-    const release = Math.min(ESCALATOR_CREST.releaseM, ESCALATOR_CREST.releaseShare * length);
-    const weight = THREE.MathUtils.smoothstep(camera, ESCALATOR_CREST.lead[0], ESCALATOR_CREST.lead[1])
-      * (1 - THREE.MathUtils.smoothstep(camera, hold, hold + release));
-    return weight > 0 ? { weight, clearY: top.y + ESCALATOR_CREST.clearM } : null;
+    const shot = this.previewNext ? ESCALATOR_CREST.next : ESCALATOR_CREST;
+    const hold = Math.min(shot.holdM, ESCALATOR_CREST.holdShare * length);
+    const release = Math.min(shot.releaseM, ESCALATOR_CREST.releaseShare * length);
+    // The preview shot is close from the moment the ride shot fades in, so its lens never opens on the way to the head.
+    const lead = this.previewNext ? 1 : THREE.MathUtils.smoothstep(camera, ESCALATOR_CREST.lead[0], ESCALATOR_CREST.lead[1]);
+    const weight = lead * (1 - THREE.MathUtils.smoothstep(camera, hold, hold + release));
+    const close = lead * (1 - THREE.MathUtils.smoothstep(camera, hold + release, hold + release + ESCALATOR_CREST.next.closeReleaseM));
+    if ((this.previewNext ? close : weight) <= 0) return null;
+    return { weight, close, clearY: top.y + ESCALATOR_CREST.clearM };
   }
 
   /**
@@ -5412,7 +5500,12 @@ export class Explorer {
     yaw += angleDelta(yaw, rideYaw) * ride;
     const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
     const release = 1 - ride;
-    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) : 0;
+    const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
+    const crest = crestOn && ride > 0 ? this.escalatorCrest(followBoom) : null;
+    const crestClose = crest?.close ?? 0;
+    longRide *= 1 - crestClose;
+    // The step-off lift and lens are for leaving a ride, not for boarding one.
+    const landingStart = portrait ? THREE.MathUtils.smoothstep(release, 0, 0.035) * (1 - crestClose) : 0;
     const landing = landingStart * (1 - THREE.MathUtils.smoothstep(release, 0.035, 0.38));
     // After a descent, the trailing lens is still over the moving treads as the cat crosses the landing.
     const liftFade = this.escalatorAxis.y < 0
@@ -5425,7 +5518,6 @@ export class Explorer {
     const startS = walkStart > 0 ? this.guide!.s : 0;
     const startLift = 0.30 * THREE.MathUtils.smoothstep(startS, 0, 0.65) * (1 - THREE.MathUtils.smoothstep(startS, 1.6, 2.6));
     const approachHeight = THREE.MathUtils.lerp(stairHeight, CAT_SCALE.downhillHeight, walkStart) + startLift;
-    const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const verb = this.catPose?.kind === "idle" || this.catPose?.kind === "swat" ? null : this.catPose;
     const verbWeight = verb
       ? THREE.MathUtils.smoothstep(verb.seconds, 0, 0.36) * (1 - THREE.MathUtils.smoothstep(verb.seconds, 2.45, CAT_VERB_SECONDS))
@@ -5452,17 +5544,14 @@ export class Explorer {
     const height = THREE.MathUtils.lerp(THREE.MathUtils.lerp(approachHeight + gateLift, arrivalPose.height, arrival), 1.5, longRide) + stairLift;
     const lateral = (portrait ? 0.07 : 0.11) * (1 - gateWeight);
     const shoulder = THREE.MathUtils.lerp(THREE.MathUtils.lerp(lateral, arrivalPose.shoulder, arrival), FOLLOW_CAT.shoulder, longRide);
-    // Top of a guided down ride (ESCALATOR_CREST): hold the trailing lens over the rail tops, centred on the treads and
-    // hung back over the landing, then hand back to the steady shaft shot. Zero weight leaves every term unchanged.
-    const crest = crestOn && ride > 0 ? this.escalatorCrest(boom) : null;
+    // Top of a guided down ride (ESCALATOR_CREST.next): centre the trailing lens between the handrails at its own height,
+    // then hand back to the steady shaft shot. Zero weight leaves every term unchanged.
     const crestWeight = (crest?.weight ?? 0) * ride;
-    const crestHeight = crest ? height + Math.max(0, crest.clearY - this.pos.y - height) * crestWeight : height;
-    const crestBoom = boom + THREE.MathUtils.clamp(crestHeight / Math.tan(ESCALATOR_CREST.maxDepression) - boom, 0, ESCALATOR_CREST.backM) * crestWeight;
     const crestShoulder = shoulder * (1 - crestWeight);
     const position = this.camera.position;
     const atHeading = (heading: number) => this.pos.clone().add(new THREE.Vector3(
-      Math.sin(heading) * crestBoom + Math.cos(heading) * crestShoulder, crestHeight,
-      Math.cos(heading) * crestBoom - Math.sin(heading) * crestShoulder,
+      Math.sin(heading) * boom + Math.cos(heading) * crestShoulder, height,
+      Math.cos(heading) * boom - Math.sin(heading) * crestShoulder,
     ));
     const desired = atHeading(yaw);
     // Ease into the side framing as the action takes over from manual walking.
@@ -5518,13 +5607,15 @@ export class Explorer {
     position.x = this.pos.x + back.x;
     position.z = this.pos.z + back.z;
     this.boomActual = this.sweepCatCamera(position);
+    this.catLevelHold = easeRaise(this.catLevelHold ?? 0, this.catBoomStop?.userData.gtekiCameraLevel ? 1 : 0, dt, snap || this.reducedMotion);
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
     const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
-    const rideFov = THREE.MathUtils.lerp(followFov, portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide), ride);
+    const shaftFov = portrait ? 105 : THREE.MathUtils.lerp(106, 60, longRide);
+    const rideFov = THREE.MathUtils.lerp(followFov, THREE.MathUtils.lerp(shaftFov, lens, crestClose), ride);
     // Catch up with the walking pose as the wide shaft lens releases.
     const walkingRelease = this.camera.fov > rideFov ? portraitWalk * (1 - ride) * (1 - verbWeight) : 0;
     // The boom still clears the last treads at step-off. Widen briefly until it can pull back.
@@ -5539,13 +5630,21 @@ export class Explorer {
     const side = Math.atan(tanHalfFov * this.camera.aspect * 0.16);
     const followHeading = catYaw + THREE.MathUtils.clamp(angleDelta(catYaw, yaw), -side, side) * (1 - stairWeight);
     // The crest lift centres the lens over the rails. Keep the preview's signed
-    // viewing angle locked so releasing the lift cannot pan across the shaft.
-    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5);
-    const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride + angleDelta(followHeading, yaw) * arrival;
+    // viewing angle locked so releasing the lift cannot pan across the shaft;
+    // scale it with the lens, so the cat keeps its place across the frame.
+    const crestScale = Math.tan(THREE.MathUtils.degToRad(lens) / 2) / Math.tan(THREE.MathUtils.degToRad(shaftFov) / 2);
+    const shaftHeading = yaw + THREE.MathUtils.degToRad(7.5) * THREE.MathUtils.lerp(1, crestScale, crestClose);
+    // Boarding round a corner, the lens is still swinging in behind the cat: a phone's narrow frame turns to the shaft
+    // late, so the cat stays in it.
+    const heading = followHeading + angleDelta(followHeading, shaftHeading) * ride * (portrait ? THREE.MathUtils.lerp(1, ride, crestClose) : 1) + angleDelta(followHeading, yaw) * arrival;
     // The hind paws can be closer to the lens than the cat's floor position, especially on treads.
     const heelOffset = THREE.MathUtils.lerp(0.30, 0.24, ride);
-    const feet = Math.atan2(toCat.y, Math.max(0, Math.hypot(toCat.x, toCat.z) - heelOffset));
-    const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, feet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
+    const feetFrom = (from: THREE.Vector3) => Math.atan2(from.y, Math.max(0, Math.hypot(from.x, from.z) - heelOffset));
+    const feet = feetFrom(toCat);
+    // A short boom would tip down to keep the paws in frame. At a level-view wall, aim as the full boom would:
+    // from `desired`, since `position` starts each frame where the wall last left it.
+    const trailFeet = THREE.MathUtils.lerp(feet, feetFrom(this.pos.clone().sub(desired)), this.catLevelHold);
+    const trailElevation = Math.max(-Math.PI / 4, Math.min(pitch, trailFeet + Math.atan(tanHalfFov * (portrait ? 0.62 : 0.65))));
     const stairRange = Math.hypot(toCat.x, toCat.z) + 0.35 * walkDescent;
     const followElevation = THREE.MathUtils.lerp(trailElevation, Math.atan2(toCat.y + 0.17, stairRange), stairWeight);
     const shaftElevation = THREE.MathUtils.lerp(followElevation, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(-19, -12, longRide)), ride);
@@ -5553,9 +5652,9 @@ export class Explorer {
     const dockClearance = portrait && this.mode === "guide" && this.catVerbsActive() ? Math.PI / 120 : 0;
     const stairElevation = Math.atan2(toCat.y + 0.20, Math.hypot(toCat.x, toCat.z)) + 0.14;
     const baseElevation = THREE.MathUtils.lerp(THREE.MathUtils.lerp(shaftElevation, pitch, arrival), stairElevation, closeWeight) - dockClearance;
-    // From the raised crest lens, tilt down only as far as the hind paws need.
-    const elevation = crestWeight > 0
-      ? THREE.MathUtils.lerp(baseElevation, Math.min(baseElevation, feet + Math.atan(tanHalfFov * ESCALATOR_CREST.feetNdc)), crestWeight)
+    // From the close crest lens, tilt down only as far as the hind paws need, eased in from the walking aim.
+    const elevation = crestClose > 0
+      ? THREE.MathUtils.lerp(baseElevation, THREE.MathUtils.lerp(trailElevation - dockClearance, feet + Math.atan(tanHalfFov * ESCALATOR_CREST.feetNdc), ride), crestClose)
       : baseElevation;
     const target = position.clone().addScaledVector(new THREE.Vector3(
       -Math.sin(heading) * Math.cos(elevation), Math.sin(elevation), -Math.cos(heading) * Math.cos(elevation),
@@ -6099,21 +6198,27 @@ export class Explorer {
       const context = new Ctor();
       const master = context.createGain();
       master.gain.value = this.muted ? 0 : 1;
-      let output: AudioNode = master;
-      if (this.previewNext) {
-        const ceiling = context.createWaveShaper();
-        // Limit at 4× the mix rate, with margin for the reconstruction filter.
-        ceiling.oversample = "4x";
-        ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
-        output = master.connect(ceiling);
-      }
-      output.connect(context.destination);
+      const output = this.connectAudioOutput(context, master, this.previewNext || this.station?.key === "shinjuku");
       this.audio = { context, master, output };
     } catch {
       return false;
     }
     this.startStationAudio();
     return true;
+  }
+
+  private connectAudioOutput(context: AudioContext, master: GainNode, limit: boolean): AudioNode {
+    if (!limit) {
+      master.connect(context.destination);
+      return master;
+    }
+    const ceiling = context.createWaveShaper();
+    // Limit at 4× the mix rate, with margin for the reconstruction filter.
+    ceiling.oversample = "4x";
+    ceiling.curve = Float32Array.from({ length: 129 }, (_, i) => Math.max(-0.82, Math.min(0.82, i / 64 - 1)));
+    master.connect(ceiling);
+    ceiling.connect(context.destination);
+    return ceiling;
   }
 
   private startStationAudio(): void {

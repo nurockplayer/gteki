@@ -169,6 +169,26 @@ export interface Layout {
 }
 
 // ---------------------------------------------------------------- geometry helpers
+/** Both side walls of a run, left then right, each from a to b in ~1 m pieces so each only blocks near the run's local height. */
+export function runWallPieces(r: Run): WallSeg[] {
+  const d = sub(r.b, r.a);
+  const L = len(d) || 1;
+  const nrm = { x: -d.y / L, y: d.x / L };
+  const pieces = Math.max(1, Math.ceil(L));
+  return [1, -1].flatMap((sgn) => {
+    const off = (r.width / 2 + RUN_WALL_OFFSET) * sgn;
+    return Array.from({ length: pieces }, (_, i): WallSeg => {
+      const t0 = i / pieces;
+      const t1 = (i + 1) / pieces;
+      const za = r.a.z + (r.b.z - r.a.z) * t0;
+      const zb = r.a.z + (r.b.z - r.a.z) * t1;
+      const a = { x: r.a.x + d.x * t0 + nrm.x * off, y: r.a.y + d.y * t0 + nrm.y * off };
+      const b = { x: r.a.x + d.x * t1 + nrm.x * off, y: r.a.y + d.y * t1 + nrm.y * off };
+      return { a, b, zMin: Math.min(za, zb) - 0.3, zMax: Math.max(za, zb) + 1.1, side: 1, kind: "wall", runEdgeId: r.edgeId };
+    });
+  });
+}
+
 export function pointInRing(p: XY, ring: XY[]): boolean {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -790,28 +810,10 @@ export function buildLayout(bundle: StationBundle, plan: Plan, options: { pitche
   }
 
   const runWalls: WallSeg[] = [];
-  for (const r of runs) {
-    const d = sub(r.b, r.a);
-    const L = len(d) || 1;
-    const nrm = { x: -d.y / L, y: d.x / L };
-    // ~1 m pieces so each only blocks near the run's local height
-    const pieces = Math.max(1, Math.ceil(L));
-    for (const sgn of [1, -1]) {
-      const off = (r.width / 2 + RUN_WALL_OFFSET) * sgn;
-      for (let i = 0; i < pieces; i++) {
-        const t0 = i / pieces;
-        const t1 = (i + 1) / pieces;
-        const za = r.a.z + (r.b.z - r.a.z) * t0;
-        const zb = r.a.z + (r.b.z - r.a.z) * t1;
-        const a = { x: r.a.x + d.x * t0 + nrm.x * off, y: r.a.y + d.y * t0 + nrm.y * off };
-        const b = { x: r.a.x + d.x * t1 + nrm.x * off, y: r.a.y + d.y * t1 + nrm.y * off };
-        const zMin = Math.min(za, zb) - 0.3;
-        const zMax = Math.max(za, zb) + 1.1;
-        // open where another verified link's walker body (feet .. +1.7 m) would intersect this piece
-        if ([0.1, 0.5, 0.9].some((f) => clearAt(lerp(a, b, f), zMin - 1.7, zMax, r.edgeId))) continue;
-        runWalls.push({ a, b, zMin, zMax, side: 1, kind: "wall", runEdgeId: r.edgeId });
-      }
-    }
+  for (const r of runs) for (const w of runWallPieces(r)) {
+    // open where another verified link's walker body (feet .. +1.7 m) would intersect this piece
+    if ([0.1, 0.5, 0.9].some((f) => clearAt(lerp(w.a, w.b, f), w.zMin - 1.7, w.zMax, r.edgeId))) continue;
+    runWalls.push(w);
   }
 
   // Strips extend 0.5 m past their ends to fill corners, except into a run mouth (the extension
@@ -963,11 +965,57 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     };
   });
 
+  // Floor heights where a passage runs through a wall piece; none when it passes by.
+  const floorsThrough = (p: XY, q: XY, s: Passage): number[] => {
+    const d = sub(s.b, s.a), l2 = d.x * d.x + d.y * d.y || 1;
+    const zs: number[] = [];
+    for (const f of [0, 0.5, 1]) {
+      const v = lerp(p, q, f);
+      const t = Math.max(0, Math.min(1, ((v.x - s.a.x) * d.x + (v.y - s.a.y) * d.y) / l2));
+      if (len(sub(v, lerp(s.a, s.b, t))) < 0.65) zs.push(s.a.z + (s.b.z - s.a.z) * t);
+    }
+    if (zs.length && len(d) < 1e-8) zs.push(s.b.z); // elevator travel is a vertical opening
+    return zs;
+  };
+  const pieceKey = (p: XY) => `${p.x},${p.y}`;
+  // One opening in a landing's enclosure has one lintel, however many passages and wall pieces meet in it (#2378).
+  // A flat link opens the wall to its full height. Where it reaches only part of an opening, the flights set the
+  // lintel instead: the head height over the highest tread there, across the whole width. A lintel that a shaft's
+  // volume would cut into pieces is left out, below, and its opening is full height too.
+  type Lintel = { z: number };
+  const lintelOf = new Map<WallSeg, Lintel>();
+  const landingLintels = (rings: XY[][], z: number) => {
+    const lintels = new Map<string, Lintel>();
+    for (const ring of rings) {
+      const pieces = ring.flatMap((a, i) => {
+        const b = ring[(i + 1) % ring.length]!, count = Math.max(1, Math.ceil(len(sub(b, a)) / WALL_PIECE));
+        if (len(sub(b, a)) <= 0.01) return [];
+        return Array.from({ length: count }, (_, k) => {
+          const p = lerp(a, b, k / count), q = lerp(a, b, (k + 1) / count);
+          const through = passages.map((s) => ({ s, floors: floorsThrough(p, q, s) }))
+            .filter(({ floors }) => floors.length && Math.min(...floors) - 0.6 < z + 1 && Math.max(...floors) + 2.45 > z + 1);
+          return { key: pieceKey(p), flat: through.some(({ s }) => Math.abs(s.a.z - s.b.z) < 0.05), top: Math.max(...through.map(({ floors }) => Math.max(...floors) + 2.45)) };
+        });
+      });
+      const start = pieces.findIndex((piece) => piece.top === -Infinity) + 1;
+      let opening: typeof pieces = [];
+      for (const piece of [...pieces.slice(start), ...pieces.slice(0, start)]) {
+        if (piece.top !== -Infinity) { opening.push(piece); continue; }
+        if (opening.some((o) => !o.flat)) {
+          const lintel = { z: Math.max(...opening.map((o) => o.top)) };
+          for (const o of opening) lintels.set(o.key, lintel);
+        }
+        opening = [];
+      }
+    }
+    return lintels;
+  };
+
   // Split only new walls; preserve all existing source wall/railing openings. Each kept piece
   // has the same conservative z band in collision and the rendered trapezoid fits inside it.
   // A passage inside the same shaft, parallel to a face, is part of the enclosed
   // volume and must not open a doorway through its own wall.
-  const addWall = (lv: LevelLayout, a: XY, b: XY, bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap: (p: XY) => number = () => streetUnderside, inside?: (p: XY) => boolean, surface = bottom) => {
+  const addWall = (lv: LevelLayout, a: XY, b: XY, bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap: (p: XY) => number = () => streetUnderside, inside?: (p: XY) => boolean, surface = bottom, lintels?: Map<string, Lintel>) => {
     const count = Math.max(1, Math.ceil(len(sub(b, a)) / WALL_PIECE));
     const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
     const wallMinZ = Math.min(bottom(a), bottom(b)), wallMaxZ = Math.min(Math.max(cap(a), cap(b)), Math.max(top(a), top(b)));
@@ -1010,16 +1058,10 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
             const vertical = stableHypot(s.b.x - s.a.x, s.b.y - s.a.y) < 1e-6;
             if (!(vertical || Math.abs(sa) < 1e-6 || Math.abs(sb) < 1e-6 || (sa < 0) !== (sb < 0))) continue;
           }
-          const d = sub(s.b, s.a), l2 = d.x * d.x + d.y * d.y || 1;
-          const zs: number[] = [];
-          for (const f of [0, 0.5, 1]) {
-            const v = lerp(p, q, f);
-            const t = Math.max(0, Math.min(1, ((v.x - s.a.x) * d.x + (v.y - s.a.y) * d.y) / l2));
-            if (len(sub(v, lerp(s.a, s.b, t))) < 0.65) zs.push(s.a.z + (s.b.z - s.a.z) * t);
-          }
+          const zs = floorsThrough(p, q, s);
           if (!zs.length) continue;
-          if (len(d) < 1e-8) zs.push(s.b.z); // elevator travel is a vertical opening
-          const lo = Math.min(...zs) - 0.6, hi = Math.max(...zs) + s.clearance;
+          const lintel = lintels?.get(pieceKey(p))?.z;
+          const lo = Math.min(...zs) - 0.6, hi = lintel !== undefined && Math.max(...zs) + 2.45 <= lintel ? lintel : Math.max(...zs) + s.clearance;
           bands = bands.flatMap(([a, b]): [number, number][] => b <= lo || a >= hi ? [[a, b]] : [[a, Math.min(b, lo)], [Math.max(a, hi), b]].filter(([x, y]) => y! - x! > 0.015) as [number, number][]);
         }
         return bands;
@@ -1054,12 +1096,14 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         }
         const wall: WallSeg = { a: p, b: q, zMin: lo, zMax: hi, side: 1, kind: "wall", finish, profile, surfaceBase: { a: surfaceA - offset, b: surfaceB - offset } };
         lv.walls.push(wall);
+        const lintel = lintels?.get(pieceKey(p));
+        if (lintel && lo === lintel.z) lintelOf.set(wall, lintel);
         // Preserve the original sequential overlap behavior for later pieces.
         if (skipExisting) existing.push(wall);
       }
     }
   };
-  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom, hallFace?: (a: XY, b: XY) => boolean) => {
+  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom, hallFace?: (a: XY, b: XY) => boolean, lintels?: Map<string, Lintel>) => {
     for (const ring of rings) for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
       if (len(sub(b, a)) <= 0.01) continue;
@@ -1067,7 +1111,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         addWall(lv, a, b, (p) => Math.min(bottom(p), lv.z - 0.2), (p) => Math.max(top(p), lv.ceilingZ),
           finish, skipExisting, cap, inside, () => lv.z);
       } else {
-        addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface);
+        addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface, lintels);
       }
     }
   };
@@ -1089,7 +1133,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     const envelope = union([...layout.pads, ...layout.linkStrips].filter((p) => Math.abs(p.z - z) < 0.1).map((p) => p.rings));
     for (const [i, rings] of envelope.entries()) {
       addRoof({ spaceId: `landing-roof:${z}:${i}`, floorId: lv.floorId, kind: "landing", rings, z: roofZ, fare: null, category: "ceiling" });
-      enclose(lv, rings, () => z - 0.18, () => roofZ, "shaft");
+      enclose(lv, rings, () => z - 0.18, () => roofZ, "shaft", false, undefined, undefined, undefined, undefined, landingLintels(rings, z));
     }
   }
 
@@ -1494,7 +1538,12 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         .map((poly, i) => ({ ...s, spaceId: `${s.spaceId}:shaft${vi}-${i}`, rings: xyRings(poly) })));
     }
     lv.ceilings = ceilings;
-    lv.walls = stackedColumns.length ? lv.walls.flatMap((w) => cutFlights(cutStacked(w), wallShaft.get(w))) : cutWallsByVoids(lv.walls, shaftVoids);
+    if (stackedColumns.length) {
+      const cut = lv.walls.map((w) => ({ lintel: lintelOf.get(w), w, parts: cutFlights(cutStacked(w), wallShaft.get(w)) }));
+      const broken = new Set(cut.flatMap(({ lintel, w, parts }) => lintel && (parts.length !== 1 || parts[0]!.zMin !== w.zMin || parts[0]!.zMax !== w.zMax
+        || len(sub(parts[0]!.a, w.a)) > 1e-6 || len(sub(parts[0]!.b, w.b)) > 1e-6) ? [lintel] : []));
+      lv.walls = cut.flatMap(({ lintel, parts }) => lintel && broken.has(lintel) ? [] : parts);
+    } else lv.walls = cutWallsByVoids(lv.walls, shaftVoids);
   }
   trimInteriorRoofs(layout);
 
@@ -1761,6 +1810,13 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   }
 }
 
+/** The wall that bounds a fascia polygon. The layout bake leaves it out and calls this again on read. */
+export function fasciaWall({ rings, axis, offset }: NonNullable<Layout["shaftFascias"][number]["polygon"]>): WallSeg {
+  const points = rings.flat(), xs = points.map((p) => p.x), ys = points.map((p) => p.y);
+  const at = (x: number): XY => ({ x: axis.x * x - axis.y * offset, y: axis.y * x + axis.x * offset });
+  return { a: at(Math.min(...xs)), b: at(Math.max(...xs)), zMin: Math.min(...ys), zMax: Math.max(...ys), side: 1, kind: "wall" };
+}
+
 /** Union vertical finish panels in their own plane, retaining openings and
  * affine top/bottom edges. Physical wall lists never enter the result. */
 function compactShaftFascias(fascias: Layout["shaftFascias"], covered: WallSeg[] = []): Layout["shaftFascias"] {
@@ -1828,9 +1884,8 @@ function compactShaftFascias(fascias: Layout["shaftFascias"], covered: WallSeg[]
       const bottom = Math.min(...points.map((p) => p[1]!)), top = Math.max(...points.map((p) => p[1]!));
       const area = polygon.reduce((sum, ring) => sum + ring.slice(1).reduce((a, p, i) => a + ring[i]![0]! * p[1]! - p[0]! * ring[i]![1]!, 0), 0);
       if (max - min < 1e-6 || top - bottom < 1e-6 || Math.abs(area) < 1e-10) continue;
-      const at = (x: number): XY => ({ x: plane.u.x * x - plane.u.y * plane.offset, y: plane.u.y * x + plane.u.x * plane.offset });
-      out.push({ floorId: plane.floorId, wall: { a: at(min), b: at(max), zMin: bottom, zMax: top, side: 1, kind: "wall" },
-        polygon: { rings: polygon.map((r) => r.map(([x, y]) => ({ x: x!, y: y! }))), axis: plane.u, offset: plane.offset } });
+      const panel = { rings: polygon.map((r) => r.map(([x, y]) => ({ x: x!, y: y! }))), axis: plane.u, offset: plane.offset };
+      out.push({ floorId: plane.floorId, wall: fasciaWall(panel), polygon: panel });
     }
   }
   return out;

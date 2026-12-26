@@ -9,6 +9,8 @@ export { sunshinePoint };
 export const sunshineGrade = 31.6;
 // Use the hall side of the lift, at the same setback as its return arrival.
 export const observatoryLanding = { x: 602, z: 22, walkZ: 19.4 };
+/** The far end of the passage and the lift hall, inside their walls. */
+export const observatoryHall = { left: 598.9, right: 605.1, front: 15.1, back: 22.84 };
 
 const alpaB1 = "depato-sunshine-city-alpa-B1";
 const towerB1 = "depato-sunshine-city-60-B1";
@@ -209,6 +211,11 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
           for (const [side, from] of outline.entries()) solid(from, outline[(side + 1) % 4]!);
         }
       }
+      if (i === normals.length - 1 && start !== a) {
+        // The far case meets the end wall. Close its open side, short of the wall's plane.
+        const side = end.clone().add(start.clone().sub(end).setLength(0.08));
+        bar(side, new THREE.Vector2(side.x, side.y - 0.64), 1.35, 2.7, 0.16, 0x856752);
+      }
     }
     const ribs = Math.ceil(path[i]!.distanceTo(path[i + 1]!) / 1.8);
     for (let j = 0; j < ribs; j++) {
@@ -216,8 +223,9 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
       bar(a.clone().lerp(d, t), b.clone().lerp(c, t), ceiling - 0.045, 0.085, 0.10, 0xe2cdac);
     }
   }
-  const hallA = new THREE.Vector2(liftX - 3.1, liftZ - 4.45), hallB = new THREE.Vector2(liftX + 3.1, liftZ - 4.45);
-  const hallC = new THREE.Vector2(liftX + 3.1, liftZ + 0.84), hallD = new THREE.Vector2(liftX - 3.1, liftZ + 0.84);
+  const { left, right, back } = observatoryHall;
+  const hallA = new THREE.Vector2(left, liftZ - 4.45), hallB = new THREE.Vector2(right, liftZ - 4.45);
+  const hallC = new THREE.Vector2(right, back), hallD = new THREE.Vector2(left, back);
   floorParts.push(slab(hallA, hallB, hallC, hallD, 0.021));
   // Close the straight-ahead sightline from the arcade. The hall opens to the side of this return.
   const arcadeEndA = sides[0]!.at(-1)!, arcadeEndB = sides[1]!.at(-1)!;
@@ -247,11 +255,28 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   fascia(0, 1.105, 0.39, 1.84, 2.15, 0.10, 0x25292a);
   fascia(0, 2.59, 0.44, 0.58, 0.205, 0.12, 0x282724);
   fascia(-1.09, 1.22, 0.24, 0.14, 0.27, 0.07, 0x5c5650);
+  // The door sits in a wall that runs from its frame to the hall's sides and up into the beam.
+  const doorWalls: T.BufferGeometry[] = [];
+  for (const [from, to] of [[left, liftX - 1.2], [liftX + 1.2, right]] as const) {
+    const a = new THREE.Vector2(from, liftZ + 0.5), b = new THREE.Vector2(to, liftZ + 0.5);
+    const wall = quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling));
+    doorWalls.push(wall);
+    paint.push(colors(wall.clone(), 0xe2d1b8));
+    bar(a, b, 0.10, 0.20, 0.10, 0x766458);
+  }
+  // The way out to the tower concourse, behind the last display, stays open under a lintel.
+  bar(new THREE.Vector2(right, liftZ - 1.05), new THREE.Vector2(right, liftZ + 0.58), 2.49, 0.58, 0.16, 0xe2d1b8);
+  bar(new THREE.Vector2(right, liftZ + 0.42), new THREE.Vector2(right, liftZ + 0.58), 1.1, 2.2, 0.16, 0xe2d1b8);
+  const jamb = [[-0.08, 0.42], [0.08, 0.42], [0.08, 0.58]].map(([x, z]) => new THREE.Vector2(right + x!, liftZ + z!));
+  for (const [i, b] of jamb.slice(1).entries()) {
+    const a = jamb[i]!;
+    walls.push(quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling)));
+  }
   // The front stands ahead of the tower's own lift wall, so it stops the walker and the camera like the passage walls.
   const frontWall = [[-1.26, 0.80], [-1.26, 0.26], [1.26, 0.26], [1.26, 0.80]].map(([x, z]) => new THREE.Vector2(liftX + x!, liftZ + z!));
   for (const [i, b] of frontWall.slice(1).entries()) {
     const a = frontWall[i]!;
-    walls.push(quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling)));
+    doorWalls.push(quad(vertex(a, 0), vertex(b, 0), vertex(b, ceiling), vertex(a, ceiling)));
   }
   // The plate's housing brings it ahead of the light strip, which would cut its lettering from below.
   fascia(-1.09, 2.55, 0.35, 1.15, 1.15 / 4, 0.19, 0x3e4541);
@@ -340,6 +365,11 @@ export function buildObservatoryArcade(ctx: SceneContext, plan: ArcadePlan, base
   const collision = batch(walls, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   collision.visible = false;
   colliders.push(collision);
+  const front = batch(doorWalls, collision.material);
+  front.visible = false;
+  // A follow camera pushed in here keeps its open-hall tilt (explorer.ts).
+  front.userData.gtekiCameraLevel = true;
+  colliders.push(front);
   const roofCollision = batch(roofs, collision.material);
   roofCollision.visible = false;
   batch(paint, opaque);

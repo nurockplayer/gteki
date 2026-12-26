@@ -52,6 +52,7 @@ All Tokyo portal rows below concern the 西口地下 / 西口地上 (West Exit p
 | CH-SJ-17 | 新宿駅西南口地区開発計画 (JR East and Keio; south block/north block, national-road deck) | South block works FY2023-FY2028; north block and national-road deck after the south block, to 2040s. A search summary also mentions an extended 西南口地下駅広場 (not read in an opened document). | Ward reference sheet (date not stated in the extracted text). | announced / in progress | UNK | DR-CH-18 | P |
 | CH-SJ-18 | 東西自由通路 (inside JR 新宿駅) | Opened 2020-07-19 (before window); all works complete 2024-03-08 (inside window). About 100 m x 25 m. | 2024-03-08. | completed | UNK | DR-CH-19 | P |
 | CH-SJ-19 | 西口駅前広場 design principles | Principles adopted: "greener, brighter, people-centred" plaza; illustration for the 2040s. No dates for underground or passage works. Land readjustment project period 2021-FY2046 (note in DR-CH-18). | 2026-09-04 (principles); FY2046 (project end). | announced (beyond 2030) | UNK | DR-CH-12, DR-CH-18 | P |
+| CH-SJ-20 | 西口地下 passage between the Marunouchi Line side and the JR side | A stretch of the B1 passage closes, with the stair drawn inside it. A new temporary passage opens instead, with steps and a wheelchair slope where it joins the existing floor (up to 70 cm). The notice addresses Marunouchi and Oedo (新宿西口駅) users. | 2026-12-19 first train. | announced (completion not confirmed on 2026-12-25 JST); end date not stated | UNK | DR-CH-34 | P |
 
 ## 3. Findings notes (facts only)
 
@@ -101,6 +102,7 @@ Common to all rows: checked 2026-10-22. Where the terms are "UNKNOWN" the terms 
 | DR-CH-31 | ヨドバシカメラ マルチメディア池袋 開業 (news) | Impress Netshop and Kyodo-based reports | https://netshop.impress.co.jp/n/2026/06/23/16284 | 2026-06-23 | UNKNOWN | UNKNOWN | UNKNOWN | DISCOVERED (search summary only) | FACTS_ONLY_REFERENCE | Secondary; opening 2026-06-30. |
 | DR-CH-32 | 池袋駅周辺のまちづくりの動向 (資料4) | Toshima City | https://www.city.toshima.lg.jp/documents/56546/20260819114511.pdf | status "2026年3月時点"; file modified 2026-08-19 | UNKNOWN | UNKNOWN | UNKNOWN | FILE_INSPECTED (map text only; image text not extracted) | FACTS_ONLY_REFERENCE | 東口駅前広場再編 [構想] 2040s; 北デッキ [構想] 2040s. |
 | DR-CH-33 | 東武東上線 池袋駅 re-development articles | Trafficnews | https://trafficnews.jp/post/549302 (2025-05-22); https://trafficnews.jp/post/673456 (2026-05, search summary only) | as stated | UNKNOWN | UNKNOWN | UNKNOWN | PAGE_READ (549302); DISCOVERED (673456) | FACTS_ONLY_REFERENCE | Secondary; Tobu FY2024 results material of 2025-05-19 was not opened. |
+| DR-CH-34 | 西口地下 ご利用通路変更のお知らせ | Tokyo Metropolitan Government and Odakyu | https://www.shinjuku-kojiinfo.metro.tokyo.lg.jp/PDF/SNP12.pdf | effective 2026-12-19; PDF modified 2026-11-09; read 2026-12-25 14:53 JST | UNKNOWN | UNKNOWN | UNKNOWN | PAGE_READ | FACTS_ONLY_REFERENCE | Odakyu posted its own notice on 2026-12-04 without an end date: https://www.odakyu.jp/support/sqhj7l0000000pbi-att/shinjuku-route-changes261204.pdf |
 
 ## 5. What this does not establish
 

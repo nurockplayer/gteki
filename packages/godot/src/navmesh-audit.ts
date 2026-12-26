@@ -336,6 +336,11 @@ async function main() {
     const b = link ? (step.reversed ? link.connection.startPosition : link.connection.endPosition) : snap(step.toNodeId);
     const pathDiagnostics = { straightLimit:false };
     let path = a && b ? queryPathWithLinks(nav,query,a,b,pathDiagnostics,walking) : null;
+    // Detour's polygon search can take the longer side of a wall in one direction only (#2410): both ways use the shorter line.
+    if (station === "shinjuku" && path && step.mode === "walk") {
+      const back = queryPathWithLinks(nav,query,b!,a!,{ straightLimit:false },walking);
+      if (back && length(back.map((p) => p.point)) < length(path.map((p) => p.point)) - 0.05) path = back.reverse();
+    }
     let pathRejection: Entry["pathRejection"] = null;
     // Vertical steps were resolved by their own attached link above. Walking never borrows another link.
     if (path?.some(p=>p.link)) { pathRejection="unexpected_link"; path=null; }
@@ -660,6 +665,9 @@ async function main() {
           // Centre the guide's continuous rise on the tall riser between the two tread samples.
           const z = (a.z + b.z) / 2;
           const at = (t: number) => ({ ...a, x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z });
+          // A straight run of ramp also ends more than 0.2 m apart, but there the floor already follows the line. On a riser
+          // the middle lies on one tread or the other, more than 0.1 m from the mean height.
+          if (Math.abs(floorAt(at(0.5)) - z) <= 0.1) continue;
           let from = 0, to = 1;
           for (let j = 0; j < 8; j++) {
             const mid = (from + to) / 2;

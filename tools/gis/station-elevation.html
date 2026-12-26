@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>車站高程配準 · GTEki</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#173744;background:#f2f5f5;font:15px/1.58 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1250px;margin:auto;padding:26px 28px 50px}header,article,section,aside,details{border:1px solid #d5e0e1;background:white;border-radius:14px;padding:20px}
+header,.row,nav,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{background:#123444;color:white;padding:25px 28px}header small{color:#9ce8d4;letter-spacing:.13em}h1,h2,h3,p{margin:0}h1{font-size:29px;line-height:1.45;margin:4px 0}
+h2{font-size:19px}h3{font-size:15px}small,.muted{color:#526e77;font-size:13px}header p{font-size:14px;color:#d6e6eb}
+a{color:#075f5b}nav a{padding:8px 12px;color:#f1ffff;text-decoration:none;border:1px solid #a4c6cf;border-radius:8px}nav a:first-child{background:#a0ecd5;color:#123e42;border-color:transparent}
+.metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:15px 0}article{padding:14px 18px}article b{display:block;font-size:27px;line-height:1.24}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}section,aside,article{min-width:0}
+.bar{justify-content:flex-start;margin:13px 0 8px;gap:8px}input,select,button{min-width:0;color:inherit;background:white;border:1px solid #b9cccf;border-radius:8px;font:inherit;padding:9px 11px}
+input{flex:1;width:100%;min-width:115px}select,button,summary{cursor:pointer}button:hover{background:#f1f8f6}button:focus-visible,a:focus-visible{outline:3px solid #4092a5}
+#list{max-height:485px;overflow:auto;margin-top:10px;padding:2px}button{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:3px 6px;text-align:left;width:100%;margin-bottom:7px;padding:11px 12px}
+button[aria-pressed=true]{background:#edf9f4;border-color:#188671;box-shadow:inset 4px 0 #188671}
+.chip{padding:3px 8px;border-radius:7px;font-size:13px;font-weight:650;background:#e3f5ee;color:#146753}
+.unresolved,.insufficient,.ambiguous,.missing{background:#fff1d5;color:#865006}.conflict{background:#fce6e4;color:#9e3630}.model,.relative{background:#e9eefb;color:#314e85}
+#list small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}code,.wrap,.control,.detail{overflow-wrap:anywhere}code{font-size:12px}
+.detail{background:#f5f8f9;padding:14px;border-radius:10px;margin-top:11px}.detail strong{font-size:19px}.detail p,.control{font-size:14px}
+.control{margin-top:11px;padding-top:10px;border-top:1px solid #dce5e5}.control summary{font-weight:600}
+.notice{margin-top:12px;background:#fff5de;padding:12px;border-radius:9px;color:#72470e}.ruler{height:6px;background:#dbede9;position:relative;border-radius:6px;margin:9px 0}
+.ruler span{display:block;position:absolute;min-width:3px;height:100%;background:#187a6b;border-radius:5px}
+details{margin-top:16px}summary{font-weight:650}#meta{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;margin-bottom:0}aside .row{gap:6px}
+@media(max-width:820px){main{padding:14px 12px 30px}.split{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(2,1fr);gap:8px}article{padding:11px}section,aside,header{padding:15px}h1{font-size:24px}#list{max-height:266px}.bar select{flex:auto}nav{gap:7px}nav a{font-size:14px;padding:7px 10px}}
+</style>
+<main>
+<header><div><small>GTEki　/　VERTICAL SURVEY</small><h1 id="title"></h1><p>本機查核用 · 未核實 · 不作導航或通行依據</p></div>
+<nav><a href="targets.csv" download>下載空白量測表</a><a id="export" download="elevation.json">匯出 JSON</a></nav></header>
+<div class="metrics" id="metrics"></div>
+<section><div class="row"><h2>基準與控制點</h2><small id="datum"></small></div><div id="fits"></div></section>
+<div class="split">
+<section><div class="row"><h2>跨層連接</h2><small id="count" role="status"></small></div>
+<div class="bar"><input id="query" type="search" placeholder="搜尋連接、落點或樓層" aria-label="搜尋連接、落點或樓層">
+<select aria-label="設施" id="mode"><option value="">全部設施</option></select><select aria-label="配準狀態" id="basis"><option value="">全部狀態</option></select></div>
+<div id="list"></div></section><aside id="panel" aria-live="polite"></aside></div>
+<details><summary>來源、授權與資料版本</summary><pre id="meta"></pre></details>
+</main>
+<script>
+const r=/*REPORT*/null;
+// A file: URL can navigate to the JSON despite the download attribute.
+document.getElementById('export').href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)+'\n'],{type:'application/json'}));
+const $=id=>document.getElementById(id), add=(parent,tag,text='',cls='')=>{
+  const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
+};
+const names={stairs:'樓梯',elevator:'電梯',escalator:'電扶梯',existing:'原有高程',survey:'量測',registered:'配準',relative:'相對高差',model:'模型候選',
+  missing:'待量測',ambiguous:'多層重疊',unresolved:'待查',conflict:'矛盾',aligned:'已對準',insufficient:'控制點不足'};
+const why={'missing-height':'缺少可比高程','different-datums':'缺少共同基準','stacked':'同一位置有多個可站立高度','observations':'量測或控制點互相矛盾',
+  'floor-order':'高差方向與樓層順序相反','unknown-order':'無法核實同一營運方的樓層順序','uncertain-sign':'誤差範圍包含零','incompatible-rises':'不同基準得出的高差不一致'};
+const m=(v,sign=false)=>v==null?'—':(sign&&v>0?'+':'')+v.toLocaleString('zh-TW',{maximumFractionDigits:4})+' m';
+const err=v=>v==null?'':' ± '+m(v);
+const chip=(p,key)=>add(p,'span',names[key], 'chip '+key);
+const ids=new Map(r.landings.map(p=>[p.id,p])), s=r.summary;
+$('title').textContent=r.station.id+'　高程配準';
+for(const [label,v] of [['跨層連接',s.connections],['候選高差',s.candidates],['尚待查核',s.unresolved+s.conflicts],['不重複落點',s.landings]]){
+  const a=add($('metrics'),'article');add(a,'small',label);add(a,'b',v);
+}
+$('datum').textContent=r.datum+' · '+s.observations+' 筆讀值 · 原有高差 '+s.existing+' 段';
+if(!r.alignments.length) add($('fits'),'p',s.observations?'量測使用絕對基準，無須換算本地零點。':'尚無量測讀值。可下載量測表，保留落點識別碼和原始座標，填妥後重新配準。','muted');
+for(const f of r.alignments){
+  const box=add($('fits'),'div','','control'), bar=add(box,'div','','row');
+  add(bar,'b',f.datum+' · '+f.controls.length+' 個控制點');chip(bar,f.status);
+  if(f.fit) add(box,'p','絕對高程 ＝ 本地讀值 加上 '+m(f.offsetM,true)+err(f.errorM));
+  else add(box,'p',f.status==='insufficient'?'至少需要兩個不同落點的對照。共用同一零點的兩端仍可比較高差。':'讀值無法同時符合。保留原始資料，不套用偏移。','muted');
+  if(!f.controls.length)continue;
+  const lo=Math.min(...f.controls.map(c=>c.offset.low)),hi=Math.max(...f.controls.map(c=>c.offset.high));
+  for(const c of f.controls){
+    add(box,'p',c.id+'　允許偏移 '+m(c.offset.low)+' 至 '+m(c.offset.high)+(c.residualM==null?'':'　殘差 '+m(c.residualM,true)));
+    const line=add(box,'div','','ruler');const mark=add(line,'span');
+    mark.style.left=100*(c.offset.low-lo)/(hi-lo||1)+'%';mark.style.width=100*(c.offset.high-c.offset.low)/(hi-lo||1)+'%';
+  }
+}
+for(const key of ['mode','basis']) for(const v of new Set(r.connections.map(e=>e[key]))) $(key).add(new Option(names[v],v));
+function show(e){
+  const box=$('panel');box.replaceChildren();
+  if(!e){add(box,'p','沒有符合條件的連接。','muted');return}
+  const bar=add(box,'div','','row');
+  add(bar,'h2',names[e.mode]+' · '+(e.closed?'已封閉':e.direction==='both'?'雙向':'單向'));chip(bar,e.basis);
+  add(box,'code',e.id);
+  add(box,'h3','起點 → 終點　'+m(e.basis==='existing'?e.riseM:e.candidateRiseM,true)+err(e.errorM));
+  if(why[e.reason])add(box,'p',why[e.reason],'notice');
+  if(e.riseM!=null && e.basis!=='existing') add(box,'p','原圖高差 '+m(e.riseM,true)+' 僅留作比對','muted');
+  if(e.basis==='model')add(box,'p','模型面只能提供候選，誤差未定。','muted');
+  for(const [label,id] of [['起點',e.from],['終點',e.to]]){
+    const p=ids.get(id), d=add(box,'div','','detail'), row=add(d,'div','','row');
+    add(row,'b',label+' · '+p.floorId);chip(row,p.status);
+    add(d,'code',id);
+    add(d,'p','東 '+m(p.x)+'　北 '+m(p.y),'muted');
+    add(d,'strong',p.heightM==null?'絕對高程未定':m(p.heightM)+err(p.errorM));
+    if(p.z!=null)add(d,'p','原圖 z = '+m(p.z)+(p.sourceHeightM==null?'（未用作基準）':''));
+    if(p.model){
+      const t=p.model;
+      add(d,'p',t.status==='outside'?'模型範圍外 · 距地板投影 '+m(t.coverageGapM):t.supported===true?'模型支撐通過':t.supported===false?'模型未提供同高支撐':'地板投影距離 '+m(t.coverageGapM));
+      if(t.heightsM.length)add(d,'p','模型可站立面 '+t.heightsM.map(x=>m(x)).join('、'),'muted');
+    }
+    for(const a of p.observations){
+      const n=add(d,'div','','control');add(n,'b',a.datum+'　'+m(a.heightM)+err(a.errorM));
+      add(n,'p',a.source+' · '+a.license+' · '+a.measuredAt,'muted');
+    }
+  }
+}
+function filter(){
+  const q=$('query').value.trim().toLowerCase();
+  const results=r.connections.filter(e=>(!$('mode').value||$('mode').value===e.mode)&&(!$('basis').value||$('basis').value===e.basis)&&
+    [e.id,e.from,e.to,ids.get(e.from).floorId,ids.get(e.to).floorId].some(v=>v.toLowerCase().includes(q)));
+  $('count').textContent=results.length+' / '+s.connections+' 段';const list=$('list');list.replaceChildren();
+  for(const e of results){
+    const b=add(list,'button');
+    add(b,'b',names[e.mode]+'　'+ids.get(e.from).floorId+' → '+ids.get(e.to).floorId,'wrap');chip(b,e.basis);
+    add(b,'small',e.id);add(b,'small',e.closed?'已封閉':m(e.basis==='existing'?e.riseM:e.candidateRiseM,true));
+    b.onclick=()=>{for(const a of list.children)a.setAttribute('aria-pressed',String(a===b));show(e)};
+  }
+  list.scrollTop=0;
+  if(results.length) list.firstChild.click();else show(null);
+}
+$('meta').textContent=JSON.stringify({station:r.station,model:r.model,surveySha256:r.surveySha256,navigation_use:r.navigation_use},null,2);
+$('query').oninput=$('mode').onchange=$('basis').onchange=filter;filter();
+</script></html>

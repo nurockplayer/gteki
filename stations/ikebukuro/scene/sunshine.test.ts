@@ -5,8 +5,18 @@ import { parseStationFiles } from "@gteki/schema";
 import { createRouter, routePolyline } from "../../../packages/navigation/src/index.ts";
 import { createSearchIndex } from "../../../packages/search/src/index.ts";
 import { previewBundle } from "../gteki/scene.ts";
+import { enuToRenderer } from "../../../packages/geo/src/index.ts";
+import { buildDepatoInterior } from "./depato/interior.ts";
 import { buildObservatoryArcade, observatoryArcadePlan, observatoryLanding } from "./sunshine-observatory-arcade.ts";
-import { STREET_FRONTAGE } from "./sunshine.ts";
+import { STREET_FRONTAGE, sunshineLayouts } from "./sunshine.ts";
+
+/** Only canvas painting is stubbed. The geometry, collision meshes and rays are real. */
+const stubPainting = () => {
+  const gradient = () => ({ addColorStop() {} });
+  const paint = new Proxy({ createLinearGradient: gradient, measureText: (text: string) => ({ width: text.length * 20 }) },
+    { get: (target, key) => Reflect.get(target, key) ?? (() => undefined), set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => paint }) });
+};
 
 it("routes both Fountain Plaza names from East Exit 35 to the Alpa B1 audience floor in next preview only", async () => {
   const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../gteki/${file}.json`, import.meta.url), "utf8"));
@@ -59,10 +69,7 @@ it("shutters the 60-dori shop bays and names none of them", () => {
 });
 
 it("stops the follow camera at the observatory lift front when the visitor turns to look back out", () => {
-  // Only canvas painting is stubbed. The arcade's collision meshes and the rays are real.
-  vi.stubGlobal("document", { createElement: () => ({
-    getContext: () => new Proxy({ createLinearGradient: () => ({ addColorStop() {} }) }, { get: (target, key) => Reflect.get(target, key) ?? (() => undefined) }),
-  }) });
+  stubPainting();
   try {
     const { x, z, walkZ } = observatoryLanding, floor = 27.1;
     const arcade = buildObservatoryArcade({ THREE, quality: "high" } as never, observatoryArcadePlan(), floor);
@@ -74,6 +81,98 @@ it("stops the follow camera at the observatory lift front when the visitor turns
       const stop = back.intersectObjects([...arcade.colliders, ...arcade.cameraBlockers], false)[0]?.distance ?? Infinity;
       expect(stop).toBeLessThan(drawn);
       expect(stop).toBeGreaterThan(z - walkZ); // The floor up to the lift stays clear.
+    }
+    arcade.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("keeps the tower's escalator and counters off the visitor's side of the passage", async () => {
+  stubPainting();
+  try {
+    const read = (file: string): unknown => JSON.parse(readFileSync(new URL(`../gteki/${file}.json`, import.meta.url), "utf8"));
+    const parsed = parseStationFiles(read("station"), read("graph"), read("pois"));
+    if (!parsed.ok) throw new Error("Ikebukuro bundle failed to parse");
+    const ctx = { THREE, bundle: await previewBundle(parsed.bundle), enuToRenderer, quality: "high", previewNext: true } as never;
+    const plan = observatoryArcadePlan(), floor = 27.1;
+    const arcade = buildObservatoryArcade(ctx, plan, floor);
+    const tower = buildDepatoInterior(ctx, sunshineLayouts()[0]!, undefined, undefined, undefined, plan.towerOpening);
+    tower.setAvatar({ x: observatoryLanding.x, y: floor, z: observatoryLanding.walkZ });
+    tower.update(new THREE.PerspectiveCamera());
+    tower.root.updateMatrixWorld(true);
+
+    // The passage's own floor outlines the visitor's side. The last case on the north wall is 0.57 m deep.
+    const ground = arcade.walkable[0]!.geometry.getAttribute("position");
+    const areas = Array.from({ length: ground.count / 3 }, (_, i) =>
+      [0, 1, 2].map(j => [ground.getX(i * 3 + j), ground.getZ(i * 3 + j)] as const));
+    areas.push([[602, 14.53], [606, 14.53], [606, 15.1], [602, 15.1]]);
+    const inside = (triangle: THREE.Vector3[]) => areas.some(area => {
+      const middle = [0, 1].map(axis => area.reduce((sum, p) => sum + p[axis]!, 0) / area.length);
+      const planes = area.map(([x, z], i) => {
+        const [bx, bz] = area[(i + 1) % area.length]!;
+        const side = (px: number, pz: number) => (px - x) * (bz - z) - (pz - z) * (bx - x);
+        const sign = Math.sign(side(middle[0]!, middle[1]!));
+        return (p: THREE.Vector3) => sign * side(p.x, p.z) / Math.hypot(bx - x, bz - z) - 0.005;
+      });
+      planes.push(p => p.y - floor - 0.025, p => floor + 2.7 - p.y);
+      let piece = triangle;
+      for (const plane of planes) {
+        piece = piece.flatMap((a, i) => {
+          const b = piece[(i + 1) % piece.length]!, da = plane(a), db = plane(b);
+          const cut = da >= 0 !== db >= 0 ? [a.clone().lerp(b, da / (da - db))] : [];
+          return da >= 0 ? [a, ...cut] : cut;
+        });
+      }
+      return piece.length > 2;
+    });
+    let checked = 0;
+    const found = new Set<string>();
+    tower.root.traverseVisible(object => {
+      const mesh = object as THREE.InstancedMesh;
+      // The lift's own marker frames and boards belong at the doors.
+      if (!mesh.isMesh || /^retail-(floor|shell|frames|signs)-/.test(mesh.name)) return;
+      const position = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
+      for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+        const matrix = mesh.matrixWorld.clone();
+        if (mesh.isInstancedMesh) {
+          const own = new THREE.Matrix4();
+          mesh.getMatrixAt(i, own);
+          matrix.multiply(own);
+        }
+        for (let j = 0; j < (index?.count ?? position.count); j += 3) {
+          checked++;
+          if (inside([0, 1, 2].map(k => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(j + k) : j + k).applyMatrix4(matrix)))) {
+            found.add(mesh.name || "retail glass");
+          }
+        }
+      }
+    });
+    expect(checked).toBeGreaterThan(1000);
+    expect([...found]).toEqual([]);
+    tower.dispose();
+    arcade.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}, 30_000);
+
+it("sets the observatory lift door in a wall: no way past its frame to the concourse", () => {
+  stubPainting();
+  try {
+    const { x } = observatoryLanding, floor = 27.1;
+    const arcade = buildObservatoryArcade({ THREE, quality: "high" } as never, observatoryArcadePlan(), floor);
+    arcade.root.updateMatrixWorld(true);
+    const drawn = (arcade.root.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]).filter(mesh => mesh.visible && !mesh.material.transparent);
+    for (const [px, pz] of [[602, 17.3], [600, 19.4], [604.3, 21.6]]) {
+      const from = new THREE.Vector3(px, floor + 1.2, pz);
+      for (const across of [-2.9, -2, -1.4, 1.4, 2, 2.9]) for (const height of [0.3, 1.2, 2.2]) {
+        const beyond = new THREE.Vector3(x + across, floor + height, 22.95).sub(from);
+        const ray = new THREE.Raycaster(from, beyond.clone().normalize(), 0, beyond.length());
+        for (const walls of [drawn, arcade.colliders]) {
+          expect(ray.intersectObjects(walls, false).length, `from ${px},${pz} past ${across} at ${height}`).toBeGreaterThan(0);
+        }
+      }
     }
     arcade.dispose();
   } finally {

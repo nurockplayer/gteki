@@ -24,6 +24,31 @@ function runtime(w = 390, h = 845) {
   return e;
 }
 
+it("keeps exits clear of the phone planner and ride buttons without moving the camera (#2473)", () => {
+  const e = runtime(390, 844);
+  const button = (left: number, right: number, top = 480) => ({
+    getBoundingClientRect: () => ({ left, right, top, bottom: top + 40, width: right - left, height: 40 }),
+  });
+  const buttons = new Map([
+    [".store-atlas-entry", button(12, 141)], [".station-levels-entry", button(288, 378)],
+    [".rail-launch", button(97, 293, 740)],
+  ]);
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (selector: string) => buttons.get(selector) };
+  e.camera = new THREE.OrthographicCamera(0, 390, 844, 0, 0, 10);
+  e.identityRegions = [];
+  e.poiLabels = ([[90, 529], [330, 529], [190, 738]] as const).map(([x, y]) => ({
+    poiId: String(x), klass: 2, identityOffsetY: 0, size: { w: 76, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, 844 - y, -1), element: { style: {} } },
+  }));
+  e.updateDeclutter(0);
+  const offsets = () => e.poiLabels.map((l: any) => parseFloat(l.obj.element.style.translate.split(" ")[1]));
+  for (const label of e.poiLabels) expect(label.decluttered).toBe(false);
+  expect(offsets()).toEqual([7, 7, -14]);
+  e.host.parentElement.dataset.panel = "folded";
+  e.updateDeclutter(0);
+  expect(offsets()).toEqual([0, 0, 0]);
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();
@@ -69,6 +94,25 @@ describe("the route sheet as an overview occluder (#385)", () => {
     expect(frame.bbox.x1).toBeLessThanOrEqual(free.x + free.w + 2);
     expect(frame.bbox.y0).toBeGreaterThanOrEqual(free.y - 2);
     expect(frame.bbox.y1).toBeLessThanOrEqual(free.y + free.h + 2);
+  });
+
+  it("uses more of the short band while the phone sheet is open", () => {
+    const e = runtime(412, 860);
+    e.sheetEl = band(482, 412);
+    e.freeRect = () => e.sheetEl ? { x: 0, y: 312, w: 412, h: 170 } : { x: 0, y: 418, w: 412, h: 383 };
+    const points = [new THREE.Vector3(-55, 0, -75), new THREE.Vector3(55, 0, 75)];
+    e.framed = new THREE.Box3().setFromPoints(points);
+    e.framedPts = e.routablePts = points;
+    e.camera = new THREE.PerspectiveCamera(48, 412 / 860, 0.1, 2000);
+    e.orbit = { target: new THREE.Vector3(), update: () => e.camera.lookAt(e.orbit.target) };
+    e.fitOverview = (Explorer.prototype as any).fitOverview;
+    e.refitOverview();
+    const open = e.overviewFrame();
+    e.sheetEl = null;
+    e.refitOverview();
+    const closed = e.overviewFrame();
+    expect(open.extentShare - closed.extentShare).toBeGreaterThan(0.001);
+    expect(closed.viewportShare).toBeGreaterThan(open.viewportShare);
   });
 
   it("ignores a closed sheet and the transparent sheet in walk or guide", () => {

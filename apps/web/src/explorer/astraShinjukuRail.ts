@@ -24,7 +24,8 @@ export function dressShinjukuRail(root: THREE.Object3D, camera: THREE.Camera, se
   for (const sibling of root.parent?.children ?? []) {
     if (sibling === root) continue;
     sibling.traverse((o) => {
-      if (!(o instanceof THREE.Mesh) || o.name !== "greybox-shell" || o.material instanceof THREE.ShaderMaterial) return;
+      // "-finish" is the drawn copy when a stairwell leaves its bands out of the picture (stairwellCut.ts finishView).
+      if (!(o instanceof THREE.Mesh) || !/^greybox-shell(-finish)?$/.test(o.name) || o.material instanceof THREE.ShaderMaterial) return;
       restores.push(passageShell(o));
     });
   }

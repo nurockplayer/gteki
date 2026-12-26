@@ -748,10 +748,10 @@ export class AstraSkin {
    * The explorer's street backdrop in the rally's sky and paving: the station's own palette on the sky dome
    * and the rally's outdoor stone on the walking plane (its fade still drives the opacity).
    */
-  applyStreet(group: THREE.Object3D): void {
+  applyStreet(group: THREE.Object3D, keepSky = false): void {
     const sky = group.children.find((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> =>
       o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial && "uZenith" in o.material.uniforms);
-    if (sky) {
+    if (sky && !keepSky) {
       const { uZenith, uHorizon } = sky.material.uniforms as Record<string, THREE.IUniform<THREE.Color>>;
       const saved = [uZenith!.value.clone(), uHorizon!.value.clone()];
       uZenith!.value.set(this.day ? 0xffce95 : 0x192947);
@@ -785,7 +785,7 @@ const toned = new WeakSet<THREE.Material>();
  * The film renders into a target, where three.js skips tone mapping, so lit materials the skin keeps
  * (the cat, riders, late props) would clip to white. Give each a soft shoulder in its own shader.
  */
-export function toneKeptMaterials(scene: THREE.Object3D): void {
+export function toneKeptMaterials(scene: THREE.Object3D, lowTier = false): void {
   scene.traverse((object) => {
     if (!(object instanceof THREE.Mesh)) return;
     for (const m of [object.material].flat() as THREE.Material[]) {
@@ -805,7 +805,8 @@ export function toneKeptMaterials(scene: THREE.Object3D): void {
             .replace("void main() {", `${noise}\n${hallGLSL}\nvoid main() {`)
             .replace("#include <opaque_fragment>", `
               vec3 baked = max(outgoingLight,vec3(0.));
-              vec3 stone = baked*.46/(.7+dot(baked,vec3(.3,.6,.1)));
+              // Without the desktop mirror, light the tile itself alongside the already shaded bake.
+              vec3 stone = ${lowTier ? "mix(baked,diffuseColor.rgb,.55)" : "baked*.46/(.7+dot(baked,vec3(.3,.6,.1)))"};
               vec2 b1 = vB1Point.xz;
               float fleck = noise(b1*3.)*.3+noise(b1*19.)*.24+noise(b1*84.)*.46;
               outgoingLight = hallStone(vB1Point,stone,baked,fleck,0.,0.);
@@ -815,7 +816,7 @@ export function toneKeptMaterials(scene: THREE.Object3D): void {
           "vec3 tx = max(gl_FragColor.rgb*.8, vec3(0.));\n" +
           "gl_FragColor.rgb = clamp(tx*(2.51*tx+.03)/(tx*(2.43*tx+.59)+.14), 0., 1.);");
       };
-      m.customProgramCacheKey = () => key() + (hallLights.has(m) ? "|astra-hall" : "") + "|astra-tone";
+      m.customProgramCacheKey = () => key() + (hallLights.has(m) ? `|astra-hall-${lowTier}` : "") + "|astra-tone";
       m.needsUpdate = true;
     }
   });

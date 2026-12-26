@@ -10,6 +10,7 @@ import type { Intersection } from "three";
 
 type SceneQuery = ReturnType<Explorer["sceneQuery"]>;
 
+// "next" is the walk a plain address opens; "default" is the old walk, now behind next=0 (#2255).
 const reelMode = process.env.JOURNEY_MODE === "next" ? "next" : "default";
 const maxJ5GapM = 2.5;
 // Leave room for one more 60 Hz tick at the fastest guide tier (6.8 m/s).
@@ -66,7 +67,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning" : "/?station=shinjuku&qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning" : "/?station=shinjuku&next=0&qaTimeBand=morning", { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -256,7 +257,7 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&next=0&qaTimeBand=morning&qaSceneQuery=1");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");
@@ -680,7 +681,8 @@ test("guided walk @phone", async ({ page }, info) => {
   const depthBands = [samples.filter(s => s.floorId === surfaceFloor), samples.filter(s => s.floorId !== surfaceFloor && s.floorId !== platformFloor), samples.filter(s => s.floorId === platformFloor)];
   const signatures = depthBands.map(band => {
     const counts = new Map<string, number>();
-    for (const sample of band) {
+    // Only while walking: a ride already sounds like the floor it leads to, and slow frames sample it more densely than the walk.
+    for (const sample of band.filter(s => s.mode !== "escalator")) {
       const a = sample.audio?.station?.ambience;
       if (a) { const key = JSON.stringify([a.wetGain.toFixed(2), Math.round(a.wetLowpassHz / 100), a.streetGain.toFixed(2)]); counts.set(key, (counts.get(key) ?? 0) + 1); }
     }

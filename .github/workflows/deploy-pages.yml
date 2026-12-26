@@ -12,6 +12,11 @@ concurrency:
 permissions:
   contents: read
 
+# A stalled git fetch gives up after a minute and actions/checkout retries it (#2441).
+env:
+  GIT_HTTP_LOW_SPEED_LIMIT: 1000
+  GIT_HTTP_LOW_SPEED_TIME: 60
+
 jobs:
   deploy:
     # Manual runs from other branches must not publish to production.
@@ -22,6 +27,7 @@ jobs:
       url: https://gteki.pages.dev
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
 
       # Root package.json (once the Web workspace lands) pins pnpm via packageManager;
       # until then fall back to an explicit version.

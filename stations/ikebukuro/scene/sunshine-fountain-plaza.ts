@@ -51,7 +51,7 @@ export function fountainPlazaBundle(bundle: StationBundle, point: SunshinePoint)
       geometry: [from.position, to.position],
       lengthM: Math.hypot(to.position.x - from.position.x, to.position.y - from.position.y),
       paid: false, crossesFareBoundary: false, wheelchair: true, steps: false, hours: null, closed: false,
-      verification: "verified", geometryEvidence: evidence, accessEvidence: evidence,
+      verification: "verified", geometryEvidence: evidence, accessEvidence: { ...evidence, sourceIds: [] },
     };
   });
   const arrival = nodes.at(-1)!;

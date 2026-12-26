@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import * as THREE from "three";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import type { StationBundle } from "@gteki/schema";
-import type { StationScene } from "@gteki/scene-api";
+import { WALKER_BODY, type StationScene } from "@gteki/scene-api";
 import { FOLLOW_CAT, followPose } from "../../../apps/web/src/explorer/followCamera.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
@@ -13,7 +13,7 @@ import { loadScene } from "../../../packages/godot/src/route-clip-audit.ts";
 
 const read = (file: string) => JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
 const golden = (read("../../../tests/e2e/golden-cameras.json").cameras as {
-  id: string; position: { x: number; y: number; z: number }; headingDeg: number; pitch: number;
+  id: string; position: { x: number; y: number; z: number }; headingDeg: number; pitch: number; firstPerson?: boolean;
 }[]).find(camera => camera.id === "ike-x39")!;
 const RISER = 0.19;
 const BODY = { radius: 0.25, height: 1.0 };
@@ -63,13 +63,20 @@ it("joins every x39 landing to its flight and to the slab beside it", () => {
   }
   expect(misses).toEqual([]);
 
-  // Nothing in the golden view looks through the stairwell. The pose is the default cat boom, unobstructed.
-  const { position: p, headingDeg, pitch } = golden;
-  const pose = followPose(new THREE.Vector3(p.x, p.z + FOLLOW_CAT.pivotY, -p.y), -headingDeg * Math.PI / 180, pitch,
-    FOLLOW_CAT.shoulder, FOLLOW_CAT.lift, FOLLOW_CAT.drop);
+  // Nothing in the golden view looks through the stairwell. The pose is the walker's own eyes when the entry says so,
+  // else the default cat boom, unobstructed.
+  const { position: p, headingDeg, pitch, firstPerson } = golden;
+  const yaw = -headingDeg * Math.PI / 180;
   const camera = new THREE.PerspectiveCamera(60, 1.6, 0.05, 100);
-  camera.position.copy(pose.pivot).addScaledVector(pose.back, FOLLOW_CAT.distance);
-  camera.lookAt(pose.target);
+  if (firstPerson) {
+    camera.position.set(p.x, p.z + WALKER_BODY.eyeM, -p.y);
+    camera.rotation.set(pitch, yaw, 0, "YXZ");
+  } else {
+    const pose = followPose(new THREE.Vector3(p.x, p.z + FOLLOW_CAT.pivotY, -p.y), yaw, pitch,
+      FOLLOW_CAT.shoulder, FOLLOW_CAT.lift, FOLLOW_CAT.drop);
+    camera.position.copy(pose.pivot).addScaledVector(pose.back, FOLLOW_CAT.distance);
+    camera.lookAt(pose.target);
+  }
   camera.updateMatrixWorld(true);
   const ray = new THREE.Raycaster(), visible: THREE.Mesh[] = [];
   scene.root.traverseVisible(o => { if (o instanceof THREE.Mesh && ray.layers.test(o.layers)) visible.push(o); });

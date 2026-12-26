@@ -1,4 +1,5 @@
 import "./play.css";
+import { nextRequested } from "../next.ts";
 import { crossingHref } from "../ui/stationCrossing.ts";
 import stage from "./stage.html?raw";
 import { CAT_MODEL_CREDIT } from "../credits.ts";
@@ -148,19 +149,22 @@ const label = (id: string, text: string) => {
   el(id).title = text;
 };
 const link = (id: string) => el(id) as HTMLAnchorElement;
-const playUrl = (key: string) => "./?" + new URLSearchParams({ play: key, lang: language });
+// The rally only carries the Explorer walk the visitor chose; the old one is `next=0`.
+const next = nextRequested(params);
+const old: Record<string, string> = next ? {} : { next: "0" };
+const playUrl = (key: string) => "./?" + new URLSearchParams({ play: key, lang: language, ...old });
 const exploreUrl = (query: Record<string, string>) =>
   "./?" +
   new URLSearchParams({
     station,
-    next: "1",
+    next: next ? "1" : "0",
     lang: language === "zh" ? "ja" : language,
     ...(language === "zh" ? { returnLang: "zh" } : {}),
     ...query,
   });
 for (const key of ["shinjuku", "ikebukuro"]) link(key).href = playUrl(key);
 for (const a of document.querySelectorAll<HTMLAnchorElement>(".languages a")) {
-  a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]! });
+  a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]!, ...old });
   if (a.lang === document.documentElement.lang) a.setAttribute("aria-current", "true");
 }
 label("world", t("山手線月台與地下街", "山手線ホームと地下街", "Yamanote platform and shopping arcade"));
@@ -448,7 +452,7 @@ for (const section of sections(homeLine[station])) {
 el("world").append(sheet);
 const gateName = day ? gateLabel : t("大江戶線 E27 改札", "大江戸線 E27 改札", "Oedo E27 gates");
 const explore = link("explore");
-explore.href = crossingHref(station, language);
+explore.href = crossingHref(station, language, next);
 label("explore", t("步行接續站內導覽", "駅構内へ歩く", "Walk into the station") + " · " + gateName);
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
@@ -474,7 +478,7 @@ el("credits").querySelector("summary")!.textContent = t(
 el("attribution").textContent = credit.attribution;
 el("motion").textContent =
   language === "zh"
-    ? "由 GTEki 貢獻者移除鬍鬚和貼圖、精簡網格、改用藍灰色頂點色，重建骨架並重新命名，新增耳骨、調整權重及製作動作。"
+    ? "由 GTEki 貢獻者改編骨架：依新製作的銀虎斑模型重新擺放關節，貼圖、權重和動作都重新製作，沒有使用原模型的外型和貼圖。"
     : credit.modification[language]!;
 for (const { label, href } of [credit.source, credit.author, credit.license]) {
   if (!href) continue;
@@ -1084,7 +1088,7 @@ async function play() {
     el("curtain").querySelector("span")!.textContent = t("地下鐵月台", "地下鉄ホーム", "Metro platform") + (place === "ikebukuro" ? " B2" : " B7");
     el("curtain").classList.remove("ready");
     el("world").inert = true;
-    const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}) });
+    const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}), ...old });
     const hash = temporary ? "#stamps=" + [...stamps].join(",") : "";
     window.setTimeout(() => location.assign("./?" + query + hash), 1000);
   }

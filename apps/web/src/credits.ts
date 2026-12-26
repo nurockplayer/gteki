@@ -34,7 +34,7 @@ export interface ModelCredit {
 
 const CAT_SOURCE_URL = "https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c";
 
-/** The Fripouille base-mesh cat (#854), credit line copied verbatim from the source licence.txt. */
+/** The cat's skeleton is adapted from Fripouille (#854); credit line copied verbatim from the source licence.txt. */
 export const CAT_MODEL_CREDIT: ModelCredit = {
   id: "cat.glb",
   attribution: `This work is based on "3d modelling my cat: Fripouille" (${CAT_SOURCE_URL}) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)`,
@@ -42,8 +42,8 @@ export const CAT_MODEL_CREDIT: ModelCredit = {
   author: { label: "guillaume bolis", href: safeHref("https://sketchfab.com/guillaume.bolis.neko") },
   license: { label: "CC BY 4.0", href: safeHref("https://creativecommons.org/licenses/by/4.0/") },
   modification: {
-    ja: "GTEki の協力者による改変：ひげを削除、メッシュを軽量化、頂点カラーで青灰色の単色に変更（テクスチャは削除）、骨格を作り直してボーン名を変更、耳のボーンを追加してウェイトを付け直し、アニメーションを作成。",
-    en: "Modified by GTEki contributors: whiskers removed, mesh decimated, recoloured solid blue-grey with vertex colours (textures removed), skeleton re-derived and bones renamed, ear bones added and reweighted, animation clips authored.",
+    ja: "GTEki の協力者が骨格を改変：新しく制作したサバトラのメッシュに合わせて関節を配置し直し、テクスチャ、ウェイト、アニメーションを新たに作成。元モデルの形状とテクスチャは使用していません。",
+    en: "Skeleton adapted by GTEki contributors: joints moved to a new silver tabby mesh with its own texture, skin weights and animation clips. No geometry or texture of the source model is used.",
   },
 };
 

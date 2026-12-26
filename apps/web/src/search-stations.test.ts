@@ -43,7 +43,7 @@ const CASES: Case[] = [
     "大江戸線", "都営大江戸線", "Oedo", "oedo line", "Toei Oedo Line", "新宿站", "大江戶線", "都營大江戶線", "ホーム", "月台"]
     .map((q): Case => ({ q, top: P })),
   // Exits
-  ...["でぐち", "deguchi", "exit"].map((q): Case => ({ q, top: ALL_EXITS, score: 105, note: "generic aliases on every exit" })),
+  ...["でぐち", "deguchi"].map((q): Case => ({ q, top: ALL_EXITS, score: 105, note: "generic aliases on every exit" })),
   { q: "出口 地上", top: exit(1, 2, 3, 4), score: 85, note: "prefix of the ja name" },
   { q: "street level", top: exit(1, 2, 3, 4) },
   { q: "出口 地下1階", top: exit(5, 6) },
@@ -70,8 +70,8 @@ const CASES: Case[] = [
   ...["剪票口", "gate"].map((q): Case => ({ q, top: ["poi:gate:1", "poi:gate:2", "poi:gate:3"] })),
 ];
 
-/** Negative cases: no hit with score >= 30 (other operators, other stations, exit numbers, 屋根なし). */
-const NO_STRONG_HIT = ["JR新宿", "Yamanote", "東京メトロ", "Tokyo Metro", "都営新宿線", "屋根なし", "3番出口", "Exit 3"];
+/** Negative cases: no hit with score >= 30 (other operators, other stations, 屋根なし). */
+const NO_STRONG_HIT = ["JR新宿", "Yamanote", "東京メトロ", "Tokyo Metro", "都営新宿線", "屋根なし"];
 /** #501: the WP4 line POIs (Toei exits, Metro M08 exits/lifts/escalators): printed names, facts-only, no route. */
 const WP4_SOURCES = new Set([
   "tokyometro-shinjuku-station-2026-10",
@@ -81,6 +81,7 @@ const WP4_SOURCES = new Set([
 ]);
 /** #526: the facts-only English line-alias source adds M08 / "Marunouchi Line" to a POI without changing its own source. */
 const LINE_ALIAS_SOURCE = "tokyometro-shinjuku-station-en-2026-10";
+const RENAMED_JR_GATES = new Set([5, 7, 8, 9, 10].map((id) => `poi:jreast-gate:${id}`));
 // Non-empty: `every` is true for an empty source list, which would class an unsourced POI as WP4.
 const isWp4 = (p: { category: string; evidence: { sourceIds: string[] } }) =>
   p.category !== "shop" &&
@@ -91,7 +92,7 @@ const isWp4 = (p: { category: string; evidence: { sourceIds: string[] } }) =>
  * #214 the merchant listings and, since #501, the WP4 line POIs. Every strong hit must be one of them; the E27
  * platform must not be among them.
  */
-const SEARCH_ONLY = ["JR", "山手線", "中央線", "京王", "京王線", "小田急", "小田急線", "丸ノ内線", "西口", "南口", "東口", "新宿西口"];
+const SEARCH_ONLY = ["新南改札", "JR新南改札", "JR", "山手線", "中央線", "京王", "京王線", "小田急", "小田急線", "丸ノ内線", "西口", "南口", "東口", "新宿西口"];
 /** The doc's stronger rule for these: no hit at all, not even fuzz. */
 const NO_HIT = ["Yamanote", "都営新宿線"];
 
@@ -130,6 +131,29 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
 
   it.each(NO_STRONG_HIT)("%s returns no strong hit", (q) => {
     expect(strong(q)).toEqual([]);
+  });
+
+  it.each(["3番出口", "Exit 3"])("%s means Toei exit 3, never the internal E27 id", (q) => {
+    const results = strong(q);
+    expect(results[0]).toMatchObject({ poi: { id: "poi:toei-exit:3", connectorNodeIds: [] }, score: 100, routable: false });
+    expect(results[0]!.poi.notes!.find(n => n.lang === "ja")!.text).toContain("都営地下鉄");
+    expect(results.map(h => h.poi.id)).not.toContain("poi:exit:3");
+  });
+
+  it("keeps the six E27 exits first for exit, then only the 37 signed exits", () => {
+    const results = index.search("exit", { limit: 100 });
+    expect(results.slice(0, 6).map(h => [h.poi.id, h.score, h.routable])).toEqual(ALL_EXITS.map(id => [id, 105, true]));
+    const signed = results.slice(6);
+    const recorded = pois.pois.filter(p => p.category === "exit" && isWp4(p));
+    expect(recorded).toHaveLength(37);
+    expect(ids(signed)).toEqual(recorded.map(p => p.id).sort());
+    // Toei has explicit English aliases. Metro matches the category and printed code.
+    expect(signed.map(h => h.score)).toEqual([...Array(9).fill(80), ...Array(28).fill(24)]);
+    for (const h of signed) {
+      expect(h.score, h.poi.id).toBe(h.poi.id.startsWith("poi:toei-exit:") ? 80 : 24);
+      expect(h.routable, h.poi.id).toBe(false);
+      expect(h.poi.connectorNodeIds, h.poi.id).toEqual([]);
+    }
   });
 
   // #501: A1出口 is the printed name of the search-only Toei exit poi:toei-exit:a1; it also matches the Metro
@@ -187,8 +211,13 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
         expect(h.poi.evidence.sourceIds, h.poi.id).toHaveLength(1);
       } else if (h.poi.id.startsWith("poi:sep-")) {
         expect(h.routable).toBe(false);
+      } else if (h.poi.id === "poi:jreast-gate:2") {
+        expect(h.poi.evidence.sourceIds, h.poi.id).toEqual(["tokyo-s03-zip", "itmedia-nlab-shinjuku-shinminami-2016-03-08"]);
+      } else if (RENAMED_JR_GATES.has(h.poi.id)) {
+        // #2512 retains the original name alongside the evidence for the current gate name.
+        expect(h.poi.evidence.sourceIds, h.poi.id).toEqual(["tokyo-s03-zip", "impress-watch-shinjuku-gates-2020-06-02"]);
       } else {
-        // An S03 name cites only the S03 dataset; a WP4 line name cites only its operator sources (station
+        // Other S03 names cite the S03 dataset. A WP4 line name cites only its operator sources (station
         // page, plus the yard map for a Metro exit). Either may also cite the facts-only English line-alias
         // source (#526), which adds the M08 / Marunouchi Line aliases to those POIs.
         const sources = h.poi.evidence.sourceIds.filter((id) => id !== LINE_ALIAS_SOURCE);

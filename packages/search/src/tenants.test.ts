@@ -53,6 +53,25 @@ describe("tenant search (#419)", () => {
     expect(hits[1]!.tenant).toMatchObject({ id: "tenant-other-1" });
   });
 
+  it("keeps exact direct and directory aliases above prefixes even across route bonuses", () => {
+    const bundle = createTenantFixtureBundle();
+    const alias = "さんぷるやっきょく";
+    const direct = syntheticStorePoi("direct", "本店");
+    direct.connectorNodeIds = [];
+    direct.paid = null;
+    direct.aliases = [{ lang: "ja-Hrkt", text: alias }];
+    bundle.pois.push(direct, syntheticStorePoi("prefix", alias + "別館"));
+    bundle.tenants!.push({ ...tenantIn(bundle, "tenant-store-1"), id: "tenant-shop-1", poiId: "shop" });
+
+    const hits = indexFor(bundle).search("サンプルヤッキョク");
+    expect(hits.map((hit) => hit.poi.id)).toEqual(["direct", "store", "shop", "prefix"]);
+    expect(hits[1]!.tenant?.id).toBe("tenant-store-1");
+    expect(hits[2]!.tenant?.id).toBe("tenant-shop-1");
+    for (let i = 1; i < hits.length; i++) {
+      expect(hits[i - 1]!.score).toBeGreaterThan(hits[i]!.score);
+    }
+  });
+
   it("still finds a store through a mistyped brand, below a mistyped direct match", () => {
     const bundle = createTenantFixtureBundle();
     expect(indexFor(bundle).search("Sample Pharmcy")[0]).toMatchObject({ poi: { id: "store" }, tenant: { id: "tenant-store-1" } });

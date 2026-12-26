@@ -75,6 +75,24 @@
       "notes": "Brand names, printed floor labels and printed 売場/corner names only; no floor-guide wording, map, photo or logo is reproduced. Class: sites allowing private use and quotation (use-tiers.md, OD-35; classified by the data lead 2026-10-28). Terms https://www.takashimaya.co.jp/aboutinfo/ 著作権、商標権, read 2026-10-28T03:29Z: 「当社ウェブサイトのコンテンツのご利用は著作権法に定める個人の私的使用のみに限ります。個人の私的使用の範囲を超えて、当社の書面による承諾を得ずにコンテンツの全部または一部を転載、使用、複製、配布、変造、販売等を行うことはできません。」 No business-use or automated-access clause. The site does not answer a direct request from this host and machine-translates in the browser, so the Japanese server HTML was read read-only through ego-lite (in-page fetch): /shinjuku/floor/floor_NN/detail_MM.html 「お取り扱いブランド」 lists and /shinjuku/timessquare/."
     },
     {
+      "id": "takashimaya-kinokuniya-2016-11",
+      "title": "タカシマヤ タイムズスクエア 南館 (2016-11-09 release, p. 1)",
+      "publisher": "株式会社髙島屋 / 東神開発株式会社",
+      "url": "https://www.takashimaya.co.jp/base/corp/topics/161109b.pdf",
+      "license": null,
+      "rights": "REFERENCE_ONLY",
+      "usage": "facts-only",
+      "decision": {
+        "url": "https://github.com/nurockplayer/gteki/blob/main/docs/research/use-tiers.md",
+        "date": "2026-10-28"
+      },
+      "attribution": "株式会社髙島屋 / 東神開発株式会社 (2016-11-09, p. 1, facts only, UNVERIFIED; not reproduced)",
+      "modified": false,
+      "retrievedAt": "2026-12-26T11:55:53Z",
+      "datasetDate": "2016-11-09",
+      "notes": "Page 1, 6F row: Japanese name of Books Kinokuniya Tokyo only. Sites allowing private use and quotation (use-tiers.md, #591)."
+    },
+    {
       "id": "keio-shinjuku-shopsearch-2026-11",
       "title": "京王百貨店 新宿店 ショップ検索 | keionet.com",
       "publisher": "株式会社京王百貨店",

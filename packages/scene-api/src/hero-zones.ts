@@ -9,7 +9,7 @@ export interface HeroZone {
 }
 
 /** Preview presentation streamed by the host's existing walker approach hook. */
-export function streamHeroZones(ctx: Pick<SceneContext, "previewNext">, scene: StationScene, zones: readonly HeroZone[]): StationScene {
+export function streamHeroZones(ctx: Pick<SceneContext, "previewNext" | "holdLift">, scene: StationScene, zones: readonly HeroZone[]): StationScene {
   if (!ctx.previewNext) return scene;
   const pending = new Set(zones);
   const loaded: { dispose(): void }[] = [];
@@ -21,11 +21,12 @@ export function streamHeroZones(ctx: Pick<SceneContext, "previewNext">, scene: S
       for (const zone of pending) {
         if (!zone.approachBounds.containsPoint(position)) continue;
         pending.delete(zone);
-        void zone.load().then(presentation => {
+        const piece = zone.load().then(presentation => {
           if (disposed) { presentation.dispose(); return; }
           loaded.push(presentation);
           presentation.mount();
         }).catch(error => console.error("[gteki] hero zone failed", error));
+        ctx.holdLift?.(piece);
       }
     },
     dispose() {

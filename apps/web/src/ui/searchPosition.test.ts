@@ -9,7 +9,8 @@ import s03 from "../../../../stations/shinjuku/sources/s03-approx-positions.json
 
 const rail = vi.hoisted(() => ({ load: vi.fn(), draw: vi.fn() }));
 vi.mock("./surveyRailPlan.ts", () => ({ N02_CREDIT: "N02-CREDIT", loadSurveyRailPlan: rail.load, drawSurveyRailPlan: rail.draw }));
-import { approxArea, drawApproxArea, insetView, mountApproxArea, PLATEAU_CREDIT, S03_CHANGE, S03_CREDIT, W, H, type ApproxArea } from "./searchPosition.ts";
+import { drawApproxArea, H, insetView, W } from "./approxAreaDraw.ts";
+import { approxArea, mountApproxArea, PLATEAU_CREDIT, S03_CHANGE, S03_CREDIT, type ApproxArea } from "./searchPosition.ts";
 
 const { bundle } = loadShinjukuBundle();
 const sj = { key: "shinjuku", bundle };

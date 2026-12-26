@@ -57,7 +57,7 @@ it("plays the station layers after a failed recording fetch and the next zone", 
   const logged = vi.spyOn(console, "error");
   let scene: ReturnType<typeof assembleScene> | undefined;
   try {
-    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: true,
+    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: false,
       enuToRenderer: ({ x, y, z }) => [x, z, -y],
     } as Parameters<typeof assembleScene>[0]);
     scene.startAudio!({ context, destination });
@@ -75,7 +75,7 @@ it("plays the station layers after a failed recording fetch and the next zone", 
     logged.mockRestore();
     vi.unstubAllGlobals();
   }
-}, 15_000);
+}, 60_000); // Builds the whole station: 7 s on hosted CI, 24 s on a busy Mac (#1897).
 
 it("initializes station audio after a zone change during the failed recording load", async () => {
   const { context, destination } = audioPort();
@@ -98,7 +98,7 @@ it("initializes station audio after a zone change during the failed recording lo
   const logged = vi.spyOn(console, "error");
   let scene: ReturnType<typeof assembleScene> | undefined;
   try {
-    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: true,
+    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: false,
       enuToRenderer: ({ x, y, z }) => [x, z, -y],
     } as Parameters<typeof assembleScene>[0]);
     scene.startAudio!({ context, destination });
@@ -111,7 +111,46 @@ it("initializes station audio after a zone change during the failed recording lo
     logged.mockRestore();
     vi.unstubAllGlobals();
   }
-}, 15_000);
+}, 60_000); // Builds the whole station: 7 s on hosted CI, 24 s on a busy Mac (#1897).
+
+it("starts the station layers once the connection is back after two failed recording loads", async () => {
+  const { context, destination } = audioPort();
+  const { bundle } = loadShinjukuBundle();
+  const canvas = new Proxy({}, {
+    get: (_target, key) => (key === "createLinearGradient" || key === "createRadialGradient")
+      ? () => ({ addColorStop() {} }) : () => undefined,
+  });
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => canvas }) });
+  let online = false;
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (!online) throw new TypeError("Failed to fetch");
+    return new Response(new Uint8Array(await readFile(new URL(url))));
+  });
+  const logged = vi.spyOn(console, "error");
+  let scene: ReturnType<typeof assembleScene> | undefined;
+  try {
+    scene = assembleScene({ THREE, bundle, quality: "low", previewNext: false,
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    } as Parameters<typeof assembleScene>[0]);
+    scene.startAudio!({ context, destination });
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(1));
+    scene.setAcousticZone!("platform");
+    await vi.waitFor(() => expect(logged).toHaveBeenCalledTimes(2));
+    online = true;
+    scene.setAcousticZone!("concourse");
+    const camera = new THREE.PerspectiveCamera();
+    await vi.waitFor(() => {
+      scene!.update!(0.25, 0, camera);
+      const ambience = scene!.audioInfo!().ambience;
+      expect(ambience).not.toBeNull();
+      expect(ambience!.bedGain).toBeGreaterThan(0);
+    });
+  } finally {
+    scene?.dispose();
+    logged.mockRestore();
+    vi.unstubAllGlobals();
+  }
+}, 60_000);
 
 it("starts a missed arrival at the current offset when the listener reaches the platform", () => {
   const { context, destination, starts } = audioPort();

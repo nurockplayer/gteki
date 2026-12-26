@@ -24,11 +24,27 @@ async function openPage({ device, width, height }) {
         new MutationObserver((_, observer) => {
           if (!document.querySelector("#cold-open-poster.lifting")) return;
           observer.disconnect();
-          window.__gteki.holdFrames(true);
-          const style = document.createElement("style");
-          style.textContent = "body > :not(#app), .app > :not(.viewport), .viewport > :not(canvas) { visibility: hidden !important }";
-          document.head.append(style);
-          window.__posterFrame = true;
+          // Copy the WebGL canvas right after the app draws it: the first frame from the lift, and the one 500 ms on.
+          const { explorer } = window.__gteki.scanProbe();
+          const { render } = explorer;
+          const lift = performance.getEntriesByName("boot-lift")[0].startTime;
+          const shots = [];
+          explorer.render = function (...args) {
+            render.apply(this, args);
+            const ms = performance.now() - lift;
+            if (ms < [0, 500][shots.length]) return;
+            const source = this.renderer.domElement;
+            const canvas = document.createElement("canvas");
+            canvas.width = innerWidth * devicePixelRatio;
+            canvas.height = innerHeight * devicePixelRatio;
+            const context = canvas.getContext("2d");
+            context.imageSmoothingQuality = "high";
+            context.drawImage(source, 0, 0, canvas.width, canvas.height);
+            shots.push({ ms, canvas, source: [source.width, source.height], frame: window.__gteki.openingFrame() });
+            if (shots.length < 2) return;
+            delete explorer.render;
+            window.__posterShots = shots;
+          };
         }).observe(document, { subtree: true, attributes: true, attributeFilter: ["class"] });
       }})()` });
     }
@@ -60,7 +76,7 @@ async function shootArt(profile) {
   const { name, device, width, height, url } = profile;
   return withPage(profile, async (page) => {
       await page.goto(url, { timeout: 30_000 });
-      await page.waitForFunction(() => window.__posterFrame, undefined, { timeout: 120_000 });
+      await page.waitForFunction(() => window.__posterShots, undefined, { timeout: 120_000 });
       const state = await page.evaluate(({ device, gate }) => {
         const g = window.__gteki;
         const e = g.scanProbe().explorer;
@@ -90,7 +106,8 @@ async function shootArt(profile) {
           coldStation: document.documentElement.dataset.coldStation ?? null,
           poster: document.documentElement.style.getPropertyValue(`--boot-${device}`),
           phase: g.phase(), mode: g.mode(), quality: g.quality(),
-          frame: g.openingFrame(), look: e.look ?? null, viewport: [innerWidth, innerHeight, devicePixelRatio],
+          frame: window.__posterShots[0].frame, shots: window.__posterShots.map(({ ms, source, frame }) => ({ ms, source, frame })),
+          look: e.look ?? null, viewport: [innerWidth, innerHeight, devicePixelRatio],
           cat: { enu: cat, isCat: e.catAvatar === true, visible: visible(e.avatarRig?.root ?? e.avatar) },
           gate: nearest && { poi: nearest.poi, horizontalM: nearest.horizontalM, verticalM: nearest.verticalM,
             screen: onScreen, canvas: [canvas.clientWidth, canvas.clientHeight] },
@@ -117,12 +134,16 @@ async function shootArt(profile) {
           gate.screen.y >= 0 && gate.screen.y <= gate.canvas[1]) && "gate in frame",
       ].filter(Boolean);
       if (failures.length) throw new Error(`${name}: ${failures.join(", ")}: ${JSON.stringify(state)}`);
-      const { data } = await page.cdp("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
-      const image = Buffer.from(data, "base64");
-      if (image.readUInt32BE(16) !== width * 2 || image.readUInt32BE(20) !== height * 2) {
-        throw new Error(`${name}: incorrect screenshot dimensions`);
+      for (const [i, file] of [`${name}.png`, `${name}-500ms.png`].entries()) {
+        const { result } = await page.cdp("Runtime.evaluate", {
+          expression: `window.__posterShots[${i}].canvas.toDataURL("image/png").split(",")[1]`, returnByValue: true,
+        });
+        const image = Buffer.from(result.value, "base64");
+        if (image.readUInt32BE(16) !== width * 2 || image.readUInt32BE(20) !== height * 2) {
+          throw new Error(`${file}: incorrect canvas copy dimensions`);
+        }
+        await writeFile(`${out}/${file}`, image);
       }
-      await writeFile(`${out}/${name}.png`, image);
       return { name, ...state };
   });
 }

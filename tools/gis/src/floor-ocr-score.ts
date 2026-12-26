@@ -16,11 +16,11 @@ import { MIN_IOU, pairBoxes } from './floor-ocr-score-pairs.js';
 type Inputs = Awaited<ReturnType<typeof readInputs>>;
 interface Label { id: string; text: string; box: Box; records: number[] | null }
 interface Truth { edition: string; area: Box; lines: Label[]; attested: { blind: true; complete: true } }
-interface Reading { id: string; text: string; box: Box; confidence: number; status: string; matches: { recordIndex: number }[] }
+export interface Reading { id: string; text: string; box: Box; confidence: number; status: string; matches: { recordIndex: number }[] }
 interface Report { engine: { name: string; revision: number; languages: string[] }; lines: Reading[] }
 
 const exactly = (value: unknown): Rule => [JSON.stringify(value), other => other === value];
-const MARKERS = { geometry_status: 'UNVERIFIED', navigation_use: 'NOT_FOR_ROUTING', routable: false } as const;
+export const MARKERS = { geometry_status: 'UNVERIFIED', navigation_use: 'NOT_FOR_ROUTING', routable: false } as const;
 const MARKED = { geometry_status: exactly(MARKERS.geometry_status), navigation_use: exactly(MARKERS.navigation_use), routable: exactly(MARKERS.routable) };
 const STATED: Rule = ['true, as stated by the person who made it', value => value === true];
 const ENGINE = {
@@ -46,7 +46,7 @@ function requireDistinct(values: string[], file: string, what: string): void {
   if (again >= 0) throw new Error(`${file} lines[${again}] has the same ${what} as an earlier line`);
 }
 /** Refuses a folder of this computer in words that the score repeats. Web addresses are fine. The review page has the same test. */
-function requireNoFolder(value: unknown, name: string): void {
+export function requireNoFolder(value: unknown, name: string): void {
   JSON.stringify(value, (_, text) => {
     if (typeof text === 'string' && /(?:^|[\s"'(（「:：=,，、])(?:file:\/\/|~[\\/]|[a-z]:[\\/]|\\\\|[\\/][^\\/\s]+[\\/])/i.test(text.replace(/https?:\/\/\S*/gi, ''))) {
       throw new Error(`${name} names a folder of this computer. Describe it without the path`);
@@ -56,7 +56,7 @@ function requireNoFolder(value: unknown, name: string): void {
 }
 
 /** The parsed file and its digest. A problem never quotes the file, as it holds the words of a private plan. */
-async function readFileJson(path: string, name: string) {
+export async function readFileJson(path: string, name: string) {
   const data = await readFile(path);
   try {
     return { sha256: digest(data), value: JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(data)) as unknown };
@@ -84,7 +84,7 @@ function readTruth(value: unknown, inputs: Inputs): Truth {
   return truth;
 }
 
-function readReport(value: unknown, inputs: Inputs): Report {
+export function readReport(value: unknown, inputs: Inputs): Report {
   const file = 'ocr-report.json', { width, height } = inputs.plan, report = value as Report;
   requireExactly(value, { ...boundTo(inputs), engine: OBJECT, ...MARKED, lines: LIST }, file);
   // Engines may describe themselves with more fields.

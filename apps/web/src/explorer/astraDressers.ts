@@ -51,6 +51,8 @@ export interface AstraDressContext {
   /** False on the low quality tier (phones): skip reflectors and other costly passes. */
   highQuality: boolean;
   previewNext?: boolean;
+  /** The loading card waits for this piece (`?next=1`). */
+  holdLift?: (piece: Promise<unknown>) => void;
 }
 
 /**
@@ -132,7 +134,7 @@ export const ASTRA_DRESSERS: readonly AstraDresser[] = [
     // After the shells: benches, bins, vending, posters, clocks and boarding marks off the walk lines.
     id: "shinjuku-props",
     stations: ["shinjuku"],
-    dress: ({ root }) => dressShinjukuProps(root),
+    dress: ({ root, holdLift }) => dressShinjukuProps(root, holdLift),
   },
   {
     // Every pass: department-store floors (`?next=1`) load on approach and unload on leaving; new floor meshes dress once.

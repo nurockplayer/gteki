@@ -374,11 +374,16 @@ async function stationRecordings(context: AudioContext) {
     new URL("../../../apps/web/src/audio/youtube-cc/oedo-ushigome-yanagicho.opus", import.meta.url).href,
   ];
   const resolve = fencedUrlResolver(new Map(urls.map((url) => [url, url])));
-  const buffers = await Promise.all(urls.map(async (url) => {
+  // Wait for every file, so a failed load has nothing still downloading when the next one starts.
+  const loads = await Promise.allSettled(urls.map(async (url) => {
     const response = await fetch(resolve(url));
     if (!response.ok) throw new Error(`J11 audio load failed: ${response.status} ${url}`);
     return context.decodeAudioData(await response.arrayBuffer());
   }));
+  const buffers = loads.map((load) => {
+    if (load.status === "rejected") throw load.reason;
+    return load.value;
+  });
   return {
     street: recordingLoop(context, buffers[0]!), concourse: recordingLoop(context, buffers[1]!),
     gate: buffers[2]!, escalator: recordingLoop(context, buffers[3]!, 22, 52),
@@ -386,7 +391,7 @@ async function stationRecordings(context: AudioContext) {
   };
 }
 
-function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
+function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters<BuildScene>[0], crowd: Crowd | null, trainAudio: BuiltStation["trainAudio"], escalatorRuns: { a: V3; b: V3 }[]) {
   let acoustics: ReturnType<typeof createZoneAcoustics> | null = null;
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
@@ -400,10 +405,10 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    const initialize = (recorded?: Awaited<ReturnType<typeof stationRecordings>>) => {
+    const initialize = (recorded: Awaited<ReturnType<typeof stationRecordings>>) => {
       if (disposed) return;
       ambience = createAmbience(audio.context, acoustics!.input, recorded);
-      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded?.street);
+      streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded.street);
       streetAmbience.setZone(zone);
       const graphNodes = bundle.nodes;
       const siteAt = (n: (typeof graphNodes)[number]): V3 => {
@@ -415,27 +420,28 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio, previewNext 
         destination: acoustics!.input,
         isMuted: audio.isMuted,
         stationNameJa: "新宿",
-        ...(recorded ? { gateBuffer: recorded.gate, speech: null } : {}),
+        gateBuffer: recorded.gate,
+        speech: null,
         sites: {
           gates: graphNodes.filter((n) => n.kind === "ticket_gate").map(siteAt),
           announce: graphNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "escalator_end").map(siteAt),
           chime: [],
         },
       });
-      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded?.train });
-      if (previewNext) escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded?.escalator });
+      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded.train });
+      escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
     };
-    if (!previewNext) return initialize();
-    zoneChangedSinceLoadStarted = false;
-    const loadRecordings = (retryOnFailure: boolean) => {
+    // Each failed load allows one more, at the next zone change or at once if the zone changed meanwhile.
+    const loadRecordings = () => {
+      zoneChangedSinceLoadStarted = false;
       void stationRecordings(audio.context).then(initialize, (error: unknown) => {
         console.error("J11 station audio failed", error);
-        if (!retryOnFailure || disposed) return;
-        if (zoneChangedSinceLoadStarted) loadRecordings(false);
-        else retryRecordings = () => loadRecordings(false);
+        if (disposed) return;
+        if (zoneChangedSinceLoadStarted) loadRecordings();
+        else retryRecordings = loadRecordings;
       });
     };
-    loadRecordings(true);
+    loadRecordings();
   };
   if (initialAudio) startAudio(initialAudio);
   let trainAudioElapsed = 0.25;
@@ -562,8 +568,23 @@ export const buildScene: BuildScene = (ctx) => {
     markScene("assemble-start");
     const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}), ...(previewLook ? { previewLook } : {}) });
     if (!registry) return scene;
-    const { attachDepatoPreview } = await import("../scene/depato.ts");
-    return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
+    // SwiftShader can still be filtering the room map when the cached import resolves.
+    // Let the preview setup overlap that work, but finish it before Explorer builds the shell.
+    const gl = scene.generatedMeshEnvMap ? ctx.renderer.getContext() as WebGL2RenderingContext : null;
+    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl?.flush();
+    try {
+      const { attachDepatoPreview } = await import("../scene/depato.ts");
+      const preview = registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
+      if (gl && fence) {
+        while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          await new Promise(resolve => setTimeout(resolve, 4));
+        }
+      }
+      return preview;
+    } finally {
+      if (fence) gl!.deleteSync(fence);
+    }
   });
 };
 
@@ -927,10 +948,10 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   }
   markScene("shops-placement");
 
-  const audio = stationAudio(ctx, crowd, built.trainAudio, ctx.previewNext ? built.escalators.map(({ run }) => ({
+  const audio = stationAudio(ctx, crowd, built.trainAudio, built.escalators.map(({ run }) => ({
     a: { x: run.a.x, y: run.a.z, z: -run.a.y },
     b: { x: run.b.x, y: run.b.z, z: -run.b.y },
-  })) : []);
+  })));
 
   const spawnPoints: SpawnPoint[] = (ctx.bundle.spawnNodeIds ?? []).flatMap((id) => {
     const n = nodes.get(id);

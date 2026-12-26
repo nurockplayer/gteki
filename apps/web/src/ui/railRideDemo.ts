@@ -5,12 +5,19 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { RailDemoLink } from "./railTravel.ts";
+import type { RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
 import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
 
 const DWELL = DOOR_SECONDS + 1;
+/** Where each arrival puts you, in the station that is modelled. */
+const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
+  shinjuku: { ja: "下車後は都営大江戸線の地下1階から探索します。JRからの連絡経路は未再現です。", en: "Explore from Toei Oedo B1. The transfer from JR is not modeled." },
+  ikebukuro: { ja: "下車後は地下1階の中央通路から探索します。", en: "Explore from Central Passage on B1." },
+  tokyo: { ja: "下車後は東京駅の中から探索します。駅構内の配置は未測量のイメージです。", en: "Explore from inside Tokyo Station. Its layout is illustrative, not surveyed." },
+  shibuya: { ja: "下車後は山手線ホームから探索します。駅構内の配置は未測量のイメージです。", en: "Explore from the Yamanote platform. Its layout is illustrative, not surveyed." },
+};
 type Stage = "boarding" | "moving" | "loading" | "arrived" | "error";
 
 export class RailRideDemo {
@@ -83,8 +90,9 @@ export class RailRideDemo {
     const hint = document.createElement("p");
     hint.className = "rail-ride-demo-note";
     hint.textContent = ja
-      ? "乗車体験 · ホーム・車窓は未測量のイメージです。下車後は駅の探索開始地点から歩けます。"
-      : "Preview · Platforms and scenery are unsurveyed. Exit at the station’s exploration start.";
+      ? `乗車体験 · ホーム・車窓は未測量のイメージです。下車後は${link.arrivalNode?.startsWith("platform") ? "到着ホーム" : "駅の探索開始地点"}から歩けます。`
+      : `Preview · Platforms and scenery are unsurveyed. ${link.arrivalNode?.startsWith("platform") ? "Get off and walk from the arrival platform." : "Exit at the station’s exploration start."}`;
+    if (link.abridged) hint.textContent += ja ? " 途中駅は一部だけを再現しています。" : " Only some of the stops on the way are shown.";
     banner.append(title, route, hint);
 
     const sheet = document.createElement("div");
@@ -117,6 +125,7 @@ export class RailRideDemo {
     }
     this.setStage("boarding");
     window.addEventListener("resize", this.resize);
+    document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("keydown", this.onKeyDown, true);
     this.motionQuery?.addEventListener("change", this.onMotionChange);
     this.resize();
@@ -131,9 +140,7 @@ export class RailRideDemo {
     const ja = this.lang === "ja";
     const to = railStationName(this.link.to, this.lang);
     const next = this.link.via?.[this.leg]?.[this.lang] ?? to;
-    const exit = this.link.to === "shinjuku"
-      ? (ja ? "下車後は都営大江戸線の地下1階から探索します。JRからの連絡経路は未再現です。" : "Explore from Toei Oedo B1. The transfer from JR is not modeled.")
-      : (ja ? "下車後は地下1階の中央通路から探索します。" : "Explore from Central Passage on B1.");
+    const exit = EXITS[this.link.to][this.lang];
     const copy: Record<Stage, [string, string, string]> = {
       boarding: ja
         ? ["まもなく発車します", this.link.platformJa + "｜乗車して出発", "乗車する"]
@@ -180,11 +187,14 @@ export class RailRideDemo {
     }
   }
 
+  // Resume from the visibility change even if the browser suspended all callbacks.
+  private readonly onVisibilityChange = (): void => {
+    this.lastTime = performance.now();
+  };
+
   private readonly animate = (now: number): void => {
     if (this.closed) return;
-    // Let a slow phone keep time down to 5 fps. Still bound the first
-    // frame after a hidden tab so it cannot skip a stop or a door cycle.
-    const delta = Math.min(this.lastTime ? Math.max(0, now - this.lastTime) / 1000 : 0, 0.2);
+    const delta = this.lastTime && !document.hidden ? Math.max(0, now - this.lastTime) / 1000 : 0;
     this.lastTime = now;
     if (this.stage === "moving") {
       this.rideTime += delta;
@@ -193,7 +203,8 @@ export class RailRideDemo {
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
         void this.arrive();
-      } else if (this.rideTime >= duration) {
+      } else if (this.stopped && this.doors === 1 && this.rideTime >= duration) {
+        // A long frame must still show the stop and open doors before departure.
         this.leg++;
         this.rideTime -= duration;
         this.stopped = false;
@@ -285,6 +296,7 @@ export class RailRideDemo {
     this.closed = true;
     cancelAnimationFrame(this.frameId);
     window.removeEventListener("resize", this.resize);
+    document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("keydown", this.onKeyDown, true);
     this.motionQuery?.removeEventListener("change", this.onMotionChange);
     for (const [node, wasInert] of this.previousInert) node.inert = wasInert;
@@ -294,6 +306,7 @@ export class RailRideDemo {
     this.renderer.dispose();
     this.renderer.forceContextLoss();
     this.root.remove();
-    if (this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();
+    // Restoring the ride button on arrival would send the next walking keys to that button.
+    if (this.stage !== "arrived" && this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();
   }
 }

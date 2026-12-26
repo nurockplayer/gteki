@@ -97,6 +97,11 @@ const adapters = new Map<string, () => Promise<StationAtlasSource>>([
     const sections = new Map([["newoman-shinjuku\u00002F", (newoman?.floors ?? []).filter(f => f.level === "2F")]]);
     return { layouts, exits, flagships: ["takashimaya-shinjuku", "keio-shinjuku"], sections };
   }],
+  // Every building of the committed directory with a PLATEAU outline. None is tied to a station exit: no walking data covers them.
+  ["tokyo", async () => {
+    const { tokyoAtlasLayouts } = await import("../../../../stations/tokyo/scene/depato.ts");
+    return { layouts: tokyoAtlasLayouts, exits: new Map(), flagships: ["daimaru-tokyo", "tokyo-ichibangai", "kitte-marunouchi"] };
+  }],
 ]);
 
 /** Modeled department stores of one station, flagships first, floors low to high. Station code loads on demand.

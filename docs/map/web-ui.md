@@ -23,6 +23,8 @@ West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the pub
 
 - Ikebukuro East five-way (2026-12-21 JST). At Exit 35, `apps/web/src/ui/exit35Walk.ts` offers a separate street preview. `planSunshineWalk` in `apps/web/src/ui/centralWalk.ts` checks the five outdoor links in each direction, trims the displayed walk to the first pair of buildings and sweeps it against the loaded scene. The entrance view is not a public search destination.
 
+- JR gate notice (2026-12-25 JST). On a free walk in the Ikebukuro preview, `createGateNotice` in `apps/web/src/explorer/gateNotice.ts` reads the `rail:jr:` gate edges and `app.ts` shows the guided card's own text as a toast, once per entry. A guide, or a card whose line runs through the gate, keeps it silent. Metro, Seibu and Tobu gates have no position in the lane data, so they give none.
+
 - B1 recovery (2026-12-22 JST). `exit35Walk.ts` records public hall detours in `centralTrail.ts` and checks the walked return with `previewWalkLeg`. `centralRetrace.ts` shows the distance back to the route separately from the distance to the destination.
 
 - M25 planner search (2026-12-22 JST). `app.ts` pairs all three indexed Central Passage gate names with Japanese signs in English results. They remain search-only.
@@ -74,7 +76,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - `apps/web/src/ui/minimapGeometry.ts:12-22` — currentFloorId(); `25-40` floorWalkGraph(); `43-47` toMinimap(); `58-84` routeOnFloor(); `102-118` floorTransitions(); `201-214` advanceRouteSeg(); `223-230` rimBearing().
 - `apps/web/src/ui/identityCard.ts:54-111` — class StationIdentityView: station identity card and overview; `66-77` showCard(); `81-103` renderOverview().
 - `apps/web/src/ui/merchantCard.ts:19-26` — merchantPrecision() (point, area or search); `45-60` merchantCardModel(); `70-96` merchantCardEl().
-- `apps/web/src/ui/railTravel.ts:36-39` — railDemoLink(); `41-45` railStationName(). Only the Ikebukuro and Shinjuku keys.
+- `apps/web/src/ui/railTravel.ts` — hasRailRides(), railStationName(), platformRide(). `railRoutes.ts` lists every ride of a station (`railRides()`) and `ridePicker.ts` chooses one; both load on request, as do `feedback.ts` and `approxAreaDraw.ts`, to keep the first page load within 6 MB ([[station-tokyo-shibuya]]).
 - `apps/web/src/ui/railRideDemo.ts:13-313` — class RailRideDemo: the rail ride modal; `114-169` buildCabin(); `171-202` setStage(); `210-219` arrive(); `289-312` dispose().
 - `apps/web/src/ui/labels.ts:13-16` — poiLabel(); `22-25` nodeLabel().
 - `apps/web/src/ui/live.ts:25-36` — routeLiveMessage(); `39-41` searchLiveMessage(); `49-71` class LiveRegion, announce().
@@ -100,7 +102,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - Language: a language change re-renders through `refreshAll` (406-425) and `layoutText`. Strings come from `i18n.ts`.
 
 ## Tests CI runs
-- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=2`. Vitest picks up every the tests in apps/web/src/ui.
+- Root test job: `pnpm typecheck`, then `pnpm vitest run --maxWorkers=4`. Vitest picks up every the tests in apps/web/src/ui.
 - Local, one area only: `pnpm vitest run apps/web/src/ui`. Run the full CI command first.
 - Through the container: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`.
 - e2e-smoke runs the browser flow in `tests/e2e`. The spec list is in [[e2e]].

@@ -52,6 +52,7 @@ async function save(edit: (manifest: ReturnType<typeof draft>) => unknown = () =
   return path;
 }
 const read = (output: string) => readFile(join(output, 'ocr-report.json'), 'utf8');
+const candidates = (output: string) => readFile(join(output, 'ocr-candidates.json'), 'utf8');
 const outputs = () => readdir(join(temp, 'store', 'out', 'floor-ocr')).catch(() => []);
 
 type Print = [text: string, box: Box];
@@ -74,6 +75,7 @@ it('reads a split shop whole when asked to, and only then', async () => {
   const path = await save(), engine = reads(...BROKEN), { output, ...summary } = await floorOcr(path, engine);
   expect(engine.mock.calls.map(([{ width }]) => width)).toEqual([WIDTH]);
   expect(summary).toEqual({ floorId: 'fixture-metro:B1', lines: 3, suggested: 0, ambiguous: 0 });
+  expect(await readdir(output)).toEqual(['ocr-report.json']);
   const plain = JSON.parse(await read(output));
   expect(plain.engine).toEqual(ENGINE);
   expect(found(plain.lines)).toEqual([['喫茶', 'text', []], ['コトリ', 'text', []], ['出口', 'text', []]]);
@@ -82,7 +84,7 @@ it('reads a split shop whole when asked to, and only then', async () => {
   const { output: other, ...counts } = await floorOcr(path, engine, { multiscale: true });
   expect(engine.mock.calls.map(([{ width }]) => width)).toEqual([WIDTH, 2 * WIDTH, 3 * WIDTH]);
   expect(counts).toEqual({ floorId: 'fixture-metro:B1', lines: 2, suggested: 1, ambiguous: 0 });
-  expect(await readdir(other)).toEqual(['ocr-report.json']);
+  expect((await readdir(other)).sort()).toEqual(['ocr-candidates.json', 'ocr-report.json']);
   // Digests, rights and flags are the same, and no field is new.
   expect(JSON.parse(await read(other))).toEqual({
     ...plain, engine: { ...ENGINE, name: 'Fixture engine, 1x/2x/3x, recomposed lines' },
@@ -109,6 +111,31 @@ it('writes the same bytes for the same readings in another order', async () => {
   const reversed: ReadText = async (plan, regions) => ({ regions: (await engine(plan, regions)).regions.map(seen => seen.toReversed()), engine: { languages, revision, name } });
   const [first, second] = [await floorOcr(path, engine, { multiscale: true }), await floorOcr(path, reversed, { multiscale: true })];
   expect(await read(second.output)).toBe(await read(first.output));
+  expect(await candidates(second.output)).toBe(await candidates(first.output));
+});
+
+it('writes every reading and what each line rests on beside the report, bound to its bytes', async () => {
+  const { output } = await floorOcr(await save(), reads(...BROKEN), { multiscale: true }), report = await readFile(join(output, 'ocr-report.json')), text = await candidates(output);
+  const pieces = { confidence: 0.5, scale: 1 }, [whole, exit] = BROKEN[1];
+  // The box of the larger scales covers whole pixels of the plan.
+  expect(JSON.parse(text)).toEqual({
+    format: 'floor-ocr-candidates/1', reportSha256: digest(report), geometry_status: 'UNVERIFIED', navigation_use: 'NOT_FOR_ROUTING', routable: false,
+    readings: [
+      { ...pieces, text: '喫茶', box: [40, 100, 60, 20] }, { ...pieces, text: 'コトリ', box: [108, 100, 60, 20] }, { ...pieces, text: '出口', box: exit[1] },
+      ...[2, 3].flatMap(scale => [whole, exit].map(([label, box]) => ({ scale, text: label, box, confidence: 0.5 }))),
+    ],
+    decisions: [{ lineId: 'line-1', reason: 'agreement', readingIndices: [0, 1, 3, 5] }, { lineId: 'line-2', reason: 'agreement', readingIndices: [2, 4, 6] }],
+  });
+  expect(JSON.parse(report.toString()).lines.map(({ id }: Line) => id)).toEqual(['line-1', 'line-2']);
+  expect(text).not.toContain(temp);
+});
+
+it('suggests no shop for the first word of a line that two scales read whole (#2415)', async () => {
+  const path = await save(), whole: Print[] = [['麦の音 本店', [16, 48, 84, 16]]], pieces: Print[] = [['麦の音', [16, 48, 48, 16]], ['本店', [68, 48, 32, 16]]];
+  for (const scales of [[pieces, whole, whole], [whole, pieces, whole], [whole, whole, pieces]]) {
+    const { lines } = await multiscale(path, reads(...scales));
+    expect(lines).toEqual([{ id: 'line-1', text: '麦の音 本店', box: [16, 48, 84, 16], confidence: 0.5, status: 'text', matches: [] }]);
+  }
 });
 
 it('gives floor-ocr-score a report that it accepts', async () => {

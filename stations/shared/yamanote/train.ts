@@ -1,7 +1,7 @@
 import { jyDirection } from "./service.ts";
 import * as T from "three";
 import { Kit, type Platform } from "./kit.ts";
-import { ink } from "./graphics.ts";
+import { ink, nameOf } from "./graphics.ts";
 
 const lime = 0x92cf36,
   silver = 0xabbac3,
@@ -163,9 +163,9 @@ function coach(b: Kit, offset: number) {
             g.fillStyle = "#7fc135";
             g.fillRect(0, 0, 127, 215);
             ink(g, "JY", 62, 76, 59, "#192d32", "center");
-            ink(g, b.day ? "13" : "17", 62, 148, 73, "#192d32", "center");
-            ink(g, b.day ? "池 袋" : "新 宿", 331, 85, 90, "#223032", "center");
-            ink(g, b.day ? "Ikebukuro" : "Shinjuku", 328, 165, 38, "#223032", "center");
+            ink(g, nameOf(b)[3], 62, 148, 73, "#192d32", "center");
+            ink(g, nameOf(b)[0], 331, 85, 90, "#223032", "center");
+            ink(g, nameOf(b)[2], 328, 165, 38, "#223032", "center");
             g.fillStyle = "#13242c";
             g.fillRect(536, 0, 464, 215);
             ink(g, "こちら側のドアは", 772, 70, 45, "#f2f9f8", "center");
@@ -205,7 +205,7 @@ function slidingLeaves(spec: Platform, side: number, cars: number) {
 
 export function train(spec: Platform) {
   const b = new Kit(spec),
-    cars = spec.length > 40 ? 3 : 2;
+    cars = spec.cars ?? (spec.length > 40 ? 3 : 2);
   cab(b);
   for (let i = 0; i < cars; i++) coach(b, -i * 4 * doorPitch);
   const root = b.build();

@@ -30,6 +30,7 @@ The accepted plan deliberately has **no clock-based deadline**; progress is trac
 
 ## Tests
 
+`pnpm prepush` runs the fast checks to pass before a push: project map, sign font and types.
 `pnpm test` excludes `*.heavy.test.ts` files.
 Put long replay, matrix, and brute-force suites in `*.heavy.test.ts` files.
 Run them with `pnpm test:heavy` (single worker).

@@ -1,16 +1,20 @@
 /** A deliberately separate, demo-only rail layer. It must never alter pedestrian graph truth. */
-export type RailStationKey = "ikebukuro" | "shinjuku";
+export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya";
 
 export interface RailDemoLink {
   readonly from: RailStationKey;
   readonly to: RailStationKey;
-  readonly lineId: "jr-saikyo" | "jr-shonan-shinjuku" | "jr-yamanote";
+  readonly lineId: "jr-saikyo" | "jr-shonan-shinjuku" | "jr-yamanote" | "jr-chuo-rapid";
   readonly lineJa: string;
   readonly lineEn: string;
   readonly via?: readonly { ja: string; en: string }[];
   /** Platform numbers are JR East's published information, not a survey of this scene; say so in both languages. */
   readonly platformJa: string;
   readonly platformEn: string;
+  /** `via` names only some of the stops on the way: the overlay has to say so. */
+  readonly abridged?: true;
+  /** Node to step out at, where the arrival station has that platform. Otherwise its first spawn node. */
+  readonly arrivalNode?: string;
 }
 
 /**
@@ -20,7 +24,7 @@ export interface RailDemoLink {
  * (https://www.jreast.co.jp/estation/stations/108.html and .../866.html); neither station's
  * platform has been surveyed on site, so every label says so in both languages.
  */
-const LINKS: Record<RailStationKey, RailDemoLink> = {
+export const LINKS: Record<"ikebukuro" | "shinjuku", RailDemoLink> = {
   ikebukuro: {
     from: "ikebukuro", to: "shinjuku", lineId: "jr-saikyo",
     lineJa: "JR 埼京線", lineEn: "JR Saikyo Line",
@@ -35,16 +39,14 @@ const LINKS: Record<RailStationKey, RailDemoLink> = {
   },
 };
 
-export function railDemoLink(stationKey: string): RailDemoLink | null {
-  if (stationKey !== "ikebukuro" && stationKey !== "shinjuku") return null;
-  return LINKS[stationKey];
-}
+export const NAMES: Record<RailStationKey, { ja: string; en: string }> = {
+  ikebukuro: { ja: "池袋", en: "Ikebukuro" }, shinjuku: { ja: "新宿", en: "Shinjuku" },
+  tokyo: { ja: "東京", en: "Tokyo" }, shibuya: { ja: "渋谷", en: "Shibuya" },
+};
+export function railStationName(station: RailStationKey, lang: "ja" | "en"): string { return NAMES[station][lang]; }
 
-export function railStationName(station: RailStationKey, lang: "ja" | "en"): string {
-  return lang === "ja"
-    ? (station === "ikebukuro" ? "池袋" : "新宿")
-    : (station === "ikebukuro" ? "Ikebukuro" : "Shinjuku");
-}
+/** Whether trains leave this station. The routes themselves (`railRoutes.ts`) load when a ride is asked for. */
+export function hasRailRides(station: string): station is RailStationKey { return Object.hasOwn(NAMES, station); }
 
 // Only the four Shinjuku-bound faces in stations/ikebukuro/data/rail/jr.json.
 // JR East inner-loop order: https://media.jreast.co.jp/articles/1214

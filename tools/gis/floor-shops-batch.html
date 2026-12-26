@@ -1,0 +1,146 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>GTEki · 跨樓層驗收</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6f6;color:#183840;font:14px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+h1,h2,p{margin:0}h1{font-size:18px;border-left:1px solid #d9e2e2;padding-left:17px}h2{font-size:26px;letter-spacing:-.6px}
+main,header>div{max-width:1260px;margin:auto;padding:0 26px}header{background:#fff;border-bottom:1px solid #dce3e3}header>div{min-height:66px}header b{font-size:21px;letter-spacing:-1px;margin-right:6px}
+.flex,nav,.links{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.push{margin-left:auto}.top{margin:26px 0 20px;justify-content:space-between}.sub,small,footer{color:#546c74;font-size:13px}
+.tag{display:inline-block;border-radius:22px;padding:4px 11px;font-size:13px;font-weight:650;background:#eaf0f1;color:#47606b}
+.pass,.improved,.fixed,.restored,.reduced{background:#def3eb;color:#056f65}.regressed,.fail,.error,.new,.worse,.lost{background:#fce8e1;color:#aa341f}
+.incomplete,.removed,.incomparable,.added{background:#fff1db;color:#915312}.top .tag{padding:6px 14px;font-size:15px}
+#groups{display:grid;gap:10px;margin:0 0 22px}.group{border-radius:14px;border:1px solid #d7e2e2;background:#fff;display:grid;grid-template-columns:1.3fr repeat(4,1fr);padding:17px 5px}
+.group>div{padding:0 17px;border-left:1px solid #e1e7e8;min-width:0}.group>div:first-child{border:0}.group b{font-size:20px;letter-spacing:-.5px;display:block;line-height:1.5}
+.group b:first-child{font-size:19px}.group p{color:#546c74;font-size:12px}.group>div:first-child b{color:#056f65}
+button,input,a{font:inherit;border-radius:8px;padding:8px 12px;border:1px solid #cfdada;background:white;color:inherit}
+button,a{cursor:pointer;font-weight:600;touch-action:manipulation}button:hover,a:hover{background:#f1faf7;border-color:#7bbab0}a{color:#046e65;text-decoration:none}
+button[aria-pressed=true]{color:white;background:#183e46;border-color:#183e46}input{width:205px;max-width:100%}
+:focus-visible{outline:3px solid #0d9084;outline-offset:2px}nav{gap:7px}#shown{margin:13px 2px 8px}
+details{background:white;border:1px solid #dce5e4;border-radius:12px;margin-bottom:10px;overflow:hidden}
+summary{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1.15fr) minmax(0,1fr) 14px;gap:14px;align-items:center;padding:15px 19px;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}summary:after{content:'⌄';font-size:20px}details[open] summary:after{transform:rotate(180deg)}summary:hover{background:#f9fbfb}
+summary:focus-visible{outline-offset:-3px}summary strong{font-size:17px}summary small{display:block;margin-bottom:2px}.tag+strong{margin-left:4px}
+details[open]{border-color:#a5c4c1}details[open] summary{background:#f9fbfb;border-bottom:1px solid #e3eaea}
+.content{padding:14px 20px 18px}.links{margin-bottom:14px}.links span{font-size:13px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#f4f7f7;border-radius:9px;padding:12px 15px;gap:10px;margin:10px 0}
+.metrics b{display:block}.line{display:grid;align-items:center;grid-template-columns:106px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.3fr) minmax(0,1fr);gap:8px;border-top:1px solid #edf1f2;padding:9px 3px}
+.line .tag{justify-self:start}.line.sub{border:0;margin-top:7px}.hint{color:#5c6e73;padding:8px 0}footer{margin:19px 0 34px;line-height:1.8}
+@media(max-width:940px){.group{grid-template-columns:repeat(4,1fr);row-gap:14px}.group>div:first-child{grid-column:1/-1}.group>div:nth-child(2){border:0}.group>div{padding:0 10px}.group b{font-size:17px}
+main,header>div{padding:0 15px}summary{gap:8px;padding:13px;grid-template-columns:1.4fr 1fr 1fr .9fr 14px}.top{margin:18px 0}h2{font-size:22px}}
+@media(max-width:690px){header>div{min-height:57px;gap:6px}header b{font-size:18px}header svg{width:26px}h1{font-size:15px;padding-left:9px}header .tag{font-size:11px;padding:3px 7px}
+.group,.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.group>div:nth-child(4){border:0}input{width:100%}button{padding:7px 10px}#filter{flex:1 0 100%}
+summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 14px}summary:after{grid-column:3;grid-row:1}.content{padding:12px}.links a{margin:0;font-size:13px}
+.line{grid-template-columns:58px minmax(0,1fr) minmax(0,1fr);row-gap:4px}.line.sub{display:none}.line .tag{grid-row:1/3}.line :nth-child(4){grid-column:2}.line :nth-child(5){font-size:12px;color:#546c74}.tag{padding:3px 8px}
+.top .tag{font-size:13px}.top{gap:6px}.top>div{min-width:0}#groups{margin-bottom:16px}}
+</style></head><body>
+<header><div class="flex"><svg width="33" height="34" viewBox="0 0 36 36" aria-hidden="true"><path fill="#08786d" d="M18 1 35 10 18 19 1 10Z"/><path fill="#183941" d="M1 13 16 21V35L1 27Z"/><path fill="#65b19e" d="M20 21 35 13V27L20 35Z"/><path fill="white" d="m7 22 4 2v8l-4-2Z"/></svg><b>GTEki</b><h1>跨樓層驗收</h1><span class="tag incomplete push">未核實 · 不供導航</span></div></header>
+<main>
+<div class="flex top"><div><p id="kicker" class="sub"></p><h2 id="version"></h2></div><span id="verdict"></span></div>
+<div id="groups"></div>
+<div class="flex"><nav id="filter" aria-label="篩選結果"></nav><input class="push" type="search" id="query" placeholder="搜尋樓層識別碼" aria-label="搜尋樓層識別碼"></div>
+<p class="sub" id="shown" aria-live="polite"></p><div id="rows"></div>
+<footer>誤放與誤擋按可判定方向分別加總。無法判定的方向不列入分母。盲測由標註者聲明，對照資料獨立列示。<br>
+比較只適用於同一張圖及相同標註基準。改善的樓層仍可能超差，未變表示驗收問題沒有變化。單層量測無法確認跨層通行或實地位置。</footer>
+</main>
+<script>
+'use strict';
+const report=/*REPORT*/null;
+const $=id=>document.getElementById(id);
+const add=(node,tag,txt,cls='')=>{
+ const item=document.createElement(tag);item.className=cls;item.textContent=txt;node.append(item);return item
+};
+const labels={pass:'符合設定',fail:'超出標準',incomplete:'證據不足',error:'執行錯誤',regressed:'退步',improved:'改善',unchanged:'未變',added:'新增樓層',removed:'移除樓層',incomparable:'基準變更',
+ new:'新增',fixed:'修復',worse:'惡化',reduced:'減輕',lost:'證據流失',restored:'恢復量測'};
+const issues={missedShop:'漏建店舖',extraShop:'多建店舖',areaPercent:'面積誤差',wallM:'牆線偏差',extrapolated:'店舖外推',missedOpening:'漏建入口',extraOpening:'多建入口',missingFace:'缺少阻擋面',centerM:'入口中心偏差',widthM:'入口寬差',falseOpen:'錯誤放行',falseBlocked:'錯誤阻擋'};
+const errors={'missing-file':'找不到指定檔案','saved-model':'已有模型與重建結果不符','floor-mismatch':'清單與原圖樓層不符','invalid-input':'無法驗收輸入資料，請查看命令輸出'};
+const diff=!!report.before, previous=report.before, current=diff?report.after:report;
+const badge=(n,key)=>add(n,'span',labels[key],'tag '+key);
+const fmt=(n,d=3)=>n==null?'—':String(+n.toFixed(d));
+const rate=r=>r.rate==null?'—':fmt(r.rate*100,1)+'%';
+const pair=(a,b)=>a==null?b:b==null?a:a+' → '+b;
+const num=n=>n.count+' / '+n.of;
+const label=x=>x==='final'?'盲測聲明':'對照';
+const units={areaPercent:'%',wallM:' m',centerM:' m',widthM:' m'};
+const val=(n,k)=>n==null?'—':fmt(n)+(units[k]||'');
+$('kicker').textContent=diff?'版本回歸比較　基準版 → 待驗版':'店舖空間批次驗收';
+$('version').textContent=pair(previous?.version,current.version);
+badge($('verdict'),report.verdict);
+for(const kind of ['final','control']){
+ const a=previous?.totals[kind],b=current.totals[kind],count=x=>x?x.pass+x.fail+x.incomplete:0;
+ if(!count(a)&&!count(b))continue;
+ const group=add($('groups'),'div','','group');
+ const cell=(title,main,caption)=>{
+  const block=add(group,'div','');add(block,'small',title);add(block,'b',main);add(block,'p',caption)
+ };
+ const both=fn=>pair(a&&fn(a),fn(b));
+ cell(label(kind)+' · '+both(count)+' 層',both(x=>x.pass+' 層通過'),'超差 '+both(x=>x.fail)+'　不足 '+both(x=>x.incomplete));
+ for(const [key,title] of [['shops','店舖'],['openings','入口']])
+  cell(title+'配對數',both(x=>x[key].tp),'漏建 '+both(x=>x[key].fn)+'　多建 '+both(x=>x[key].fp));
+ for(const [key,title] of [['falseOpen','誤放'],['falseBlocked','誤擋']])
+  cell(title+'率',both(x=>rate(x[key])),both(x=>num(x[key]))+' 方向')
+}
+const rows=diff?report.floors:report.floors.map(r=>({floorId:r.floorId,change:r.verdict,after:r}));
+const groups=diff?['regressed','error','incomparable','removed','added','improved','unchanged']:['error','fail','incomplete','pass'];
+rows.sort((a,b)=>groups.indexOf(a.change)-groups.indexOf(b.change));
+const verdict=x=>x?labels[x.verdict]:'—';
+const measured=x=>x&&x.verdict!=='error';
+function detail(parent,r){
+ const {before:a,after:b}=r, links=add(parent,'div','','links');
+ for(const [s,folder,title] of [[a,'before/','基準版'],[b,diff?'after/':'',diff?'待驗版':'本層']]){
+  if(!s)continue;
+  if(s.error){add(links,'span',title+' · '+errors[s.error],'tag error');continue}
+  const link=add(links,'a',title+'報告 · '+label(s.status)+' ↗');
+  link.href=folder+'floor-'+s.number+'/score.html'
+ }
+ if(r.change==='incomparable')add(parent,'p','圖面、OCR 設定或驗收基準已更換。請分別查看兩版，這一層沒有計算回歸。','hint');
+ if(r.change==='error')add(parent,'p','請核對清單及本機命令輸出。此列不納入可比較樓層。','hint');
+ if(!measured(a)&&!measured(b))return;
+ const both=fn=>pair(measured(a)?fn(a):null,measured(b)?fn(b):null);
+ const metrics=add(parent,'div','','metrics');
+ for(const k of Object.keys(units)){
+  const block=add(metrics,'div','');add(block,'small','最大'+issues[k]);add(block,'b',both(x=>val(x[k],k)))
+ }
+ add(parent,'p','誤放 '+both(x=>num(x.falseOpen))+'　誤擋 '+both(x=>num(x.falseBlocked))+'　無法判定 '+both(x=>x.untestable)+' 個方向','sub');
+ if(!r.changes?.length)return;
+ const head=add(parent,'div','','line sub');
+ for(const h of ['變化','指標','標註或候選','基準版 → 待驗版','容許上限'])add(head,'span',h);
+ for(const c of r.changes){
+  const tr=add(parent,'div','','line');badge(tr,c.change);add(tr,'b',issues[c.metric]);
+  add(tr,'span',c.id+(c.direction==='forward'?' 正向':c.direction?' 逆向':''));
+  const value=v=>units[c.metric]?val(v,c.metric):v==null?'無法判定':v?'異常':'正常';
+  add(tr,'span',pair(value(c.before),value(c.after)));
+  add(tr,'span',units[c.metric]?'≤ '+val(c.limit,c.metric):'—')
+ }
+}
+let selected='all';
+function draw(){
+ const q=$('query').value.trim().toLowerCase();
+ for(const button of $('filter').children)button.setAttribute('aria-pressed',String(button.value===selected));
+ const list=rows.filter(r=>(selected==='all'||r.change===selected)&&r.floorId.toLowerCase().includes(q));
+ $('rows').replaceChildren();
+ $('shown').textContent='顯示 '+list.length+' / '+rows.length+' 層　'+(list.length?'展開可查看誤差和單層報告':'沒有符合條件的樓層');
+ for(const r of list){
+  const d=add($('rows'),'details',''), summary=add(d,'summary',''), left=add(summary,'div','','flex');
+  const a=r.before,b=r.after;
+  badge(left,r.change);add(left,'strong',r.floorId);
+  const field=(title,s)=>{const block=add(summary,'div','');add(block,'small',title);add(block,'b',s)};
+  const compare=fn=>diff?pair(a?fn(a):'—',b?fn(b):'—'):fn(b);
+  field(diff?'樓層驗收':'證據類別',diff?compare(verdict):b.status?label(b.status):'—');
+  field('漏建店舖 / 入口',compare(s=>s.error?'—':s.shops.fn+' / '+s.openings.fn));
+  field(diff?'變化項目':'無法判定',diff?(r.changes.length?r.changes.length+' 項':r.change==='unchanged'?'0 項':'—'):b.error?'—':b.untestable+' 個方向');
+  const content=add(d,'div','','content');
+  d.ontoggle=()=>{if(d.open&&!content.childElementCount)detail(content,r)};
+  if(list.length===1)d.open=true
+ }
+}
+for(const k of ['all',...groups]){
+ const n=k==='all'?rows.length:rows.filter(r=>r.change===k).length;
+ if(!n)continue;
+ const btn=add($('filter'),'button',(k==='all'?'全部':labels[k])+'　'+n);
+ btn.value=k;btn.onclick=()=>{selected=k;draw()}
+}
+$('query').oninput=draw;draw();
+</script></body></html>

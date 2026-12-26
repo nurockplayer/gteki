@@ -1,0 +1,9 @@
+{
+  "commits": [
+    { "ref": "7fa353e76542d8dc61e34a64955ef3821441a9bd", "label": "main-5" },
+    { "ref": "b415336a69222104b126a4966125dbd0554db9fd", "label": "main" }
+  ],
+  "devices": ["desktop"],
+  "scenarios": ["movement", "station-menu", "station-link"],
+  "repeats": 3
+}

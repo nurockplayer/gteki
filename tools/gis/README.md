@@ -305,6 +305,117 @@ with 1. Unreachable and skipped links do not.
 nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
 passage.
 
+### Cross-floor connection acceptance
+
+Run `station-vertical` on a GTEki directory. Optionally pass a fixed reference directory second
+and/or a private `station-build` directory. Each station input supplies `station.json`,
+`graph.json` and `pois.json`. The command uses the repository's dependency-free station
+schema sources for the same preflight as the app. It needs no root install.
+
+```sh
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/shinjuku/gteki"
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/ikebukuro/gteki" /private/reference/gteki --model /private/ikebukuro-build
+```
+
+Read `verdict` on stdout. A completed run writes `vertical.json` and a self-contained
+`index.html` beside it under the private store, even on a finding. Invalid input fails the command.
+The unit is one direct graph edge between different floor IDs. Same-floor fragments are
+listed separately. Splitting a staircase at a mezzanine gives two checks. No other elevator
+stops are inferred. Counts do not represent distinct machines.
+
+The reference must share the station, synthetic status and ENU origin. Stable edge IDs
+pair the records. A new or missing edge, a different floor, device, direction, closure,
+fare condition, step or wheelchair flag, or service window needs investigation. Reversing
+a bidirectional record is immaterial. The landing comparison uses the station contract's
+endpoint tolerances of 1 m horizontally and 0.10 m vertically. Display heights are excluded.
+A missing reference or insufficient evidence leaves a check incomplete unless it already fails.
+An unchanged version is a consistency control, never independent evidence.
+
+The directed entry and exit checks concern local graph incidence. They exclude the edge
+itself and closed edges. They do not calculate a journey through gates or opening hours.
+With `--model`, a matching station ID, horizontal origin and vertical datum are mandatory.
+The tool checks the GLB digest and embedded provenance and runs the existing walking body's
+support and clearance test at each known landing in metres, converting ENU to east, up,
+minus north. A failed probe can mean missing model coverage. Without the model there is no
+collision test. Neither endpoint support nor a report pass proves the intervening flight,
+lift car, escalator operation, right of way or real-world accessibility. Nothing is published.
+
+### Street landings and model coverage
+
+```sh
+pnpm --dir tools/gis gis station-landings "$PWD/stations/ikebukuro/gteki" /private/ikebukuro-build
+```
+
+This joins the same direct cross-floor edges to a private `station-build` model. Open the
+reported `index.html` offline or read `landings.json`. Counts in `summary.checks` include each
+end of each edge. Shared ends appear just once under `landings` with the IDs of all their
+edges. Filter by floor or finding to compare street ends with the other end of each flight.
+
+* `supported` uses the full walking body at the original foot. A missing survey height leaves
+  this check null. A failure can reflect a model gap, independent of the real entrance.
+* `deltaM` is nearest projected floor height minus foot height. `coverageGapM` measures
+  plan distance to any floor projection. `planGapM` measures plan distance to a floor face
+  within the allowed grade and height band, clipping slopes at the band's edges first.
+  A null distance means there is no comparable face or height. A zero distance alone does
+  not test the footprint or overhead clearance. No suggested distance is a correction.
+* Outside the floor bounds, internal gaps, excess slope, missing body support and interference
+  from non-floor parts have separate findings. The report includes local model face indices.
+
+For an EPSG:6668 JGD2011 graph without a vertical datum the tool accepts a model of the
+same station at exactly the same horizontal origin with zero height reference. Only x/y
+are registered. It keeps all distinct supporting heights at that point. A missing rise
+gets a separate `candidateRiseM` only where both ends resolve uniquely and agree with
+the operator's floor order. Overlapping lift stops stay ambiguous. Even a unique match
+needs source review. Nothing writes heights, moves nodes, opens passages or grants access.
+To exercise an entire routed journey, see [station-trip](../../docs/qa/station-trip.md).
+
+### Register surveys to station height
+
+Run this on a GTEki station directory. With no survey it produces a field sheet. Fill a
+copy of that sheet with measurements, or use the earlier E27 landings CSV. A matching
+`station-build` directory can be supplied independently for a floor support check.
+
+```sh
+pnpm --dir tools/gis gis station-elevation "$PWD/stations/shinjuku/gteki"
+pnpm --dir tools/gis gis station-elevation "$PWD/stations/shinjuku/gteki" /private/field.csv --model /private/shinjuku-build
+```
+
+Use UTF-8 CSV. Keep the target coordinates in local east/north metres. The new sheet
+binds rows to the station, graph digest and floor. A node ID must match its coordinates.
+Without an ID only a unique match within 1 cm is usable. A lift shaft can have several
+stops at the same point. Keep the ID in that case. Do not change the target to a nearby
+surface. The six measurement cells can all stay blank. Fill all six to submit a reading.
+
+| Column | Value |
+|---|---|
+| 實測高度 m | Signed height in metres, positive up. Zero is a reading. |
+| 高程基準 | `EPSG:6697` or `LOCAL:<benchmark>` for a shared instrument zero, e.g. `LOCAL:survey-A`. |
+| 測量誤差 m | Non-negative absolute error bound in metres. |
+| 來源文件與定位 | Survey reference and precise location in the source. |
+| 來源授權 | Rights or permission for this use. |
+| 測量日期及時區 | ISO timestamp with offset, e.g. `2026-12-27T09:00:00+09:00`. |
+
+For a local datum, enter a local reading and an EPSG:6697 reading on separate rows
+for the same landing. Repeat at a second distinct landing. Existing EPSG:6697 graph
+heights also serve as controls after adding the ENU origin height. Use different datum
+names for different benchmarks. Do not label unconverted ellipsoidal heights, floor
+numbers or a station-wide depth as EPSG:6697 observations.
+
+Each control bounds one translation (absolute minus local height, including both
+error bounds). The intersection of all control intervals gives the offset and its
+uncertainty. Duplicate rows cannot supply a second control. Inconsistent controls
+are reported together. No outlier is silently discarded. A common local zero cancels
+from an end-to-end difference even without an absolute calibration. Positive rise
+means uphill in the stored from-to direction. An uncertain sign, mismatched operator
+or inconsistent floor order cannot establish a missing rise.
+
+Open `index.html` in the output directory. `elevation.json` records source and survey
+digests, raw observations, alignment controls, intervals, landing diagnostics and all
+direct cross-floor connections. `targets.csv` is a fresh blank sheet. The optional
+model supplies separate support evidence and unique candidates, never survey controls.
+The tool neither propagates a reading to every landing on a floor nor reads display
+heights. It never writes the station or changes access. Keep the outputs private.
+
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
@@ -577,12 +688,17 @@ pnpm --dir tools/gis gis floor-ocr /path/outside/repo/ocr.json --multiscale
 ```
 
 This also reads the plan enlarged 2 and 3 times and makes one list of all readings. It is offline as well and writes
-the same kind of report, with boxes in pixels of the original image. Without the option nothing changes.
+the same kind of report, with boxes in pixels of the original image, and beside it `ocr-candidates.json` with the
+[readings behind each line](#readings-behind-the-lines). Without the option nothing changes.
 
-- It is slower, most of all for a large plan, because the engine starts again for every enlarged region.
+- It is slower, most of all for a large plan, because the engine also reads every enlarged region. It starts only once
+  per run and reads the plan and those regions one after another.
 - Pieces of one row become one line where another scale reads them as one, where they spell a whole name of the
   declared scope, or where they stand as close as letters do. `text` can then come from several readings, and
   `confidence` is no higher than that of the least sure piece.
+- Where two scales read a whole name such as コトリ 本店 and only one splits it, the whole line stays, even if the
+  directory lists コトリ alone. The line is then plain `text`, and コトリ is not suggested for it. Signs of two
+  neighbouring labels, such as a wide gap or another label in between, still keep them apart.
 - This is not always right. Two labels can end up in one line, one name can stay in pieces, and a larger scale can
   misread a letter. Check every line by hand, also the `suggested` ones.
 - `engine.name` ends with the scales that were read and `recomposed lines`, such as `1x/2x/3x, recomposed lines`.
@@ -591,6 +707,45 @@ the same kind of report, with boxes in pixels of the original image. Without the
 Inspect and correct the lines on the original plan with the offline review page [floor-ocr-review.html](floor-ocr-review.html).
 A corrected line still names lettering, not a place. To place features on the station model, measure landmarks
 separately and use the registration below.
+
+#### Readings behind the lines
+
+`--multiscale` keeps what each scale read in `ocr-candidates.json`, in the same private directory as `ocr-report.json`.
+The report itself keeps its format, and `floor-ocr-score` needs only the report. The first fields are:
+
+```json
+{
+  "format": "floor-ocr-candidates/1", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false
+}
+```
+
+- `reportSha256` is the lowercase digest of the exact bytes of the report. A report that was edited or saved again no
+  longer belongs to the file.
+- `readings` lists every reading of every scale once: `scale` (1, 2 or 3), `text`, `box` in pixels of the original
+  image and `confidence` from 0 to 1. These are raw readings, not results. None has a status or a shop.
+- `decisions` has one entry for each line of the report: its `lineId`, a `reason` and `readingIndices`, which count from 0
+  in `readings` and include the readings that lost. A reading across two labels can be listed under both.
+
+| `reason` | Why the line reads as it does |
+| --- | --- |
+| `single` | There was only one reading |
+| `agreement` | Several scales read the same |
+| `confidence` | One reading was clearly surer |
+| `whole` | A whole line was kept instead of its fragments |
+| `directory` | Names of the declared scope supported it |
+| `joined` | It was put together from pieces |
+| `tie` | The readings disagree and none won, so the careful choice stays unresolved |
+
+The file is optional in step 2 of the review page. Choose it together with its report to see the other readings of a line.
+The page takes it only if the digest matches. Choosing a reading changes nothing but the text you are editing: the box
+stays, the line still waits for you to confirm it, and no shop is matched. Without the file the review works as before.
+
+- A letter that every scale misread has no correct candidate. Type what the plan shows.
+- All scales come from the same engine and the same pixels, so they can agree on a mistake. A `reason` is not a proof.
+- More readings do not make every plan better. Measure yours as described below.
+- The file has no local paths, but it holds the words of a private plan. Keep it outside Git and do not upload it. The
+  page reads it in the browser tab only.
 
 ### Measuring how well a plan was read
 
@@ -605,7 +760,8 @@ The order of the steps matters, because a person who has seen the readings tends
    digest of this file binds everything below, so any later change to it makes the annotation and the report useless.
 2. Open the [annotation page](floor-ocr-truth.html) from your disk and choose `ocr.json`, the PNG and, if the manifest
    names one, `directory.json`. Draw one box around each printed line and type what is printed there. Work from
-   the plan alone. Never copy from an `ocr-report.json` or a `reviewed-text.json`, which starts from the readings.
+   the plan alone. Never copy from an `ocr-report.json`, an `ocr-candidates.json` or a `reviewed-text.json`, which
+   starts from the readings.
 3. Mark all legible lines of the plan, or choose one rectangle as the area and mark all of them there. An area
    without any text is valid. A name that is printed in two places is two lines, and a name on two rows is two lines.
 4. For a shop, choose its record or, where the plan leaves it open, all records you would accept. A shop that is
@@ -657,6 +813,383 @@ for letter. Everything else ignores width, case and spaces, as `floor-ocr` does 
 - Mistakes of the person who marked the plan count as mistakes of the engine. Check surprising rows on the plan and note
   them beside the score. Someone who has seen the readings can no longer state that a corrected truth was made without
   them, so a person who has not must mark the plan again.
+
+### Closed areas and the text in them
+
+`floor-regions` finds the closed areas of a floor plan without any seeds and lists which lines of its `ocr-report.json`
+are printed in each. It works offline on any host, starts no engine and changes none of its inputs. Run it after
+[`floor-ocr`](#floor-plan-text), with the same manifest:
+
+```sh
+pnpm --dir tools/gis gis floor-regions /path/outside/repo/ocr.json /path/to/ocr-report.json
+```
+
+The command prints counts and `output`, a new private directory under `$GTEKI_GIS_STORE/out/floor-regions/` with
+one file, `region-candidates.json`. The same inputs always give the same bytes. The manifest rules are those of
+`floor-ocr`, so `usage` must be `"geometry"` and the PNG and the directory must match their SHA-256. The report is checked
+as in `floor-ocr-score`. A changed file or a report made for another manifest stops the command with 1 and writes nothing.
+As there, leave folders of your computer out of `source`, `credit` and `license`.
+
+```json
+{
+  "format": "floor-regions/1", "floorId": "example-metro:B1", "plan": {}, "directory": null,
+  "manifestSha256": "<SHA-256 of ocr.json>", "reportSha256": "<SHA-256 of ocr-report.json>",
+  "geometry_status": "UNVERIFIED", "navigation_use": "NOT_FOR_ROUTING", "routable": false,
+  "regions": [{ "id": "region-1", "outer": [[63, 63], [297, 63], [297, 257], [63, 257]], "holes": [], "area": 45396,
+    "status": "candidate", "lineIds": ["line-1"], "reasons": ["區域內只有一家店的名稱，僅為位置上的候選"] }],
+  "lines": [{ "id": "line-1", "text": "喫茶コトリ", "box": [110, 145, 140, 24], "confidence": 1, "status": "suggested", "matches": [],
+    "assignment": "candidate", "regions": [{ "regionId": "region-1", "coverage": 1 }], "reasons": ["店名印在這個區域內，僅為位置上的候選"] }]
+}
+```
+
+`plan`, `directory` and `matches` are shortened here. They repeat the report.
+
+**Coordinates.** `outer` and `holes` are rings of pixel edges of the original image: `[0, 0]` is the top left corner of the
+top left pixel, x runs right and y down. The last point joins the first without being repeated. Outer rings run clockwise on
+the screen and holes the other way. Nothing is smoothed, so a slope is a staircase of single pixels. `area` is exactly the
+number of pixels inside `outer` and outside `holes`. A region covers the visible inside of a cell, without its border.
+
+**Areas.** A region is a set of pixels joined by their sides, each within 8 of 255 levels of one colour in red, green and
+blue. This finds white rooms inside dark borders and neighbouring fills without borders. These are left out:
+
+- anything that reaches the edge of the image, or spans 90% of it in both directions, as a sheet inside a page frame does;
+- areas of less than 256 pixels, or with a mean width (twice the area by the length of all edges) of less than 8 pixels,
+  such as borders. For dark areas it is 20, and a dark area around others counts as a wall;
+- thin dark lettering and its enclosed counters inside larger text boxes. A solid booth can lie entirely inside a label.
+
+The detector traces the outer and inner rings before filling holes. It measures shared walls with all room-sized openings
+excluded. A thin dark frame inside a longer caption can look exactly like a letter and is treated as ink. It restores lettering and fills specks of less than 64 pixels before measuring the region.
+Other holes, such as a staircase inside a shop, can be regions of their own.
+
+**Text.** `coverage` is the share of a line's box, from 0 to 1, that lies in a region. The largest comes
+first, and less than 0.1 is not listed.
+
+| `assignment` of a line | Meaning |
+| --- | --- |
+| `candidate` | At least 0.8 of the box lies in one region and none of the doubts below applies |
+| `ambiguous` | It crosses regions or runs out of one, its name fits several records, the region may hold several shops, the shop may be in several regions, or the outline is in doubt |
+| `unassigned` | It is printed in no region |
+
+An outline is in doubt if the region surrounds others, as a passage does, if a tight frame lies around the text, or if its
+colour fades into the next region. A region is `ambiguous` if a shop name in it is, or if all of its lines are, `candidate`
+with other lines, and `unassigned` without any. All uncertain lines, regions and records stay listed.
+
+A `candidate` says where ink lies on the image, and nothing more. A line with `status` `text` stays plain text and never
+becomes a shop, several lines can name one region, and no region is a verified shop, a position in the station or a place
+to walk. Review the result by hand: open [floor-regions-review.html](floor-regions-review.html) from your disk and select
+the original PNG and `region-candidates.json`. Keep both outside Git, as they show a private plan.
+
+Limits, on synthetic plans only. No real plan was measured:
+
+- A gap in a border joins the cell to what lies outside, even a gap of one pixel. Nothing is closed, so dashed and
+  dotted borders give no regions.
+- Neighbouring fills that differ by 8 levels or less become one region. Hatching, photos and strong compression noise break
+  up into areas that are too small.
+- A symbol or a letter that `floor-ocr` missed stays a hole. Ink that touches a border becomes a notch.
+- A label plate that is clearly larger than its text is a region of its own, and the text belongs to the plate. A name
+  printed beside its shop belongs to whatever lies under it.
+- The plan can have up to 40 megapixels, as for `floor-ocr`, and needs about 9 bytes of memory for each pixel. More than 5000
+  regions, or 500,000 corners in all, stop the command with an error.
+
+### Shop and non-shop candidates
+
+Run this offline on a private PNG authorized for geometry. Use the same manifest and OCR report as for
+`floor-regions`. No recognition engine or truth file runs in this step.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-classify /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the resulting `region-classes.json` in [floor-regions-review.html](floor-regions-review.html).
+The buttons filter the overlay and list together. Select a region for its classification reason, original
+association status, related text and, for inferred courtyards, enclosing region. The viewer still reads
+unclassified files. The new report in `$GTEKI_GIS_STORE/out/floor-regions-classify/` has format
+`floor-regions-classes/1`. It keeps the full candidate data, adding `classification` to each region.
+No ring, hole, line, assignment or record is removed or promoted.
+
+| kind | Evidence for a candidate |
+| --- | --- |
+| shop | Unambiguous whole name in the scoped directory, OCR confidence at least 0.8, with room beyond the text box. |
+| non-shop | Only whole public labels such as 通路, 中庭, トイレ, 凡例 or EAST EXIT with reliable placement and OCR, or a likely blank courtyard. |
+| review | No useful label, no matching directory entry, conflicting or weak readings, doubtful boundaries or a potential label plate. |
+
+The geometry rule requires an unlabelled region exactly matching a hole in a labelled surround. The region
+must cover 10–100% of the surround's net area, with at least 98% of its pixels matching light paper sampled
+on all four image edges. Only islands with independent candidates are excluded from the colour sample.
+Unassigned holes such as missed logo strokes still count as ink. Blank shops on the same
+paper can still look like courtyards. Coloured, open or outlined courtyards can remain in review. Public
+labels use a finite dictionary, without substring matches. These rules do not infer the shop behind a sign.
+Results remain unverified pixel candidates. A non-shop is not necessarily walkable.
+
+For evaluation pass `region-classes.json` as the fourth argument to `floor-regions-score` in place of
+`region-candidates.json`. The evaluator independently regenerates and checks all classifications. It keeps
+the original scores and adds `classified.sha256`, `classified.retained` (shop and review) and
+`classified.shopsOnly`. Each set is paired separately at all three thresholds against **all** marked shops.
+Compare both recall and precision. A retained region may still need review, especially without a directory.
+Never use numbers from a previously inspected plan as an independent blind estimate.
+
+### Shop entrance candidates
+
+```sh
+pnpm --dir tools/gis gis floor-entrances /private/ocr.json /private/ocr-report.json
+```
+
+Open the original PNG and the new private `entrances.json` in [floor-regions-review.html](floor-regions-review.html).
+Select a yellow gap to inspect its shop, the facing passage and the supporting wall lengths. Use the
+entrance checkbox to compare with the original. Multiple openings may belong to one shop.
+
+This command repeats the geometry permission, source binding, region detection and classification
+steps above. The `floor-entrances/1` report retains all classified regions. Each entry of `entrances`
+has a `shopId`, a `passageId`, a gap `box` in original top-left pixel coordinates [x,y,width,height],
+an opening length `widthPx` and the two supporting wall lengths `flanksPx` in left-to-right or
+top-to-bottom order. The pixel dimensions carry no physical scale.
+
+Only straight horizontal or vertical gaps between a directory-backed shop and a labelled passage
+qualify. Both sides need aligned dark ink of equal thickness (1–16 px, RGB channels below 128),
+each at least 6 px long and at least as long as the thickness. The gap must span at least 8 px and
+twice the thickness. Every cross-section must face the same two regions, with only their fills or
+unassigned near-white paper (channels at least 245) in the gap. A shared colour boundary alone gives
+no evidence. Plans with thin breaks, diagonals, symbols across the gap, open frontages, indistinguishable
+fills or unlabelled concourses need manual checking. Missing ink can mimic a door. Neither a candidate
+nor its absence establishes access, direction, accessibility or closure. Never route through these pixels.
+
+### Blind shop entrance evaluation
+
+Keep the annotator separate from recognition. Give them only the exact geometry-authorized PNG and
+`ocr.json`. Open [floor-entrances-truth.html](floor-entrances-truth.html) from disk. Mark the two jambs of
+**every visible shop opening**, along the centre of the wall stroke, once per opening even on the same
+shop. Either direction works, including diagonal openings. Do not mark exits or passage intersections.
+Use original pixel-edge coordinates, zoom or type integer endpoints. A plan with no openings can be
+attested complete. Use a new edition when correcting labels.
+
+Save and resume `entrance-draft.json` before leaving. Changes clear the declarations. Confirm coverage
+and unseen predictions for `entrance-truth.json` (final). If predictions were seen, confirm only coverage
+and export `entrance-control.json`. Blindness is self-declared. Freeze the file before running detection.
+Keep controls separate from held-out material. No independent accuracy estimate follows from a demo.
+
+```sh
+pnpm --dir tools/gis gis floor-entrances-score /private/ocr.json /private/entrance-truth.json /private/ocr-report.json /private/entrances.json
+```
+
+The last path is optional. The scorer always validates the manifest, image, directory and OCR report,
+regenerates openings and checks any supplied candidate file for exact agreement. It rejects drafts,
+incomplete declarations, mismatched hashes and duplicate or degenerate segments. The private output
+directory contains `score.json` and an offline `score.html`. Click a missing, extra or paired ID to
+highlight the segment against detected outlines. The source image is not copied into the report.
+
+The long centreline of each candidate box is compared to the mark in either direction. Require an
+angle within 15 degrees and projected overlap along the candidate of at least half the longer length.
+At each inclusive 4, 8 and 16 pixel tolerance **both** endpoint distances must qualify. Maximize the
+number of one-to-one pairs, then minimize the sum of their largest endpoint distances. The report gives
+precision, recall and F1 over all candidates and marks, plus Euclidean midpoint displacement and
+absolute length difference for matched pairs only. Undefined ratios and means are null. Distances are
+source pixels, so compare like resolutions. Nearby parallel openings can be confused. This measures
+geometry only and establishes neither shop identity nor permission to pass.
+
+### Reconstruct private shop spaces
+
+Run this on an authorized plan with its scoped directory and the matching OCR report. The command
+revalidates the image, listing and readings, then reruns classification and the entrance detector.
+It does not consume edited predictions or the blind labels. Only uniquely supported shops become
+spaces. Explicitly labelled passage floors provide context. An unlabelled unit, exit label or
+unresolved region stays in the evidence without becoming a store.
+
+```sh
+pnpm --dir tools/gis gis floor-shops /private/ocr.json /private/ocr-report.json /private/space.json --viewer
+```
+
+For a **local** inspection, give the exact floor ID and PNG digest from the manifest in `space.json`.
+These sample dimensions are fictional. Supply your own scale, elevations and source.
+
+```json
+{
+  "floorId": "example:2F",
+  "planSha256": "<64 lowercase hex digits>",
+  "baseM": 4.2,
+  "wallHeightM": 3.4,
+  "openingHeightM": 2.35,
+  "scaleMPerPx": 0.032,
+  "source": "Example measurements from the approved drawing"
+}
+```
+
+The upper left is (0, 0), right is +X and down is +Z. Heights are metres above the base except
+for `baseM` itself, the floor elevation. All openings must be lower than the wall. There is no
+default scale or automatic floor number to elevation conversion. The maximum plan dimension and
+absolute elevations must be within 10 km.
+
+For **station coordinates**, replace `scaleMPerPx` with both `stationDir` (a station-build output)
+and `registrationManifest` (the original floor-register input). Paths are relative to `space.json`.
+Supply the base in that station's vertical datum. The tool reruns registration, requires an accepted
+fit for the same floor and image, and preserves the station frame, sources, access declarations and
+check residuals. Any shop extending beyond the fit landmarks' convex hull is marked extrapolated.
+A good fit alone cannot verify heights, access, drawing accuracy or rights.
+
+The new directory under `$GTEKI_GIS_STORE/out/floor-shops/` contains private outputs.
+
+- `shops.json` (`floor-shops/1`) retains the pixel evidence, hashes, transform, metric areas,
+  opening widths, feature-to-triangle spans and model digest. Collision segments use planar
+  `a` and `b` in metres (x east, y north in a station frame) with `zMin` and `zMax` elevations.
+  Shared wall segments list both region IDs. With no accepted shops the report has `model: null`
+  and no GLB or viewer is written.
+- `shops.glb` uses metres and Y up (station east, height, negative north). The floor follows the
+  traced fill including holes. Walls are vertical faces of zero thickness. At a detected gap the
+  lintel sits above a **blocking** `door` face. This face marks an unverified opening. Keep it in
+  collision checks. Nothing fills gaps in the source or infers a door into a closed unit.
+- With `--viewer`, open `index.html` directly in a WebGL 2 browser. It embeds the model and
+  report. Select a shop for dimensions, switch between 3D and plan, or drag to look around and
+  use WASD or the onscreen controls to test a supported starting point. Escape exits the walk.
+  The collision button changes only the overlay. Colours and striping are inspection aids.
+
+Keep all three files private. They carry unverified geometry for inspection only. This step neither
+adds shops to a station nor opens routes, decides paid boundaries or publishes the plan.
+
+### Audit a reconstructed floor against an authorized plan
+
+Start from the exact private PNG and `ocr.json` used by the builder. Obtain permission to derive
+geometry. Have an annotator complete the shop outlines (including interior voids) and entrance
+endpoints with the two blind tools before looking at the reconstruction. Record the reference
+scale, acceptable errors and expected access from independent evidence.
+
+1. Open [the offline shop audit](floor-shops-audit.html). Load the OCR manifest, PNG,
+   `region-truth.json` and `entrance-truth.json` for that floor. Give the reference metres per pixel,
+   maximum absolute relative area error in percent and allowed wall, opening centre and width errors
+   in metres. There are no default acceptance limits.
+2. Select blocked or open, then click the endpoints of a short straight test. Each line tests both
+   directions. Include blocked crossings and traversable control segments. Keep the endpoints on
+   supported floor, clear of walls, and at most 2 m apart in the model. The expected result is
+   explicit. A gap in ink cannot determine it. Use only cases with the same expectation both ways.
+3. Give an edition and the source of the scale and access rules. Check the declaration, then save
+   `shop-truth.json`. A control remains a control even when it meets all limits. The editor cannot
+   verify blindness, completeness, accuracy or rights. Use control for synthetic or previously seen
+   examples. Both embedded annotations must be final before declaring a blind test.
+
+```sh
+pnpm --dir tools/gis gis floor-shops-score /private/ocr.json /private/ocr-report.json /private/space.json /private/shop-truth.json /private/shop-output
+```
+
+The fifth path is optional. The tool always rebuilds the floor in memory. If supplied, the
+`floor-shops` output directory must contain the matching `shops.json` and byte-identical `shops.glb`
+(no GLB when there are no shops). Changing either the plan or a bound input invalidates stale
+evidence. Validation errors stop the command. A successful measurement writes a private
+`score.json` and self-contained `score.html` under `$GTEKI_GIS_STORE/out/floor-shops-score/`.
+Read `verdict` to distinguish a successful measurement from meeting the limits. The report keeps
+the evidence, source hashes and restrictions. It omits the PNG. Reload the same image to inspect
+the overlay. Click a result to focus, drag to pan and use the wheel to zoom.
+
+- Match the actual shop subset one to one by pixel-mask IoU of at least 0.5. Compare the horizontal
+  area of decoded GLB triangles with the continuous annotated polygon minus holes. Keep the signed
+  difference and absolute relative error. Pairing is spatial and does not establish shop identity.
+- Compare the complete shop perimeter (including the lintel over each gap and all voids) to the
+  annotation in both directions. Sample each segment at both ends and at most one source pixel
+  apart, measuring to the nearest segment of the other perimeter. Report the sample mean, sampled
+  maximum and worst location. The maximum is a sampled estimate. Missing and extra shops stay
+  separate from the matched error statistics.
+- Associate the existing entrance candidates one to one using the 16 px endpoint test above.
+  Retain the detector's pixel errors. For acceptance, measure the projected width and centre of the
+  actual blocking spans, weighted by width. Incomplete spans fail. Store separate metres for centre
+  displacement and absolute width error. All metric comparisons align the two images at their upper
+  left, applying each scale separately. They cannot check absolute station position or elevation.
+- Decode all GLB faces into `stationGround` without removing the guards. Unsupported endpoints,
+  overlong steps and missing geometry are untestable. Count false opens per testable direction
+  expected blocked and false blocks per testable direction expected open. A zero denominator gives
+  null. This tests only the marked steps and cannot certify untested access or route safety.
+
+A missed or extra shop or entrance, any exceeded limit, or a wrong crossing yields `fail`.
+Otherwise any untestable direction, extrapolated shop, lack of matched shops or lack of either kind
+of movement evidence yields `incomplete`. Only the remaining cases receive `pass`. Results remain
+`UNVERIFIED`, `NOT_FOR_ROUTING` and private for all verdicts.
+
+### Batch shop audits and version comparison
+
+Collect the single-floor inputs in a private JSON file. Give each release a version
+(for example the builder commit) and each floor a unique identifier matching its OCR manifest.
+Use the same floor identifiers across releases. Resolve paths relative to this file or give
+absolute paths. The optional `saved` directory checks a previously built model as above.
+
+```json
+{
+  "format": "floor-shops-batch/1",
+  "version": "R1",
+  "floors": [
+    { "floorId": "mall:B1", "manifest": "B1/ocr.json", "report": "B1/ocr-report.json",
+      "space": "B1/space.json", "truth": "B1/shop-truth.json", "saved": "B1/model" },
+    { "floorId": "mall:1F", "manifest": "1F/ocr.json", "report": "1F/ocr-report.json",
+      "space": "1F/space.json", "truth": "1F/shop-truth.json" }
+  ]
+}
+```
+
+```sh
+pnpm --dir tools/gis gis floor-shops-batch /private/release-a.json
+pnpm --dir tools/gis gis floor-shops-batch /private/release-b.json
+# Supply the two output directories printed above, baseline first.
+pnpm --dir tools/gis gis floor-shops-diff /private/run-a /private/run-b
+```
+
+Each command prints a new private `output` directory. Open `index.html` from disk or read the
+JSON. A successful command means the report was written. Inspect its `verdict` and the individual
+rows to decide whether to accept the release. The batch refuses an empty or ambiguous manifest.
+Within a valid list, a failed input produces an error row and a local diagnostic while the other
+floors run. The batch verdict in `batch.json` prioritizes errors, then failures, then incomplete
+evidence. Declared blind scores and controls have separate totals. Each directional error rate
+divides the sum of errors by the sum of testable directions of that kind. No denominator gives null.
+
+Keep the whole output directory. Comparison checks the batch checksum and each numbered
+`floor-N/score.json` digest, then recreates both sets of drilldowns from the data. It needs
+neither the old executable nor the inputs. Checksums detect edits, not authorship. Use your own
+trusted archives. Reports omit the PNG, but can identify the shops and their locations.
+
+`comparison.json` joins by floor id regardless of order. Changing the plan, OCR manifest,
+truth file (including limits and probes), or evidence class makes a floor incomparable.
+The OCR readings, model settings and built model can change. Measurements follow truth ids,
+movement follows each probe and direction, and unmatched extras follow pixel geometry.
+New violations, worsening errors over the limit and lost testable directions count as regressions.
+Repairs, reductions and restored evidence stay visible even when another check regresses.
+Changes inside tolerance alone leave the result unchanged. Missing matches never earn a repair
+for the measurement that disappeared. Any regression leads the comparison verdict. Otherwise
+added, removed, incomparable or failed-to-run floors make the comparison incomplete, followed
+by improved or unchanged. Improvement alone cannot certify a floor. This compares per-floor
+audits, without testing absolute placement, vertical links or route permissions.
+
+### Blind shop boundary evaluation
+
+Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its
+OCR manifest. Keep the report, directory contents and detector outputs away from the
+annotator. Obtain permission to extract geometry first. A manifest declaration cannot confer that permission.
+If evaluating a crop, prepare and pin that crop as its own plan **before** drawing or running recognition.
+Never pick the evaluation area from the detector's successes.
+
+- Mark **every shop on that image**. Follow its visible footprint, excluding the surrounding stroke, passage,
+  legend, text plates and interior courtyards. Use separate regions for separate units, even for repeated names.
+  Use a different plan if the complete set cannot be determined. An empty set explicitly describes a negative image.
+- Click corners or enter integer X/Y coordinates in the original image, right/down from the top left. Close each
+  ring with 完成輪廓. Use 挖孔 for holes, 修外框 and 退一點 to revise the last vertices, 復原操作 to undo.
+  Finish or cancel the current ring before downloading. No local storage or uploads. Save a draft before closing.
+- Resume with the same files and region-draft.json. A new edition identifies a revision. Only attest to completeness
+  and blindness when both hold. Save region-truth.json and record its SHA-256 **before** revealing any predictions.
+  For known examples use 匯出非盲對照. Keep control scores separate. The declarations are self-reported.
+- Run floor-ocr and optionally floor-regions as above. Use an unchanged report. No OCR engine runs during scoring.
+
+```sh
+pnpm --dir tools/gis gis floor-regions-score /private/ocr.json /private/region-truth.json /private/ocr-report.json [region-candidates.json]
+```
+
+The scorer replays the same detector with all its candidates, including ambiguous and unassigned areas.
+If given, the saved candidates must match the replay exactly as JSON. Drafts, mismatched manifest, floor or PNG,
+invalid or intersecting rings, touching or nested holes and shared truth pixels give no score.
+The private directory under `$GTEKI_GIS_STORE/out/floor-regions-score/` contains:
+
+- `score.html` with separately switchable outlines, one-to-one matches, missed shops and extra detections.
+- `score.json` with input hashes, edition, status (`final` or `control`), counts, every positive overlap
+  for split/merge analysis, and independent assignments at IoU ≥ 0.50, 0.75 and 0.90. Each maximizes pair count,
+  then total IoU rounded per edge to nine decimal places. Print and shop names never affect pairing.
+
+IoU counts shared pixel centres divided by their union. Fill by even–odd crossings with left edges included
+and right edges excluded. At each threshold precision is matches/detections, recall is matches/marked shops,
+F1 is twice the matches divided by the combined counts and mean IoU covers matched pairs only. A zero
+denominator gives null. These are outline metrics on the image, never proof of a tenant, entry or traversability.
+Keep plans, annotations, reports and scores outside Git and public assets.
 
 ### Floor plan registration
 

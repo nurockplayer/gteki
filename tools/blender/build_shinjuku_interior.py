@@ -109,6 +109,8 @@ class Frame:
         self.graphic(slot, x, -.060, z, w, h)
 
     def floor_strip(self, length, depth=.29, offset=-.21):
+        """Border along the foot of a wall: x runs with the wall, offset is the distance out from its face.
+        Open floor has no wall to border, so a free-standing frame such as the hall takes none (#2405)."""
         self.box((0,offset,.003), (length,depth,.006), "a59b8b")
         self.box((0,offset-depth/2+.02,.006), (length,.023,.002), "c3b5a1")
 
@@ -131,7 +133,6 @@ for s in (4.8, 8.6, 12.4, 16.2, 20):
 for x in (-5.55, 5.55):
     hall.box((x,12.4,3.025), (.23,15.5,.14), CREAM, .012)
     hall.box((x*1.002,12.4,2.945), (.042,15.28,.019), SHADOW, .004)
-    hall.floor_strip(15.4,.22,x)
 hall.box_sign(-.42, 6.35, 2.59, 2.52, .51, 3.10, 1, 2)
 hall.box_sign(-.90, 13.60, 2.73, 2.35, .45, 3.10, 1, 2)
 

@@ -1,5 +1,5 @@
 import type { StationBundle } from "@gteki/schema";
-import type { Layout, Plan, SlabPoly } from "./layout.ts";
+import { fasciaWall, type Layout, type Plan, type SlabPoly, type WallSeg } from "./layout.ts";
 import type { deriveEscalatorShell } from "./build.ts";
 import type { FareProtection } from "./fare-fence.ts";
 import restricted from "./fare-restricted.generated.json" with { type: "json" };
@@ -14,13 +14,41 @@ export function layoutInputKey(bundle: StationBundle, plan: Plan, pitchedCeiling
   return contentKey("layout-bake-v2", bundle, plan, pitchedCeilings, restricted);
 }
 
+type Fascia = Layout["shaftFascias"][number];
+type Bands = Pick<WallSeg, "zMin" | "zMax">;
+const profileBands = ({ bottomA, bottomB, topA, topB }: NonNullable<WallSeg["profile"]>): Bands =>
+  ({ zMin: Math.min(bottomA, bottomB), zMax: Math.max(topA, topB) });
+
+/** The snapshot as baked: without the fascia values that `restoreFascias` recomputes bit for bit (#2421). */
+export function trimFascias(snapshot: LayoutSnapshot): unknown {
+  const { layout } = snapshot, preview = layout.shaftCeilingPreview!;
+  const trimWall = (f: Fascia) => {
+    const { zMin, zMax, ...wall } = f.wall, bands = wall.profile && profileBands(wall.profile);
+    return bands && Object.is(bands.zMin, zMin) && Object.is(bands.zMax, zMax) ? { ...f, wall } : f;
+  };
+  return { ...snapshot, layout: { ...layout, shaftFascias: layout.shaftFascias.map(({ wall: _wall, ...f }) => f),
+    shaftCeilingPreview: { ...preview, fascias: preview.fascias.map(trimWall) } } };
+}
+
+/** Puts them back in their original property positions. */
+function restoreFascias(snapshot: LayoutSnapshot): LayoutSnapshot {
+  const { layout } = snapshot, preview = layout.shaftCeilingPreview!;
+  layout.shaftFascias = layout.shaftFascias.map(({ floorId, polygon }) => ({ floorId, wall: fasciaWall(polygon!), polygon: polygon! }));
+  for (const f of preview.fascias) {
+    if ("zMin" in f.wall) continue;
+    const { a, b, side, kind, ...rest } = f.wall as WallSeg;
+    f.wall = { a, b, side, kind, ...profileBands(rest.profile!), ...rest };
+  }
+  return snapshot;
+}
+
 /** Header keys are checked before the large snapshot string is decoded. Neither text nor decoded data is retained here. */
 export function readLayoutBake(text: string | null | undefined, inputKey: string, verify: boolean): LayoutSnapshot | null {
   if (!text) return null;
   try {
     const baked = JSON.parse(text) as LayoutBake;
     if (baked.inputKey !== inputKey || baked.sourceKey !== source.sourceKey || (verify && !baked.verified)) return null;
-    return decodeLayoutSnapshot<LayoutSnapshot>(baked.snapshot);
+    return restoreFascias(decodeLayoutSnapshot<LayoutSnapshot>(baked.snapshot));
   } catch { return null; }
 }
 

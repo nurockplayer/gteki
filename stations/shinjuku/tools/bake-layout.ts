@@ -2,14 +2,14 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { constants, gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import { buildLayout, roomFloorFill, type Plan } from "../scene/layout.ts";
 import { protectFareAndAccess } from "../scene/fare-fence.ts";
 import { contentKey } from "../scene/content-key.ts";
 import { encodeLayoutSnapshot } from "../scene/layout-codec.ts";
 import { deriveEscalatorShell } from "../scene/build.ts";
-import { layoutInputKey, type LayoutBake } from "../scene/layout-bake.ts";
+import { layoutInputKey, trimFascias, type LayoutBake } from "../scene/layout-bake.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const LAYOUT_BAKED_PATH = join(here, "../data/layout-baked.bin");
@@ -31,18 +31,21 @@ export function layoutBakedText(): string {
   const roomFill = roomFloorFill(layout, plan);
   const escalatorShell = deriveEscalatorShell(layout, bundle);
   return JSON.stringify({ inputKey: layoutInputKey(bundle, plan), sourceKey: layoutSourceKey(), verified: true,
-    snapshot: encodeLayoutSnapshot({ layout, protection, roomFill, escalatorShell }) } satisfies LayoutBake) + "\n";
+    snapshot: encodeLayoutSnapshot(trimFascias({ layout, protection, roomFill, escalatorShell })) } satisfies LayoutBake) + "\n";
 }
-export function bakeLayoutFile(check = false) {
+export async function bakeLayoutFile(check = false) {
   const text = layoutBakedText();
   const keyText = JSON.stringify({ sourceKey: layoutSourceKey() }) + "\n";
   if (check) {
     if (gunzipSync(readFileSync(LAYOUT_BAKED_PATH)).toString("utf8") !== text || readFileSync(keyPath, "utf8") !== keyText)
       throw new Error("layout bake is stale; run bake:layout");
   } else {
-    writeFileSync(LAYOUT_BAKED_PATH, gzipSync(text, { level: 9, strategy: constants.Z_FILTERED }));
+    // Match the five-iteration Zopfli bake on macOS and Linux. Checks only need to decode it.
+    const { gzipAsync } = await import("@gfx/zopfli");
+    const compressed = await gzipAsync(Buffer.from(text), { numiterations: 5 });
+    writeFileSync(LAYOUT_BAKED_PATH, compressed);
     writeFileSync(keyPath, keyText);
   }
   console.log(`${check ? "Checked" : "Wrote"} layout-baked.bin, ${readFileSync(LAYOUT_BAKED_PATH).byteLength} gzip bytes`);
 }
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) bakeLayoutFile(process.argv.includes("--check"));
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await bakeLayoutFile(process.argv.includes("--check"));

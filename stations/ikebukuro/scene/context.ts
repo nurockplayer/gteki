@@ -391,11 +391,11 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       : kiosk ? Math.min(well.upperY, kiosk.lowerCeiling) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
-      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, and the shipped
-      // escalator mesh beside the stair (across -3.51..-0.91 m) from its top plate to the canopy's foot.
+      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, then clear the stair
+      // and escalators from the top plate to the canopy foot, right up to the inner wall.
       const along = new THREE.Vector3(-0.792, 0, -0.611);
       const across = new THREE.Vector3(0.611, 0, -0.792);
-      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, -0.9]] as const) {
+      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, 1.7]] as const) {
         const center = well.arrival.clone()
           .addScaledVector(along, (from + to) / 2).addScaledVector(across, (left + right) / 2);
         const halfLength = (to - from) * along.length() / 2;
@@ -448,7 +448,7 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
   });
   if (wells.some(well => well.edgeId === "s39_f__x39")) {
     // The surveyed x39 enclosure includes the lower turn outside the graph's flight rectangles.
-    const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.84, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
+    const footprint = new THREE.Box3(new THREE.Vector3(168.1, 29.29, 178.31), new THREE.Vector3(176.35, 35.05, 182.55));
     const { min, max } = footprint, polygonBounds = new THREE.Box3();
     openings.push({
       planes: [p => p.x - min.x, p => max.x - p.x, p => p.y - min.y, p => max.y - p.y, p => p.z - min.z, p => max.z - p.z],

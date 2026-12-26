@@ -1,0 +1,400 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>店舖區域核對 · GTEki</title>
+<style>
+* { box-sizing:border-box }
+[hidden] { display:none !important }
+body { margin:0; background:#f2f5f6; color:#172f3c; font:16px/1.55 system-ui,"PingFang TC",sans-serif; overflow-wrap:anywhere }
+header { background:#173447; color:white; border-bottom:4px solid #60c8b2 }
+header div, main { max-width:1550px; margin:auto; padding:16px clamp(14px,3vw,44px) }
+header div,.bar,.files,.tools { display:flex; gap:10px 18px; align-items:center; flex-wrap:wrap }
+header div,.bar { justify-content:space-between }
+h1,h2,p { margin:0 }
+h1 { font-size:1.3rem }
+h1 span { color:#95ebd8; margin-right:16px; letter-spacing:.04em }
+h2 { font-size:1.05rem }
+main,aside { display:grid; gap:14px; min-width:0; align-content:start }
+main { grid-template-columns:minmax(0,1fr) }
+section,details { background:white; border:1px solid #ced9de; border-radius:12px; padding:16px; min-width:0 }
+.files label { flex:1 1 280px; font-weight:600; min-width:0 }
+input,button,select { color:inherit; font:inherit; max-width:100%; accent-color:#076b60 }
+button,select,input::file-selector-button { cursor:pointer; font:inherit; background:white; border:1px solid #a6bdc7; border-radius:7px; padding:6px 11px }
+input[type=file] { display:block; margin-top:5px; width:100%; font-size:.9rem; font-weight:400 }
+input::file-selector-button { color:#155866; background:#edf7f6; margin-right:10px }
+button:hover,input::file-selector-button:hover { background:#e1f2ef }
+button:focus-visible,input:focus-visible,summary:focus-visible,select:focus-visible { outline:3px solid #2275ce; outline-offset:2px }
+#status { margin-top:12px; color:#445e69 }
+#status.error { color:#ad3419 }
+#work { display:grid; grid-template-columns:minmax(0,1fr) minmax(312px,27%); gap:14px; align-items:start }
+.tools { margin:12px 0; gap:9px }
+.tools label { cursor:pointer }
+#viewport { overflow:auto; background:#e5ecef; border:1px solid #ccd7da; max-height:66vh; overscroll-behavior:contain }
+#sheet { position:relative }
+canvas,svg { width:100%; display:block }
+svg { position:absolute; inset:0; height:100% }
+.shop { --ink:#006c5c }
+.non-shop { --ink:#91335f }
+.review { --ink:#995000 }
+#classes { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0 }
+#classes button { color:var(--ink); border-color:var(--ink); font-weight:600; }
+#classes button[aria-pressed=true] { background:var(--ink,#173447); color:white }
+#classes button:first-child { --ink:#173447 }
+.candidate { --ink:#006c5c }
+.ambiguous { --ink:#ae4900 }
+.unassigned { --ink:#4f627c }
+path,rect { stroke:var(--ink); stroke-width:2; vector-effect:non-scaling-stroke; cursor:pointer; fill:var(--ink); fill-opacity:.065 }
+rect { stroke-dasharray:5 3; fill-opacity:.12 }
+.active { stroke:#024fde; stroke-width:3; fill:#126bff; fill-opacity:.15 }
+.opening { cursor:pointer; fill:#ffcb36; stroke:#693700; stroke-width:2; stroke-dasharray:none; fill-opacity:1; rx:3px }
+.opening:hover,.opening.focus { stroke:#003f9f; stroke-width:3; fill:#fff083 }
+#info .gap[aria-current=true] { background:#fff4cb; border-color:#004acb }
+#info .gap { border-left:4px solid #eaa820; padding-left:9px; font-size:.92rem; margin:10px 0 }
+path:hover,rect:hover { stroke:#122c91; stroke-width:3 }
+small,#count,footer { color:#546874; font-size:.88rem }
+#items { overflow:auto; max-height:36vh; margin-top:12px }
+#items button { display:flex; text-align:left; gap:10px; align-items:center; width:100%; padding:10px 7px; border:0; border-radius:0; border-top:1px solid #e3eaed }
+#items button[aria-pressed=true] { background:#e7efff; box-shadow:inset 3px 0 #024fde }
+b { color:var(--ink); white-space:nowrap; font-size:.9rem }
+#info p { margin-top:7px }
+#info button { margin:8px 6px 0 0; text-align:left }
+summary { cursor:pointer; font-weight:600 }
+code { font-size:.87rem }
+@media(max-width:840px) { #work { grid-template-columns:minmax(0,1fr) } section { padding:12px } #viewport { max-height:49vh } #info { order:-1 } }
+</style>
+</head>
+<body>
+<header><div><h1><span>GTEki</span>店舖區域核對</h1><small style="color:#d8edea">僅在本機讀取 · 不儲存、不上傳</small></div></header>
+<main>
+<section>
+<div class="files">
+<label>原始樓層圖 <input id="png" type="file" accept="image/png"></label>
+<label>店界、分類或入口 <input id="json" type="file" accept=".json,application/json"></label>
+</div>
+<p id="status" role="status">選取同一張樓層圖的 PNG 與 entrances.json、region-classes.json 或 region-candidates.json。</p>
+</section>
+<div id="work" hidden>
+<section>
+<div class="bar"><h2 id="floor"></h2><small id="size"></small></div>
+<div id="classes" role="group" aria-label="篩選區域分類" hidden></div>
+<div class="tools">
+<button id="minus" aria-label="縮小">−</button><button id="fit">符合寬度</button><button id="plus" aria-label="放大">＋</button>
+<label><input type="checkbox" checked id="areas">區域</label>
+<label><input type="checkbox" checked id="words">文字框</label>
+<label id="doorLayer" hidden><input type="checkbox" checked id="doors">入口候選</label>
+</div>
+<div id="viewport" tabindex="0" aria-label="樓層圖，可捲動"><div id="sheet"><canvas></canvas><svg xmlns="http://www.w3.org/2000/svg" aria-label="區域及文字框"></svg></div></div>
+<p><small>選取圖面或清單項目查看配對。藍色為目前選取，虛線為文字框。放大後可捲動。</small></p>
+</section>
+<aside>
+<section>
+<div class="bar">
+<select id="kind" aria-label="清單內容"><option value="regions">區域</option><option value="lines">文字</option></select>
+<select id="filter" aria-label="配對狀態"><option value="">全部狀態</option><option value="ambiguous">待釐清</option><option value="unassigned">未配對</option><option value="candidate">候選</option></select>
+<span id="count"></span>
+</div>
+<div id="items"></div>
+</section>
+<section id="info" aria-live="polite"></section>
+</aside>
+</div>
+<details><summary>如何產生區域候選？</summary>
+<p>在專案根目錄執行下列指令。請使用允許擷取幾何的原圖，將路徑換成實際檔案位置。</p>
+<code>pnpm --dir tools/gis gis floor-entrances /path/ocr.json /path/ocr-report.json</code>
+<p>選取 entrances.json，點選黃色開口查看相鄰店舖與通道。牆線缺口可能是圖面省略，未標出也不代表封閉。請另查通行限制。</p>
+<code>pnpm --dir tools/gis gis floor-regions-classify /path/ocr.json /path/ocr-report.json</code>
+<p>選取輸出的 region-classes.json。也可核對舊版 region-candidates.json。覆蓋率指文字框落在該區域的比例。同名店、多個區域或標示跨界時，請對照原圖及名錄。</p>
+</details>
+<footer>僅供人工核對。圖上的配對無法證明實際店界、入口或通行權。<br>UNVERIFIED · NOT_FOR_ROUTING · routable=false</footer>
+</main>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const canvas = document.querySelector('canvas'), svg = document.querySelector('svg');
+const labels = new Map([['candidate','候選'],['ambiguous','待釐清'],['unassigned','未配對']]);
+const kinds = new Map([['shop','店舖候選'],['non-shop','非店舖候選'],['review','待核對']]);
+let category = '';
+const nameOf = item => item.text ?? item.id;
+const stateOf = item => item.assignment ?? item.status;
+const percent = n => (100*n).toFixed(1)+'%';
+const string = v => typeof v === 'string' && v.trim().length > 0;
+const fraction = n => Number.isFinite(n) && n >= 0 && n <= 1;
+const positive = n => Number.isSafeInteger(n) && n > 0;
+const digest = v => typeof v === 'string' && /^[a-f0-9]{64}$/.test(v);
+function check(value) {
+  if (!value) throw Error('區域資料、識別碼或通行限制有誤，請重新產生候選檔。');
+}
+function validate(data) {
+  const hasDoors = data.format === 'floor-entrances/1';
+  const classified = hasDoors || data.format === 'floor-regions-classes/1';
+  check((classified || data.format === 'floor-regions/1') && string(data.floorId) && data.geometry_status === 'UNVERIFIED'
+    && data.navigation_use === 'NOT_FOR_ROUTING' && data.routable === false && digest(data.reportSha256) && digest(data.manifestSha256));
+  const {width:w,height:h,usage,sha256} = data.plan;
+  check(usage === 'geometry' && positive(w) && positive(h) && w*h <= 40000000 && digest(sha256));
+  check(data.directory === null || digest(data.directory.sha256));
+  function index(items) {
+    check(Array.isArray(items));
+    const byId = new Map();
+    for (const item of items) {
+      check(string(item.id) && !byId.has(item.id) && Array.isArray(item.reasons) && item.reasons.every(string));
+      byId.set(item.id,item);
+    }
+    return byId;
+  }
+  const regions = index(data.regions), lines = index(data.lines);
+  const within = (n,max) => Number.isSafeInteger(n) && n >= 0 && n <= max;
+  for (const r of regions.values()) {
+    const c = r.classification;
+    check(classified ? c && kinds.has(c.kind) && string(c.reason) && string(c.explanation) &&
+      (c.parentId === undefined || regions.has(c.parentId) && c.parentId !== r.id) : c === undefined);
+    check(labels.has(r.status) && Array.isArray(r.holes) && positive(r.area) && r.area <= w*h);
+    for (const ring of [r.outer,...r.holes]) {
+      check(Array.isArray(ring) && ring.length >= 3 && ring.every(p => Array.isArray(p) && p.length === 2 && within(p[0],w) && within(p[1],h)));
+    }
+    check(Array.isArray(r.lineIds) && new Set(r.lineIds).size === r.lineIds.length);
+    check(r.lineIds.every(id => lines.get(id)?.regions.some(pair => pair.regionId === r.id)));
+  }
+  for (const l of lines.values()) {
+    check(string(l.text) && labels.has(l.assignment) && fraction(l.confidence) && Array.isArray(l.box) && l.box.length === 4);
+    const [x,y,a,b] = l.box;
+    check(positive(a) && positive(b) && within(x,w-a) && within(y,h-b));
+    check(Array.isArray(l.matches) && l.status === ['text','suggested','ambiguous'][Math.min(l.matches.length,2)]);
+    check(l.matches.every(m => data.directory && string(m.name_ja) && string(m.matchedName) && Number.isSafeInteger(m.recordIndex) && m.recordIndex >= 0));
+    check(Array.isArray(l.regions) && new Set(l.regions.map(p => p.regionId)).size === l.regions.length);
+    check(l.regions.every(p => fraction(p.coverage) && regions.get(p.regionId)?.lineIds.includes(l.id)));
+  }
+  const entrances = hasDoors ? data.entrances : [];
+  check(Array.isArray(entrances));
+  for (const e of entrances) {
+    check(regions.get(e.shopId)?.classification.kind === 'shop' &&
+      regions.get(e.passageId)?.classification.reason === 'passage' &&
+      regions.get(e.passageId)?.classification.kind === 'non-shop');
+    check(Array.isArray(e.box) && e.box.length === 4 && Array.isArray(e.flanksPx) && e.flanksPx.length === 2 && e.flanksPx.every(positive));
+    const [x,y,a,b] = e.box;
+    check(positive(a) && positive(b) && within(x,w-a) && within(y,h-b) && e.widthPx === Math.max(a,b));
+  }
+  return {regions,lines,classified,hasDoors,entrances};
+}
+let version = 0, index, selected, zoom, selectedOpening;
+const shapes = new Map();
+function add(parent,tag,text) {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+function linked(item) {
+  return item.lineIds ? item.lineIds.map(id => index.lines.get(id)) : item.regions.map(p => index.regions.get(p.regionId));
+}
+function draw(plan) {
+  svg.setAttribute('viewBox',[0,0,plan.width,plan.height].join(' '));
+  for (const r of index.regions.values()) {
+    const path = document.createElementNS(svg.namespaceURI,'path');
+    path.setAttribute('fill-rule','evenodd');
+    path.setAttribute('d',[r.outer,...r.holes].map(ring => 'M'+ring.join('L')+'Z').join(''));
+    shapes.set(r,path);
+  }
+  for (const l of index.lines.values()) {
+    const rect = document.createElementNS(svg.namespaceURI,'rect');
+    ['x','y','width','height'].forEach((key,i) => rect.setAttribute(key,l.box[i]));
+    shapes.set(l,rect);
+  }
+  for (const [item,shape] of shapes) {
+    shape.classList.add(item.lineIds && index.classified ? item.classification.kind : stateOf(item));
+    shape.onclick = () => select(item,true);
+    svg.append(shape);
+  }
+  $('doorLayer').hidden = !index.hasDoors;
+  $('doors').checked = true;
+  for (const e of index.entrances) {
+    const rect = document.createElementNS(svg.namespaceURI,'rect');
+    ['x','y','width','height'].forEach((key,i) => rect.setAttribute(key,e.box[i]));
+    rect.classList.add('opening');
+    rect.onclick = () => select(index.regions.get(e.shopId),true,e);
+    svg.append(rect);
+    e.shape = rect;
+  }
+  layers();
+}
+function classButtons() {
+  category = '';
+  const bar = $('classes');
+  bar.replaceChildren();
+  bar.hidden = !index.classified;
+  if (!index.classified) return;
+  for (const [key,label] of [['','全部區域'],...kinds]) {
+    const count = [...index.regions.values()].filter(r => !key || r.classification.kind === key).length;
+    const button = add(bar,'button',label+' '+count);
+    button.className = key;
+    button.onclick = () => {
+      category = key;
+      $('kind').value = 'regions';
+      $('filter').value = '';
+      list();
+    };
+  }
+}
+function inCategory(item) {
+  if (!category) return true;
+  return item.lineIds ? item.classification.kind === category : linked(item).some(r => r.classification.kind === category);
+}
+function layers() {
+  for (const e of index.entrances) {
+    const visible = inCategory(index.regions.get(e.shopId)) || inCategory(index.regions.get(e.passageId));
+    e.shape.style.display = $('doors').checked && visible ? '' : 'none';
+  }
+  for (const [item,shape] of shapes) shape.style.display = $(item.lineIds ? 'areas':'words').checked && inCategory(item) ? '' : 'none';
+}
+function detail(item,opening) {
+  const panel = $('info');
+  panel.replaceChildren();
+  if (!item) { add(panel,'p','目前沒有符合條件的項目。'); return; }
+  add(panel,'h2',nameOf(item));
+  if (index.classified && item.lineIds) {
+    const {kind,explanation,parentId} = item.classification;
+    add(panel,'b',kinds.get(kind)).className = kind;
+    add(panel,'p',explanation);
+    if (parentId) add(add(panel,'p',''),'button','查看外圍 '+parentId).onclick = () => select(index.regions.get(parentId),true);
+    if (index.hasDoors && (kind==='shop' || item.classification.reason==='passage')) {
+      const gaps = index.entrances.filter(e => e.shopId===item.id || e.passageId===item.id);
+      if (!gaps.length) add(panel,'p','未找到有兩側牆線佐證的入口，請核對原圖。');
+      for (const e of gaps) {
+        const other = index.regions.get(kind==='shop' ? e.passageId : e.shopId);
+        const block = add(panel,'div','');
+        block.className = 'gap';
+        block.setAttribute('aria-current',String(e===opening));
+        add(block,'strong',(e===opening?'選取入口':'入口候選')+' · 寬 '+e.widthPx+' px');
+        add(block,'div','左上角 ('+e.box.slice(0,2).join(', ')+') · 兩側牆線 '+e.flanksPx.join(' / ')+' px');
+        add(block,'button','查看'+(kind==='shop'?'通道 ':'店舖 ')+other.id).onclick = () => select(other,true,e);
+      }
+    }
+    add(panel,'small','原始配對狀態　');
+  }
+  const badge = add(panel,'b',labels.get(stateOf(item)));
+  badge.className = stateOf(item);
+  if (item.lineIds) add(panel,'p',item.area.toLocaleString()+' 平方像素 · '+item.holes.length+' 個內孔');
+  else {
+    add(panel,'p','OCR 信心值 '+percent(item.confidence));
+    if (!item.matches.length) add(panel,'p','一般文字，沒有對應店家。');
+    for (const m of item.matches) add(panel,'p','名錄 #'+m.recordIndex+' · '+m.name_ja+'（'+m.matchedName+'）');
+  }
+  for (const reason of item.reasons) add(panel,'p',reason);
+  for (const other of linked(item)) {
+    const line = item.lineIds ? other : item, region = item.lineIds ? item : other;
+    const pair = line.regions.find(p => p.regionId === region.id);
+    add(panel,'button',nameOf(other)+' · '+percent(pair.coverage)).onclick = () => select(other,true);
+  }
+}
+function select(item,reveal,opening) {
+  if (reveal) {
+    if (!inCategory(item)) category = '';
+    $('kind').value = item.lineIds ? 'regions':'lines';
+    if ($('filter').value && $('filter').value !== stateOf(item)) $('filter').value = '';
+    list(item,opening);
+    const row = $('items').querySelector('[aria-pressed=true]');
+    if (row) $('items').scrollTop = row.offsetTop - $('items').firstElementChild.offsetTop;
+    return;
+  }
+  selected = item;
+  selectedOpening = opening;
+  const group = new Set(item ? [item,...linked(item)] : []);
+  for (const [obj,shape] of shapes) shape.classList.toggle('active',group.has(obj));
+  for (const row of $('items').children) row.setAttribute('aria-pressed',String(row.item === item));
+  for (const e of index.entrances) e.shape.classList.toggle('focus',opening ? e===opening : group.has(index.regions.get(e.shopId)));
+  detail(item,opening);
+}
+function list(preferred,opening) {
+  for (const b of $('classes').children) b.setAttribute('aria-pressed',String(b.className === category));
+  layers();
+  const matches = [...index[$('kind').value].values()].filter(inCategory).filter(i => !$('filter').value || stateOf(i) === $('filter').value);
+  $('count').textContent = matches.length+' 筆';
+  $('items').replaceChildren();
+  for (const item of matches) {
+    const row = add($('items'),'button','');
+    row.item = item;
+    if (index.classified && item.lineIds) add(row,'b',kinds.get(item.classification.kind)).className = item.classification.kind;
+    else add(row,'b',labels.get(stateOf(item))).className = stateOf(item);
+    add(row,'span',item.lineIds ? [item.id,...linked(item).map(nameOf)].join(' · ') : nameOf(item));
+    row.onclick = () => {
+      select(item,false);
+      centerSelection();
+    };
+  }
+  select(matches.includes(preferred) ? preferred : matches[0],false,opening);
+}
+function centerSelection() {
+  // Hidden SVG elements have no layout box. Keep the selected gap in source pixels.
+  const box = selectedOpening ? null : shapes.get(selected).getBBox();
+  const [x,y,w,h] = selectedOpening?.box ?? [box.x,box.y,box.width,box.height];
+  const k = canvas.clientWidth / canvas.width, view = $('viewport');
+  view.scrollTo((x+w/2)*k-view.clientWidth/2,(y+h/2)*k-view.clientHeight/2);
+}
+function scale(n) {
+  zoom = Math.min(8,Math.max(1,n));
+  $('sheet').style.width = zoom*100+'%';
+  $('minus').disabled = zoom === 1;
+  $('plus').disabled = zoom === 8;
+  $('fit').textContent = zoom === 1 ? '符合寬度' : '重設 · '+zoom+'×';
+  if (selected) centerSelection();
+}
+async function load() {
+  const seq = ++version, png = $('png').files[0], json = $('json').files[0], status = $('status');
+  $('work').hidden = true;
+  index = selected = undefined;
+  shapes.clear();
+  svg.replaceChildren();
+  $('items').replaceChildren();
+  $('info').replaceChildren();
+  canvas.width = 0;
+  status.className = '';
+  if (!png || !json) { status.textContent = png ? '請再選取區域候選 JSON。':'請再選取原始樓層圖 PNG。'; return; }
+  status.textContent = '正在核對圖檔…';
+  try {
+    const data = JSON.parse(await json.text()), validated = validate(data);
+    const bytes = await png.arrayBuffer();
+    const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v => v.toString(16).padStart(2,'0')).join('');
+    if (hash !== data.plan.sha256) throw Error('PNG 與候選檔的 SHA-256 不符，請選取產生報告的原圖。');
+    const head = new DataView(bytes);
+    if (head.getUint32(0) !== 0x89504e47 || head.getUint32(4) !== 0x0d0a1a0a || head.getUint32(16) !== data.plan.width || head.getUint32(20) !== data.plan.height)
+      throw Error('PNG 格式或尺寸不符。');
+    const image = await createImageBitmap(png,{imageOrientation:'none'});
+    try {
+      if (seq !== version) return;
+      check(image.width === data.plan.width && image.height === data.plan.height);
+      canvas.width = image.width;
+      canvas.height = image.height;
+      canvas.getContext('2d').drawImage(image,0,0);
+    } finally { image.close(); }
+    index = validated;
+    $('floor').textContent = data.floorId;
+    $('size').textContent = canvas.width+' × '+canvas.height+' px';
+    $('kind').value = 'regions';
+    $('filter').value = '';
+    $('areas').checked = $('words').checked = true;
+    classButtons();
+    draw(data.plan);
+    $('work').hidden = false;
+    scale(1);
+    list();
+    status.textContent = '圖檔一致 · '+index.regions.size+' 個區域 · '+index.lines.size+' 行文字'+(index.hasDoors?' · '+index.entrances.length+' 個黃色入口候選，未查證通行權限':'');
+  } catch (e) {
+    if (seq !== version) return;
+    $('work').hidden = true;
+    status.className = 'error';
+    status.textContent = e.message.startsWith('PNG') || e.message.startsWith('區域') ? e.message : '無法讀取。請選取原始 PNG 和完整的區域候選或分類 JSON。';
+  }
+}
+$('png').onchange = $('json').onchange = load;
+$('kind').onchange = $('filter').onchange = () => list();
+$('doors').onchange = $('areas').onchange = $('words').onchange = layers;
+$('plus').onclick = () => scale(zoom*2);
+$('minus').onclick = () => scale(zoom/2);
+$('fit').onclick = () => scale(1);
+</script>
+</body>
+</html>

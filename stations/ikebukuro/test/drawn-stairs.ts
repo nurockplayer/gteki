@@ -81,7 +81,9 @@ export interface FlightCheck {
 }
 
 /** Builds the station as the explorer does, with the shipped stairwell recipe, and checks each flight in it. */
-export async function checkFlights(tier: "high" | "low", flights: readonly Flight[]): Promise<Record<string, FlightCheck>> {
+export async function checkFlights(tier: "high" | "low", flights: readonly Flight[],
+  inspectCut?: (cut: ReturnType<typeof buildLiveScene>["stairwellCut"]) => void,
+): Promise<Record<string, FlightCheck>> {
   const bundle = await loadBundle("stations/ikebukuro");
   const scene = await loadScene("ikebukuro", bundle, tier, false);
   try {
@@ -99,6 +101,7 @@ export async function checkFlights(tier: "high" | "low", flights: readonly Fligh
       walkable, colliders, cameraBlockers, walls, tier, recipe, portalInstances: [],
     });
     if (live.stairwellCut.stats.recipe !== "replayed") throw new Error(`the shipped ${tier} recipe is ${live.stairwellCut.stats.recipe}`);
+    inspectCut?.(live.stairwellCut);
     const shown = drawnTriangles([root, greybox.root, live.connectors.root, ...(live.stairwellCut.finish ? [live.stairwellCut.finish] : [])], areas);
 
     const box = new THREE.Box3(), out: Record<string, FlightCheck> = {};

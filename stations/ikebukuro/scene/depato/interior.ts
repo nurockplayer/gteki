@@ -1,5 +1,5 @@
 import type * as T from "three";
-import type { SceneContext } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/greyboxConnectors.ts";
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
@@ -134,6 +134,22 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const cube = (x:number,y:number,z:number,w:number,h:number,d:number,yaw=0) => {
     const g = new THREE.BoxGeometry(w,h,d).toNonIndexed(); g.rotateY(yaw); g.translate(x,y,z); return g;
   };
+  const passage = plan.input.passage;
+  // The passage's cases reach 0.7 m behind its wall.
+  const clearsPassage = ([x, z]: PlanPoint, width: number) => !passage || x + 0.55 <= passage.left || x - 0.55 >= passage.right ||
+    z + width / 2 <= passage.front - 0.7 || z - width / 2 >= passage.back;
+  /** Drop the part of a flight or its rail that would stand inside the passage. */
+  const outsidePassage = (g: T.BufferGeometry, level: string, inset = 0) => {
+    if (passage?.level !== level) return g;
+    const y = plan.height(level), { right, front, back } = passage, left = passage.left + inset;
+    const mesh = new THREE.Mesh(g);
+    const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+    cutRegions(mesh, [{ key: {}, clip: null, accepts: () => true,
+      bounds: new THREE.Box3(new THREE.Vector3(left, y - 0.5, front), new THREE.Vector3(right, y + 2.78, back)),
+      planes: [p => p.x - left, p => right - p.x, p => p.z - front, p => back - p.z, p => p.y - y + 0.5, p => y + 2.78 - p.y] }], resources, new Set(), false);
+    if (mesh.geometry !== g) g.dispose();
+    return mesh.geometry;
+  };
   const roof = plan.input.roof;
   const footprint = plan.input.footprint;
   const covered = roof ? footprint.flatMap((a, i) => {
@@ -262,7 +278,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       physical(cube(plan.stair.x,y+0.08,(plan.stair.from+plan.stair.to)/2,plan.stair.width,0.16,plan.stair.to-plan.stair.from),cameraBlockers);
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
-    if(down)for(const side of [-1,1])physical(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),colliders);
+    if(down)for(const side of [-1,1])physical(outsidePassage(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),floor.level),colliders);
     const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
     const entry = plan.input.entrances.find(e => e.level === floor.level && e.inward);
     const anchors = directoryStops.map((z, i) => plan.input.lift
@@ -276,7 +292,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? plan.stair : undefined);
     const allows = (point: PlanPoint, width: number) => (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
-      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && clearsDirectory(point, signs ? 1.5 : width);
+      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
@@ -333,7 +349,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       }
       for(const part of parts.filter(p=>p.role)) {
         const g=new THREE.BufferGeometry(); g.setAttribute("position",new THREE.Float32BufferAttribute(part.position,3)); g.computeVertexNormals();
-        physical(g,part.role==="walkable"?walkable:colliders,part.walkableOnly===true);
+        // Leave the treads under the lane's own line, a body's radius short of where the passage can be walked.
+        physical(outsidePassage(g,lower.floor.level,part.role==="walkable"?WALKER_BODY.radiusM:0),part.role==="walkable"?walkable:colliders,part.walkableOnly===true);
         if(part.role==="walkable"){
           const mesh=walkable.at(-1)!; mesh.userData.gteki_role=mode; connectorRoot.add(mesh);
         }
@@ -883,7 +900,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         accents.push(cube(plan.aisleX,signY+0.26,signZ,acrossAisle?0.075:signWidth,0.08,acrossAisle?signWidth:0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
-      if(l.down)for(const side of [-1,1])glassPieces.push(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from));
+      if(l.down)for(const side of [-1,1])glassPieces.push(outsidePassage(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),l.floor.level));
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4"));m.name=`retail-bays-${l.floor.level}`;group.add(m);}
       if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?.accent??accent));m.name=`retail-accents-${l.floor.level}`;group.add(m);}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
@@ -929,10 +946,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         const t=i/30,g=cube(flight.a.x,THREE.MathUtils.lerp(flight.a.y,flight.b.y,t)+0.012,THREE.MathUtils.lerp(flight.a.z,flight.b.z,t),0.98,0.015,0.025);
         g.deleteAttribute("uv");const color=new THREE.Color("#f2c94c");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[color.r,color.g,color.b]).flat(),3));solids.push(g);
       }
-      const solid=mergeGeometries(solids);retain(solid);solids.forEach(g=>g.dispose());
+      const solid=outsidePassage(mergeGeometries(solids),lower.floor.level);retain(solid);solids.forEach(g=>g.dispose());
       const steel=basic("#ffffff");steel.vertexColors=true;const finishMesh=new THREE.Mesh(solid,steel);finishMesh.name=`retail-escalators-${lower.floor.level}`;
       group.add(finishMesh);
-      if(glasses.length){const glassG=retain(mergeGeometries(glasses));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
+      if(glasses.length){const glassG=retain(outsidePassage(mergeGeometries(glasses),lower.floor.level));glasses.forEach(g=>g.dispose());group.add(new THREE.Mesh(glassG,glassMat));}
     }
     bridges.forEach((g,i)=>{
       const level=plan.input.entrances[i]!.level, apron=new THREE.Mesh(g,basic("#bdb5a7"));

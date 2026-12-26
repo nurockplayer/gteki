@@ -5,6 +5,7 @@ import type { StationBundle } from "@gteki/schema";
 import { b1HeroZone } from "../../../../stations/shinjuku/scene/b1-lightmap.ts";
 import { AstraSkin, astraFinishFor, astraStationFrame, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
 import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
+import { StreetBackdrop } from "./streetBackdrop.ts";
 
 const hooked = (m: THREE.Material, key: string) => {
   m.onBeforeCompile = (shader) => { shader.fragmentShader += `// ${key}`; };
@@ -103,6 +104,21 @@ describe("B1 light grid", () => {
     expect(uniform(paid)).toBeUndefined();
     skin.restore();
   });
+});
+
+it("can keep the street daylight and haze while still dressing the ground", () => {
+  const street = new StreetBackdrop();
+  const sky = street.group.children.find(o => o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
+  const ground = street.group.getObjectByName("street-backdrop-ground") as THREE.Mesh;
+  const original = ground.material;
+  const colours = () => ["uZenith", "uHorizon"].map(key => sky.material.uniforms[key]!.value.getHex());
+  const daylight = colours();
+  const skin = new AstraSkin({ day: false, streetY: 0, floors: [0] });
+  skin.applyStreet(street.group, true);
+  expect(colours()).toEqual(daylight);
+  expect(ground.material).not.toBe(original);
+  skin.restore();
+  street.dispose();
 });
 
 describe("AstraSkin opening near clip", () => {

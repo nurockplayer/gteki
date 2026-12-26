@@ -651,6 +651,7 @@ function buildCabin(scene: THREE.Scene, line: RailDemoLink["lineId"], low: boole
     const fleck = (x % 16 < 3 && y % 16 < 5) || ((x + 8) % 16 < 3 && (y + 8) % 16 < 5);
     if (line === "jr-yamanote") return fleck ? [146 * thread, 178 * thread, 94 * thread] : [77 * thread, 104 * thread, 72 * thread];
     if (line === "jr-shonan-shinjuku") return fleck ? [188 * thread, 131 * thread, 81 * thread] : [57 * thread, 88 * thread, 129 * thread];
+    if (line === "jr-chuo-rapid") return fleck ? [214 * thread, 122 * thread, 84 * thread] : [158 * thread, 62 * thread, 50 * thread];
     return fleck ? [70 * thread, 142 * thread, 124 * thread] : [38 * thread, 112 * thread, 98 * thread];
   });
   const standard = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });

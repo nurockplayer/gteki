@@ -6,7 +6,7 @@
 
 import type { Pixels, Reading, ReadText } from './floor-ocr.js';
 import { joinRegions, regionsOf, type Box, type Line, type Seen } from './floor-ocr-regions.js';
-import { readTextOffline } from './floor-ocr-vision.js';
+import { readTextOffline, withVision } from './floor-ocr-vision.js';
 
 const SCALES = [2, 3];
 /** The largest enlarged region to hold at once. Every tile fits, and the whole of a plan up to about 1300 x 1300 at 3x. */
@@ -50,6 +50,8 @@ function original([x, y, width, height]: Box, scale: number): Box {
 
 /** The lines of the plan at 1x, then at each larger scale that TOTAL_PIXELS allows. The engine's name ends with the scales read. */
 export async function readScales(pixels: Pixels, readText: ReadText = readTextOffline): Promise<{ engine: Reading['engine']; passes: Line[][] }> {
+  // On its own, readTextOffline starts the engine for every call. All scales can share one.
+  if (readText === readTextOffline) return withVision(shared => readScales(pixels, shared));
   const native = regionsOf(pixels.width, pixels.height), { engine, regions: seen } = await readText(pixels, native);
   const passes = [joinRegions(native, seen)], read = ['1x'];
   let budget = TOTAL_PIXELS;

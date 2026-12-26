@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<html lang="zh-Hant"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>GTEki · 店舖空間檢視</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f7f7;color:#162f36;font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;font-variant-numeric:tabular-nums;--ink:#18373d;--teal:#076761;--line:#dce3e2;--muted:#566c73}
+button{font:inherit;font-weight:600;color:inherit;cursor:pointer;border:0;background:transparent;border-radius:9px;touch-action:manipulation}
+button:hover{background-color:#e9efee}button:focus-visible,summary:focus-visible{outline:3px solid #088e88;outline-offset:2px}button:disabled{opacity:.5;cursor:default}
+[hidden]{display:none!important}header,.brand,.switch,.tools,.spread,.key,.legend,.tag,.status,.controls{display:flex;align-items:center}
+header{background:white;height:72px;border-bottom:1px solid var(--line);justify-content:space-between;padding:0 26px;position:relative;z-index:2}
+.brand{gap:11px}.brand b{font-size:21px;letter-spacing:-1px}.brand strong{padding-left:14px;margin-left:4px;border-left:1px solid var(--line);font-size:15px;letter-spacing:1px}
+.switch{position:absolute;left:50%;transform:translateX(-50%);padding:4px;gap:3px;background:#edf1f0;border-radius:12px}
+.switch button{display:flex;align-items:center;justify-content:center;gap:7px;height:36px;min-width:86px;color:var(--muted)}
+.switch [aria-pressed=true],.tools [aria-pressed=true]{background:var(--ink);color:white}.switch svg,.tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.key{font-size:12px;gap:8px;font-weight:600;color:#88500b;background:#fff6e4;border:1px solid #f3e3c4;padding:6px 12px;border-radius:30px}
+.key:before,.dot{content:"";width:7px;height:7px;display:inline-block;background:#c47e22;border-radius:100%}
+main{display:grid;grid-template-columns:minmax(0,1fr) 334px;height:calc(100dvh - 72px)}
+#stage{position:relative;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 38%,#fbfcfa,#e5ebeb)}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#planInfo{position:absolute;top:26px;left:26px;max-width:50%;pointer-events:none}
+.eyebrow{font:600 11px/1.4 ui-monospace,monospace;letter-spacing:1.6px;color:var(--muted)}
+#floor{font-weight:650;font-size:19px;margin-top:3px;overflow-wrap:anywhere}.tools{position:absolute;top:23px;right:24px;gap:5px;padding:4px;background:#fffffff2;box-shadow:0 2px 12px #132e3620;border:1px solid #d1dddd;border-radius:12px}
+.tools button{display:grid;place-items:center;min-width:34px;height:34px;font-size:13px}#blocks{padding:0 12px}
+aside{background:white;border-left:1px solid var(--line);overflow:auto;padding:24px 22px 20px;display:flex;flex-direction:column}
+.spread{justify-content:space-between;gap:8px}h1,h2,p{margin:0}h1{font-size:18px;letter-spacing:1px}h2{font-size:13px;letter-spacing:.5px}
+small,.note{color:var(--muted);font-size:12px}.status{margin-top:20px;border-bottom:1px solid var(--line);padding-bottom:21px}
+.status div{flex:1}.status div+div{padding-left:20px;border-left:1px solid var(--line)}
+.status b{display:block;font-size:27px;font-weight:620;letter-spacing:-.9px;white-space:nowrap}.status b small{font-size:14px;font-weight:500;margin-left:4px}
+#all{color:var(--teal);font-size:12px;padding:5px 7px}.section{margin:16px 0 7px}#list{display:grid;gap:4px}
+.unit{text-align:left;display:grid;grid-template-columns:34px minmax(0,1fr) 16px;align-items:center;padding:12px 9px;gap:11px;border:1px solid transparent}
+.unit[aria-pressed=true]{background:#ecf7f4;border-color:#78b5aa}
+.unit .swatch{display:grid;place-items:center;width:34px;height:34px;font:700 12px ui-monospace,monospace;border-radius:8px}
+.unit strong{display:block;font-size:14px;overflow-wrap:anywhere}.unit small{font-size:12px;font-weight:450}.unit:after{content:"›";color:#628083;font:20px/1 sans-serif;text-align:center}
+.dim{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}dl{margin:10px 0 0;display:grid;grid-template-columns:1fr auto;row-gap:8px;font-size:13px}dt{color:var(--muted)}dd{margin:0;font-weight:600;text-align:right}
+details{border-top:1px solid var(--line);margin-top:20px;padding:14px 0;overflow-wrap:anywhere;font-size:12px;color:var(--muted)}
+summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--ink)}details p{margin:9px 0;white-space:pre-line}
+.note{margin-top:auto;padding-top:14px;line-height:1.8}
+.legend{position:absolute;bottom:24px;left:24px;gap:17px;pointer-events:none;color:#394f53;font-size:12px;font-weight:550}
+.legend span{display:flex;align-items:center;gap:7px}.legend i{width:14px;height:12px;border:1px solid #60787c;background:#f9f8ee;border-radius:3px}.legend .pass{background:#bccacb;border-color:#90a5a6}.legend .guard{background:repeating-linear-gradient(-50deg,#fbe1ac 0 3px,#e7a642 3px 5px);border-color:#b86b14}
+#hint,#message{position:absolute;bottom:22px;right:24px;font-size:12px;color:var(--muted);pointer-events:none}#message{bottom:72px;left:50%;right:auto;transform:translateX(-50%);width:max-content;max-width:90%;padding:10px 18px;border-radius:12px;background:var(--ink);color:white;text-align:center}
+.tag{position:absolute;gap:7px;border-radius:8px;transform:translate(-50%,-50%);padding:5px 9px;box-shadow:0 2px 7px #14313822;background:#ffffffef;max-width:176px;white-space:nowrap;font-size:12px;line-height:20px;border:1px solid #fff}
+.tag span{overflow:hidden;text-overflow:ellipsis}.tag b{font:650 11px ui-monospace,monospace;color:var(--teal)}.tag[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:white}.tag[aria-pressed=true] b{color:#93e7cf}
+.controls{position:absolute;bottom:28px;left:50%;transform:translateX(-50%);gap:6px}.controls button{background:#17383df2;border:1px solid #ffffff70;color:white;padding:11px 17px;font-size:20px;touch-action:none;user-select:none;-webkit-user-select:none}
+#stage.walking{background:linear-gradient(#bcdbec,#f7f5e8 53%,#d7dfdc 53%,#b8c7c7)}.walking #planInfo,.walking #hint,.walking .legend,.walking #zoomIn,.walking #zoomOut{display:none}.walking #message{bottom:99px}
+#loading{position:absolute;top:44%;left:10%;width:80%;text-align:center;font-weight:600}
+@media(max-width:1120px){main{grid-template-columns:minmax(0,1fr) 294px}aside{padding:20px 16px}#hint{display:none}.brand strong{display:none}}
+@media(max-width:800px){header{height:61px;padding:0 15px}.brand{gap:7px}.brand svg{width:29px}.brand b{font-size:18px}.switch{position:static;transform:none}.switch button{min-width:60px;padding:0 9px;font-size:13px;height:32px;gap:4px}.switch svg{display:none}.key{font-size:11px;padding:4px 8px;gap:5px}.key span{display:none}
+main{display:block;height:auto}#stage{height:58dvh;min-height:350px}.walking#stage{height:calc(100dvh - 61px)}aside{border-left:none;border-top:1px solid var(--line);padding:18px 18px 26px;overflow:visible}
+#planInfo{top:16px;left:15px;max-width:45%}#floor{font-size:15px}.eyebrow{font-size:9px}#list{grid-template-columns:repeat(2,minmax(0,1fr))}.unit{grid-template-columns:27px minmax(0,1fr);padding:9px 4px;gap:7px}.unit:after{display:none}.unit strong{font-size:12px}.unit .swatch{width:26px;height:30px}.unit small{font-size:11px}
+.tools{right:12px;top:13px;gap:0}.tools button{min-width:30px;height:30px}#blocks{padding:0 8px}.legend{left:15px;bottom:16px;gap:12px;font-size:11px}.tag{padding:4px 6px;gap:3px;font-size:10px;line-height:16px;max-width:105px}.tag b{display:none}.status{margin-top:12px;padding-bottom:12px}.status b{font-size:22px}.section{margin-top:10px}}
+@media(max-width:400px){header{padding:0 10px}.brand b{display:none}.switch button{min-width:52px}.unit small{font-size:10px}}
+</style></head>
+<body><header>
+<div class="brand"><svg width="34" height="36" viewBox="0 0 36 36" aria-hidden="true"><path fill="#0a736c" d="M18 1 35 10 18 19 1 10Z"/><path fill="#183941" d="M1 13 16 21V35L1 27Z"/><path fill="#65b19e" d="M20 21 35 13V27L20 35Z"/><path fill="white" d="m7 22 4 2v8l-4-2Z"/></svg><b>GTEki</b><strong>店舖空間檢視</strong></div>
+<nav class="switch" aria-label="檢視模式">
+<button id="volume" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="m12 2 9 5v10l-9 5-9-5V7zM3 7l9 5 9-5m-9 5v10"/></svg>立體</button>
+<button id="plan" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 21h7V3H3v18h6m0-7h12M10 3v6h4"/></svg>平面</button>
+<button id="walk" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="14" cy="4" r="2"/><path d="m6 13 2-4 5-2 3 5 4 1m-7-6-2 7 5 3 1 5m-6-8-2 5-4 3"/></svg>試走</button>
+</nav><div class="key">未核實<span> · 不供導航</span></div></header>
+<main><section id="stage" aria-label="店舖模型">
+<canvas aria-label="可旋轉、縮放的三維店舖空間"></canvas><div id="tags"></div>
+<div id="planInfo"><div class="eyebrow" id="system"></div><div id="floor"></div></div>
+<div class="tools">
+<button id="blocks" aria-pressed="false" title="顯示碰撞邊界，阻擋始終生效">碰撞</button>
+<button id="zoomIn" aria-label="放大"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="zoomOut" aria-label="縮小"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="reset" aria-label="重設視角"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+</div>
+<div class="legend"><span><i></i>店牆</span><span><i class="pass"></i>通道</span><span><i class="guard"></i>候選入口 · 封閉</span></div>
+<div id="hint">拖曳旋轉　滾輪縮放</div>
+<div id="message" role="status" hidden></div><div id="loading">正在讀取模型…</div>
+<div class="controls" id="controls" hidden><button data-key="a" aria-label="向左">←</button><button data-key="w" aria-label="前進">↑</button><button data-key="s" aria-label="後退">↓</button><button data-key="d" aria-label="向右">→</button></div>
+</section>
+<aside><div class="spread"><h1>樓層概覽</h1><small id="frame"></small></div>
+<div class="status"><div><small>店舖</small><b id="total"></b></div><div><small>候選入口</small><b id="gaps"></b></div><div><small>店舖總面積</small><b id="area"></b></div></div>
+<div class="section spread"><h2>店舖清單</h2><button id="all">顯示全部</button></div><div id="list"></div>
+<div class="dim"><h2>重建尺寸</h2><dl id="dims"></dl></div>
+<details><summary>資料來源與使用限制</summary><p id="source"></p></details>
+<p class="note">僅供離線檢查。候選入口全數封閉，試走不代表實際通行權限。未辨識區域不補建。</p>
+</aside></main>
+<!--viewer-->
+</body></html>

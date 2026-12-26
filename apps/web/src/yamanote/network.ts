@@ -10,7 +10,7 @@
 // Y13 ⇄ E06 is a walk between two stations at Iidabashi; E28 ⇄ E28 is a
 // change of platform at Tochomae. No train runs through either junction.
 
-import type { Place } from "../../../../stations/shared/yamanote/kit.ts";
+import type { HubPlace } from "../../../../stations/shared/yamanote/kit.ts";
 
 // Names for the HUD (zh is Traditional Chinese) and the station signs, which
 // follow Tokyo practice with kana and Simplified Chinese (sc).
@@ -95,8 +95,8 @@ export const junctions: readonly Junction[] = [
 ];
 
 // Each game's own line and JR hub (index 0 of that line).
-export const homeLine: Record<Place, LineId> = { ikebukuro: "Y", shinjuku: "E" };
-export const hubs: Record<string, Place> = { Y09: "ikebukuro", E27: "shinjuku" };
+export const homeLine: Record<HubPlace, LineId> = { ikebukuro: "Y", shinjuku: "E" };
+export const hubs: Record<string, HubPlace> = { Y09: "ikebukuro", E27: "shinjuku" };
 
 export const stopOf = (n: Node) => lines[n.line].stops[n.index]!;
 export const codeOf = (n: Node) => stopOf(n).code;

@@ -8,11 +8,13 @@ import { centralTurns, turnAhead, turnText, type CentralTurn } from "./centralTu
 import type { TenantHit } from "./storeAtlasPanel.ts";
 import type { Explorer } from "../explorer/explorer.ts";
 import { guidePaceSpans } from "../explorer/guidePace.ts";
+import { jrGateText } from "../explorer/gateNotice.ts";
 import { strings, type Lang } from "../i18n.ts";
 
 type Point = PolylinePoint;
 type Position = Pick<Point, "x" | "y" | "z">;
-type Leg = { points: Point[]; route: RouteResult; ride?: { id: string; beyond: Point[] } };
+/** `preview`: the leg uses links with no public source, so its card always says so. */
+type Leg = { points: Point[]; route: RouteResult; preview?: boolean; ride?: { id: string; beyond: Point[] } };
 const distance = (a: Position, b: Position) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 function remaining(points: Point[]) {
@@ -168,6 +170,11 @@ export class Exit35Walk {
   private get boarding() { return this.arrived && !!this.leg.ride; }
   get location() { return this.arrived && !this.boarding ? this.destination : undefined; }
 
+  /** On a line through a gate the card gives the ticket message itself, also to someone walking it by hand. */
+  get coversGate() {
+    return this.leg.route.crossesFareBoundary && nearest(this.leg.points, this.explorer.avatarEnu).gap <= 1.5;
+  }
+
   private atWestStop() {
     const here = this.location;
     return here && !here.store && here.poiId !== centralStart.poiId && this.west?.stops.some(s => s.poiId === here.poiId);
@@ -258,7 +265,7 @@ export class Exit35Walk {
     if (this.explorer.expressRiding) return;
     const beyond = this.leg.ride?.beyond;
     if (beyond && distance(this.explorer.avatarEnu,beyond[0]!) < .05) {
-      this.leg = {route:this.leg.route,points:beyond};
+      this.leg = {route:this.leg.route,points:beyond,preview:this.leg.preview};
       this.meters = remaining(beyond);
       this.turns = centralTurns(beyond,this.leg.route.steps,this.meters);
       this.resetTrail();
@@ -364,7 +371,7 @@ export class Exit35Walk {
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
-      : step?.mode === "gate" ? (ja ? "JR 改札 · 乗車券が必要です" : "JR gates · Ticket required")
+      : step?.mode === "gate" ? jrGateText[this.lang()]
       : aquarium && step?.mode === "escalator" ? (this.back ? (ja ? "B1へ下る" : "Ride down to B1") : (ja ? "1Fへ上る" : "Ride up to 1F"))
       : (seibu || aquarium) && turn ? turn
       : seibu && here.y < -207 ? (this.back ? (ja ? "連絡通路へ" : "Back to the passage") : (ja ? "別館 · 書店の奥へ" : "Annex · Continue into the bookshop"))
@@ -407,8 +414,8 @@ export class Exit35Walk {
       : this.back ? (ja ? "B1 · 中央通路へ" : "B1 · Follow the line to Central Passage")
       : east ? (ja ? "B1 · 東口方面へ" : "B1 · Follow the line to East Exit 東口")
       : (ja ? "B1 · 35番出口方面へ" : "B1 · Look for yellow Exit 35 signs");
-    const tips = strings(this.lang()).coldOpen;
-    this.note.textContent = seibu ? (ja ? "2026年12月の参考再現 · 出入口と時間は現地で確認" : "Dec 2026 model · Check doors and hours on site")
+    const { coldOpen: tips, routePreview: mark } = strings(this.lang());
+    const note = seibu ? (ja ? "2026年12月の参考再現 · 出入口と時間は現地で確認" : "Dec 2026 model · Check doors and hours on site")
       : aquarium ? (ja ? "参考再現 · 運転状況と入場条件は現地で確認" : "Simulation · Check service and admission on site")
       : mall ? (ja ? "館内は参考再現 · 現地の案内と規制を確認" : "Illustrative layout · Check local signs and restrictions")
       : passage || (atBridge && this.arrived)
@@ -422,7 +429,8 @@ export class Exit35Walk {
       : sign && this.arrived ? (ja ? "案内表示を確認 · 改札位置は未確認" : "B1 outside gates · Gate location unverified")
       : walking && !this.arrived
       ? (matchMedia("(pointer: coarse)").matches ? tips.hintTouch : tips.hintKeys)
-      : (ja ? "経路プレビュー · 通行時間未確認" : "Route preview · Access hours unverified");
+      : mark;
+    this.note.textContent = this.leg.preview && note !== mark ? `${mark} · ${note}` : note;
     const back35 = ja ? "35番出口に戻る" : "Back to Exit 35";
     const toEntry = ja ? "60通り入口に戻る" : "Back to Sunshine 60 St entrance";
     const toOverpass = ja ? "高架下に戻る" : "Back to the overpass";

@@ -71,17 +71,17 @@ precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# #854 cat protagonist: built from the Sketchfab base mesh "3d modelling my cat: Fripouille"
+# #854 cat protagonist: skeleton adapted from the Sketchfab model "3d modelling my cat: Fripouille"
 # (assets/library/source/cat-fripouille/), CC-BY-4.0. Credit: This work is based on
 # "3d modelling my cat: Fripouille" (https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c)
 # by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0
 # (http://creativecommons.org/licenses/by/4.0/).
-# Modification notice: Modified by GTEki contributors: whiskers removed, mesh decimated, recoloured
-# solid blue-grey with vertex colours (textures removed), skeleton re-derived and bones renamed, ear
-# bones added and reweighted, animation clips authored.
+# Modification notice: Skeleton adapted by GTEki contributors: bones renamed, ear bones added and joints
+# moved to a new silver tabby mesh with its own texture, skin weights and animation clips. No geometry or
+# texture of the source model is in cat.glb.
 # The build script tools/blender/character/build_cat_fripouille.py stays Apache-2.0 code.
 [[annotations]]
-path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json", "assets/library/source/cat-fripouille/**"]
+path = ["apps/web/public/avatars/cat.glb", "apps/web/public/avatars/cat.provenance.json", "assets/library/source/cat-fripouille/**", "assets/library/source/silver-tabby/game/skeleton.npz"]
 precedence = "override"
 SPDX-FileCopyrightText = "guillaume bolis; modifications GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
@@ -153,7 +153,8 @@ SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 # is no Shinjuku GLB path to add here. The #61 surface layer is PLATEAU-derived and flattened.
 # 2026-12-17 JST survey data: the plateau-section/-envelope files hold ubld 53394576 (Ikebukuro)
 # and 53394536 (Shinjuku) geometry (2023 survey, FY2025 releases) and keep the default Ikebukuro
-# credit. survey-city.json holds Shinjuku bldg bases at real heights (survey comparison only).
+# credit. survey-city.json holds Shinjuku bldg bases at real heights.
+# Grand flattens the bases at street level. Its east-district file includes road geometry only.
 # This layer also takes the default credit. surveyCityNames.ts and
 # import-survey-city.ts stay Apache-2.0 code (their SPDX headers; names are source labels only).
 [[annotations]]
@@ -162,6 +163,8 @@ path = [
   "stations/ikebukuro/scene/*.json",
   "tools/gis/test/fixtures/plateau-catalog-meshes-13116-13104.json",
   "stations/shinjuku/data/surface.json",
+  "apps/web/src/grand/marui-men.json",
+  "apps/web/src/grand/east-district.json",
   "stations/shinjuku/data/department-stores.json",
   "stations/ikebukuro/data/plateau-section.json",
   "stations/ikebukuro/data/plateau-envelope.json",
@@ -566,3 +569,74 @@ path = ".claude/skills/blender-*/**"
 precedence = "override"
 SPDX-FileCopyrightText = "2026 EL4CTEO; modified by GTEki contributors"
 SPDX-License-Identifier = "MIT"
+
+# --- Tokyo and Shibuya stations (2026-12-25 JST): PLATEAU 2025 releases and facts-only shop lists.
+# The meshes, ground picture and outlines come from bldg and ubld only; no road (tran) geometry is used.
+[[annotations]]
+path = [
+  "stations/tokyo/gteki/assets/**",
+  "stations/shibuya/gteki/assets/**",
+  "stations/tokyo/data/city.json",
+  "stations/shibuya/data/city.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = [
+  "stations/tokyo/gteki/station.json",
+  "stations/tokyo/gteki/graph.json",
+  "stations/tokyo/gteki/pois.json",
+  "stations/shibuya/gteki/station.json",
+  "stations/shibuya/gteki/graph.json",
+  "stations/shibuya/gteki/pois.json",
+]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors; also cites facts-only sources (JR東日本, 乗りものニュース, 大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲)"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND LicenseRef-facts-only-no-licence"
+
+[[annotations]]
+path = ["stations/tokyo/gteki/tenants.json", "stations/tokyo/data/directory.json", "stations/tokyo/data/shops.tsv"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Ueno-hirokoji measurement preview (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno-hirokoji/preview.svg", "stations/ueno-hirokoji/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno-hirokoji/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (国土交通省, 東京都交通局, 東京メトロ, 台東区, 松坂屋, みはし, 崎陽軒, なだ万); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Asakusa measurement preview (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/asakusa/preview.svg", "stations/asakusa/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/asakusa/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, EKIMISE, 北野エース, キャピタルコーヒー, 崎陽軒, 東武鉄道); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Ueno survey (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno/preview.svg", "stations/ueno/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス, 東京都産業労働局); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"

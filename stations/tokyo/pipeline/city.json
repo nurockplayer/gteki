@@ -1,0 +1,316 @@
+{
+ "origin": [
+  35.6812,
+  139.7671
+ ],
+ "radiusM": 620,
+ "credit": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
+ "cellM": 10,
+ "tiles": [
+  {
+   "file": "sources/53394611-bldg.gml",
+   "sha256": "3448bec01ea015913fc2a5ac31e25831d667cd20d68e8d576d8627054d5c160e"
+  },
+  {
+   "file": "sources/53394621-bldg.gml",
+   "sha256": "7f51448a837b4851bb3f2067466225109840d3e1f7cab1e959273695f16cb791"
+  }
+ ],
+ "underground": {
+  "file": "models/877555ae/out/stations/tokyo-b1-npPDJe/station.glb",
+  "sha256": "7e99af854f64f4b15167f635f7a1e2ba4c687f072db087d6cc1ff3bd874a79a3",
+  "origin": [
+   35.6806,
+   139.7697
+  ]
+ },
+ "canopies": [
+  "1108a28a",
+  "2b101e06",
+  "ee9399f7",
+  "02fa0b7a",
+  "00133552",
+  "f40e1dda",
+  "7d4f7353",
+  "5c10c04e"
+ ],
+ "brick": [
+  "6af58cef"
+ ],
+ "stores": {
+  "daimaru-tokyo": "b5b4d7d4",
+  "tokyo-ichibangai": "b3bff028",
+  "kitte-marunouchi": "f0028aa3",
+  "marunouchi-building": "a98349a1",
+  "shin-marunouchi-building": "104b6adf",
+  "marunouchi-oazo": "6653a54f",
+  "tokia-tokyo-building": "5d5dd52d",
+  "marunouchi-brick-square": "66be0e64",
+  "iiyo-marunouchi": "32ba8db3",
+  "marunouchi-terrace": "82614497",
+  "tokyo-torch-terrace": "ec8404da",
+  "tokyo-midtown-yaesu": "25d370de",
+  "marunouchi-station-building": "6af58cef"
+ },
+ "flats": [
+  {
+   "ring": [
+    [
+     -182.4,
+     -169.1
+    ],
+    [
+     -50.8,
+     261.3
+    ],
+    [
+     212.2,
+     180.9
+    ],
+    [
+     80.6,
+     -249.5
+    ]
+   ],
+   "z": 3.4,
+   "blendM": 30
+  }
+ ],
+ "noTrees": [
+  [
+   [
+    -188.2,
+    -188.2
+   ],
+   [
+    -46.4,
+    275.6
+   ],
+   [
+    216.5,
+    195.2
+   ],
+   [
+    74.7,
+    -268.6
+   ]
+  ]
+ ],
+ "treeRadiusM": 300,
+ "drop": [
+  "982a7829",
+  "c73515a2"
+ ],
+ "doorToward": {
+  "daimaru-tokyo": [
+   260,
+   20
+  ],
+  "tokyo-ichibangai": [
+   190,
+   -120
+  ],
+  "marunouchi-station-building": [
+   -200,
+   60
+  ]
+ },
+ "walk": {
+  "points": {
+   "b1-suzu-n": [
+    94,
+    -3
+   ],
+   "b1-gransta-n": [
+    108,
+    40
+   ],
+   "b1-gransta-nn": [
+    118,
+    68
+   ],
+   "b1-gransta-s": [
+    79,
+    -60
+   ],
+   "b1-gransta-ss": [
+    58,
+    -132
+   ],
+   "b1-ichibangai": [
+    131,
+    -58
+   ],
+   "b1-ichibangai-s": [
+    118,
+    -92
+   ],
+   "b1-hall-w": [
+    160,
+    -48
+   ],
+   "b1-hall-e": [
+    212,
+    -78
+   ],
+   "b1-hall-m": [
+    186,
+    -62
+   ],
+   "b1-yaechika-n": [
+    183,
+    -15
+   ],
+   "b1-yaechika-nn": [
+    198,
+    16
+   ],
+   "b1-yaechika-mid": [
+    151,
+    -94
+   ],
+   "b1-yaechika-s": [
+    118,
+    -148
+   ],
+   "b1-yaechika-ss": [
+    97,
+    -186
+   ],
+   "b1-yaechika-sss": [
+    83,
+    -216
+   ],
+   "b1-yaechika-e": [
+    224,
+    -104
+   ],
+   "b1-yaechika-ee": [
+    277,
+    -143
+   ],
+   "b1-yaechika-eee": [
+    325,
+    -168
+   ],
+   "b1-inner-n": [
+    200,
+    -45
+   ],
+   "b1-inner-nn": [
+    225,
+    8
+   ],
+   "b1-inner-s": [
+    163,
+    -101
+   ],
+   "b1-inner-ss": [
+    139,
+    -153
+   ]
+  },
+  "links": [
+   [
+    "b1-suzu-n",
+    "b1-gransta-n"
+   ],
+   [
+    "b1-gransta-n",
+    "b1-gransta-nn"
+   ],
+   [
+    "b1-gransta-s",
+    "b1-gransta-ss"
+   ],
+   [
+    "b1-ichibangai",
+    "b1-ichibangai-s"
+   ],
+   [
+    "b1-ichibangai",
+    "b1-hall-w"
+   ],
+   [
+    "b1-hall-w",
+    "b1-hall-m"
+   ],
+   [
+    "b1-hall-m",
+    "b1-hall-e"
+   ],
+   [
+    "b1-hall-w",
+    "b1-yaechika-n"
+   ],
+   [
+    "b1-hall-m",
+    "b1-yaechika-n"
+   ],
+   [
+    "b1-yaechika-n",
+    "b1-yaechika-nn"
+   ],
+   [
+    "b1-hall-w",
+    "b1-yaechika-mid"
+   ],
+   [
+    "b1-yaechika-mid",
+    "b1-yaechika-s"
+   ],
+   [
+    "b1-yaechika-s",
+    "b1-yaechika-ss"
+   ],
+   [
+    "b1-yaechika-ss",
+    "b1-yaechika-sss"
+   ],
+   [
+    "b1-hall-e",
+    "b1-yaechika-e"
+   ],
+   [
+    "b1-yaechika-e",
+    "b1-yaechika-ee"
+   ],
+   [
+    "b1-yaechika-ee",
+    "b1-yaechika-eee"
+   ],
+   [
+    "b1-hall-m",
+    "b1-inner-n"
+   ],
+   [
+    "b1-inner-n",
+    "b1-inner-nn"
+   ],
+   [
+    "b1-hall-m",
+    "b1-inner-s"
+   ],
+   [
+    "b1-yaechika-mid",
+    "b1-inner-s"
+   ],
+   [
+    "b1-inner-s",
+    "b1-inner-ss"
+   ],
+   [
+    "b1-yaechika-s",
+    "b1-inner-ss"
+   ],
+   [
+    "b1-ichibangai-s",
+    "b1-yaechika-mid"
+   ],
+   [
+    "b1-ichibangai-s",
+    "b1-inner-s"
+   ]
+  ]
+ }
+}

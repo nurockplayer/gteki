@@ -208,7 +208,8 @@ export function dressShinjukuFittings(root: THREE.Object3D): (() => void) | null
     const original = object.material;
     let changed = false;
     const next = ([original].flat() as THREE.Material[]).map((m) => {
-      if (m instanceof THREE.ShaderMaterial) return m;
+      // A hidden material marks a query-only mesh (the nosing copy under the walk proxies): its twin would draw it.
+      if (m instanceof THREE.ShaderMaterial || !m.visible) return m;
       const door = doorFinish(object, m);
       if (door) { changed = true; return door; }
       if (!finishes.has(m)) {
