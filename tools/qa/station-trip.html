@@ -141,7 +141,8 @@ function seek(n){
   }
 }
 function tick(now){
-  seek(frame+(now-last)*fps*parseInt($('speed').value)/1000);last=now
+  // A click can be newer than the first animation frame timestamp.
+  seek(frame+Math.max(0,now-last)*fps*parseInt($('speed').value)/1000);last=now
   if(frame>=walk.frames)stop();else raf=requestAnimationFrame(tick)
 }
 $('play').onclick=()=>{if(raf)return stop();if(frame>=walk.frames)seek(0);last=performance.now();$('play').textContent='暫停';raf=requestAnimationFrame(tick)}
