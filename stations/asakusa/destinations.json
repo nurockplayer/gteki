@@ -8,6 +8,9 @@
     ["松屋浅草", "百貨店", null, "https://www.tokyometro.jp/station/asakusa/index.html?stationYardmap=Transit"],
     ["北野エース", "食品", "松屋浅草 B1", "https://www.ace-group.co.jp/store/182_92.html"],
     ["キャピタルコーヒー", "コーヒー", "松屋浅草 B1", "https://www.capital-coffee.co.jp/?page_id=606"],
-    ["崎陽軒", "弁当", "松屋浅草 B1", "https://kiyoken.com/shop/matsuya_asakusa.html"]
+    ["崎陽軒", "弁当", "松屋浅草 B1", "https://kiyoken.com/shop/matsuya_asakusa.html"],
+    ["正面改札口", "東武改札", "2F", "https://www.tobu.co.jp/railway/guide/station/insidemap/?stationId=1102"],
+    ["北改札口", "東武改札", "1F", "https://www.tobu.co.jp/railway/guide/station/insidemap/?stationId=1102"],
+    ["東武ツーリストインフォメーションセンター浅草", "観光案内所", "1F", "https://www.tobu.co.jp/_assets/images/news/top/20260226/wbcstamprally.pdf#page=2"]
   ]
 }
