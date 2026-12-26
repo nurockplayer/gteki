@@ -91,6 +91,7 @@ Source: `tokyo-s03-zip`, 「出典：東京都都市整備局「新宿駅周辺�
 
 - 45 POIs, appended after every E27 POI: 23 `ticket_gate`, 19 `platform` and 3 `transfer`. Each has `floorId`, `displayPosition`, `paid` and `connectorNodeIds` empty, and cites `tokyo-s03-zip`. Two Marunouchi gates also cite the English line names (#526).
 - For #2512, the [JR gate renames](https://www.watch.impress.co.jp/docs/news/1256405.html) supply five additional search names. 東改札, 西改札, 中央東改札, 南改札 and 東南改札 each find the corresponding JR gate first with or without the JR prefix. The old names still work. 中央西改札 could refer to either the exit-only gate or the Keio entrance, so neither record gets that alias.
+- [新南口 became 新南改札](https://nlab.itmedia.co.jp/cont/articles/3252664/) (ねとらぼ, 2016-03-08 JST, facts only, recheck-at-C). 新南改札 and JR新南改札 find the same search-only JR 新南口 first. ミライナタワー改札 stays a separate gate. The reported former name サザンテラス口 does not match the S03 label 甲州街道口, so that record keeps its original name alone.
 - Level labels (B1F, 1F, 2F, B2F) are S03's own. They are AREA_ONLY, not E27 floors and not elevations.
 - Each note says 「2020年3月時点のデータです」 / "As of March 2020 data" and 「検索のみ（入口未確認）」 / "search only, entrance not verified". Current status is unknown.
 - Routing answers `unknown_goal`, so these POIs never produce a route. The guided-walk tests skip them.

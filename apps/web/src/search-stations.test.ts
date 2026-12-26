@@ -92,7 +92,7 @@ const isWp4 = (p: { category: string; evidence: { sourceIds: string[] } }) =>
  * #214 the merchant listings and, since #501, the WP4 line POIs. Every strong hit must be one of them; the E27
  * platform must not be among them.
  */
-const SEARCH_ONLY = ["JR", "山手線", "中央線", "京王", "京王線", "小田急", "小田急線", "丸ノ内線", "西口", "南口", "東口", "新宿西口"];
+const SEARCH_ONLY = ["新南改札", "JR新南改札", "JR", "山手線", "中央線", "京王", "京王線", "小田急", "小田急線", "丸ノ内線", "西口", "南口", "東口", "新宿西口"];
 /** The doc's stronger rule for these: no hit at all, not even fuzz. */
 const NO_HIT = ["Yamanote", "都営新宿線"];
 
@@ -211,6 +211,8 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
         expect(h.poi.evidence.sourceIds, h.poi.id).toHaveLength(1);
       } else if (h.poi.id.startsWith("poi:sep-")) {
         expect(h.routable).toBe(false);
+      } else if (h.poi.id === "poi:jreast-gate:2") {
+        expect(h.poi.evidence.sourceIds, h.poi.id).toEqual(["tokyo-s03-zip", "itmedia-nlab-shinjuku-shinminami-2016-03-08"]);
       } else if (RENAMED_JR_GATES.has(h.poi.id)) {
         // #2512 retains the original name alongside the evidence for the current gate name.
         expect(h.poi.evidence.sourceIds, h.poi.id).toEqual(["tokyo-s03-zip", "impress-watch-shinjuku-gates-2020-06-02"]);
