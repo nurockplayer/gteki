@@ -74,7 +74,8 @@ describe("prepared layout bake (#1317, J2)", () => {
     expect(source.sourceKey).toBe(layoutSourceKey());
     // Gzip headers record the host OS; freshness is the exact decoded content.
     expect(text).toBe(layoutBakedText());
-    expect(compressed.byteLength).toBeLessThanOrEqual(2_100_000);
+    // #2454: allow growth from 1.52 MB while catching a plain 1.66 MB gzip rebake.
+    expect(compressed.byteLength).toBeLessThanOrEqual(1_600_000);
     expect(3_571_974 + compressed.byteLength).toBeLessThanOrEqual(6_000_000);
   }, 60_000);
 
