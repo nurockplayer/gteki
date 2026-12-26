@@ -1,0 +1,138 @@
+{
+  "contract": "gteki-asset/0.1",
+  "kit_version": "0.1.0",
+  "catalog": "../../../../tools/blender/catalog/platform_half.json",
+  "texture_resolution": 1024,
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "assets": [
+    {
+      "id": "gteki_platform_half_gate_l5600",
+      "family": "platform",
+      "variant": "half_gate_l5600",
+      "file": "glb/gteki_platform_half_gate_l5600.glb",
+      "sha256": "9d09e19b7d7be2daa27507fffe3f40b7171cc363f9f0c4558edc5a73fed8be63",
+      "bytes": 197104,
+      "triangles": 1146,
+      "materials": [
+        "gteki_steel_painted_dark",
+        "gteki_steel_brushed",
+        "gteki_gate_top",
+        "gteki_aluminium_anodised",
+        "gteki_platform_leaf_red",
+        "gteki_gate_body"
+      ],
+      "textures": {
+        "gteki_steel_painted_dark": {
+          "res": 512,
+          "maps": [
+            "normal",
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        },
+        "gteki_steel_brushed": {
+          "res": 512,
+          "maps": [
+            "albedo",
+            "normal",
+            "occlusion",
+            "orm"
+          ],
+          "occlusion_res": 512
+        },
+        "gteki_gate_top": {
+          "res": 0,
+          "maps": [
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        },
+        "gteki_aluminium_anodised": {
+          "res": 0,
+          "maps": [
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        },
+        "gteki_platform_leaf_red": {
+          "res": 0,
+          "maps": [
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        },
+        "gteki_gate_body": {
+          "res": 512,
+          "maps": [
+            "albedo",
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        }
+      },
+      "bounds_m": {
+        "min": [
+          0.055,
+          0.0,
+          -5.6
+        ],
+        "max": [
+          0.245,
+          1.3,
+          -0.0
+        ]
+      },
+      "dimension_basis": "synthetic",
+      "placement": "linear",
+      "params": {
+        "length_mm": 5600,
+        "height_mm": 1300,
+        "header_h_mm": 400,
+        "inset_mm": 60,
+        "depth_mm": 180,
+        "opening_mm": 2000,
+        "fixed_panels_per_side": 2,
+        "open_mm": 0,
+        "skin": "half_gate"
+      },
+      "sockets": [
+        {
+          "name": "start",
+          "position_gltf": [
+            0.0,
+            0.0,
+            -0.0
+          ],
+          "yaw_deg": 180.0,
+          "width": 0.245,
+          "height": 1.3
+        },
+        {
+          "name": "end",
+          "position_gltf": [
+            0.0,
+            0.0,
+            -5.6
+          ],
+          "yaw_deg": 0.0,
+          "width": 0.245,
+          "height": 1.3
+        }
+      ],
+      "light_hints": 0,
+      "collision_nodes": [],
+      "generator": "tools/blender/gteki_assets/families/platform.py",
+      "license_spdx": "CC-BY-4.0",
+      "rights_class": "original",
+      "attribution": "GTEki contributors",
+      "tags": [
+        "platform",
+        "half-height",
+        "metal"
+      ]
+    }
+  ]
+}

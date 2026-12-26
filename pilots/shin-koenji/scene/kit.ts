@@ -42,6 +42,10 @@ const assets = {
     high: new URL("../../../assets/library/glb/gteki_tactile_strip_dots_3m.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_tactile_strip_dots_3m.glb", import.meta.url),
   },
+  liftGate: {
+    high: new URL("../../../assets/library/glb/gteki_gate_array_1w.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_gate_array_1w.glb", import.meta.url),
+  },
   gate: {
     high: new URL("../../../assets/library/glb/gteki_gate_array_4w1.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_gate_array_4w1.glb", import.meta.url),
@@ -51,8 +55,8 @@ const assets = {
     low: new URL("../../../assets/library/mobile/glb/gteki_stairs_landing_w2400_r4000.glb", import.meta.url),
   },
   doors: {
-    high: new URL("../../../assets/library/glb/gteki_platform_screen_door_l5600.glb", import.meta.url),
-    low: new URL("../../../assets/library/mobile/glb/gteki_platform_screen_door_l5600.glb", import.meta.url),
+    high: new URL("../../../assets/library/platform-half/full/glb/gteki_platform_half_gate_l5600.glb", import.meta.url),
+    low: new URL("../../../assets/library/platform-half/mobile/glb/gteki_platform_half_gate_l5600.glb", import.meta.url),
   },
   edge: {
     high: new URL("../../../assets/library/glb/gteki_platform_edge_l6000_dots.glb", import.meta.url),
@@ -73,7 +77,8 @@ const assets = {
 };
 
 export async function stationKit({ THREE: T, quality }: SceneContext) {
-  const root = new T.Group();
+  const root = new T.Group(), above = new T.Group(), below = new T.Group();
+  root.add(above, below);
   const placements = new Map<keyof typeof assets, InstanceType<typeof T.Matrix4>[]>();
   for (const yaw of [0, Math.PI]) {
     const frame = new T.Matrix4().makeRotationY(yaw);
@@ -84,7 +89,11 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     }
     put("stairs", -9, -4, 27, Math.PI);
     put("stairs", 0, -8, 5, Math.PI);
-    put("lift", -5.13, -4, 24, -Math.PI / 2);
+    if (yaw === 0) put("lift", -5.13, -4, 24, -Math.PI / 2);
+    else {
+      put("lift", 27.84, -4, 7.25, -Math.PI / 2);
+      put("liftGate", 25.44, -4, 7.25, -Math.PI / 2);
+    }
     put("drink", 2.85, -4, 19.8, -Math.PI / 2);
     for (const x of [-25, -19, -13, 6, 12, 18, 24]) put("column", x, -4, 0.33);
     for (const x of [-21, -16, 6, 12, 18, 24]) put("poster", x, -4, 10.25, Math.PI);
@@ -117,7 +126,14 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     put("bars", 0, -7.995, 1.5, 0, 1, 0.5);
   }
   await Promise.all([...placements].map(async ([key, matrices]) => {
-    placeCatalogPart(root, await catalogPart(assets[key][quality]), matrices);
+    // Stair kits and mixed-elevation runs stay visible across both thresholds.
+    const group = ["shutter", "rail", "planter", "light"].includes(key) ? above
+      : ["doors", "column", "edge", "poster", "bench", "liftGate", "lift", "gate", "kiosk", "fence"].includes(key) ? below : root;
+    placeCatalogPart(group, await catalogPart(assets[key][quality]), matrices);
   }));
-  return root;
+  // Visibility of artwork never controls the collision or walkable subtrees.
+  for (const group of [above, below]) for (const child of [...group.children]) {
+    if (child.userData.gteki_role) root.add(child);
+  }
+  return { root, above, below };
 }

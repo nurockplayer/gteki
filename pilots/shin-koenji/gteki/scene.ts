@@ -15,8 +15,8 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const [root, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
-  root.userData.gteki_street_surface = true;
+  const [{ root, above, below }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  city.root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
   const sheet = new SignSheet(T, ctx.quality === "low" ? 1024 : 2048, 4);
@@ -97,9 +97,36 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     });
   }
 
+  function ceramic(x: number, y: number, z: number, yaw: number, w: number, h: number) {
+    // Small ceramic tiles. A single atlas face per bay keeps grout out of the mesh budget.
+    if (typeof document !== "undefined") signs.add("ceramic-" + w + "-" + h, w, h, x, y, z, yaw, 76, (g, W, H) => {
+      g.fillStyle = "#715d54"; g.fillRect(0, 0, W, H);
+      const cols = Math.round(w * 9), rows = Math.round(h * 9), dx = W / cols, dy = H / rows;
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
+        g.fillStyle = ["#b78e7b", "#c29b89", "#bd9584"][(i * 17 + j * 7 + i * j) % 3]!;
+        g.fillRect(i * dx, j * dy, dx - 0.75, dy - 0.75);
+      }
+    });
+  }
+
+  // V01 16:05 establishes the finishes at the stair mouth only. The run below is inferred.
+  function stairLining(x: number, y: number, z: number, side: number, height: number) {
+    ceramic(x - side * 0.116, y, z, -side * pi / 2, 10.4, height);
+    const face = x - side * 0.15, top = y + height / 2;
+    for (const offset of [0.16, 0.24]) b.rod(face, top - offset, z, 0.022, 10.32, steel, "metal", pi / 2);
+    for (const dz of [-3.6, -1.2, 1.2, 3.6]) {
+      box(face, top - 0.2, z + dz, 0.072, 0.16, 0.04, ink, "metal");
+      box(face, top - 0.49, z + dz, 0.08, 0.17, 1.7, steel, "metal");
+      box(face - side * 0.05, top - 0.49, z + dz, 0.04, 0.11, 1.62, 0xfff6de, "lit");
+    }
+  }
   floor(0, -8, 0, 2.9, 10);
   roof(0, -5.1, 0, 2.9, 10);
-  for (const x of [-1.45, 1.45]) wall(x, -8, 0, 10, 2.9, pi / 2);
+  for (const e of [-1, 1]) {
+    wall(e * 1.45, -8, 0, 10, 2.9, pi / 2);
+    ceramic(e * 1.334, -6.48, 0, -e * pi / 2, 10, 2.5);
+    for (const y of [-5.44, -5.52]) b.rod(e * 1.3, y, 0, 0.022, 10, steel, "metal", pi / 2);
+  }
   // Enclosed track trench with paired running rails and overhead cable trays.
   box(0, -4.91, 0, 56, 0.1, 8.1, 0x302f32);
   roof(0, -0.5, 0, 56, 8);
@@ -127,8 +154,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       floor((edge + e * 1.45) / 2, -4, 12.9, Math.abs(edge) - 1.45, 5);
       wall(edge, -4, 12.9, 5, 3.5, pi / 2);
       wall(e * 28, -4, 7.2, 6.4, 3.5, pi / 2);
-      board(e * 27.82, -2.3, 7.25, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
+      if (!south && e === 1) board(27.55, -1.17, 7.25, -pi / 2, 3.6, 0.56, "×", "地上行き専用改札・使用不可", "Street lift unavailable", true);
+      else board(e * 27.82, -2.3, 7.25, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
       wall(e * 1.45, -8, 10.2, 10.4, 5.15, pi / 2);
+      stairLining(e * 1.45, -5.46, 10.2, e, 5.04);
       box(e * 1.45, -2.83, 10.2, 0.22, 0.07, 10.4, steel, "metal");
       for (let i = 0; i <= 10; i++) box(e * 1.45, -3.43, 5.2 + i, 0.09, 1.15, 0.09, steel);
     }
@@ -142,15 +171,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     board(0, -5.58, 4.97, 0, 2.4, 0.52, other, cross, "Other platform");
     for (const [x, w] of [[-21, 14], [15.5, 25]] as const) {
       wall(x, -4, 10.4, w);
-      // Small ceramic tiles. A single atlas face per bay keeps grout out of the mesh budget.
-      if (typeof document !== "undefined") signs.add("ceramic-" + w, w, 2.85, x, -2.3, 10.29, pi, 76, (g, W, H) => {
-        g.fillStyle = "#715d54"; g.fillRect(0, 0, W, H);
-        const cols = w * 9, rows = 26, dx = W / cols, dy = H / rows;
-        for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-          g.fillStyle = ["#b78e7b", "#c29b89", "#bd9584"][(i * 17 + j * 7 + i * j) % 3]!;
-          g.fillRect(i * dx, j * dy, dx - 0.75, dy - 0.75);
-        }
-      });
+      ceramic(x, -2.3, 10.29, pi, w, 2.85);
       box(x, -0.86, 10.26, w, 0.22, 0.1, red);
     }
     for (const x of [-24, -18, 9, 15, 21]) {
@@ -186,16 +207,21 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     hanging(-9, 14, 4.1, 0, num, dest + " ↑", en);
     hanging(-9, 13.84, 4.1, pi, num, "出口 " + num + " ↑", gateEn, true);
     hanging(-4, 13.8, 3.6, pi, other, "連絡階段 ↖", cross);
-    hanging(0, 15.64, 2.8, 0, other, cross + " ↓", "Via underpass");
+    hanging(0, 15.64, 2.8, 0, other, cross + " ↓", "Via underpass", true);
+    hanging(-5.18, 18.3, 2.75, -pi / 2, other, "連絡階段 ↑", cross, true);
+    hanging(-5.02, 18.3, 2.75, pi / 2, num, "出口 " + num + " ↑", gateEn, true);
+    hanging(-9, 16.3, 3.3, 0, other, "連絡通路 →", cross, true);
     board(0, -2.17, 20.8, pi, 4.2, 0.84, num, "ホーム・出口 " + num + " →", en + "  /  Exit " + num, true);
     board(-13.8, -1.73, 24, pi / 2, 2.6, 0.45, "¥", "きっぷ・チャージ", "Tickets / Recharge");
     board(-9, -1.12, 26.95, pi, 2.75, 0.51, num, "出口 " + num + " ↑", "Street", true);
-    board(-5.47, -1.09, 24, -pi / 2, 1.65, 0.36, "×", "使用不可", "Lift unavailable", true);
+    if (south) board(-5.47, -1.09, 24, -pi / 2, 1.65, 0.36, "×", "使用不可", "Lift unavailable", true);
+    else board(-5.16, -2.24, 24, -pi / 2, 3, 0.68, "2", "高円寺南方面", "Koenji-minami");
     board(-5.16, -2.4, 21.7, -pi / 2, 0.96, 0.48, "M03", "新高円寺", "Shin-koenji");
 
     // A stair lantern with glazed clerestory, louvred roof and a deep entrance fascia.
     for (const e of [-1, 1]) {
       wall(-9 + e * 1.46, -4, 32.2, 10.4, 4.95, pi / 2);
+      stairLining(-9 + e * 1.46, -1.61, 32.2, e, 4.7);
       box(-9 + e * 1.46, 2.18, 32.2, 0.08, 2.47, 10.4, 0x9cbed3, "glass");
       for (let i = 0; i <= 5; i++) box(-9 + e * 1.46, 2.18, 27 + i * 2.08, 0.14, 2.5, 0.14, ink, "metal");
       box(-9 + e * 1.46, 1, 32.2, 0.23, 0.1, 10.4, steel, "metal");
@@ -233,7 +259,22 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     }
     // E1 has a low projecting canopy against a building, flanked by machines.
     // Storeys, bays and occupancy are illustrative. Keep this frontage off the stairs.
-    if (south) {
+    if (!south) {
+      // E2 street photo, 2022. Massing guided by the north LAS band, not a measured facade.
+      box(-9, 7.45, 32, 12, 7.9, 10, 0xbdb5a6, "stone");
+      for (const x of [-12.85, -5.15]) {
+        box(x, 1.76, 32, 4.3, 3.52, 10, 0x978e7c, "stone");
+        if (typeof document !== "undefined") shopfront(b, signs, {x, y: 0, z: 37.04, w: 4.25, yaw: 0}, x < -9 ? 9 : 14);
+        box(x, 3.07, 37.62, 4.3, 0.15, 1.25, 0xf1e8d0, "metal");
+      }
+      for (const y of [5, 8.45]) {
+        box(-9, y, 37.09, 11.65, 2.13, 0.16, 0x465768, "metal");
+        for (let i = -6; i <= 6; i++) box(-9 + i * 0.94, y, 37.19, 0.07, 2.15, 0.12, steel);
+        box(-9, y - 1.13, 37.26, 12, 0.19, 0.63, 0xdbd5c8, "stone");
+      }
+      box(-9, 3.48, 38.23, 4.38, 0.24, 2.6, 0xddd9ce, "metal");
+      box(-9, 3.34, 39.15, 1.82, 0.06, 0.17, 0xfff4dc, "lit");
+    } else {
       box(-9, 8.25, 32, 12, 9.5, 10, 0xd3cabb, "stone");
       for (const y of [5.35, 8.35, 11.35]) {
         for (const x of [-13, -9, -5]) {
@@ -260,13 +301,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   });
 
   // Street scenery around the fenced landings. Keep the stair openings clear.
+  const street = new Blocks(T, "M03 ground");
   for (const side of [-1, 1]) {
-    box(side * 89, -0.13, 0, 142, 0.2, 320, 0x777975);
-    box(0, -0.13, side * 104, 36, 0.2, 112, 0x777975);
-    box(0, -0.13, side * 47.5, 36, 0.2, 1, 0xb3afa5);
-    for (const [x,w] of [[-17,2],[8,20]] as const) box(x * side, -0.13, side * 37, w, 0.2, 20, 0xb3afa5);
+    street.box(side * 89, -0.13, 0, 142, 0.2, 320, 0x777975);
+    street.box(0, -0.13, side * 104, 36, 0.2, 112, 0x777975);
+    street.box(0, -0.13, side * 47.5, 36, 0.2, 1, 0xb3afa5);
+    for (const [x,w] of [[-17,2],[8,20]] as const) street.box(x * side, -0.13, side * 37, w, 0.2, 20, 0xb3afa5);
   }
-  box(0, -0.13, 0, 36, 0.2, 54, 0x666966);
+  street.box(0, -0.13, 0, 36, 0.2, 54, 0x666966);
+  street.root.userData.gteki_street_surface = true;
+  root.add(street.build());
   root.add(b.build(), signs.build(), wayfinding.build());
   root.add(new T.HemisphereLight(0xf2f6ff, 0xe0c9bc, 1.68));
   const key = new T.DirectionalLight(0xfff0d8, 1.17);
@@ -284,6 +328,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root, ...roles,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
+    update(_dt, _elapsed, camera) {
+      if (!camera) return;
+      // Both kits remain visible on the approach and stairs. Only omit the far side of the solid slab.
+      const { y, z } = camera.position;
+      above.visible = city.root.visible = !(y < -0.65 && Math.abs(z) < 23);
+      below.visible = !(y > 0.35 && y < 4 && Math.abs(z) > 38);
+    },
     dispose() { city.dispose(); disposePlacement(root); },
   };
 }

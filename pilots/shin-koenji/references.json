@@ -17,7 +17,7 @@
       "taken": "2023-08-06",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Warm narrow ceiling panels, continuous edge light, tile mosaic, silver half-height barriers with red leaves.",
-      "decision": "Move columns off walking line, turn lights, narrow end bays, warm tiles. High glass doors and bench density still differ."
+      "decision": "Longitudinal lights, narrower end bays, warm tile and shared half-height metal gate. Cabinet pitch and height illustrative."
     },
     {
       "name": "P2",
@@ -29,7 +29,7 @@
       "taken": "2023-08-06",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Framed adverts below a red cornice, parallel light and tactile lines.",
-      "decision": "Reuse poster lightboxes and tactile bars. Reduce the depth behind seats. Poster count and lighting are illustrative."
+      "decision": "Reuse poster lightboxes and tactile bars. Reduce the depth behind seats. Poster count and lighting are illustrative. Replace glass screen with metal cabinets and two-tone leaves, corroborated by V01 16:44."
     },
     {
       "name": "G1",
@@ -66,6 +66,66 @@
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Building above stair mouth, shutter at left, vending at both sides, projecting canopy.",
       "decision": "Reuse closed shutter, vending and shopfront. Upper floors, retail, setback and canopy dimensions invented for play."
+    },
+    {
+      "name": "E2",
+      "area": "exit 2",
+      "angle": "approaching from street",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,9,1.52,-44,0,-1,0,6.123233995736766e-17,66,9,0,-44,-3.141592653589793,-3.141592653589793,0,2.3",
+      "source": "https://www.ekimeguri.com/lines/private-kanto/metro-marunouchi/3.html",
+      "author": "日本駅巡り紀行",
+      "taken": "2022-04-16",
+      "license": "reference only, no copying or redistribution",
+      "seen": "Site visit date. Entrance embedded in shops with light canopy and tubular light.",
+      "decision": "Use shared shop bays, projecting slab and street massing informed by LAS. Shop identities and placement synthetic."
+    },
+    {
+      "name": "U2",
+      "area": "paid stair, platform 2",
+      "angle": "facing down",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,0,-2.45,-17.9,-8.241279678569794e-18,-0.9909013312045479,-0.1345903110073483,6.067520717652504e-17,66,0,-4,-17.9,-3.141592653589793,-3.141592653589793,-0.27,2.3",
+      "source": "https://www.youtube.com/watch?v=baVxcf3zbxU&t=965s",
+      "author": "peakysaltsy",
+      "taken": null,
+      "license": "reference only, no copying or redistribution",
+      "seen": "V01 16:05 sampled in #2527, published 2023-02-11. Brown-pink small tiles, rails, surface conduit and wall light. Yellow wayfinding nearby.",
+      "decision": "Dress both stair mouths with those materials. Opposite side, length, signs and intermediate landing inferred."
+    },
+    {
+      "name": "S1",
+      "area": "exit 1",
+      "angle": "from lobby up to street",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,-9,-2.42,24,5.198483774950304e-18,-0.9963896745022904,0.08489768280241602,6.101127127913516e-17,66,-9,-4,24,-3.141592653589793,-3.141592653589793,0.17,2.3",
+      "source": "https://www.youtube.com/watch?v=WlR92zklnOc&t=28s",
+      "author": "peakysaltsy",
+      "taken": null,
+      "license": "reference only, no copying or redistribution",
+      "seen": "V02 00:28 sampled in #2527, published 2019-01-31. Brown tiles, tactile paving, metal rails, yellow panel.",
+      "decision": "Retain existing stair rail kit. Add tile and lighting. Do not reproduce map artwork."
+    },
+    {
+      "name": "U",
+      "area": "underpass",
+      "angle": "towards platform 2",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,0,-6.48,3,0,0,0,1,66,0,-8,3,0,0,0,2.3",
+      "source": null,
+      "author": null,
+      "taken": null,
+      "license": "reference only, no copying or redistribution",
+      "seen": "No continuous interior reference verified.",
+      "decision": "Carry the stair finish into the illustrative passage. Check clearance and visibility of the next landing."
+    },
+    {
+      "name": "H1",
+      "area": "paid aisle",
+      "angle": "turn from gate towards stairs",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,-9,-2.45,18,0,-0.7071067811865475,0,0.7071067811865476,66,-9,-4,18,-1.5707963267948966,-1.5707963267948966,0,2.3",
+      "source": "https://www.tokyometro.jp/station/shin-koenji/yardmap/index_print.html",
+      "author": "Tokyo Metro",
+      "taken": null,
+      "license": "reference only, no copying or redistribution",
+      "seen": "Diagram establishes link between the platforms only.",
+      "decision": "Provide advance turn and landing cues. Sign positions, words and directions describe the game only."
     }
   ],
   "context": [
@@ -99,20 +159,21 @@
     {
       "area": "station",
       "angle": "operator diagram and exit index",
-      "source": "https://www.tokyometro.jp/station/shin-koenji/yardmap/index.html",
+      "source": "https://www.tokyometro.jp/station/shin-koenji/yardmap/index_print.html",
       "author": "Tokyo Metro",
       "taken": null,
       "license": "no reuse established, link only",
-      "seen": "Exit list revision 2019-07-05 JST. Diagram revision unknown. Not a scale drawing."
+      "seen": "Operator diagram inspected. Opposite platforms, paid underpass and separate street lift gate at the far end of platform 2. Access and distances remain unknown."
     },
     {
-      "area": "exit 2 and paid underpass",
-      "angle": "both travel directions",
-      "source": null,
-      "author": null,
+      "area": "platform 2",
+      "angle": "from waiting area",
+      "source": "https://www.youtube.com/watch?v=baVxcf3zbxU&t=1004s",
+      "author": "peakysaltsy",
       "taken": null,
-      "license": null,
-      "seen": "Unknown. No matching photo reviewed. Do not mirror exit 1 as evidence."
+      "license": "link only",
+      "seen": "V01 16:44 sampled in #2527. Metallic cabinets with red and cream leaves. No timing or current rolling stock claim."
     }
-  ]
+  ],
+  "observationRecord": "https://github.com/nurockplayer/gteki/issues/2527#issuecomment-8103043286"
 }
