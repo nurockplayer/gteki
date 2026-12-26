@@ -72,6 +72,7 @@ import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, st
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
+import type { StampHud } from "./stampHud.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -369,6 +370,7 @@ export class App {
   /** When the last IME composition ended anywhere on the page; the guide keys ignore its confirming keys. */
   private compositionEndMs = -Infinity;
   private readonly interactionPrompt = new InteractionPrompt(() => this.t, () => this.explorer.interact(), (text) => this.ui.live.announce(text));
+  private stampHud: StampHud | null = null;
 
   constructor(private readonly root: HTMLElement) {
     this.panelFold = new PanelFold(root, this.ui.panel, this.ui.panelEntry, () => Boolean(this.explorer?.sceneError));
@@ -376,7 +378,9 @@ export class App {
 
   dispose(): void {
     this.closeLevels({ focus: false, reframe: false });
+    this.openGeneration++;
     this.ui.minimap.dispose();
+    this.stampHud?.dispose();
   }
 
   private get t() {
@@ -571,6 +575,7 @@ export class App {
       history.replaceState(history.state, "", url);
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
+      this.stampHud?.setLanguage(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
       // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
@@ -1057,6 +1062,7 @@ export class App {
   private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
+    if (this.stampHud) { this.stampHud.dispose(); this.stampHud = null; }
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
@@ -1108,6 +1114,7 @@ export class App {
     this.toast("");
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
+    const stampsTask = this.explorer.previewNext ? import("./stampHud.ts").catch(() => null) : null;
     try {
       // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
       // Ikebukuro so its buttons are synchronous as soon as the station is ready.
@@ -1230,6 +1237,15 @@ export class App {
       // An explicit ?from and ?to that resolved to a drawn route (never a sample, never a jump): on a phone the route,
       // the map and the Search / Stores / Levels chips show, the planner folded. A refused route keeps it open.
       if (from && to && !jump && !landing) this.foldForLevelRoute(false);
+    }
+    if (stampsTask) {
+      void stampsTask.then((stamps) => {
+        if (!stamps || !current()) return;
+        this.stampHud = stamps.createStampHud({
+          root: this.ui.topbar, previewNext: true, station: entry.key, lang: this.s.lang, storage: safeStorage(),
+          getPlayerPos: () => this.explorer.currentMode === "overview" ? null : this.explorer.avatarEnu,
+        });
+      });
     }
   }
 
