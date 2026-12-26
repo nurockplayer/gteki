@@ -63,9 +63,14 @@ void main() {
     shine+=r*r*fall;
   }
   light+=tint*pool*1.62;
-  float fres=pow(1.-clamp(dot(N,V),0.,1.),4.);
   vec2 tc=(p.xz+vec2(12.,18.))/32.;
   vec4 ao=texture2D(mask,tc);
+  float wash=2.*ao.g;
+  if (room==0 && !stair) {
+    light*=.69+.15*dot(N,across);
+    light+=vec3(1.,.91,.77)*wash*(.24+.18*N.y);
+  }
+  float fres=pow(1.-clamp(dot(N,V),0.,1.),4.);
   float contact=room==0 ? ao.r : ao.b;
   float edge=abs(abs(x)-(s>6.06 && x>0.?1.82:2.008));
   if(stair) contact=exp(-edge*6.);
@@ -78,7 +83,7 @@ void main() {
   }
   vec2 wall=vec2(abs(dot(N,across))>.7 ? s : x,p.y);
   vec2 plane=abs(N.y)>.7 ? uv : wall;
-  float grain=hash(floor(plane*390.))-.5;
+  float grain=(hash(floor(plane*310.))-.5)*(1.-smoothstep(.002,.007,length(fwidth(plane))));
   vec3 c=vec3(.52);
   float spec=.095;
   if(k==0 || k==5) {
@@ -89,8 +94,23 @@ void main() {
     c=mix(vec3(.245,.255,.26),vec3(.32,.315,.30),tile*.52+warm*.28);
     if(k==5 && !tread) c=vec3(.16,.18,.19);
     c*=1.-.38*max(joint(grid.x,.004),joint(grid.y,.004));
-    c+=grain*.041;
-    c*=1.-.72*contact;
+    c+=grain*.047;
+    if(room==2) {
+      c*=1.-.14*max(joint(grid.x/3.,.004),joint(grid.y/3.,.004));
+      c+=.029*(hash(floor(uv*62.))-.5)*(1.-smoothstep(.006,.02,length(fwidth(uv))));
+    }
+    if (room==0) {
+      vec2 bay=uv/2.44;
+      c*=1.-.19*max(joint(bay.x,.004),joint(bay.y,.004));
+      c+=.036*(hash(floor(uv*42.))-.5)*(1.-smoothstep(.006,.034,length(fwidth(uv))));
+      // Broad, low-contrast sheen from the same ceiling footprint.
+      vec2 reflected=tc+R.xz*(5./32.)/max(.08,R.y);
+      float sheen=texture2D(mask,reflected).g;
+      c+=vec3(.22,.21,.18)*sheen*(.65+.35*tile);
+      c+=vec3(.044,.04,.035)*fres;
+    }
+    c*=1.-.62*contact;
+    if(room==0) c*=.88+.12*smoothstep(0.,.65,wash);
     if (room==2) {
       // A soft, cool sheen at grazing incidence, broken at each tile.
       c+=vec3(.065,.082,.094)*fres*(.35+tile);
@@ -105,12 +125,24 @@ void main() {
     vec2 grid=wall/vec2(1.04,.56);
     float seams=max(joint(grid.x,.002),joint(grid.y,.004));
     c=mix(vec3(.57,.595,.60),vec3(.76,.69,.56),warm);
-    if(pier) c=vec3(.41,.46,.46);
+    if(room==0) {
+      c*=.89+.11*smoothstep(.18,1.15,y);
+      c+=.045*hash(floor(wall*vec2(1.,11.)));
+    }
+    if(pier) {
+      c=mix(vec3(.36,.43,.45),vec3(.58,.54,.46),warm);
+      seams=joint(y/.84,.005);
+      c*=.91+.09*dot(N,across);
+    }
     if(y<.96) c=mix(c,vec3(.28,.33,.34),.5);
     c*=1.-.44*seams+.038*hash(floor(grid));
     c+=.025*grain;
     if(y<.17) c=vec3(.092,.114,.12);
     c*=1.-.45*band(y,.176,.009);
+    if(room==0) {
+      c*=1.-.23*band(y,3.18,.024)-.12*band(y,3.235,.008);
+      if(pier) c=mix(c,vec3(.11,.20,.20)+.045*waves(wall),band(y,.83,.112));
+    }
     if(room==2 && !pier) {
       c*=.88+.12*smoothstep(.0,.35,abs(p.y-2.43));
       c=mix(c,vec3(.12,.22,.24)+.056*waves(wall),band(y,.83,.12));
@@ -129,6 +161,10 @@ void main() {
     }
   } else if(k==2) {
     c=vec3(.66,.665,.65)*(1.-.2*joint(s/1.2,.003)-.18*joint(x/1.2,.003));
+    if(room==0) {
+      c*=1.-.37*max(joint(s/2.4,.012),joint(x/2.4,.012));
+      c*=1.-.12*joint(x/.30,.018);
+    }
     c*=1.-.36*contact;
     light+=vec3(.12);
   } else if(k==3 || k==6 || k==14) {
@@ -139,7 +175,18 @@ void main() {
     c=env*(.84+.16*grain);
     spec=.64;
     // Opaque blue-grey leaves and bright brushed hardware in the shaded hall.
-    if(k==3) c=vec3(.048,.102,.13)+env*(.16+.44*fres);
+    if(k==3) {
+      c=vec3(.048,.102,.13)+env*(.16+.44*fres);
+      // Subtle frosted wave at the foot of each leaf, including wide
+      // doors whose centre joint may be outside the field of view.
+      float frost=1.-smoothstep(.16,.68,y);
+      c+=vec3(.05,.072,.075)*frost*(.64+.36*waves(wall));
+      c+=.045*smoothstep(.3,1.85,y);
+      vec2 glass=p.xz+R.xz*(max(0.,(room==0?8.9:2.8)-p.y)/max(.08,R.y));
+      float reflection=dot(glass-origin.xz,across.xz);
+      c+=.085*joint(reflection/2.4,.046)*smoothstep(.1,.38,R.y);
+      c*=.75+.25*smoothstep(.08,.4,y);
+    }
     if(k==14) c=vec3(.43,.46,.48)+.62*c;
   } else if(k==7) {
     c=vec3(.043,.049,.05)+.022*grain;
@@ -148,8 +195,17 @@ void main() {
   else if(k==9) { c=tint*3.2; light=vec3(1.); }
   else if(k==10) c=vec3(.98,.52,.032);
   else if(k==11) {
-    c=vec3(.45,.47,.46);
+    // Quiet hatched infill on virtual closures, with no jamb or bright edge.
+    c=vec3(.55,.54,.51)*(1.-.075*joint((x+s+y)/.175,.19));
+    light=vec3(.31,.31,.3)*(.75+.25*smoothstep(0.,1.2,y));
     spec=0.;
+  } else if(k==15) {
+    // Brushed stair lip: no reflection bands crossing the riser in motion.
+    c=vec3(.42,.45,.46)*(1.-.16*joint(p.y/.009,.23));
+    spec=.018;
+  } else if(k==16) {
+    c=vec3(.25,.27,.27);
+    spec=.18;
   } else c=vec3(.13,.15,.16);
   vec3 color=max(c,.002)*light+spec*(shine+.31*fres);
   gl_FragColor=vec4(color,1.);
