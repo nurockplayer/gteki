@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { describe, expect, it, vi } from "vitest";
+vi.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({ GLTFLoader: class {} }));
+import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
+import { Frame, GUIDE_REACH } from "./nav.ts";
+import { floorsOf, planFloor, storeIds } from "./store.ts";
+
+const O = new Frame(0, 0, 0);
+describe("store floors", () => {
+  it("covers thirteen stores", () => expect(storeIds).toHaveLength(13));
+
+  it("keeps Odakyu 2F counters and tenants in place when the building moves in world coordinates", () => {
+    const id = "odakyu-shinjuku", index = floorsOf(id).findIndex(f => f.level === "2F");
+    const site = rollout.stores.find(s => s.id === id)!, saved = site.footprint;
+    const placement = () => planFloor(id, index).booths.map(b =>
+      [Math.round(b.x * 1000), Math.round(b.z * 1000), b.names.map(t => t.ja)]);
+    const expected = placement();
+    try {
+      site.footprint = saved.map(([x, z]) => [x! + 10, z!]);
+      expect(placement()).toEqual(expected);
+    } finally { site.footprint = saved; }
+  });
+
+  it("keeps all five Nitori floors between the street and the bookshop in the South Building", () => {
+    const rows = floorsOf("takashimaya-shinjuku-south");
+    expect(rows.map(f => f.level)).toEqual(["1F", "2F", "3F", "4F", "5F", "6F", "7F"]);
+    expect(rows.slice(0, 5).every(f => f.tenants.length === 1 && f.tenants[0]!.ja === "ニトリ")).toBe(true);
+    expect(rows[5]!.tenants[0]!.ja).toBe("Books Kinokuniya Tokyo");
+  });
+
+  it("brings visitors to the bookshop on 6F and the theatre on 7F", () => {
+    const id = "takashimaya-shinjuku-south";
+    expect(planFloor(id, 5).booths[0]!.kind).toBe("books");
+    expect(planFloor(id, 6).booths[0]!.kind).toBe("theatre");
+  });
+
+  it("treats NEWoMan’s four 2F areas as one level for the escalators", () => {
+    const id = "newoman-shinjuku", rows = floorsOf(id);
+    expect(rows.map(f => f.level)).toEqual(["1F", "M2", "2F", "2F", "2F", "2F", "3F", "4F", "5F", "6F", "7F"]);
+    for (const index of [2, 3, 4, 5]) {
+      const p = planFloor(id, index);
+      expect(p.above).toBe(6);
+      expect(p.below).toBe(1);
+    }
+    expect(planFloor(id, 1).above).toBe(2);
+    expect(planFloor(id, 6).below).toBe(2);
+    expect(planFloor(id, 10).above).toBeUndefined();
+  });
+
+  it("gives each named rooftop garden, golf school and barbecue area its own walkable destination", () => {
+    let gardens = 0, destinations = 0;
+    for (const id of storeIds) floorsOf(id).forEach((row, index) => {
+      if (row.category !== "rooftop") return;
+      gardens++;
+      const p = planFloor(id, index), [x, z] = p.core;
+      for (const t of row.tenants) {
+        const stop = p.booths.find(b => b.names.includes(t));
+        expect(stop, t.ja).toBeDefined();
+        const goal = { x: stop!.stand.x, y: 0, z: stop!.stand.z };
+        expect(p.nav.clear(goal.x, goal.z, 0), t.ja).toBe(true);
+        expect(p.nav.route(O, { x: x - 6.5, y: 0, z }, goal), t.ja).not.toBeNull();
+        destinations++;
+      }
+    });
+    expect(gardens).toBe(7);
+    expect(destinations).toBe(5);
+  });
+
+  it("rounds the end of the lift bank on the way to the Takashimaya food hall", () => {
+    const p = planFloor("takashimaya-shinjuku", 0);
+    const here = { x: p.core[0] - 6.5, y: 0, z: p.core[1] }, { x, z } = p.booths[40]!.stand;
+    const path = p.nav.route(O, here, { x, y: 0, z })!;
+    for (const q of path.slice(1)) {
+      for (let i = 0; i < 350; i++) {
+        const dx = q.x - here.x, dz = q.z - here.z, d = Math.hypot(dx, dz);
+        if (d < GUIDE_REACH) break;
+        const speed = Math.min(0.17, d);
+        p.nav.move(here, dx * speed / d, dz * speed / d);
+      }
+      expect(Math.hypot(q.x - here.x, q.z - here.z)).toBeLessThan(GUIDE_REACH);
+    }
+    expect(Math.hypot(x - here.x, z - here.z)).toBeLessThan(2.5);
+  });
+
+  it.each(storeIds)("%s: every floor has shops, a way up, down and out", id => {
+    const rows = floorsOf(id), added = ["shinjuku-marui-men", "takashimaya-shinjuku-south"].includes(id); let exits = 0;
+    rows.forEach((row, i) => {
+      const p = planFloor(id, i), [cx, cz] = p.core, lift = { x: cx - 6.5, y: 0, z: cz }, tag = `${id} ${row.level}`;
+      // Require aisles that work even when furnishings fill the whole booth.
+      if (added) for (const b of p.booths) p.nav.block(new Frame(b.x, b.z, b.a), -b.w / 2, b.w / 2, -b.d, 0, 0, 3);
+      if (added && row.level === "1F") expect.soft(p.exit, tag).not.toBeNull();
+      expect.soft(p.nav.at(lift.x, lift.z, 0), tag).not.toBeNull(); expect.soft(p.nav.clear(lift.x, lift.z, 0), tag).toBe(true);
+      if (p.up) expect.soft(p.nav.route(O, lift, { x: cx - 1.5, y: 3, z: cz + 1.3 }), `${tag} up`).not.toBeNull();
+      if (p.down) expect.soft(p.nav.route(O, lift, { x: cx + 1.5, y: -3, z: cz - 1.3 }), `${tag} down`).not.toBeNull();
+      if (p.exit) { exits++; expect.soft(p.nav.route(O, lift, { ...p.exit, y: 0 }), `${tag} exit`).not.toBeNull(); }
+      if (p.roof) return;
+      expect.soft(p.booths.length, tag).toBeGreaterThan(2);
+      expect.soft(new Set(p.booths.flatMap(b => b.names)).size, tag).toBe(new Set(row.tenants).size);
+      for (const b of added ? p.booths : [p.booths[0]!, p.booths[p.booths.length >> 1]!, p.booths[p.booths.length - 1]!]) {
+        if (added) expect.soft(p.nav.clear(b.stand.x, b.stand.z, 0), tag).toBe(true);
+        expect.soft(p.nav.route(O, lift, { x: b.stand.x, y: 0, z: b.stand.z }), `${tag} ${b.names[0]?.ja}`).not.toBeNull();
+      }
+    });
+    expect(exits, id).toBeGreaterThan(0);
+  });
+});
