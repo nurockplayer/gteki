@@ -505,12 +505,19 @@ describe("expected search results (docs/stations/shinjuku/search-expected.md)", 
     expect(strong(query).map((h) => h.poi.id)).toContain(id);
   });
 
-  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "3番出口", "Exit 3", "屋根なし"])(
+  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "屋根なし"])(
     "%s returns no Shinjuku POI claim",
     (query) => {
       expect(strong(query)).toEqual([]);
     },
   );
+
+  it.each(["3番出口", "Exit 3"])("%s means Toei exit 3, never the internal E27 id", (q) => {
+    const results = strong(q);
+    expect(results[0]).toMatchObject({ poi: { id: "poi:toei-exit:3", connectorNodeIds: [] }, score: 100, routable: false });
+    expect(results[0]!.poi.notes!.find(n => n.lang === "ja")!.text).toContain("都営地下鉄");
+    expect(results.map(h => h.poi.id)).not.toContain("poi:exit:3");
+  });
 
   // #411: other operators' names resolve only to the search-only S03 POIs, since #214 the facts-only merchant
   // listings (e.g. 小田急百貨店, or a shop whose printed name names an exit) and, since #501, the WP4 line
@@ -729,6 +736,36 @@ describe("WP4 line POIs (#501)", () => {
       expect(ja, `${p.id} ja`).toContain("位置・入口は未確認");
       expect(en, `${p.id} en`).toContain("Location and entrance not verified");
     }
+  });
+
+  const signedExits = wp4.filter(p => p.category === "exit");
+  it.each(signedExits)("finds $id first in either word order with its operator and any closure notice", (exit) => {
+    const code = exit.names[0]!.text.replace(/番?出口$/, "");
+    const queries = [code, code + "出口", code + "番出口", "出口" + code, code + "号出口", code + "號出口",
+      "Exit " + code, code + " Exit", "新宿駅 " + code + "出口"];
+    for (const q of queries) {
+      const hit = index.search(q, { limit: 8 })[0];
+      expect(hit?.poi.id, q).toBe(exit.id);
+      expect(hit?.routable, q).toBe(false);
+    }
+    const result = index.search("Exit " + code)[0]!.poi;
+    const ja = result.notes!.find(n => n.lang === "ja")!.text;
+    const en = result.notes!.find(n => n.lang === "en")!.text;
+    expect(ja).toContain(isToei(exit) ? "都営地下鉄" : "東京メトロ");
+    expect(en).toContain(isToei(exit) ? "Toei Subway" : "Tokyo Metro");
+    if (["1", "2", "A10", "A11", "A13", "A14", "A15", "A18", "B9"].includes(code)) {
+      expect(ja).toContain("閉鎖中");
+      expect(en).toMatch(/closed/i);
+    }
+  });
+
+  it("keeps 6 ahead of A6 and B6 with the operator visible for each result", () => {
+    const results = index.search("6番出口", { limit: 8 });
+    expect(results.map(h => h.poi.id)).toEqual(["poi:toei-exit:6", "poi:tokyometro-exit:a6", "poi:tokyometro-exit:b6"]);
+    expect(results.map(h => h.poi.notes!.find(n => n.lang === "ja")!.text)).toEqual([
+      expect.stringContaining("都営地下鉄"), expect.stringContaining("東京メトロ"), expect.stringContaining("東京メトロ"),
+    ]);
+    expect(results.every(h => !h.routable)).toBe(true);
   });
 
   it("keeps Toei exits 1 and 2 printed as closed, with no route", () => {
