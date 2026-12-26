@@ -33,6 +33,12 @@
 #asakusa .tools { gap:0 }
 #asakusa select { font-size:14px; padding:0 5px }
 #asakusa option { background:var(--ink) }
+#asakusa #legend {
+  position:absolute; top:calc(var(--top) + 68px); left:var(--pad); pointer-events:none;
+  max-width:min(330px,calc(100% - 2 * var(--pad) - 104px)); padding:7px 10px;
+  display:flex; align-items:center; gap:8px; font-size:12px; border-radius:12px; background:var(--glass)
+}
+#asakusa #legend::before { content:""; width:15px; height:15px; flex:none; background:#f4318c }
 #asakusa #levels b { position:absolute; padding:4px 10px; color:white; background:var(--ink); border-radius:9px; font-size:13px; pointer-events:none }
 #asakusa .views { position:absolute; bottom:var(--bottom); right:var(--pad); padding:2px }
 #asakusa [aria-pressed=true] { color:var(--gold); background:#385057 }
@@ -40,7 +46,7 @@
 #asakusa #play { color:#16272a; background:var(--gold); min-width:105px }
 #asakusa #play:hover { background:#ffe7b7 }
 #asakusa #here { flex:1; font-size:16px }
-#asakusa #metres { color:#d7e4e7; font-variant-numeric:tabular-nums; font-size:13px }
+#asakusa #metres { white-space:nowrap; color:#d7e4e7; font-variant-numeric:tabular-nums; font-size:13px }
 #asakusa #reverse { border:1px solid #ffffff4d; font-size:14px }
 #asakusa #seek { width:100%; height:26px; display:block; accent-color:var(--gold); touch-action:none }
 #asakusa #places { display:flex; justify-content:space-between; gap:3px }
@@ -84,7 +90,7 @@
   #asakusa #about b { margin-left:2px; font-size:12px }
 }
 @media(max-width:370px),(max-height:480px) {
-  #asakusa #metres,#asakusa svg.seal { display:none }
+  #asakusa svg.seal { display:none }
 }
 @media(max-height:480px) {
   #asakusa .dock { padding:4px 10px; width:min(540px,80%) }

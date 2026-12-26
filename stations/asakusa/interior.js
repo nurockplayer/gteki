@@ -6,7 +6,7 @@ import fragmentShader from './stone.glsl'
 const V = p => new T.Vector3(...p)
 const axis = new T.Vector3(0,1,0)
 const key = {floor:0, wall:1, ceiling:2, door:3, fitment:4,
-  tread:5, steel:6, charcoal:7, brass:8, lamp:9, line:10, screen:11, trim:12}
+  tread:5, steel:6, charcoal:7, brass:8, lamp:9, line:10, closure:11, trim:12, limit:13}
 
 // A small two-channel contact mask from the measured sections. Keep stacked
 // levels independent, including where the concourse overlaps the B1 floor.
@@ -186,34 +186,43 @@ export function interior(data, scene) {
   for (const [x,z] of [[-2.86,1.74],[-3.93,4.48],[-1.61,6.75],[-2.15,8.04],[-2.94,9.13]]) {
     fixture(V([x,.33,z]),2,across)
   }
-  // These wave-patterned cut planes mark the data limit. They are neither
-  // doors nor barriers in the collision mesh.
-  for (const {edge,height} of data.limits) {
-    const [a,b] = edge.map(V)
-    const h = height-Math.min(a.y,b.y)
-    bar(a.setY(height-h/2),b.setY(height-h/2),.008,h,key.screen,0)
+  // Virtual closures are neutral backdrops, distinct from walls and doors.
+  function panel(a,b,height,id,room) {
+    const quad = new T.BufferGeometry().setFromPoints([
+      a, b, b.clone().setY(height), a.clone().setY(height),
+    ])
+    quad.setIndex([0,1,2,0,2,3])
+    batch(quad,id,room)
   }
-  const [a,b] = data.boundary.map(V)
-  bar(a.clone().setY(.96),b.clone().setY(.96),.035,2.37,key.screen,2)
-  // Repeat the panel rhythm on the long transparent surfaces only.
-  for (const frame of data.frames) {
-    const pts = frame.map(V)
-    if (Math.max(...pts.map(p=>p.y))-Math.min(...pts.map(p=>p.y))<1.7) continue
-    const room = Math.min(...pts.map(p=>p.y))>3 ? 0 : 2
+  for (const {edge,height} of data.limits) panel(...edge.map(V),height,key.closure,0)
+  for (const [i,{corner,top,edge,height}] of data.sections.entries()) {
+    const [a,b] = edge.map(V)
+    panel(V(corner),a,top,key.closure,i*2)
+    panel(a,b,height,key.limit,i*2)
+    if (top>height) panel(a.setY(height),b.setY(height),top,key.closure,i*2)
+  }
+
+  for (const {room,kind,ring} of data.frames) {
+    const pts = ring.map(V)
+    const high = Math.max(...pts.map(p=>p.y)), low = Math.min(...pts.map(p=>p.y))
+    if (high-low<1.7) continue
     pts.forEach((p,i)=>{
-      const q=pts[(i+1)%4]
-      if (p.distanceTo(q)<.18) return
-      bar(p,q,.037,.037,key.steel,room)
-      if (Math.abs(p.y-q.y)<.01 && q.distanceTo(p)>2.5 && p.y<3) {
-        const bottom = Math.min(...pts.map(v=>v.y))
-        if (p.y===bottom) {
-          for (let j=1;j<5;j++) {
-            const v=p.clone().lerp(q,j/5)
-            bar(v,v.clone().setY(Math.max(...pts.map(t=>t.y))),.047,.047,key.steel,room)
-          }
-          const lift = new T.Vector3(0,1.04,0)
-          bar(p.clone().add(lift),q.clone().add(lift),.036,.055,key.trim,room)
-        }
+      const q=pts[(i+1)%pts.length], length=p.distanceTo(q)
+      if (length<.18) return
+      if (kind==='fitment') {
+        bar(p,q,.037,.037,key.steel,room)
+        return
+      }
+      // The small door beside the B1 stairs is triangulated. Never put
+      // a frame on a diagonal shared by two triangles.
+      const vertical=Math.hypot(q.x-p.x,q.z-p.z)<.01
+      const header=Math.abs(p.y-high)<.01 && Math.abs(q.y-high)<.01
+      if (vertical || header) bar(p,q,.088,header ? .105 : .088,key.trim,room)
+      if (!header || pts.length!==4) return
+      const leaves=Math.ceil(length/1.05)
+      for (let j=1;j<leaves;j++) {
+        const v=p.clone().lerp(q,j/leaves)
+        bar(v,v.clone().setY(low),.047,.047,key.charcoal,room)
       }
     })
   }

@@ -523,7 +523,7 @@ if (output) {
     const display = stationMesh()
     for (const f of faces) {
       if (f.room !== room || (room === 1 && f.kind === 'floor' && f !== landing)) continue
-      display.add(f)
+      if (f !== door) display.add(f) // A gets its own display material below.
     }
     const result = await display.finish()
     assert.equal(result.stats.rejected, 0)
@@ -542,9 +542,10 @@ if (output) {
     assert(i > 0)
     return [ring[i-1], ring[i]].map(gltf)
   }))
-  const frames = faces.filter(f => f.kind === 'door' || f.kind === 'fitment' && f.room !== 1)
-    .filter(f => f.rings[0].length === 5 && !flat(f))
-    .map(f => f.rings[0].slice(0,4).map(gltf))
+  const frames = faces.filter(f => f.kind === 'door' && f !== door ||
+    f.kind === 'fitment' && f.room !== 1 && f.rings[0].length === 5)
+    .filter(f => !flat(f))
+    .map(f => ({room:f.room, kind:f.kind, ring:f.rings[0].slice(0,-1).map(gltf)}))
   // readStation deliberately omits virtual ClosureSurface objects. Match
   // exposed sill / lintel pairs on the hall shell only. The stair aperture
   // has no matching lintel and must remain open between the two rooms.
@@ -567,8 +568,22 @@ if (output) {
     }
   }
   assert.equal(limits.length,7)
-  const data = {models, cuts, profiles, frames, limits, line:line.map(gltf), stops, top:gltf(top),
-    boundary: south.rings[0].slice(1,3).map(gltf)}
+  // The B1 floor ends under the matching ceiling edge (virtual closure).
+  const boundary = south.rings[0].slice(1,3)
+  const ceiling = faces.filter(f=>f.room===2 && f.kind==='ceiling').flatMap(f=>f.rings.flat())
+  const heights = boundary.map(p=>ceiling.find(q=>distance(xy(p),xy(q))<.001)?.[2])
+  assert(heights[0] && heights[0]===heights[1])
+  const west = door.rings[0]
+  // Keep the full plane, but leave neutral margins behind the west
+  // reveal and the south pier. The B1 soffit drops to 1.98 m in front.
+  function section([a,b]:Point[],top:number,margin:number,drop=0) {
+    return {corner:a, top, edge:[mix(a,b,margin),b], height:top-drop}
+  }
+  const sections = [
+    section([west[0],west[3]].map(gltf),west[1][2],.015),
+    section(boundary.map(gltf),heights[0],.18,.15),
+  ]
+  const data = {models, cuts, profiles, frames, limits, sections, line:line.map(gltf), stops, top:gltf(top)}
   const gis = createRequire(new URL('../../tools/gis/package.json', import.meta.url))
   const {build} = gis('esbuild')
   const {outputFiles} = await build({

@@ -18,18 +18,20 @@ const text = {
   center:['視点を戻す','視角回正','Reset view'],
   reverse:['進行方向を反転','反向行走','Reverse direction'],
   seek:['観測線上の位置','觀察線位置','Position on survey'],
-  jump:['観測点へ移動','移至觀察點','Jump to a viewpoint'],
+  jump:['視点を選択','選擇視點','Jump to a viewpoint'],
   play:['歩く','出發','Walk'], pause:['停止','暫停','Pause'],
   again:['戻る','返回','Return'],
-  A:['西扉内側','西門內側','West door'],
+  A:['西側視点','西側視點','West view'],
   B:['階段上','階頂','Top'],
   C:['踊り場','平台','Landing'],
   D:['階段下','階底','Foot'],
-  E:['南端手前','南端前','South limit'],
+  E:['南側視点','南側視點','South view'],
   high:['上段','上段','Upper flight'], low:['下段','下段','Lower flight'],
   hall:['1F コンコース','1F 大廳','1F Hall'],
   passage:['B1 通路','B1 通道','B1 Passage'],
-  limit:['観測はここまで。先は現地の案内をご確認ください。戻ることもできます。','觀察線到此為止。請查看現場指引，或沿原線返回。','Survey limit. Check local signs or return along the same line.'],
+  legend:['計測範囲はこの色まで。扉や通路を示しません。','此色表示量測範圍止於此，不代表門或通路。','Survey ends at this colour. It does not indicate a door or passage.'],
+  limit:['表示区間の端です。ここで折り返せます。','已到預覽端點，可在此折返。','End of preview. You can turn back here.'],
+  range:['計測点 A からの距離。A・E は端を見渡す手前の視点です。','距離從量測點 A 起算。A、E 鍵停在能看見界限的視點。','Distances start at survey point A. The A and E controls stop short of the measured ends for a clear view.'],
   prompt:['松屋、7番出口、コーヒー…','松屋、7號出口、咖啡…','Matsuya, Exit 7, coffee…'],
   handoff:['名称の照合用です。位置や経路は未確認です。','僅供核對名稱，位置與路線未確認。','Names for reference. Locations and connections are unverified.'],
   metro:[
@@ -43,7 +45,7 @@ const text = {
   empty:['この6件に該当なし','六筆資料中沒有符合項目','No match in these six records'],
   help:['画面をドラッグして見回し、照準で正面に戻ります。A〜E またはスライダーで移動。⇄ で向きを変え、重なった面のボタンで俯瞰表示。','拖曳環視，按準星回正。用 A 至 E 或滑桿移動。⇄ 可反向，圖層鍵切換俯視剖面。','Drag to look. Use the crosshair to reset. Pick A–E or scrub the slider. Swap direction with ⇄ and toggle the cutaway with Layers.'],
   scope:['東武浅草駅の西扉内側から地下通路の南端手前まで。実際の通行、工事状況、改札・店舗への接続、バリアフリー経路は未確認です。','從東武淺草站西門內側到地下通道南端前。現場通行、施工、改札與店鋪接續及無障礙路線皆未確認。','From inside the west door of Tobu Asakusa to just before the south end of the underground passage. Access, works, connections, and step-free travel are unverified.'],
-  art:['照明・手すり・仕上げ・範囲端の模様は演出です。実在を示しません。','照明、扶手、飾面和邊界圖紋為原創詮釋，未經現場確認。','GTEki adapted MLIT geometry for this unofficial model. Lighting, handrails, finishes and boundary patterns are illustrative.'],
+  art:['照明・手すり・仕上げ・扉の閉じた表現は演出です。実在を示しません。','照明、扶手、飾面和門扇關閉樣式為原創詮釋，未經現場確認。','GTEki adapted MLIT geometry for this unofficial model. Lighting, handrails, finishes and closed door treatments are illustrative.'],
   facts:['名称・分類・階は事実のみ。各出典は目的地一覧に掲載。','僅引用名稱、分類與樓層事實，來源見目的地列表。','Names, categories and floors are facts only. Individual sources appear in Places.'],
   error:['3D を表示できません。計測図を横にスクロールしてご覧ください。','無法顯示 3D。可左右捲動檢視量測圖。','3D unavailable. Scroll across the survey drawing below.'],
 }
@@ -140,8 +142,11 @@ function walk(data,canvas,context) {
   const distances=[0]
   for (let i=1;i<route.length;i++) distances.push(distances[i-1]+route[i].distanceTo(route[i-1]))
   const total=distances.at(-1)
-  const [a,b,c1,c2,d,e]=data.stops.map(i=>distances[i])
-  const marks=[a,b,(c1+c2)/2,d,e]
+  const [,b,c1,c2,d,e]=data.stops.map(i=>distances[i])
+  // Fixed chainages on the original survey. Leave both measured tails
+  // on the cutaway, but keep the eye clear of the door and south pier.
+  const first=5.1, last=39.3
+  const marks=[first,b,(c1+c2)/2,d,last]
   const clamp=T.MathUtils.clamp
   function at(m) {
     const s=clamp(m,0,total)
@@ -149,6 +154,19 @@ function walk(data,canvas,context) {
     return route[i-1].clone().lerp(route[i],(s-distances[i-1])/(distances[i]-distances[i-1]))
   }
 
+  // Bisect the two sightlines, not the metre width of an oblique face.
+  const bearing=v=>Math.atan2(-v.x,-v.z)
+  function sectionView({edge,height},m) {
+    const eye=at(m)
+    eye.y+=1.53
+    const [l,r]=edge.map(p=>new T.Vector3(...p).sub(eye))
+    const pitch=Math.atan2((height-eye.y+(l.y+r.y)/2)/2,l.clone().lerp(r,.5).setY(0).length())
+    // Leave extra space below the sill for the arrival message.
+    return {heading:bearing(l.setY(0).normalize().add(r.setY(0).normalize())),pitch:pitch-.055}
+  }
+  const west=sectionView(data.sections[0],first), south=sectionView(data.sections[1],last)
+  const [left,right]=data.profiles.at(-1).at(-1).map(p=>new T.Vector3(...p))
+  const stair=left.lerp(right,.5)
   const overlay=new T.Group()
   scene.add(overlay)
   const trace=new T.CurvePath()
@@ -176,23 +194,35 @@ function walk(data,canvas,context) {
   map.updateMatrixWorld()
   let position=b, sign=1, playing=false, yaw=0, pitch=0
   let frame=0, previous=0, turn=0, angle=0
-  const end=()=>position===0 || position===total
-  const outward=()=>sign>0 ? position===total : position===0
+  const end=()=>position===first || position===last
+  const outward=()=>sign>0 ? position===last : position===first
   function render() {
     const foot=at(position)
     // Sample on both sides of the short reversed landing join. Preserve the
     // exact foot trajectory and blend only the direction of view.
     const tangent=at(position+1.32).sub(at(position-1.32))
-    const heading=Math.atan2(-tangent.x,-tangent.z)
+    const heading=bearing(tangent)
     const slope=Math.atan2(tangent.y,Math.hypot(tangent.x,tangent.z))
     const down=T.MathUtils.smoothstep(position,b-2,b)*T.MathUtils.smoothstep(d-position,0,2.45)
     const up=T.MathUtils.smoothstep(position,b,b+1.7)*T.MathUtils.smoothstep(d-position,-2,0)
     const facing=Math.cos(angle)
     const tilt=slope*facing*.68-.115-down*.48*(1+facing)/2+up*.075*(1-facing)/2
-    // Ease the gaze along the edge instead of staring into a close plane.
-    const glance=-1.82*T.MathUtils.smoothstep(position,e-2.6,e)*(1+facing)/2
     camera.position.copy(foot).addScaledVector(camera.up,1.53)
-    camera.rotation.set(clamp(tilt+pitch,-1.48,1.4),heading+angle+yaw+glance,0,'YXZ')
+    // Blend shortest angular offsets across the turn, keeping the original
+    // stair framing. On return hold the first nosing for two seconds of travel.
+    let azimuth=heading+angle, elevation=tilt
+    function aim(target,base,weight) {
+      const diff=target.heading-base
+      azimuth+=weight*Math.atan2(Math.sin(diff),Math.cos(diff))
+      elevation+=weight*(target.pitch-tilt)
+    }
+    const ease=T.MathUtils.smoothstep, back=(1-facing)/2
+    aim(west,heading-Math.PI,back*(1-ease(position,first,first+3)))
+    aim(south,heading,(1-back)*ease(position,last-3,last))
+    const view=stair.clone().sub(camera.position)
+    aim({heading:bearing(view),pitch:Math.atan2(view.y+.58,Math.hypot(view.x,view.z))},
+      heading-Math.PI,back*ease(position,d+1,last-2.3))
+    camera.rotation.set(clamp(elevation+pitch,-1.48,1.4),azimuth+yaw,0,'YXZ')
     cursor.position.copy(foot)
     halo.position.copy(foot)
     overlay.visible=cut.value
@@ -202,14 +232,16 @@ function walk(data,canvas,context) {
   }
   let lastState=''
   function update() {
-    const i=marks.findIndex((v,j)=>Math.abs(v-position)<(j===2 ? .34 : .06))
+    const i=marks.findIndex((v,j)=>j===0 || j===4 ? position===v : Math.abs(v-position)<(j===2 ? .34 : .06))
     const place=i>=0 ? keys[i] : position<b?'hall':position<c1?'high':position<c2?'C':position<d?'low':'passage'
     $('seek').value=position
-    const state=[language,i,place,position.toFixed(1),sign,playing,end(),cut.value].join('/')
+    const nearEnd=!end() && Math.min(position-first,last-position)<.05
+    const metres=position.toFixed(nearEnd ? 3 : 1)
+    const state=[language,i,place,metres,sign,playing,end(),cut.value].join('/')
     if (state===lastState) return
     lastState=state
     $('here').textContent=(i>=0 ? keys[i]+' · '+(i<2?'1F ':i>2?'B1 ':'') : '')+t(place)
-    $('metres').textContent=position.toFixed(1)+' m'
+    $('metres').textContent='A +'+metres+' m'
     $('seek').setAttribute('aria-valuetext',$('here').textContent+' '+$('metres').textContent)
     $('arrival').hidden=!end()
     if (end()) $('arrival').textContent=t('limit')
@@ -225,11 +257,11 @@ function walk(data,canvas,context) {
     const dt=previous ? Math.min((time-previous)/1000,.2) : 0
     previous=time
     if (turn) {
-      turn=Math.max(0,turn-dt/.52)
+      turn=Math.max(0,turn-dt/(end() ? 1.05 : .52))
       const f=turn*turn*(3-2*turn)
       angle=-(sign>0?f:1-f)*Math.PI
     } else if (playing) {
-      position=clamp(position+sign*dt*1.14,0,total)
+      position=clamp(position+sign*dt*1.14,first,last)
       if (outward()) playing=false
       update()
     }
@@ -263,12 +295,13 @@ function walk(data,canvas,context) {
   $('reverse').onclick=reverse
   $('overview').onclick=()=>{cut.value=!cut.value; refresh()}
   $('center').onclick=()=>{cut.value=false;reset();update()}
-  $('seek').max=total
+  $('seek').min=first
+  $('seek').max=last
   $('seek').onpointerdown=pause
   $('seek').oninput=e=>{
-    const value=clamp(+e.target.value,0,total)
-    // Chromium can round the slider maximum down when serializing its value.
-    jump(total-value<1e-9 ? total : value)
+    const value=clamp(+e.target.value,first,last)
+    // Browser range serialisation can lose the final decimal at either end.
+    jump(value-first<1e-9 ? first : last-value<1e-9 ? last : value)
   }
   keys.forEach((k,i)=>{
     const button=document.createElement('button')
@@ -290,7 +323,8 @@ function walk(data,canvas,context) {
   canvas.onlostpointercapture=()=>{drag=null}
   canvas.onkeydown=e=>{
     if (e.key===' ') $('play').click()
-    else if (e.key==='Home') $('center').click()
+    else if (e.key==='Home') jump(first)
+    else if (e.key==='End') jump(last)
     else if (e.key.startsWith('Arrow')) {
       yaw+=.12*((e.key==='ArrowLeft')-(e.key==='ArrowRight'))
       pitch+=.1*((e.key==='ArrowUp')-(e.key==='ArrowDown'))

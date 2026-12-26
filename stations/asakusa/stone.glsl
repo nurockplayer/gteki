@@ -39,6 +39,11 @@ void main() {
   if(stair) ground=4.047-1.776*clamp(s/3.10,0.,1.)-1.941*clamp((s-3.74)/3.46,0.,1.);
   float y=p.y-ground;
   if(cut && (k==2 || y>.55 || (room==0 && p.y>4.6))) discard;
+  // Literal sRGB, identical to the HUD swatch. Bypass lighting and ACES.
+  if(k==13) {
+    gl_FragColor=vec4(244.,49.,140.,255.)/255.;
+    return;
+  }
   float warm=smoothstep(1.2,5.1,p.y);
   vec3 tint=mix(vec3(.83,.955,1.09),vec3(1.12,1.,.83),warm);
   vec3 light=vec3(.36+.097*N.y)*tint;
@@ -126,16 +131,20 @@ void main() {
     c=vec3(.66,.665,.65)*(1.-.2*joint(s/1.2,.003)-.18*joint(x/1.2,.003));
     c*=1.-.36*contact;
     light+=vec3(.12);
-  } else if(k==3 || k==6) {
-    // Opaque rim glass and brushed metal retain the surveyed occlusion.
+  } else if(k==3) {
+    // Closed metal leaves. Filter the recessed slat joints at a distance.
+    float slat=p.y/.115;
+    float bevel=sin(slat*6.283185)*max(0.,1.-fwidth(slat));
+    c=mix(vec3(.29,.355,.375),vec3(.33,.345,.34),warm);
+    c*=1.+.10*bevel-.58*joint(slat,.073)+.028*grain;
+    c*=.72+.28*smoothstep(.0,.25,y);
+    spec=.23;
+  } else if(k==6) {
     float high=smoothstep(-.12,.23,R.y);
     float glint=band(R.y,.39,.045)+.57*band(R.y,-.36,.065);
     vec3 env=mix(vec3(.07,.09,.10),vec3(.59,.65,.68),high)+glint*.88;
     env+=.25*band(R.y,.65,.1);
-    if(k==3) {
-      c=vec3(.048,.102,.13)+env*(.16+.44*fres);
-      c+=vec3(.11,.135,.14)*band(p.y,ground+1.08,.055);
-    } else c=env*(.84+.16*grain);
+    c=env*(.84+.16*grain);
     spec=.64;
   } else if(k==7) {
     c=vec3(.043,.049,.05)+.022*grain;
@@ -144,9 +153,8 @@ void main() {
   else if(k==9) { c=tint*3.2; light=vec3(1.); }
   else if(k==10) c=vec3(.98,.52,.032);
   else if(k==11) {
-    c=vec3(.17,.29,.32)+.075*waves(vec2(p.x,p.y));
-    c+=.34*band(p.y,1.16,.016)+.13*band(p.y,1.22,.008);
-    c*=.62+.38*smoothstep(0.,.7,y);
+    c=vec3(.45,.47,.46);
+    spec=0.;
   } else c=vec3(.13,.15,.16);
   vec3 color=max(c,.002)*light+spec*(shine+.31*fres);
   gl_FragColor=vec4(color,1.);

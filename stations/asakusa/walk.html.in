@@ -30,6 +30,7 @@
     </div>
   </header>
   <div id="hud" hidden>
+    <div id="legend" data-text="legend"></div>
     <div id="levels" hidden></div>
     <div class="views">
       <button id="overview" data-label="map"><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
@@ -54,7 +55,7 @@
       <div id="results" aria-live="polite"></div>
     </section>
     <section id="credits">
-      <p data-text="help"></p><p data-text="scope"></p>
+      <p data-text="help"></p><p data-text="range"></p><p data-text="scope"></p>
       <h3>GTEki · <span data-text="title">東武浅草</span> 02</h3>
       <p data-text="art"></p>
       <p>出典：国土交通省 Project PLATEAU（台東区 2025）を GTEki が抽出・座標変換・計測・立体化。非公式。</p>
