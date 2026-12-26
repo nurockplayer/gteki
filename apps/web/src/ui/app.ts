@@ -3512,7 +3512,7 @@ export class App {
       const merchant = this.merchantCard();
       if (merchant) sheet.append(merchant);
       // A sibling of the frozen card, so the card's own text and structure stay untouched.
-      this.mascotSay({ kind: "no_path", reason: r.reason }, sheet);
+      if (!this.previewBeyondNote()) this.mascotSay({ kind: "no_path", reason: r.reason }, sheet);
       return;
     }
     const card = el("div", "card route");

@@ -120,6 +120,7 @@ it.each(["ja", "en"] as const)("Shinjuku: the planner stops at Exit 1 and the Lu
   // The offered walk is not a walk to the same place (#2460).
   expect(app.ui.sheet.textContent).toContain(strings(lang).previewBeyondData);
   expect(app.ui.sheet.textContent).not.toContain(strings(lang).noRouteWhy.start_equals_goal);
+  expect(app.mascotSay).not.toHaveBeenCalledWith(expect.objectContaining({ reason: "start_equals_goal" }), app.ui.sheet);
   const offer = root.querySelector(".preview-walk")!;
   expect(offer.textContent).toContain(mark);
   offer.querySelector("button")!.click();
@@ -265,6 +266,7 @@ it.each(["ja", "en"] as const)("Ikebukuro: current position at Sunshine offers a
   expect(app.s.destination.connectorNodeIds).toEqual(["x35"]);
   expect(app.s.route).toMatchObject({ ok: false, reason: "start_equals_goal" });
   expect(explorer.startGuide).not.toHaveBeenCalled();
+  expect(app.mascotSay).not.toHaveBeenCalledWith(expect.objectContaining({ reason: "start_equals_goal" }), app.ui.sheet);
   const offer = root.querySelector(".preview-walk")!;
   expect(offer.textContent).toContain(mark);
   expect(offer.querySelector("button")!.textContent).toBe(strings(lang).previewWalk(app.poiName(app.s.destination)));
