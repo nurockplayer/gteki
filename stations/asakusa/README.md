@@ -31,15 +31,45 @@ core:cityObjectMember 全体を空白を挟まず連結し、LF と CityModel �
 
 ## 再現
 
-リポジトリ直下で実行。GIS 標準は Node 26、作成時は Node 24.22.3。
+上記の公開 ZIP をダウンロードし、リポジトリ直下で ZIP のパスを指定して実行。
+GIS 標準は Node 26、作成時は Node 24.22.3。
 最後のコマンドから --check を外すと SVG と JSON を再生成する。
 
 ```sh
 pnpm --dir tools/gis install --frozen-lockfile
-unzip asakusa-mlit-selected.zip -d /tmp/asa
+ZIP=13106_taito-ku_city_2025_citygml_1_op.zip
+DIR="$(mktemp -d)"
+unzip -p "$ZIP" 'udx/bldg/53394653_bldg_6697_op.gml' > "$DIR/bldg.gml"
+unzip -p "$ZIP" 'udx/ubld/53394653_ubld_6697_op.gml' > "$DIR/ubld.gml"
 tools/gis/node_modules/.bin/tsx stations/asakusa/survey.mts --check \
-  /tmp/asa/13106-bldg-28543.gml /tmp/asa/13106-ubld-6.gml
+  "$DIR/bldg.gml" "$DIR/ubld.gml"
 ```
+
+## 3D プレビューをオフラインで見る
+
+上の手順に続けて、同じ端末で実行する。既存のファイルは上書きできないため、
+再度作成する場合は出力名を変える。
+
+```sh
+tools/gis/node_modules/.bin/tsx stations/asakusa/survey.mts \
+  --preview "$DIR/asakusa.html" "$DIR/bldg.gml" "$DIR/ubld.gml"
+printf '%s\n' "$DIR/asakusa.html"
+```
+
+表示されたパスの HTML をブラウザで開く。持ち出す場合はこの 1 ファイルだけを
+保存する。閲覧にサーバーや通信は不要。WebGL 2 が使えない場合は計測図が開く。
+
+- 初期位置は B（1F 階段上）。「歩く」で B1 へ下り、「停止」で一時停止する。
+  端では「戻る」で折り返す。途中でも ⇄ で向きを変えられる。
+- 距離は計測点 A 起算。俯瞰の測線は全長約 44.94 m のまま、A・E ボタンと
+  歩行・スライダーは両端を見渡せる 5.1〜39.3 m の区間を使う。
+  薄紫色の面は計測範囲の端を示す。扉や通路の表示ではない。
+- A〜E またはスライダーで移動し、ドラッグで見回す。照準で正面に戻り、
+  重なった面のボタンで俯瞰表示に切り替える。
+- 「目的地」で「7番出口」「改札」「松屋」などを検索すると、松屋浅草 B1 の
+  店舗を含む名称や出典を読める。位置と接続は未確認で、検索しても視点は移動しない。
+- 照明、手すり、仕上げ、金属枠と取っ手のある両開き扉を閉じた描写は演出。実際の通行可否は現地で確認する。
+  左上の「東武浅草」から操作方法と出典を開ける。
 
 ## [計測記録](receipt.json) の読み方
 

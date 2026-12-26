@@ -2056,6 +2056,7 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
+interior	function	stations/asakusa/interior.js
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
 previewBundle	const	stations/ikebukuro/gteki/scene.ts
