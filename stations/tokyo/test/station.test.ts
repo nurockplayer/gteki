@@ -15,7 +15,7 @@ const bundle = load();
 
 describe("Tokyo Station data", () => {
   it("has no validation errors", () => {
-    expect(validateBundle(bundle).filter(i => i.severity === "error")).toEqual([]);
+    expect(validateBundle(bundle).filter(i => i.level === "error")).toEqual([]);
   });
 
   it("lists every row of the committed shop table, each on a store that exists", () => {
