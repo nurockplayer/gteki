@@ -76,6 +76,13 @@
   #asakusa #about strong { font-size:16px }
   #asakusa small { font-size:11px }
 }
+@media(max-width:420px) {
+  #asakusa header { gap:6px }
+  #asakusa .tools { flex:none }
+  #asakusa #about { padding-inline:6px; gap:4px }
+  #asakusa #about strong { font-size:14px; letter-spacing:0; white-space:nowrap }
+  #asakusa #about b { margin-left:2px; font-size:12px }
+}
 @media(max-width:370px),(max-height:480px) {
   #asakusa #metres,#asakusa svg.seal { display:none }
 }

@@ -8,7 +8,7 @@ import destinations from './destinations.json'
 const root = document.getElementById('asakusa')
 const $ = id => root.querySelector('#'+id)
 const text = {
-  title:['浅草','淺草','Asakusa'],
+  title:['東武浅草','東武淺草','Tobu Asakusa'],
   truth:['モデル内・通行未確認','模型預覽・通行未確認','Model · access unverified'],
   about:['操作・出典','操作與來源','Controls & sources'],
   find:['目的地','目的地','Places'],
@@ -32,6 +32,11 @@ const text = {
   limit:['観測はここまで。先は現地の案内をご確認ください。戻ることもできます。','觀察線到此為止。請查看現場指引，或沿原線返回。','Survey limit. Check local signs or return along the same line.'],
   prompt:['松屋、7番出口、コーヒー…','松屋、7號出口、咖啡…','Matsuya, Exit 7, coffee…'],
   handoff:['名称の照合用です。位置や経路は未確認です。','僅供核對名稱，位置與路線未確認。','Names for reference. Locations and connections are unverified.'],
+  metro:[
+    '東武モデルの範囲外の参考情報です。位置・接続は未確認です。現地の銀座線の案内表示をご確認ください。',
+    '東武模型範圍外的對照資訊。位置與接續未確認，請核對現場銀座線標誌。',
+    'Outside the Tobu model. Position and connection unverified. Check Ginza Line signs on site.',
+  ],
   shop:['位置未確認。松屋浅草 B1 のフロア案内をご確認ください。','位置未確認。請查看松屋浅草 B1 現場樓層指南。','Position unverified. Check the floor guide at Matsuya Asakusa B1.'],
   local:['位置未確認。現地の駅案内をご確認ください。','位置未確認。請查閱現場車站指引。','Position unverified. Consult station signs on site.'],
   source:['出典','來源','Source'],
@@ -42,8 +47,17 @@ const text = {
   facts:['名称・分類・階は事実のみ。各出典は目的地一覧に掲載。','僅引用名稱、分類與樓層事實，來源見目的地列表。','Names, categories and floors are facts only. Individual sources appear in Places.'],
   error:['3D を表示できません。計測図を横にスクロールしてご覧ください。','無法顯示 3D。可左右捲動檢視量測圖。','3D unavailable. Scroll across the survey drawing below.'],
 }
+// Keep the Japanese names from destinations.json first in every language.
+const categories = [
+  ['東京メトロ銀座線 改札','東京 Metro 銀座線驗票閘口','Tokyo Metro Ginza Line ticket gate'],
+  ['東京メトロ銀座線 出口','東京 Metro 銀座線出口','Tokyo Metro Ginza Line Exit 7'],
+  [null,'百貨公司','Department store'],
+  [null,'食品','Groceries'],
+  [null,'咖啡','Coffee'],
+  [null,'便當','Bento'],
+]
 const aliases = [
-  'まつやすみだこうえんほうめんかいさつ すみだ公園 松屋 淺草 驗票口 matsuya sumida park ticket gate metro すみだこうえん まつやかいさつ 剪票口 檢票口',
+  'まつやすみだこうえんほうめんかいさつ すみだ公園 松屋 淺草 驗票口 matsuya sumida park ticket gate metro すみだこうえん まつやかいさつ 剪票口 檢票口 改札口 驗票閘口',
   '7番出口 7ばんでぐち ななばんでぐち exit7 7exit 出口7 七號出口',
   'まつやあさくさ 松屋淺草 matsuya asakusa department store 百貨',
   'きたのえーす kitano ace groceries food 食品 超市',
@@ -58,11 +72,12 @@ function results() {
   const list=$('results')
   list.replaceChildren()
   destinations.facts.forEach(([name,kind,floor,url],i)=>{
-    if (!searchKey([name,kind,floor,aliases[i]].join(' ')).includes(q)) return
+    const extra=floor ? '松屋淺草 B1 Matsuya Asakusa B1' : i<2 ? '銀座線 Ginza Line' : ''
+    if (!searchKey([name,kind,floor,aliases[i],extra].join(' ')).includes(q)) return
     const card=document.createElement('article')
     const title=document.createElement('strong'), note=document.createElement('p'), source=document.createElement('a')
-    title.textContent=[name,kind,floor].filter(Boolean).join(' · ')
-    note.textContent=t(floor?'shop':'local')
+    title.textContent=[name,categories[i][language] ?? kind,floor].filter(Boolean).join(' · ')
+    note.textContent=t(i<2?'metro':floor?'shop':'local')
     source.href=url
     source.textContent=t('source')+' · '+new URL(url).hostname
     card.append(title,note,source)

@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#12272e">
 <link rel="icon" href="data:,">
-<title>浅草 ｜ GTEki</title>
+<title>東武浅草 ｜ GTEki</title>
 <!--css-->
 </head>
 <body>
@@ -21,7 +21,7 @@
   <header>
     <button id="about" data-label="about">
       <svg viewBox="0 0 32 32" class="seal" aria-hidden="true"><path d="M4 11 16 5 28 11M4 17 16 11 28 17M4 23 16 17 28 23M16 17V28"/></svg>
-      <span><strong data-text="title">浅草</strong> <b>1F ↔ B1</b><br><small data-text="truth">モデル内・通行未確認</small></span>
+      <span><strong data-text="title">東武浅草</strong> <b>1F ↔ B1</b><br><small data-text="truth">モデル内・通行未確認</small></span>
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
     </button>
     <div class="tools">
@@ -55,7 +55,7 @@
     </section>
     <section id="credits">
       <p data-text="help"></p><p data-text="scope"></p>
-      <h3>GTEki · 浅草 02</h3>
+      <h3>GTEki · <span data-text="title">東武浅草</span> 02</h3>
       <p data-text="art"></p>
       <p>出典：国土交通省 Project PLATEAU（台東区 2025）を GTEki が抽出・座標変換・計測・立体化。非公式。</p>
       <p><a href="https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025">PLATEAU 13106</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/">Site policy</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.mlit.go.jp/toshi/daisei/content/001997812.pdf#page=71">MLIT p.71</a></p>
