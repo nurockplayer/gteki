@@ -130,11 +130,12 @@ describe("ikebukuro dataFiles", () => {
 describe("Ikebukuro JR preview routing", () => {
   let baseline: StationBundle;
   let preview: StationBundle;
+  let routed: StationBundle;
 
   beforeAll(async () => {
     const [station] = await listStations();
     baseline = (await station!.load()).bundle;
-    preview = (await station!.load(true)).bundle;
+    ({ bundle: routed, guideBundle: preview } = await station!.load(true) as { bundle: StationBundle; guideBundle: StationBundle });
   });
 
   it("routes between all five fare gates and all eight next-preview JR faces", () => {
@@ -145,6 +146,8 @@ describe("Ikebukuro JR preview routing", () => {
       const platform = `jr-platform-${number}`;
       expect(baseline.pois.some(poi => poi.id === platform)).toBe(false);
       expect(baselineRouter.route(["c_mid"], [platform]).ok).toBe(false);
+      // The paid walks are our own layout: a guided walk may use them, the planner may not (#2255).
+      expect(createRouter(routed).route(["c_mid"], [platform]).ok).toBe(false);
       for (const gate of gates) {
         for (const [from, to] of [[gate, platform], [platform, gate]] as const) {
           const route = router.route([from], [to]);

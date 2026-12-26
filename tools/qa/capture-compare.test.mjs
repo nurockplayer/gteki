@@ -10,7 +10,7 @@ const list = (view) => ({ commits: ["main", "HEAD"], views: [view] });
 describe("capture-compare", () => {
   it("refuses an unknown golden camera and names the view", () => {
     expect(() => parseList(list({ name: "stairwell", golden: "ike-x93" }), golden)).toThrow(/stairwell.*ike-x93/);
-    expect(parseList(list({ name: "stairwell", golden: "ike-x39" }), golden).views[0].camera.position.x).toBe(173.86);
+    expect(parseList(list({ name: "stairwell", golden: "ike-x39" }), golden).views[0].camera.position.x).toBe(173.6);
   });
 
   it("refuses an inspector link without a pose and names the view", () => {

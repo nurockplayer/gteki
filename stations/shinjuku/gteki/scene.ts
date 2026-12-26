@@ -568,8 +568,23 @@ export const buildScene: BuildScene = (ctx) => {
     markScene("assemble-start");
     const scene = assembleScene(ctx, kit ?? undefined, shopKit ?? undefined, { layoutBakeText, ...(exitLook ? { exitLook } : {}), ...(previewLook ? { previewLook } : {}) });
     if (!registry) return scene;
-    const { attachDepatoPreview } = await import("../scene/depato.ts");
-    return registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
+    // SwiftShader can still be filtering the room map when the cached import resolves.
+    // Let the preview setup overlap that work, but finish it before Explorer builds the shell.
+    const gl = scene.generatedMeshEnvMap ? ctx.renderer.getContext() as WebGL2RenderingContext : null;
+    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl?.flush();
+    try {
+      const { attachDepatoPreview } = await import("../scene/depato.ts");
+      const preview = registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
+      if (gl && fence) {
+        while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
+          await new Promise(resolve => setTimeout(resolve, 4));
+        }
+      }
+      return preview;
+    } finally {
+      if (fence) gl!.deleteSync(fence);
+    }
   });
 };
 

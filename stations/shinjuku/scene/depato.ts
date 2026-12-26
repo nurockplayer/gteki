@@ -345,7 +345,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
       return { id: `${from.id}__${to.id}`, from: from.id, to: to.id, direction: "both", mode: "walk",
         lengthM: stableHypot(b.x - a.x, b.y - a.y, b.z! - a.z!), geometry: [a, b],
         paid: false, crossesFareBoundary: false, wheelchair: null, steps: false, hours: null,
-        closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: evidence };
+        closed: false, verification: "verified", geometryEvidence: evidence, accessEvidence: { ...evidence, sourceIds: [] } };
     });
     const withInterior = depatoBundle({
       ...current, nodes: [...current.nodes, ...approach, ...detached], edges: [...current.edges, ...edges],
