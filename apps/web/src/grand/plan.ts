@@ -193,7 +193,14 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   wallBut(SOUTH.w0, SOUTH.u0, SOUTH.u1, Y.south, mouth([0, 1, 2, 3, 4]));
   wallBut(SOUTH.w1, SOUTH.u0, SOUTH.u1, Y.south, [[GATES[2].u0, GATES[2].u1], ...mouth([5, 6, 7])]);
   for (const u of [SOUTH.u0, SOUTH.u1]) nav.line(S, u, SOUTH.w0, u, SOUTH.w1, Y.south, Y.south + 3);
-  for (const u of [HALL.u0, HALL.u1]) nav.line(S, u, HALL.w0, u, 153, Y.south, Y.south + 3);
+  // The façade ends at w = 153. The exposed edge of the hall floor continues
+  // to the sloping north edge of the deck. Keep the walker's full radius on it.
+  const kerb = deckEdge.north.map(([x, z]) => S.from(x, z));
+  for (const u of [HALL.u0, HALL.u1]) {
+    const i = kerb.findIndex(([x]) => x >= u), [u0, w0] = kerb[i - 1]!, [u1, w1] = kerb[i]!;
+    const w = w0 + (w1 - w0) * (u - u0) / (u1 - u0);
+    nav.line(S, u, HALL.w0, u, w, Y.south, Y.south + 3);
+  }
   wallBut(HALL.w0, HALL.u0, HALL.u1, Y.south, [[GATES[2].u0, GATES[2].u1]]);
   // Deck: a fan of quads, each on its own plane.
   const { north, south } = deckEdge;

@@ -11,13 +11,13 @@ let nav: Nav;
 beforeAll(() => { nav = new Nav(); buildNav(nav, cityBlocks()); });
 
 /** Walk a route with the player's own movement, not the planner's lattice. */
-function walk(from: string, to: string, reach = 0.12): number | null {
+function walk(from: string, to: string, reach = 0.12, step = 0.2): number | null {
   const a = spots.get(from)!.at, b = spots.get(to)!.at, path = nav.route(S, a, b);
   if (!path) return null;
   const p: Spot = { ...a };
   for (const q of path.slice(1)) for (let i = 0; Math.hypot(q.x - p.x, q.z - p.z) > reach; i++) {
     if (i === 4000) return null;
-    const d = Math.hypot(q.x - p.x, q.z - p.z), k = Math.min(0.2, d) / d;
+    const d = Math.hypot(q.x - p.x, q.z - p.z), k = Math.min(step, d) / d;
     nav.move(p, (q.x - p.x) * k, (q.z - p.z) * k);
   }
   return Math.hypot(p.x - b.x, p.z - b.z) + Math.abs(p.y - b.y);
@@ -63,6 +63,20 @@ describe("grand Shinjuku plan", () => {
       expect(walk("door-lumine-2-shinjuku", from, GUIDE_REACH)).toBeLessThan(2.5);
     }
   });
+  it("walks from the east plaza to Lumine 2 at 60 Hz without stepping across a gap in the deck", () => {
+    expect(walk("east-plaza", "door-lumine-2-shinjuku", GUIDE_REACH, 3.4 / 60)).toBeLessThan(2.5);
+  });
+
+  it("does not send the Lumine 2 guide through a train that can leave before the walker arrives", () => {
+    const t = trackNo(8);
+    t.state.open = true;
+    try {
+      const path = nav.route(S, spots.get("east-plaza")!.at, spots.get("door-lumine-2-shinjuku")!.at)!;
+      t.state.open = false;
+      expect(path.filter(p => !nav.at(p.x, p.z, p.y))).toEqual([]);
+    } finally { t.state.open = false; }
+  });
+
   it("lets riders board only while the doors are open", () => {
     for (const no of [15, 8, 7, 4]) {
       const t = trackNo(no), [x, z] = S.to(t.u - t.side * 3, t.wc + 2.5), side = S.to(t.side * 3.2, 0), o = S.to(0, 0);
