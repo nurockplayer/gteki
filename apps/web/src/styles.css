@@ -38,13 +38,6 @@ button, input, select { font: inherit; color: inherit; }
 }
 .app.low-quality .poi-label { background: #09141b; }
 .app.low-quality.atlas-open .gteki-labels .poi-label.atlas-exit-target { background: #0b2418; }
-/* Mute secondary label text without fading the map through its backing. */
-.app.low-quality .poi-label.search-only,
-.app.low-quality:not([data-mode="overview"]) .poi-label.occluded,
-.app.low-quality.atlas-open.atlas-exit-mapped .gteki-labels .poi-label.cat-exit:not(.atlas-exit-target) {
-  opacity: 1;
-  color: var(--muted);
-}
 .app.low-quality.arrival[data-mode="guide"] .top-step-info .guide-card { background: #09151e; }
 .app.low-quality .overview-compass { background: #091117; }
 .app.low-quality :is(.station-switch, .layer-preview, .cold-open, .top-actions > button) { background: #08121c; }
@@ -206,6 +199,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .badge.muted { color: var(--muted); }
 .actions { display: flex; gap: 8px; margin: 4px 0 10px; }
 .actions .primary { flex: 1; }
+.preview-walk { flex-wrap: wrap; } /* Its note takes a full row; without wrapping the button shrinks to one character. */
 .instructions { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: ins; }
 .ins { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; cursor: pointer; font-size: 13px; }
 .ins-unverified { grid-column: 2; color: #ffd59a; font-size: 11px; }

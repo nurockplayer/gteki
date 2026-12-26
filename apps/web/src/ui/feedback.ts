@@ -3,6 +3,7 @@ import type { Explorer } from "../explorer/explorer.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { currentFloorId } from "./minimapGeometry.ts";
 import { feedbackUrl } from "./feedbackUrl.ts";
+import { nextRequested } from "../next.ts";
 
 declare const __BUILD_SHA__: string;
 declare const __TURNSTILE_SITEKEY__: string;
@@ -38,7 +39,7 @@ export function buildFeedbackPayload(message: string, language: FeedbackLang, ex
   return {
     message, url: feedbackUrl(location.href), language, station,
     device: { userAgent: navigator.userAgent, viewport: { width: innerWidth, height: innerHeight, pixelRatio: devicePixelRatio }, touch: { maxTouchPoints: navigator.maxTouchPoints, coarsePointer: matchMedia("(pointer: coarse)").matches } },
-    mode: { play: camera === "guide" ? "guide" : "free", camera, perspective, next: new URLSearchParams(location.search).get("next") === "1" },
+    mode: { play: camera === "guide" ? "guide" : "free", camera, perspective, next: nextRequested(new URLSearchParams(location.search)) },
     pose, floorId: pose && bundle ? currentFloorId(bundle, pose.up, pose.east, pose.north) : null,
     simT, buildSha: __BUILD_SHA__, screenshot,
   };

@@ -1175,11 +1175,13 @@ SubmissionProblem	interface	apps/web/src/merchant/submission.ts
 buildSubmission	function	apps/web/src/merchant/submission.ts
 emptyDraft	function	apps/web/src/merchant/submission.ts
 validateDraft	function	apps/web/src/merchant/submission.ts
+nextRequested	const	apps/web/src/next.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
 loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
+publicBundle	function	apps/web/src/publicBundle.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts
 StationEntry	interface	apps/web/src/registry.ts

@@ -90,7 +90,7 @@ export interface ExplorerOptions {
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
   strayCamera?: boolean;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk (src/next.ts). */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -470,8 +470,8 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
-  readonly previewNext: boolean;
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk. */
+  previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
@@ -2083,7 +2083,7 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
+        tier: this.quality, recipe, replayCompatibleMeshes: this.replayCompatibleMeshes(station.key),
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -2202,6 +2202,10 @@ export class Explorer {
     this.phase = "ready";
     this.compass?.sync();
     return true;
+  }
+
+  private replayCompatibleMeshes(key: string): boolean {
+    return ((key === "shinjuku" || key === "ikebukuro") && this.previewNext) || this.astraSkin;
   }
 
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
@@ -2587,7 +2591,8 @@ export class Explorer {
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
-      this.framedFill,
+      // Use the tighter level fit in the short band above a phone route sheet.
+      this.framedFill ?? (sheetOpen && this.framedPts === this.routablePts ? 0.78 : undefined),
       OVERVIEW_OFFSET,
     );
     this.orbit.target.copy(pose.target);
@@ -4387,7 +4392,7 @@ export class Explorer {
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
-        toneKeptMaterials(subtree);
+        toneKeptMaterials(subtree, this.qualityLevel === "low");
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
