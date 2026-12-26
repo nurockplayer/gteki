@@ -1,0 +1,276 @@
+{
+  "schema": "gteki.station/0.1",
+  "sources": [
+    {
+      "id": "toei-sjk-facilities-2026-09",
+      "title": "駅構内のお店 新宿",
+      "publisher": "東京都交通局",
+      "url": "https://www.opendata.metro.tokyo.lg.jp/kotsu/other/other_stores_shinjuku.csv",
+      "license": {
+        "name": "CC BY 4.0",
+        "url": "https://creativecommons.org/licenses/by/4.0/legalcode.ja"
+      },
+      "rights": "REUSABLE_WITH_CONDITIONS",
+      "usage": null,
+      "attribution": "出典：東京都交通局「駅構内のお店」",
+      "modified": true,
+      "retrievedAt": "2026-12-26T12:09:35Z",
+      "datasetDate": "2026-09-04",
+      "notes": "CKAN t000018d0000000039, CC BY 4.0. GTEki が施設名と場所を抽出し、検索語・英訳・案内範囲を追加。docs/gis/acquisitions/tokyo-s10-shinjuku-csv.json"
+    }
+  ],
+  "pois": [
+    {
+      "id": "toei-sjk-locker-a1",
+      "category": "locker",
+      "names": [
+        {
+          "lang": "ja",
+          "text": "コインロッカー"
+        }
+      ],
+      "aliases": [
+        {
+          "lang": "ja",
+          "text": "ロッカー"
+        },
+        {
+          "lang": "ja",
+          "text": "荷物"
+        },
+        {
+          "lang": "en",
+          "text": "locker"
+        },
+        {
+          "lang": "en",
+          "text": "coin locker"
+        },
+        {
+          "lang": "en",
+          "text": "luggage"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "寄物櫃"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "置物櫃"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "行李"
+        }
+      ],
+      "floorId": null,
+      "displayPosition": null,
+      "connectorNodeIds": [],
+      "paid": null,
+      "evidence": {
+        "sourceIds": [
+          "toei-sjk-facilities-2026-09"
+        ],
+        "method": "Toei station directory, search only, AREA_ONLY",
+        "checkedDate": "2026-12-27"
+      },
+      "notes": [
+        {
+          "lang": "ja",
+          "text": "都営 新宿駅 B2階改札内コンコース（A1出口方駅務室横）。検索のみ・案内ルートなし。出典：東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        },
+        {
+          "lang": "en",
+          "text": "Toei Shinjuku, B2 inside the gates beside the station office towards Exit A1. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ]
+    },
+    {
+      "id": "toei-sjk-locker-exit4",
+      "category": "locker",
+      "names": [
+        {
+          "lang": "ja",
+          "text": "コインロッカー"
+        }
+      ],
+      "aliases": [
+        {
+          "lang": "ja",
+          "text": "ロッカー"
+        },
+        {
+          "lang": "ja",
+          "text": "荷物"
+        },
+        {
+          "lang": "en",
+          "text": "locker"
+        },
+        {
+          "lang": "en",
+          "text": "coin locker"
+        },
+        {
+          "lang": "en",
+          "text": "luggage"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "寄物櫃"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "置物櫃"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "行李"
+        }
+      ],
+      "floorId": null,
+      "displayPosition": null,
+      "connectorNodeIds": [],
+      "paid": null,
+      "evidence": {
+        "sourceIds": [
+          "toei-sjk-facilities-2026-09"
+        ],
+        "method": "Toei station directory, search only, AREA_ONLY",
+        "checkedDate": "2026-12-27"
+      },
+      "notes": [
+        {
+          "lang": "ja",
+          "text": "都営 新宿駅 B1階改札外コンコース（4出口付近）。検索のみ・案内ルートなし。出典：東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        },
+        {
+          "lang": "en",
+          "text": "Toei Shinjuku, B1 outside the gates near Exit 4. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ]
+    },
+    {
+      "id": "toei-sjk-photo-a1",
+      "category": "service",
+      "names": [
+        {
+          "lang": "ja",
+          "text": "証明写真機"
+        }
+      ],
+      "aliases": [
+        {
+          "lang": "ja",
+          "text": "証明写真"
+        },
+        {
+          "lang": "en",
+          "text": "photo booth"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "證件照"
+        }
+      ],
+      "floorId": null,
+      "displayPosition": null,
+      "connectorNodeIds": [],
+      "paid": null,
+      "evidence": {
+        "sourceIds": [
+          "toei-sjk-facilities-2026-09"
+        ],
+        "method": "Toei station directory, search only, AREA_ONLY",
+        "checkedDate": "2026-12-27"
+      },
+      "notes": [
+        {
+          "lang": "ja",
+          "text": "都営 新宿駅 B2階改札外コンコース（A1出口方改札付近）。検索のみ・案内ルートなし。出典：東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        },
+        {
+          "lang": "en",
+          "text": "Toei Shinjuku, B2 outside the gate towards Exit A1. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ]
+    },
+    {
+      "id": "toei-sjk-atm-exit4",
+      "category": "atm",
+      "names": [
+        {
+          "lang": "ja",
+          "text": "ATM（みずほ銀行）"
+        }
+      ],
+      "aliases": [
+        {
+          "lang": "ja",
+          "text": "みずほ"
+        },
+        {
+          "lang": "ja",
+          "text": "みずほ銀行"
+        },
+        {
+          "lang": "ja",
+          "text": "銀行"
+        },
+        {
+          "lang": "ja",
+          "text": "ATM"
+        },
+        {
+          "lang": "ja",
+          "text": "みずほ銀行ATM"
+        },
+        {
+          "lang": "en",
+          "text": "Mizuho"
+        },
+        {
+          "lang": "en",
+          "text": "Mizuho Bank"
+        },
+        {
+          "lang": "en",
+          "text": "Mizuho ATM"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "瑞穗銀行"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "提款機"
+        },
+        {
+          "lang": "zh-Hant",
+          "text": "瑞穗銀行提款機"
+        }
+      ],
+      "floorId": null,
+      "displayPosition": null,
+      "connectorNodeIds": [],
+      "paid": null,
+      "evidence": {
+        "sourceIds": [
+          "toei-sjk-facilities-2026-09"
+        ],
+        "method": "Toei station directory, search only, AREA_ONLY",
+        "checkedDate": "2026-12-27"
+      },
+      "notes": [
+        {
+          "lang": "ja",
+          "text": "都営 新宿駅 B1階改札外コンコース（4出口付近）。検索のみ・案内ルートなし。出典：東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        },
+        {
+          "lang": "en",
+          "text": "Toei Shinjuku, B1 outside the gates near Exit 4. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ]
+    }
+  ]
+}

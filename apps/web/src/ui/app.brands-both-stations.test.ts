@@ -22,6 +22,7 @@ type Harness = {
   s: {
     lang: Lang; entries: StationEntry[]; entry: StationEntry; loaded: LoadedStation;
     search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>;
+    origin?: { kind: "poi"; poi: StationBundle["pois"][number] };
     filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
   ui: { fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
@@ -136,6 +137,34 @@ describe("public brand search across stations", () => {
     a.s.lang = "en";
     type(a.ui.toInput, brands[0]!);
     expect(a.ui.toResults.querySelector('.result-group')?.textContent).toBe(`Also at ${other.label}`);
+  });
+
+  it("ranks the lift serving the origin platform first for a generic elevator search", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    for (const query of ["エレベーター", "電梯", "elevator"]) {
+      type(a.ui.toInput, query);
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:3");
+    }
+  });
+
+  it("also resolves the main building after switching to Ikebukuro", () => {
+    const { a } = mounted("ikebukuro");
+    type(a.ui.toInput, "池袋パルコ 本館");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-parco");
+    type(a.ui.toInput, "P’PARCO");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-pparco");
+  });
+
+  it.each(["池袋パルコ 本館", "池袋 PARCO", "池袋PARCO本館"])("opens the main building for %s from Shinjuku", async (query) => {
+    const { a } = mounted("shinjuku");
+    const open = vi.spyOn(a, "openStation").mockResolvedValue(undefined);
+    a.ui.toInput.focus();
+    type(a.ui.toInput, query);
+    const rows = () => options(a.ui.toResults).filter(row => row.dataset.station === "ikebukuro");
+    await vi.waitFor(() => expect(rows().map(row => row.dataset.poi)).toEqual(["shop-ikb-parco"]));
+    rows()[0]!.click();
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "ikebukuro" }), null, "shop-ikb-parco");
   });
 
   it("keeps the second local keyboard choice when a matching directory arrives", async () => {

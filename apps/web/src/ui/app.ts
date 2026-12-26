@@ -1,7 +1,7 @@
 import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
-import { createSearchIndex } from "@gteki/search";
+import { createSearchIndex, searchKey } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
@@ -188,6 +188,8 @@ const LEVELS_ENTRY = {
 } as const;
 
 /** The Ikebukuro landing's boot card: the station and the gate it opens at (`c_g2`, JR Central 2 Gate). */
+const isParcoMain = (q: string) => /^池袋(?:ぱるこ|parco)(?:本館)?$/.test(searchKey(q));
+
 const IKEBUKURO_BOOT = {
   ja: { title: "池袋", sub: "中央2改札" },
   en: { title: "Ikebukuro", sub: "Central 2 Gate" },
@@ -2875,6 +2877,13 @@ export class App {
     return this.s.loaded?.bundle.tenants?.find((t) => t.id === id) ?? null;
   }
 
+  // A building query must open the main store itself, never a tenant or the separate P’PARCO.
+  private directoryHits(key: string, search: SearchIndex, q: string, categories?: Poi["category"][]) {
+    const main = key === "ikebukuro" && isParcoMain(q);
+    return search.search(main ? "池袋パルコ" : q, { limit: Infinity, lang: this.s.lang, categories })
+      .filter(hit => main ? hit.poi.id === "shop-ikb-parco" : hit.tenant);
+  }
+
   private loadOtherDirectories(): void {
     for (const entry of this.s.entries) {
       if (entry.synthetic || entry.key === this.s.entry?.key || this.directories.has(entry.key)) continue;
@@ -2886,7 +2895,7 @@ export class App {
         if (this.s.filter === "barrier_free") return;
         const categories = this.s.filter ? [this.s.filter] : undefined;
         if (document.activeElement !== this.ui.toInput || !this.combo.to.open || !q || entry.key === this.s.entry?.key ||
-          !search.search(q, { limit: bundle.pois.length, lang: this.s.lang, categories }).some((hit) => hit.tenant)) return;
+          !this.directoryHits(entry.key, search, q, categories).length) return;
         const previous = this.ui.toResults.querySelectorAll<HTMLElement>('[role="option"]')[this.combo.to.active];
         const poiId = previous?.dataset.poi;
         const station = previous?.dataset.station ?? this.s.entry?.key;
@@ -2930,11 +2939,23 @@ export class App {
         : which === "from" ? this.t.suggestPopularFrom : this.t.suggestPopularTo);
       suggestionIndex += group.pois.length;
     }
+    const parcoMain = this.s.entry?.key === "ikebukuro" && isParcoMain(q);
     let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (pickedHit
       ? (category && category !== pickedHit.poi.category ? [] : [pickedHit]) : q
       // Open now filters after ranking, so it ranks every candidate: a closed shop must not use up the list (#724 review).
-      ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
+      ? this.s.search.search(parcoMain ? "池袋パルコ" : q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
       : (groups ?? []).flatMap((group) => group.pois.map((poi) => ({ poi, score: 0, matched: "", routable: true }))));
+    if (parcoMain && !pickedHit && !barrierFree) hits = hits.filter(h => h.poi.id === "shop-ikb-parco");
+    // Generic lift searches from a platform should not start with a lift on another level.
+    const origin = this.s.origin;
+    if (which === "to" && !barrierFree && !pickedHit && origin?.kind === "poi" && origin.poi.category === "platform"
+        && origin.poi.floorId && /^(?:えれべた|電梯|elevator|lift)$/.test(searchKey(q))) {
+      const floor = origin.poi.floorId;
+      const nodes = this.s.loaded.bundle.nodes;
+      const serves = (h: SearchHit) => h.poi.category === "elevator" &&
+        h.poi.connectorNodeIds.some(id => nodes.some(n => n.id === id && n.floorId === floor));
+      hits.sort((a, b) => Number(serves(b)) - Number(serves(a)));
+    }
     hits = hits.map(h => this.provisionalExit(h.poi) ? { ...h, routable: true } : h);
     const statuses = new Map<string, ReturnType<typeof openNow>>();
     const now = new Date();
@@ -2965,8 +2986,8 @@ export class App {
         if (!directory) continue;
         // Same Open now rule as the local rows: closed shops dropped, open before unknown, then the first three.
         const unknownLast = (hit: SearchHit) => Number(this.s.openNow && hit.poi.category === "shop" && openNow(hit.poi.hours, now) === "unknown");
-        const brands = directory.search.search(q, { limit: directory.bundle.pois.length, lang: this.s.lang, categories })
-          .filter((hit) => hit.tenant && notClosed(hit))
+        const brands = this.directoryHits(entry.key, directory.search, q, categories)
+          .filter(notClosed)
           .sort((x, y) => unknownLast(x) - unknownLast(y)).slice(0, 3);
         if (!brands.length) continue;
         groupHeaders.set(hits.length, this.t.otherStationHeader(entry.label));
@@ -3021,7 +3042,9 @@ export class App {
         !h.routable && h.poi.category === "ticket_gate" && h.poi.aliases?.some(a => a.text === "M25")
         ? h.poi.aliases.find(a => a.lang === "en" && /^Marunouchi Line Central Passage (East|Central|West) Gate$/.test(a.text))?.text
         : undefined;
-      const name = el("span", "result-name", m25 ? "M25 · " + m25 : this.poiName(h.poi));
+      const building = (parcoMain || h.station?.key === "ikebukuro") && h.poi.id === "shop-ikb-parco" && !h.tenant
+        ? (this.s.lang === "en" ? "Ikebukuro PARCO Main Building" : "池袋パルコ 本館") : null;
+      const name = el("span", "result-name", m25 ? "M25 · " + m25 : building ?? this.poiName(h.poi));
       const meta = el("span", "result-meta");
       const floor = this.floorLabel(h.poi);
       const searchOnly = isUnlocatedShop(h.poi) ? this.t.shopSearchOnly : this.t.searchOnly;
