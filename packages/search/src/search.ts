@@ -58,11 +58,9 @@ const CATEGORY_TERMS: Partial<Record<PoiCategory, string[]>> = {
   locker: ["locker", "coin locker"], exit: ["exit"], ticket_gate: ["gate", "ticket gate"],
   elevator: ["elevator", "lift"], escalator: ["escalator"], atm: ["atm"], platform: ["platform"],
 };
-/**
- * A brand in a store's directory scores this much below the same match on the store's own name/alias,
- * so 「東武」 still finds 東武百貨店 itself before a store that merely lists 東武ストア (#419).
- */
-const TENANT_PENALTY = 25;
+// Exact brands score 90, between direct exact (100) and prefix (80) even with the +5 route bonus.
+const EXACT_TENANT_PENALTY = 10;
+const PARTIAL_TENANT_PENALTY = 25;
 const STATION_WORD = /^(?:駅|站|えき|station|eki)/;
 
 /**
@@ -320,17 +318,17 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
             if (raw <= 0) continue;
             const score = raw - form.penalty;
             if (score <= 0) continue;
-            // The tenant penalty ranks a brand below direct matches but never drops it: a typo'd brand (fuzzy, at most 20)
-            // still finds its store, last.
-            const candidateScore = text.tenant ? Math.max(1, score - TENANT_PENALTY) : score;
             const quality = qualityOf(text.normalized, form);
             if (text.tenant) {
+              const penalty = text.normalized === form.normalized ? EXACT_TENANT_PENALTY : PARTIAL_TENANT_PENALTY;
+              // Keep even a weak fuzzy brand match searchable.
+              const candidateScore = Math.max(1, score - penalty);
               matchedTenants.add(text.tenant.id);
               const current: BestText & { tenant: Tenant } = viaTenant ?? { ...EMPTY_BEST, tenant: text.tenant };
               const next = betterText(current, candidateScore, text.original, quality);
               viaTenant = next === current ? current : { ...next, tenant: text.tenant };
             } else {
-              direct = betterText(direct, candidateScore, text.original, quality);
+              direct = betterText(direct, score, text.original, quality);
             }
           }
         }

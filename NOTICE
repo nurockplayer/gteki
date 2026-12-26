@@ -410,6 +410,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        position is stated. Credit as recorded per source (facts only; not
        reproduced).
 
+   4.16 Shibuya Station search names (2026-12-26 JST)
+       出典：東京労働局ホームページ
+       https://jsite.mhlw.go.jp/tokyo-roudoukyoku/content/contents/002697042.pdf#page=2
+       GTEki used the exit name ハチ公口 as a search alias (PDL 1.0).
+       https://jsite.mhlw.go.jp/tokyo-roudoukyoku/20040727-chosakuken.html
+       Statue names and search terms use Wikidata Q62124995 and Q186486
+       (structured data, CC0 1.0). No map, artwork or directions are copied.
+
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    Upstream: https://github.com/notofonts/noto-cjk/tree/Sans2.004
