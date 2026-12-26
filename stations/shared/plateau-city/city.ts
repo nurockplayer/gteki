@@ -155,7 +155,9 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
   const missing = ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"].filter(k => !meshes[k]);
   if (missing.length) throw new Error(`city assets lack ${missing.join(", ")}`);
   // The walls are what the walker collides with, so their openings are real holes.
-  if (cuts.length) cutOpenings(T, meshes.walls!.geometry, cuts);
+  if (cuts.length) for (const wall of [meshes.walls, meshes.brick_walls]) {
+    if (wall) cutOpenings(T, wall.geometry, cuts);
+  }
   // Below the lowest floor: earth, so an opening in a surveyed wall looks into the dark and not at the sky.
   meshes.b1_floor!.geometry.computeBoundingBox();
   const earth = new T.Mesh(new T.CircleGeometry(options.radiusM * 1.3, 48), new T.MeshBasicMaterial({ color: 0x23211f })); earth.name = "earth"; earth.rotation.x = -Math.PI / 2;
