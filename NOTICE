@@ -117,6 +117,17 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
        https://creativecommons.org/licenses/by/4.0/
 
+       Ueno survey (2026-12-26 JST), 13106 Taito FY2025 (JST):
+       https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
+       出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
+       GTEki selected underground rooms (ubld) and an entrance (frn),
+       projected their geometry into ENU, and measured an entrance,
+       stairs and a two-way observation line.
+       Plan and profile in stations/ueno/preview.svg, measurements in
+       stations/ueno/receipt.json. Unofficial survey.
+       https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
+       https://creativecommons.org/licenses/by/4.0/
+
    4.2 PLATEAU "related" layers (13104, 13116) - not shipped
        Shelter (P20), park (P13) and emergency route (N10) are RESTRICTED (国土数値情報
        old 利用約款, https://nlftp.mlit.go.jp/ksj/other/agreement_02.html) with
