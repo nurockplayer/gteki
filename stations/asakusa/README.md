@@ -31,14 +31,18 @@ core:cityObjectMember 全体を空白を挟まず連結し、LF と CityModel �
 
 ## 再現
 
-リポジトリ直下で実行。GIS 標準は Node 26、作成時は Node 24.22.3。
+上記の公開 ZIP をダウンロードし、リポジトリ直下で ZIP のパスを指定して実行。
+GIS 標準は Node 26、作成時は Node 24.22.3。
 最後のコマンドから --check を外すと SVG と JSON を再生成する。
 
 ```sh
 pnpm --dir tools/gis install --frozen-lockfile
-unzip asakusa-mlit-selected.zip -d /tmp/asa
+ZIP=13106_taito-ku_city_2025_citygml_1_op.zip
+DIR="$(mktemp -d)"
+unzip -p "$ZIP" 'udx/bldg/53394653_bldg_6697_op.gml' > "$DIR/bldg.gml"
+unzip -p "$ZIP" 'udx/ubld/53394653_ubld_6697_op.gml' > "$DIR/ubld.gml"
 tools/gis/node_modules/.bin/tsx stations/asakusa/survey.mts --check \
-  /tmp/asa/13106-bldg-28543.gml /tmp/asa/13106-ubld-6.gml
+  "$DIR/bldg.gml" "$DIR/ubld.gml"
 ```
 
 ## [計測記録](receipt.json) の読み方

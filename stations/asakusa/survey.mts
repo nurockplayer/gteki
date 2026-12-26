@@ -455,6 +455,9 @@ for (const r of [0,2]) {
   if (r) {
     draw(polygon(landing),ink,1,'#fffdf5')
     for (const f of treads)draw(polygon(f),'#815d31',.85,'#f0cf92')
+    const stairWalls=faces.filter(f=>f.room===1&&f.kind==='wall').flatMap(f=>slice(f,1.1))
+    assert.equal(stairWalls.length,9)
+    draw(stairWalls.map(s=>path(s.map(pt))).join(''),ink,3)
   }else svg.push('</g>')
   const ps=(r?line.slice(stops[1]):sections[0]).map(pt)
   draw(path(ps),'white',7)
