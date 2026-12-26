@@ -4388,7 +4388,7 @@ export class Explorer {
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
-        this.astraState.applyStreet(this.street.group);
+        this.astraState.applyStreet(this.street.group, station === "tokyo" || station === "shibuya");
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {

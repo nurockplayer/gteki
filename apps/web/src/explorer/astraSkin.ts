@@ -748,10 +748,10 @@ export class AstraSkin {
    * The explorer's street backdrop in the rally's sky and paving: the station's own palette on the sky dome
    * and the rally's outdoor stone on the walking plane (its fade still drives the opacity).
    */
-  applyStreet(group: THREE.Object3D): void {
+  applyStreet(group: THREE.Object3D, keepSky = false): void {
     const sky = group.children.find((o): o is THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> =>
       o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial && "uZenith" in o.material.uniforms);
-    if (sky) {
+    if (sky && !keepSky) {
       const { uZenith, uHorizon } = sky.material.uniforms as Record<string, THREE.IUniform<THREE.Color>>;
       const saved = [uZenith!.value.clone(), uHorizon!.value.clone()];
       uZenith!.value.set(this.day ? 0xffce95 : 0x192947);
