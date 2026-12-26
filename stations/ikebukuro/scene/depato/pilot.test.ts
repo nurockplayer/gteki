@@ -104,6 +104,19 @@ it("keeps the approach to n_h walkable and opens the PARCO B1 threshold to both 
     });
     expect(wallHits.filter(hit => hit.distance !== undefined)).toEqual([]);
 
+    // The guide bends just inside the doorway. Both walker rays must clear the wall behind it, too.
+    const guidePoint = (part: string) => {
+      const node = ctx.bundle.nodes.find(n => n.id === `depato-ikebukuro-parco-B1-${part}`)!;
+      return new THREE.Vector3(...enuToRenderer({ ...node.position, z: node.position.z! }));
+    };
+    const inside = guidePoint("inside0");
+    const intoAisle = guidePoint("approach0").sub(inside).normalize();
+    for (const height of [0.45, 1.25]) {
+      const origin = inside.clone().add(new THREE.Vector3(0, height, 0));
+      const ray = new THREE.Raycaster(origin, intoAisle, 0, 2);
+      expect.soft(ray.intersectObject(wall)[0]?.distance, `inside PARCO at ${height} m`).toBeUndefined();
+    }
+
     const approach = station.bundle.edges.find(edge => edge.id === "c_n__n_h")!.geometry!;
     const previous = approach.at(-2)!;
     const back = new THREE.Vector3(...enuToRenderer({ ...previous, z: previous.z! })).sub(start).setY(0).normalize();
