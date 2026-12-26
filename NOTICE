@@ -107,6 +107,18 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        re-encoded as glTF, PNG and JSON. Facades, station halls, gates,
        platforms and shops are drawn by GTEki and are not PLATEAU data.
 
+       Ueno-hirokoji west (2026-12-26 JST), Taito 2025, 13106-ubld-14
+       https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
+       出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
+       GTEki extracted four rooms, projected them to ENU and measured
+       a reversible line in stations/ueno-hirokoji/receipt.json and
+       drew its plan and section in stations/ueno-hirokoji/preview.svg.
+       https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
+       https://creativecommons.org/licenses/by/4.0/
+       stations/ueno-hirokoji/destinations.json contains unofficial
+       facts only. Providers and terms are listed there. No licence
+       granted to reuse their site content (OD-34/35, recheck-at-C).
+
        Asakusa preview (2026-12-26 JST), 13106 Taito FY2025 (JST):
        https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
        出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
