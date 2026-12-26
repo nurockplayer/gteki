@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { railStationName, type RailDemoLink } from "./railTravel.ts";
-import "./ridePicker.css";
+import styles from "./ridePicker.css?inline";
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text = "") => {
   const e = document.createElement(tag);
@@ -30,7 +30,7 @@ export function openRidePicker(root: HTMLElement, rides: readonly RailDemoLink[]
     card.onclick = () => { dialog.close(); choose(ride); };
     list.append(card);
   }
-  dialog.append(title, close, list, el("p", "ride-picker-note", ja ? "乗車体験です。所要時間と時刻は再現していません。" : "A ride preview. Journey times and timetables are not modelled."));
+  dialog.append(el("style", "", styles), title, close, list, el("p", "ride-picker-note", ja ? "乗車体験です。所要時間と時刻は再現していません。" : "A ride preview. Journey times and timetables are not modelled."));
   dialog.onclick = e => { if (e.target === dialog) dialog.close(); };
   dialog.onclose = () => dialog.remove();
   // The walk listener sits on window: typing here must not move the walker behind the dialog.
