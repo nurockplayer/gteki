@@ -110,3 +110,19 @@ for (const [name, url, to] of [
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expectSheetGone(page);
 });
+
+for (const [name, url] of [
+  ["Lumine Est", "/?station=shinjuku&from=poi:exit:1&to=shop-sjk-lumineest"],
+  ["Sunshine City", "/?station=ikebukuro&from=exit-35&to=landmark-sunshine-city"],
+] as const) test(`preview walk to ${name}: its button reads on one line`, async ({ page }, info) => {
+  test.setTimeout(300_000);
+  await page.setViewportSize(info.project.name.startsWith("phone") ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await page.goto(url);
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  const button = page.locator(".preview-walk button");
+  await expect(button).toBeAttached({ timeout: 60_000 });
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  const box = await button.evaluate((el) => ({ width: el.offsetWidth, height: el.offsetHeight }));
+  expect(box.width).toBeGreaterThan(150);
+  expect(box.height).toBeLessThan(60);
+});
