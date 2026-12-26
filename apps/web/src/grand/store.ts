@@ -33,6 +33,16 @@ const directory = new Map(RAW.map(({ id, floors }) => {
 }));
 export const floorsOf = (id: string): FloorRow[] => directory.get(id)!;
 export const storeIds = [...directory.keys()];
+
+export function matchesTenant(t: Tenant, s: string) {
+  if (`${t.ja} ${t.en ?? ""}`.toLowerCase().includes(s)) return true;
+  if (t.ja === "Books Kinokuniya Tokyo") {
+    return s === "紀伊國屋" || s === "紀伊国屋" || s === "紀伊國屋書店" || s === "紀伊国屋書店";
+  }
+  if (t.ja === "紀伊國屋サザンシアターTAKASHIMAYA") return s === "紀伊国屋";
+  return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
+}
+
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
 const TRADE: Record<string, string> = { cosmetics: "化粧品・雑貨", "food-hall": "食品", womens: "婦人服", mens: "紳士服", living: "リビング", kids: "ベビー・こども", restaurants: "レストラン", accessories: "服飾雑貨", sweets: "菓子", rooftop: "屋上", other: "ファッション・雑貨" };
 export const label = (f: FloorRow) => { const s = f.label.ja.split(" / ")[0]!; return /^(キッズ|ショップ・サービス|\d+F)$/.test(s) || s.length > 26 ? (s.length > 26 ? s.slice(0, 25) + "…" : TRADE[f.category] ?? "ショップ") : s; };

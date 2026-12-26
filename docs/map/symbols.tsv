@@ -1119,6 +1119,7 @@ buildFloor	function	apps/web/src/grand/store.ts
 floorsOf	const	apps/web/src/grand/store.ts
 kindOf	function	apps/web/src/grand/store.ts
 label	const	apps/web/src/grand/store.ts
+matchesTenant	function	apps/web/src/grand/store.ts
 outline	function	apps/web/src/grand/store.ts
 planFloor	function	apps/web/src/grand/store.ts
 roofView	function	apps/web/src/grand/store.ts

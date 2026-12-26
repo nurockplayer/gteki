@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({ GLTFLoader: class {} }));
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { Frame, GUIDE_REACH } from "./nav.ts";
-import { floorsOf, planFloor, storeIds } from "./store.ts";
+import { floorsOf, matchesTenant, planFloor, storeIds } from "./store.ts";
 
 const O = new Frame(0, 0, 0);
 describe("store floors", () => {
@@ -33,6 +33,25 @@ describe("store floors", () => {
     const id = "takashimaya-shinjuku-south";
     expect(planFloor(id, 5).booths[0]!.kind).toBe("books");
     expect(planFloor(id, 6).booths[0]!.kind).toBe("theatre");
+  });
+
+  it("distinguishes Kinokuniya books, theatre and groceries in department store search", () => {
+    const search = (query: string) => storeIds.flatMap(id => floorsOf(id).flatMap(f =>
+      f.tenants.filter(t => matchesTenant(t, query.toLowerCase())).map(t => [id, f.level, t.ja])));
+    const books = ["takashimaya-shinjuku-south", "6F", "Books Kinokuniya Tokyo"];
+    const theatre = ["takashimaya-shinjuku-south", "7F", "紀伊國屋サザンシアターTAKASHIMAYA"];
+    const grocery = ["takashimaya-shinjuku", "B1", "紀ノ国屋"];
+    for (const name of ["紀伊國屋", "紀伊国屋"]) {
+      expect(search(name)).toEqual([books, theatre]);
+      expect(search(name + "書店")).toEqual([books]);
+    }
+    for (const name of ["紀ノ国屋", "紀ノ國屋"]) expect(search(name)).toEqual([grocery]);
+    expect(search("Kinokuniya")).toEqual([
+      ["lumine-2-shinjuku", "1F", "KINOKUNIYA entrée【コンコースショップ】"], grocery, books,
+    ]);
+    expect(search("サザンシアター")).toEqual([theatre]);
+    expect(search("紀伊國屋書店 新宿本店")).toEqual([]);
+    expect(search("紀伊.*屋")).toEqual([]);
   });
 
   it("treats NEWoMan’s four 2F areas as one level for the escalators", () => {
