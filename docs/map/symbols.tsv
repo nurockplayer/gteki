@@ -579,6 +579,9 @@ MAX_NAME_HEIGHT_NDC	const	apps/web/src/explorer/identityFraming.ts
 NdcRect	interface	apps/web/src/explorer/identityFraming.ts
 identityFraming	function	apps/web/src/explorer/identityFraming.ts
 buildMetroIsland	function	apps/web/src/explorer/ikebukuroMetro.ts
+metroScale	const	apps/web/src/explorer/ikebukuroMetroScale.ts
+railCentre	const	apps/web/src/explorer/ikebukuroMetroScale.ts
+railHead	const	apps/web/src/explorer/ikebukuroMetroScale.ts
 buildPlatformStock	function	apps/web/src/explorer/ikebukuroStock.ts
 buildTerminal	function	apps/web/src/explorer/ikebukuroTerminals.ts
 Input	class	apps/web/src/explorer/input.ts
