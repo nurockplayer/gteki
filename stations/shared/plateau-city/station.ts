@@ -142,6 +142,9 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
         root, walkable, colliders: [shells.meshes.b1_wall!, shells.meshes.b1_fitment!, shells.meshes.walls!, shells.meshes.brick_walls!].filter(Boolean), cameraBlockers, walls,
         spawnPoints: ctx.bundle.spawnNodeIds?.flatMap(id => { const n = ctx.bundle.nodes.find(q => q.id === id); return n ? [{ x: n.position.x, y: n.position.y, z: n.position.z ?? 0, headingDeg: ctx.bundle.spawnHeadings?.[id] ?? 0, nodeId: id }] : []; }) ?? [],
         environment: { background: 0xb9d5ea, fog: { color: 0xc9dcea, near: 260, far: 900 }, exposure: 1, lighting: "default" },
+        // Cull whole commuters at endM in both previews so dithered legs never cover the cat.
+        setCameraNearFade: (startM, endM) => crowd?.setCameraNearFade(startM, endM, true),
+        setCameraFocus: (p, sign, opening, avatar) => crowd?.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
         update(dt, elapsed, camera) {
           for (const line of lines) line.update(elapsed);
           if (camera) { eye.setFromMatrixPosition(camera.matrixWorld); shops?.show(eye); crowd?.update(dt, elapsed, eye); }

@@ -8,6 +8,7 @@ import { bodyBlock, hitNormal, type CastFn } from "../../../apps/web/src/explore
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
+import * as crowd from "../../ikebukuro/scene/crowd.ts";
 import { buildScene as shibuya } from "../../shibuya/gteki/scene.ts";
 import { DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
 import { buildScene as tokyo } from "../../tokyo/gteki/scene.ts";
@@ -43,12 +44,12 @@ const stations = {
 const context = new Proxy({}, { get: () => () => ({ width: 0, addColorStop() {} }) });
 class Environment { fromScene() { return { texture: new THREE.Texture(), dispose() {} }; } dispose() {} }
 
-async function load(id: keyof typeof stations) {
+async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean) {
   const file = (f: string) => new URL(`../../${id}/gteki/${f}`, import.meta.url), json = (f: string): unknown => JSON.parse(fs.readFileSync(file(f), "utf8"));
   const bundle = parseStationFiles(json("station.json"), json("graph.json"), json("pois.json"), undefined).bundle!;
   const scene = await stations[id].build({
     THREE: { ...THREE, PMREMGenerator: Environment }, bundle,
-    quality: "low", renderer: {}, assetUrl: () => null,
+    quality, previewNext, renderer: {}, assetUrl: () => null,
     enuToRenderer: p => [p.x, p.z, -p.y],
     loadTexture: () => Promise.resolve(new THREE.Texture()),
     loadGlb: uri => { const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
@@ -56,6 +57,34 @@ async function load(id: keyof typeof stations) {
   scene.root.updateMatrixWorld(true);
   return { scene, edges: bundle.edges };
 }
+
+it.each([
+  ["tokyo", false], ["tokyo", true], ["shibuya", false], ["shibuya", true],
+] as const)("%s next=%s forwards crowd camera protection across overview", async (id, previewNext) => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const build = vi.spyOn(crowd, "buildCrowd");
+  let scene: StationScene | undefined;
+  try {
+    scene = (await load(id, id === "tokyo" ? "low" : "high", previewNext)).scene;
+    const people = build.mock.results[0]!.value as ReturnType<typeof crowd.buildCrowd>;
+    const fade = vi.spyOn(people, "setCameraNearFade"), focus = vi.spyOn(people, "setCameraFocus");
+    const cat = new THREE.Vector3(1, 2, 3), avatar = new THREE.Vector3(1, 1, 3);
+    const opening = { camera: new THREE.PerspectiveCamera(), floorY: 0 };
+    scene.setCameraNearFade!(1.4, 2.6);
+    scene.setCameraFocus!(cat, null, opening, avatar);
+    scene.setCameraFocus!(null, null, null, avatar);
+    scene.setCameraFocus!(cat, null, null, avatar);
+    scene.setCameraNearFade!(0, 0);
+    expect(fade.mock.calls).toEqual([[1.4, 2.6, true], [0, 0, true]]);
+    expect(focus.mock.calls).toEqual([
+      [1, 2, 3, null, opening, avatar],
+      [null, undefined, undefined, null, null, avatar],
+      [1, 2, 3, null, null, avatar],
+    ]);
+  } finally {
+    scene?.dispose(); vi.restoreAllMocks(); vi.unstubAllGlobals();
+  }
+}, 60_000);
 
 /** The Explorer's walking step (explorer.ts, without the slide): walls, body collision, then ground. */
 function walker(scene: StationScene) {
