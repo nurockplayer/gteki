@@ -1,0 +1,241 @@
+import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
+import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
+import { Blocks, Signs, SignSheet, text, lamp, tree, rng } from "../../../stations/shared/plateau-city/parts.ts";
+import { stationKit } from "../scene/kit.ts";
+import { route } from "../scene/route.ts";
+
+const start = route[0]!;
+export const openingPose: OpeningPose = {
+  position: { x: start.x, y: -start.z, z: start.y },
+  desktop: { heading: 0, distance: 2.3, height: 1.35, pitch: -2, fov: 58, shoulder: 0.22 },
+  phone: { heading: 0, distance: 2.6, height: 1.35, pitch: 0, fov: 66, shoulder: 0 },
+};
+
+const pi = Math.PI, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
+export async function buildScene(ctx: SceneContext): Promise<StationScene> {
+  const { THREE: T } = ctx;
+  const root = await stationKit(ctx);
+  root.name = "M03 · 新高円寺";
+  const b = new Blocks(T, "M03 architecture"), random = rng(2527);
+  const signs = new Signs(new SignSheet(T, 2048, 4), b);
+  const box = b.box.bind(b);
+  const invisible = new T.MeshBasicMaterial({ side: T.DoubleSide });
+  function volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const m = new T.Mesh(new T.BoxGeometry(w, h, d), invisible);
+    m.userData.gteki_role = role;
+    m.visible = false;
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(b.matrix()).multiply(new T.Matrix4().makeTranslation(x, y, z));
+    root.add(m);
+  }
+  function barrier(x: number, y: number, z: number, w: number, h: number, d: number) {
+    volume("collider", x, y, z, w, h, d);
+  }
+  function board(x: number, y: number, z: number, yaw: number, w: number, h: number,
+    badge: string, ja: string, en: string, yellow = false) {
+    b.at(x, y, z, yaw, () => {
+      box(0, 0, 0, w + 0.07, h + 0.07, 0.1, ink, "metal");
+      if (typeof document === "undefined") return;
+      signs.add([badge, ja, en, w, h].join("|"), w, h, 0, 0, 0.053, 0, 220, (g, W, H) => {
+        const fg = yellow ? "#172331" : "#ffffff";
+        g.fillStyle = yellow ? "#ffda47" : "#142536"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#e83249"; g.fillRect(0, H * 0.936, W, H * 0.064);
+        g.fillStyle = badge === "M03" ? "#df233e" : yellow ? "#142536" : "#f5f6f2";
+        g.beginPath(); g.arc(H * 0.48, H * 0.465, H * 0.39, 0, 2 * pi); g.fill();
+        text(g, badge, H * 0.48, H * 0.48, H * (badge.length > 1 ? 0.27 : 0.54),
+          yellow || badge === "M03" ? "#fff" : "#182838", "center", H * 0.67);
+        text(g, ja, H, H * 0.33, H * 0.42, fg, "left", W - H * 1.12);
+        text(g, en, H, H * 0.733, H * 0.215, yellow ? fg : "#d6e6ed", "left", W - H * 1.12, 550);
+      });
+    });
+  }
+
+  // Recessed grout, alternating stone and the falloff from the overhead strip lights.
+  function floor(x: number, y: number, z: number, w: number, d: number) {
+    // Overlap adjoining collision surfaces by 1 cm across float32 kit seams.
+    volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
+    box(x, y - 0.106, z, w, 0.2, d, 0x777873);
+    const nx = Math.ceil(w / 0.75), nz = Math.ceil(d / 0.75), dx = w / nx, dz = d / nz;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
+      const X = x - w / 2 + (i + 0.5) * dx, Z = z - d / 2 + (j + 0.5) * dz;
+      const rim = !i || !j || i === nx - 1 || j === nz - 1;
+      const shade = 0.84 + random() * 0.09 + 0.12 * Math.cos((X + 1) * pi / 2);
+      const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0xa6a5a0 : 0xd7d2c6).multiplyScalar(shade);
+      box(X, y - 0.01, Z, dx - 0.006, 0.02, dz - 0.006, tint.getHex(), "stone");
+    }
+  }
+  function roof(x: number, y: number, z: number, w: number, d: number) {
+    volume("camera_blocker", x, y + 0.08, z, w, 0.16, d);
+    box(x, y + 0.08, z, w, 0.16, d, 0xd4d4ca);
+    for (let i = -w / 2 + 0.2; i < w / 2; i += 0.4)
+      box(x + i, y - 0.015, z, 0.02, 0.03, d, 0x838989);
+    const n = Math.ceil(w / 4);
+    for (let i = 0; i < n; i++) {
+      const X = x - w / 2 + (i + 0.5) * w / n;
+      box(X, y - 0.06, z, 0.38, 0.12, d, steel, "metal");
+      for (let j = 0; j < Math.ceil(d / 3); j++) {
+        const len = d / Math.ceil(d / 3);
+        box(X, y - 0.13, z - d / 2 + (j + 0.5) * len, 0.26, 0.03, len - 0.14, 0xfffaeb, "lit");
+      }
+    }
+  }
+  function wall(x: number, y: number, z: number, w: number, h = 3.5, yaw = 0) {
+    b.at(x, y, z, yaw, () => {
+      barrier(0, h / 2, 0, w, h, 0.18);
+      box(0, h / 2, 0, w, h, 0.18, 0xe0ded5);
+      for (let i = 0.6; i < w; i += 0.6) box(i - w / 2, h / 2, 0, 0.009, h, 0.185, 0xabaea8);
+      for (let j = 0.3; j < h; j += 0.3) box(0, j, 0, w, 0.009, 0.186, 0xabaea8);
+      box(0, 0.13, 0, w, 0.26, 0.21, 0x445365, "stone");
+      box(0, 1.13, 0, w, 0.15, 0.2, red);
+      box(0, 0.99, 0, w, 0.045, 0.2, 0x9e2236);
+      box(0, h - 0.14, 0, w, 0.28, 0.21, ink);
+    });
+  }
+
+  floor(0, -8, 0, 2.9, 10);
+  roof(0, -5.1, 0, 2.9, 10);
+  for (const x of [-1.45, 1.45]) wall(x, -8, 0, 10, 2.9, pi / 2);
+  // Enclosed track trench with paired running rails and overhead cable trays.
+  box(0, -4.91, 0, 56, 0.1, 8.1, 0x302f32);
+  roof(0, -0.5, 0, 56, 8);
+  for (const end of [-28, 28]) box(end, -2.7, 0, 0.2, 4.4, 8, 0x181e28);
+  for (const side of [1, -1]) b.at(0, 0, 0, side === 1 ? 0 : pi, () => {
+    const south = side === 1, num = south ? "1" : "2", other = south ? "2" : "1";
+    const dest = south ? "荻窪方面" : "新宿・池袋方面", en = south ? "Ogikubo" : "Shinjuku / Ikebukuro";
+    const gate = south ? "梅里方面改札" : "高円寺南方面改札";
+    const gateEn = south ? "Umezato Gate" : "Koenji-minami Gate";
+    const cross = south ? "新宿・池袋方面" : "荻窪方面";
+    for (const z of [1.23, 2.67]) box(0, -4.68, z, 56, 0.16, 0.09, steel, "metal");
+    for (let i = -27.6; i < 28; i += 0.8) box(i, -4.8, 1.95, 0.2, 0.12, 2.5, 0x56514e);
+    box(0, -4.43, 4, 56, 0.87, 0.17, 0x464646);
+    barrier(0, -2.8, 4.15, 56, 2.4, 0.2);
+    roof(0, -0.5, 9.7, 56, 11.4);
+    for (const e of [-1, 1]) {
+      floor(e * 14.725, -4, 9.7, 26.55, 11.4);
+      wall(e * 28, -4, 9.7, 11.4, 3.5, pi / 2);
+      board(e * 27.82, -2.3, 9.7, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
+      wall(e * 1.45, -8, 10.2, 10.4, 5.15, pi / 2);
+      box(e * 1.45, -2.83, 10.2, 0.22, 0.07, 10.4, steel, "metal");
+      for (let i = 0; i <= 10; i++) box(e * 1.45, -3.43, 5.2 + i, 0.09, 1.15, 0.09, steel);
+    }
+    wall(0, -5.1, 5, 2.9, 4.6);
+    box(0, -4.05, 4.5, 2.9, 0.1, 1, ink);
+    barrier(0, -2.25, 4.5, 2.9, 3.5, 1);
+    box(0, -2.25, 4.5, 2.9, 3.5, 0.98, 0x526171);
+    board(0, -2.12, 5.18, 0, 2.35, 0.56, other, "連絡通路 ↓", "Other platform");
+    board(0, -5.65, 4.86, pi, 2.4, 0.52, num, dest, en);
+    wall(-21, -4, 15.4, 14);
+    wall(15.5, -4, 15.4, 25);
+    for (const x of [-24, -18, 9, 15, 21]) {
+      board(x, -2.18, 15.2, pi, 3.5, 0.8, "M03", "新高円寺", "Shin-koenji   ·   " + en);
+      box(x, -3.99, 14.7, 1.95, 0.015, 0.66, 0x757471);
+    }
+    for (let i = 0; i < 10; i++) {
+      const x = -25.2 + 5.6 * i;
+      box(x, -1.05, 4.2, 5.59, 1.1, 0.34, 0x37414a);
+      box(x, -1.54, 4.2, 5.59, 0.09, 0.36, red);
+      board(x, -1.06, 4.42, 0, 3.7, 0.68, num, dest, en);
+    }
+    for (const x of [-25, -19, -13, 6, 12, 18, 24]) {
+      barrier(x, -2.25, 7, 0.56, 3.5, 0.56);
+      box(x, -2.25, 7, 0.56, 3.5, 0.56, 0xdedbd2);
+      box(x, -3.86, 7, 0.59, 0.28, 0.59, steel, "metal");
+      box(x, -2.6, 7, 0.58, 0.26, 0.58, red);
+      box(x, -0.76, 7, 0.74, 0.52, 0.74, ink);
+      board(x, -1.99, 7.35, 0, 0.47, 0.32, num, "乗場", "B1");
+    }
+
+    // Paid cross aisle and unpaid ticket lobby. End partitions meet the outside cabinets.
+    floor(-5.5, -4, 18.2, 17, 5.6);
+    roof(-5.5, -0.5, 18.2, 17, 5.6);
+    floor(-9.5, -4, 24, 9, 6);
+    roof(-9.5, -0.5, 24, 9, 6);
+    wall(-14, -4, 21.2, 11.6, 3.5, pi / 2);
+    wall(3, -4, 18.2, 5.6, 3.5, pi / 2);
+    wall(-5, -4, 24, 6, 3.5, pi / 2);
+    wall(-1, -4, 21, 8);
+    wall(-12.2, -4, 27, 3.6);
+    wall(-6.3, -4, 27, 2.6);
+    for (const [x, width] of [[-13.05, 1.9], [-6.66, 3.32]] as const) {
+      barrier(x, -3.3, 21, width, 1.4, 0.24);
+      box(x, -3.37, 21, width, 1.26, 0.15, 0x637682, "glass");
+      for (const y of [-3.92, -3.29, -2.72]) box(x, y, 21, width, 0.085, 0.22, steel, "metal");
+      for (const e of [-1, 1]) box(x + e * (width / 2 - 0.055), -3.35, 21, 0.11, 1.3, 0.24, ink);
+    }
+    function hanging(x: number, z: number, w: number, yaw: number, badge: string, title: string, sub: string, exit = false) {
+      board(x, -1.34, z, yaw, w, 0.64, badge, title, sub, exit);
+      for (const e of [-1, 1]) box(x + e * w * 0.39 * Math.cos(yaw), -0.75,
+        z - e * w * 0.39 * Math.sin(yaw), 0.035, 0.5, 0.035, ink, "metal");
+    }
+    hanging(-10.23, 21.08, 4.8, 0, num, gate + " ↑", gateEn + "  ·  " + en);
+    hanging(-10.23, 20.92, 4.8, pi, num, "出口 " + num + " ↑　" + gate, "Exit " + num + "  ·  " + gateEn, true);
+    hanging(-9, 14, 4.1, 0, num, dest + " ↑", en);
+    hanging(-9, 13.84, 4.1, pi, num, "出口 " + num + " ↑", gateEn, true);
+    hanging(-4, 13.8, 3.6, pi, other, "連絡階段 ↖", cross);
+    hanging(0, 15.64, 2.8, 0, other, cross + " ↓", "Via underpass");
+    board(0, -2.17, 20.8, pi, 4.2, 0.84, num, "ホーム・出口 " + num + " →", en + "  /  Exit " + num, true);
+    board(-13.8, -1.73, 24, pi / 2, 2.6, 0.45, "¥", "きっぷ・チャージ", "Tickets / Recharge");
+    board(-9, -1.12, 26.95, pi, 2.75, 0.51, num, "出口 " + num + " ↑", "Street", true);
+    // Closed lift portal on the unpaid side.
+    box(-5.16, -2.89, 24, 0.15, 2.22, 1.83, ink);
+    for (const e of [-1, 1]) box(-5.25, -2.96, 24 + e * 0.38, 0.05, 2.08, 0.745, steel, "metal");
+    barrier(-5.2, -2.89, 24, 0.2, 2.22, 1.83);
+    board(-5.34, -2.58, 24, -pi / 2, 1.5, 0.36, "×", "使用不可", "Lift unavailable", true);
+
+    // A stair lantern with glazed clerestory, louvred roof and a deep entrance fascia.
+    for (const e of [-1, 1]) {
+      wall(-9 + e * 1.46, -4, 32.2, 10.4, 4.95, pi / 2);
+      box(-9 + e * 1.46, 2.18, 32.2, 0.08, 2.47, 10.4, 0x9cbed3, "glass");
+      for (let i = 0; i <= 5; i++) box(-9 + e * 1.46, 2.18, 27 + i * 2.08, 0.14, 2.5, 0.14, ink, "metal");
+      box(-9 + e * 1.46, 1, 32.2, 0.23, 0.1, 10.4, steel, "metal");
+      box(-9 + e * 1.51, 1.65, 37.39, 0.28, 3.3, 0.34, ink, "metal");
+      box(-9 + e * 1.51, 1.62, 37.58, 0.06, 2.76, 0.04, 0xfff1dc, "lit");
+    }
+    wall(-9, -0.5, 27, 3, 3.9);
+    roof(-9, 3.4, 32.8, 3.9, 11.8);
+    box(-9, 3.39, 32.8, 4.04, 0.32, 11.98, ink, "metal");
+    box(-9, 3.57, 32.8, 4.08, 0.09, 12, red);
+    board(-9, 2.91, 38.81, 0, 4.04, 0.85, "M03", "新高円寺駅　" + num, "Shin-koenji  /  丸ノ内線");
+    board(-9, 2.16, 37.43, 0, 2.79, 0.46, "!", "示意／模式図・案内不可", "Illustration only", true);
+    floor(-9, 0, 42.2, 14, 9.6);
+    for (const e of [-1, 1]) {
+      const x = -9 + e * 5.75;
+      tree(b, x, 0, 39, random);
+      lamp(b, x, 0, 45);
+      barrier(x, 1, 39, 0.45, 2, 0.45);
+      barrier(x, 1, 45, 0.32, 2, 0.32);
+    }
+    function fence(x: number, z: number, width: number, yaw = 0) {
+      b.at(x, 0, z, yaw, () => {
+        barrier(0, 0.6, 0, width, 1.2, 0.15);
+        box(0, 0.12, 0, width, 0.24, 0.23, 0x747877, "stone");
+        for (const y of [0.5, 1.08]) box(0, y, 0, width, 0.055, 0.07, steel, "metal");
+        for (let i = 0; i <= Math.ceil(width / 1.5); i++)
+          box(-width / 2 + width * i / Math.ceil(width / 1.5), 0.55, 0, 0.06, 1.1, 0.06, ink);
+      });
+    }
+    fence(-9, 46.9, 14);
+    for (const e of [-1, 1]) {
+      fence(-9 + e * 6.9, 42.2, 9.6, pi / 2);
+      fence(-9 + e * 4.2, 37.47, 5.6);
+    }
+  });
+
+  root.add(b.build(), signs.build());
+  root.add(new T.HemisphereLight(0xf2f6ff, 0xe0c9bc, 1.68));
+  const key = new T.DirectionalLight(0xfff0d8, 1.17);
+  key.position.set(8, 14, 6);
+  root.add(key);
+  for (const s of [-1, 1]) {
+    const light = new T.PointLight(0xffefd4, 11, 9, 2);
+    light.position.set(-9 * s, -1, 21 * s);
+    root.add(light);
+  }
+  root.updateMatrixWorld(true);
+  return {
+    root, ...sceneFromGlbRoles(root),
+    spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
+    environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
+    dispose: () => disposePlacement(root),
+  };
+}
