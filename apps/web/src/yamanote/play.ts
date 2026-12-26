@@ -1,5 +1,5 @@
 import "./play.css";
-import { nextRequested } from "../next.ts";
+import { canonicalizeWalk, nextRequested } from "../next.ts";
 import { crossingHref } from "../ui/stationCrossing.ts";
 import stage from "./stage.html?raw";
 import { CAT_MODEL_CREDIT } from "../credits.ts";
@@ -120,11 +120,11 @@ const runName = (l: MetroLine) =>
 // optionally walking on to JR. The URL keeps only the game and language.
 const entry = params.get("entry");
 const entryJR = params.get("jr") === "1";
-if (entry || params.has("jr") || params.get("next") === "1") {
+if (entry || params.has("jr") || params.getAll("next").includes("1")) {
   const clean = new URLSearchParams(params);
   clean.delete("entry");
   clean.delete("jr");
-  clean.delete("next", "1");
+  canonicalizeWalk(clean);
   history.replaceState(history.state, "", "?" + clean + location.hash);
 }
 // JR East, Yamanote inner / outer stop order, checked 2026-12-19 JST.

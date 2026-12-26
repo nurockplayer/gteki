@@ -69,7 +69,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
-import { nextRequested, walkParams } from "../next.ts";
+import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
@@ -1087,7 +1087,7 @@ export class App {
     this.s.entry = entry;
     this.ui.topbar.querySelector(".grand-return")?.remove();
     const url = new URL(location.href);
-    url.searchParams.delete("next", "1");
+    canonicalizeWalk(url.searchParams);
     const back = grandReturn(url.searchParams, entry.key);
     if (back) {
       const row = el("div", "grand-return");

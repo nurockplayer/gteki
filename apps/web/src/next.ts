@@ -7,3 +7,9 @@ export function walkParams(search: string): URLSearchParams {
   if (!params.has("next")) params.set("next", "1");
   return params;
 }
+
+/** Keep the first value's meaning when a shared link contains several next keys. */
+export function canonicalizeWalk(params: URLSearchParams): void {
+  if (nextRequested(params)) params.delete("next");
+  else params.set("next", "0");
+}

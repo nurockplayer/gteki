@@ -408,6 +408,14 @@ describe("first-screen HUD", () => {
     expect($<HTMLButtonElement>(root, ".hud .rail-launch").hidden).toBe(false);
   });
 
+  it.each([["1&next=0", ""], ["0&next=1", "0"]])("keeps the first walk selection for next=%s on reload", async (query, expected) => {
+    const { app, entries } = mount(`/?station=shinjuku&next=${query}&lang=en`, "shinjuku", "en");
+    await app.openStation(entries[0]!, null, null, false);
+    const url = new URL(location.href);
+    expect(url.searchParams.getAll("next")).toEqual(expected ? [expected] : []);
+    expect(url.searchParams.get("lang")).toBe("en");
+  });
+
   it("returns from the preview layer to the verified landing", () => {
     const { root } = mount("/?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro", "en");
     const preview = $<HTMLAnchorElement>(root, "a.layer-preview");
