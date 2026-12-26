@@ -203,7 +203,7 @@ export class RailRideDemo {
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
         void this.arrive();
-      } else if (this.stopped && this.rideTime >= duration) {
+      } else if (this.stopped && this.doors === 1 && this.rideTime >= duration) {
         // A long frame must still show the stop and open doors before departure.
         this.leg++;
         this.rideTime -= duration;

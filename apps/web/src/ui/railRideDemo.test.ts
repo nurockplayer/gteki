@@ -15,9 +15,10 @@ vi.mock("three", async (load) => ({
     dispose() {}
   },
 }));
+const update = vi.hoisted(() => vi.fn<(pose: { doors: number }) => void>());
 vi.mock("./railRideScene.ts", async (load) => ({
   ...await load<typeof import("./railRideScene.ts")>(),
-  buildRailRideScene: () => ({ cabin: {}, world: {}, update() {}, dispose() {} }),
+  buildRailRideScene: () => ({ cabin: {}, world: {}, update, dispose() {} }),
 }));
 
 it.each([1.2, 2])("keeps the train on time at %s fps without counting time in a hidden tab", async (fps) => {
@@ -52,6 +53,32 @@ it.each([1.2, 2])("keeps the train on time at %s fps without counting time in a 
     expect([...stops]).toEqual(["At Kanda", "At Ochanomizu", "At Yotsuya"]);
     await Promise.resolve();
     expect(action.textContent).toBe("Exit train");
+  } finally {
+    demo.dispose();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows the open doors before departing if a frame stalls just after stopping", () => {
+  let frame: FrameRequestCallback;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
+  const host = document.createElement("main");
+  const link = railRides("tokyo").find(r => r.to === "shinjuku")!;
+  const demo = new RailRideDemo(host, link, "en", vi.fn(), vi.fn());
+  try {
+    host.querySelector<HTMLButtonElement>(".rail-ride-action")!.click();
+    const stage = host.querySelector(".rail-ride-stage")!;
+    frame!(9984);
+    frame!(10002); // 18 ms into opening the doors.
+    expect(stage.textContent).toBe("At Kanda");
+    expect(update.mock.lastCall![0].doors).toBeCloseTo(0.02);
+    frame!(11922); // 1.92 s without a frame, past the end of the dwell.
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    expect(stage.textContent).toBe("At Kanda");
+    frame!(11938);
+    expect(stage.textContent).toBe("Next stop: Ochanomizu");
   } finally {
     demo.dispose();
     vi.restoreAllMocks();
