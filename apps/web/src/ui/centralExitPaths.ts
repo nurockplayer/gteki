@@ -16,11 +16,6 @@ const turns: Record<string, { from: XYZ; to: XYZ; via: XYZ[] }[]> = {
   ],
   // Keep both directions on the level strip beside the JR approach to 20a and 20c.
   n_west__c_w: [{ from: [-44.17,97.1,27.91], to: [-58.37,82.3,27.91], via: [[-50.3525,85.25,27.91]] }],
-  // Stay on the flat public passage south of the preview escalator well.
-  n_c__n_e: [{ from: [85.43,109.8,28.45], to: [97,111,28.45], via: [[86,108,28.45],[92,108,28.45]] }],
-  // Follow the rendered incline at 22. The baked stair profile starts rising
-  // before the foot and would carry the walker up to 41 cm above the floor.
-  n_c__x22: [{ from: [72.5,118,28.45], to: [75.52,116.59,30.07], via: [[73.18,117.68,28.45]] }],
   // The return flight at 18 and the level approach to the stair between 38 and 41.
   w_n__x18: [{ from: [-95.33,156.42,29.22], to: [-93.5,155.5,30.38], via: [
     [-94.843,156.563,29.55],[-94.673,156.473,29.55],[-94.453,156.363,29.72],[-94.233,156.253,29.88],

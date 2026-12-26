@@ -9,10 +9,13 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, type CastFn } from "../../../../apps/web/src/explorer/bodyCollision.ts";
 import * as portalCut from "../../../../apps/web/src/explorer/portalCut.ts";
+import { fitCentralExit } from "../../../../apps/web/src/ui/centralExitPaths.ts";
+import { navmeshPaths } from "../../gteki/scene.ts";
 import graph from "../../gteki/graph.json";
 import pois from "../../gteki/pois.json";
 import manifest from "../../gteki/station.json";
 import tenants from "../../gteki/tenants.json";
+import { buildDepatoInterior } from "./interior.ts";
 import { buildPilotScene, ikebukuroDepatoLayouts, previewBundle } from "./pilot.ts";
 
 it("protects public passages from room cuts, door cuts through the floor, and all cuts at Northeast B1 storefronts", async () => {
@@ -144,5 +147,38 @@ it("keeps the approach to n_h walkable and opens the PARCO B1 threshold to both 
     }
   } finally {
     cut.mockRestore();
+  }
+});
+
+it("keeps the surveyed Exit 22 steps and the two-way public walk past the PARCO escalators", async () => {
+  const nav = (await navmeshPaths())!;
+  const edges = { ...nav.edges };
+  for (const id of ["n_c__x22", "n_c__n_e"]) {
+    expect(fitCentralExit(edges, id)).toBe(true);
+    // The original treads and walls now survive the rollout. Both directions must use the public bake.
+    expect.soft(edges[id], id).toEqual(nav.edges[id]);
+  }
+
+  const station = parseStationFiles(manifest, graph, pois, tenants);
+  if (!station.ok) throw new Error("Ikebukuro station files failed validation");
+  const ctx = { THREE, bundle: previewBundle(station.bundle), enuToRenderer, quality: "low", previewNext: true } as SceneContext;
+  const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-parco")!;
+  const interior = buildDepatoInterior(ctx, plan);
+  try {
+    interior.setAvatar({ x: 85.43, y: plan.height("B1"), z: -109.8 });
+    interior.update(new THREE.PerspectiveCamera());
+    interior.root.updateMatrixWorld(true);
+    const cast: CastFn = (origin, dir, far) => {
+      const hit = new THREE.Raycaster(origin, dir, 0, far).intersectObjects(interior.colliders, false)[0];
+      return hit ? { distance: hit.distance, normal: hitNormal(hit, dir) } : null;
+    };
+    for (const direction of ["forward", "reverse"] as const) {
+      const path = nav.edges.n_c__n_e![direction]!.map(([x, y, z]) => new THREE.Vector3(...enuToRenderer({ x, y, z })));
+      for (let i = 1; i < path.length; i++) {
+        expect.soft(bodyBlock(path[i - 1]!, path[i]!, cast, WALKER_BODY.radiusM), `PARCO ${direction} segment ${i}`).toBeNull();
+      }
+    }
+  } finally {
+    interior.dispose();
   }
 });
