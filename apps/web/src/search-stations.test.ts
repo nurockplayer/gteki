@@ -141,14 +141,16 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
   });
 
   it("keeps the six E27 exits first for exit, then only the 37 signed exits", () => {
-    const results = index.search("exit", { limit: 100 }).filter(h => h.score >= STRONG);
+    const results = index.search("exit", { limit: 100 });
     expect(results.slice(0, 6).map(h => [h.poi.id, h.score, h.routable])).toEqual(ALL_EXITS.map(id => [id, 105, true]));
     const signed = results.slice(6);
     const recorded = pois.pois.filter(p => p.category === "exit" && isWp4(p));
     expect(recorded).toHaveLength(37);
     expect(ids(signed)).toEqual(recorded.map(p => p.id).sort());
+    // Toei has explicit English aliases. Metro matches the category and printed code.
+    expect(signed.map(h => h.score)).toEqual([...Array(9).fill(80), ...Array(28).fill(24)]);
     for (const h of signed) {
-      expect(h.score, h.poi.id).toBe(80);
+      expect(h.score, h.poi.id).toBe(h.poi.id.startsWith("poi:toei-exit:") ? 80 : 24);
       expect(h.routable, h.poi.id).toBe(false);
       expect(h.poi.connectorNodeIds, h.poi.id).toEqual([]);
     }

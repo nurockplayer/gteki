@@ -312,9 +312,9 @@ describe("POI aliases", () => {
         else if (isSeparate(p)) {
           expect(["ja"], `${p.id} alias ${a.lang}`).toContain(a.lang);
         } else if (isWp4(p)) {
-          // #501: a Metro exit's alias is the printed code of a 番出口 name (A6 of A6番出口); the Marunouchi POIs
-          // also carry the printed M08 and "Marunouchi Line". The exact set is asserted in the WP4 block below.
-          expect(["ja", "en"], `${p.id} alias ${a.lang}`).toContain(a.lang);
+          // The two letter-suffixed exits also need a Traditional Chinese 號 spelling.
+          const suffix = /^B12[ab]番出口$/.test(p.names[0]!.text);
+          expect(suffix ? ["ja", "en", "zh-Hant"] : ["ja", "en"], p.id).toContain(a.lang);
         } else expect(allowedNorm.has(norm(`${a.lang}:${a.text}`)), `${p.id} alias ${a.lang}:${a.text}`).toBe(true);
       }
     }
@@ -719,18 +719,18 @@ describe("WP4 line POIs (#501)", () => {
     for (const p of wp4) {
       expect(p.names.length, p.id).toBe(1);
       expect(p.names[0]!.lang, p.id).toBe("ja");
-      // #501 review: an exit keeps only the lettered code its printed name starts with (A6 of A6番出口, A1 of
-      // A1出口); the bare Toei 1–8 aliases were dropped because a lone number matches the whole station (#506),
-      // and no lift or escalator has an alias. A Marunouchi POI also carries the printed M08 and
-      // "Marunouchi Line"; the Toei exits carry no line and so no line alias. Asserted as an exact set, so an
-      // empty alias cannot pass.
-      const printed = p.names[0]!.text;
-      const code = p.category === "exit" ? /^(.*?)番?出?口$/.exec(printed)?.[1] : undefined;
+      // Keep #506: a number alone would match unrelated places. Only a lettered code stands alone.
       const metro = p.evidence.sourceIds.includes("tokyometro-shinjuku-station-en-2026-10");
-      expect(p.aliases.map((a) => a.text), p.id).toEqual([
-        ...(code && /[a-z]/i.test(code) ? [code] : []),
-        ...(metro ? ["M08", "Marunouchi Line"] : []),
-      ]);
+      const expected: string[] = [];
+      if (p.category === "exit") {
+        const code = p.names[0]!.text.replace(/番?出口$/, "");
+        if (/^[AB]/.test(code)) expected.push("ja:" + code);
+        expected.push("ja:" + code + (metro ? "出口" : "番出口"), "ja:出口" + code);
+        if (!metro) expected.push("en:Exit " + code, "en:" + code + " Exit");
+        if (code === "B12a" || code === "B12b") expected.push("ja:" + code + "号出口", "zh-Hant:" + code + "號出口");
+      }
+      if (metro) expected.push("en:M08", "en:Marunouchi Line");
+      expect(p.aliases.map(a => a.lang + ":" + a.text), p.id).toEqual(expected);
       const ja = p.notes?.find((n) => n.lang === "ja")?.text ?? "";
       const en = p.notes?.find((n) => n.lang === "en")?.text ?? "";
       expect(ja, `${p.id} ja`).toContain("位置・入口は未確認");
@@ -829,7 +829,10 @@ describe("line-code and English line-name aliases (M08 / Marunouchi Line)", () =
   it("gives the Toei exits, JR, Keio and Odakyu no line code or English line name", () => {
     for (const id of ["poi:toei-exit:a1", "poi:toei-exit:1", "poi:jreast-gate:1", "poi:jreast-platform:14", "poi:keio-gate:1", "poi:odakyu-gate:1", "poi:odakyu-platform:2"]) {
       const p = pois.find((x) => x.id === id)!;
-      expect(p.aliases.some((a) => a.lang === "en"), id).toBe(false);
+      const code = p.names[0]!.text.replace(/出口$/, "");
+      expect(p.aliases.filter(a => a.lang === "en").map(a => a.text), id).toEqual(
+        id.startsWith("poi:toei-exit:") ? ["Exit " + code, code + " Exit"] : [],
+      );
     }
   });
 });
