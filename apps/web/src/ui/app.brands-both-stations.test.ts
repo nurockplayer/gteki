@@ -25,7 +25,7 @@ type Harness = {
     origin?: { kind: "poi"; poi: StationBundle["pois"][number] };
     filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
-  ui: { fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
+  ui: { toNote: HTMLElement; fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
@@ -142,9 +142,20 @@ describe("public brand search across stations", () => {
   it("ranks the lift serving the origin platform first for a generic elevator search", () => {
     const { a } = mounted("shinjuku");
     a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
-    for (const query of ["エレベーター", "電梯", "elevator"]) {
+    for (const query of ["エレベーター", "電梯", "elevator", "新宿 エレベーター", "erebeta", "Shinjuku Station lift"]) {
       type(a.ui.toInput, query);
       expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:3");
+    }
+  });
+
+  it("shows gate side and the lift level discrepancy in results and picked fields", () => {
+    const { a } = mounted("shinjuku");
+    for (const [query, note] of [["トイレ", "改札内"], ["B7 エレベーター", "経路図ではB2"]] as const) {
+      type(a.ui.toInput, query);
+      const row = options(a.ui.toResults)[0]!;
+      expect(row.textContent).toContain(note);
+      row.click();
+      expect(a.ui.toNote.textContent).toContain(note);
     }
   });
 

@@ -2797,7 +2797,7 @@ export class App {
 
   private renderEndpointNote(box: HTMLParagraphElement, poi: Poi | null): void {
     const note = this.provisionalExit(poi) ? this.provisionalNote()
-      : poi && poi.connectorNodeIds.length === 0 ? poiNoteText(poi, this.s.lang)
+      : poi && (poi.connectorNodeIds.length === 0 || poi.category === "toilet" || poi.category === "elevator") ? poiNoteText(poi, this.s.lang)
       : this.exitLimit(poi, box === this.ui.fromNote ? "from" : "to");
     // An approximate point says so beside the note: its floor is unverified and the ± radius is not for directions (#463).
     const floor = poi?.approximatePosition ? this.floorLabel(poi) : null;
@@ -2949,12 +2949,15 @@ export class App {
     // Generic lift searches from a platform should not start with a lift on another level.
     const origin = this.s.origin;
     if (which === "to" && !barrierFree && !pickedHit && origin?.kind === "poi" && origin.poi.category === "platform"
-        && origin.poi.floorId && /^(?:えれべた|電梯|elevator|lift)$/.test(searchKey(q))) {
+        && origin.poi.floorId && hits[0]?.poi.category === "elevator") {
       const floor = origin.poi.floorId;
       const nodes = this.s.loaded.bundle.nodes;
       const serves = (h: SearchHit) => h.poi.category === "elevator" &&
         h.poi.connectorNodeIds.some(id => nodes.some(n => n.id === id && n.floorId === floor));
-      hits.sort((a, b) => Number(serves(b)) - Number(serves(a)));
+      // Prefer the platform stop only among equally ranked lifts. A specific stop name wins.
+      const first = hits[0]!;
+      const best = hits.findIndex(h => h.score === first.score && serves(h));
+      if (best > 0) hits.unshift(...hits.splice(best, 1));
     }
     hits = hits.map(h => this.provisionalExit(h.poi) ? { ...h, routable: true } : h);
     const statuses = new Map<string, ReturnType<typeof openNow>>();
@@ -3078,7 +3081,7 @@ export class App {
       // A routable store whose route ends at a station gate says so, and carries its note too (#213).
       const arrival = h.routable ? arrivalPrecision(h.poi) : null;
       const note = this.provisionalExit(h.poi) ? this.provisionalNote()
-        : h.routable && !arrival ? this.exitLimit(h.poi, which) : poiNoteText(h.poi, this.s.lang);
+        : h.routable && !arrival && h.poi.category !== "toilet" && h.poi.category !== "elevator" ? this.exitLimit(h.poi, which) : poiNoteText(h.poi, this.s.lang);
       const tie = arrival ? this.t.merchant.precision[arrival]
         : !h.routable && h.poi.category === "shop" ? this.t.merchant.precision.unverified : null;
       if (tie) b.append(el("span", "result-note", tie));

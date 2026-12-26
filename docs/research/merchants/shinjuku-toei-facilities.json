@@ -26,7 +26,7 @@
       "names": [
         {
           "lang": "ja",
-          "text": "コインロッカー"
+          "text": "コインロッカー（B2）"
         }
       ],
       "aliases": [
@@ -61,6 +61,10 @@
         {
           "lang": "zh-Hant",
           "text": "行李"
+        },
+        {
+          "lang": "ja",
+          "text": "コインロッカー"
         }
       ],
       "floorId": null,
@@ -83,6 +87,12 @@
           "lang": "en",
           "text": "Toei Shinjuku, B2 inside the gates beside the station office towards Exit A1. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
         }
+      ],
+      "descriptions": [
+        {
+          "lang": "en",
+          "text": "Coin lockers (B2, inside)"
+        }
       ]
     },
     {
@@ -91,7 +101,7 @@
       "names": [
         {
           "lang": "ja",
-          "text": "コインロッカー"
+          "text": "コインロッカー（B1）"
         }
       ],
       "aliases": [
@@ -126,6 +136,10 @@
         {
           "lang": "zh-Hant",
           "text": "行李"
+        },
+        {
+          "lang": "ja",
+          "text": "コインロッカー"
         }
       ],
       "floorId": null,
@@ -147,6 +161,12 @@
         {
           "lang": "en",
           "text": "Toei Shinjuku, B1 outside the gates near Exit 4. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ],
+      "descriptions": [
+        {
+          "lang": "en",
+          "text": "Coin lockers (B1, outside)"
         }
       ]
     },
@@ -192,6 +212,12 @@
         {
           "lang": "en",
           "text": "Toei Shinjuku, B2 outside the gate towards Exit A1. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ],
+      "descriptions": [
+        {
+          "lang": "en",
+          "text": "Photo booth (B2, outside)"
         }
       ]
     },
@@ -269,6 +295,12 @@
         {
           "lang": "en",
           "text": "Toei Shinjuku, B1 outside the gates near Exit 4. Search only, no route. Source: 東京都交通局「駅構内のお店」 CC BY 4.0 · 2026-09-04"
+        }
+      ],
+      "descriptions": [
+        {
+          "lang": "en",
+          "text": "Mizuho Bank ATM (B1, outside)"
         }
       ]
     }
