@@ -20,7 +20,7 @@ button:focus-visible { outline: 3px solid var(--exit); outline-offset: 2px; }
 .prompt button.main { background: var(--exit); }
 .prompt kbd { font: 700 12px ui-monospace, monospace; border: 1.5px solid currentColor; padding: 1px 6px; margin-right: 9px; border-radius: 3px; }
 .toast { grid-column: 1 / -1; justify-self: center; background: var(--ink); padding: 11px 20px; font-size: 15px; line-height: 1.5; max-width: 90vw; opacity: 0; transition: opacity .25s; pointer-events: none; text-align: center; }
-.toast.on { opacity: 1; }
+.toast.on { opacity: 1; transition: none; }
 .fade { position: fixed; inset: 0; background: #0c1318; opacity: 0; pointer-events: none; transition: opacity .32s; display: grid; place-items: center; font-size: 20px; font-weight: 700; }
 .fade.on { opacity: 1; }
 .panel { position: fixed; right: 0; top: 0; bottom: 0; width: min(430px, 100vw); background: var(--paper); color: var(--ink); display: flex; flex-direction: column; transform: translateX(102%); visibility: hidden; transition: transform .24s ease-out, visibility .24s; z-index: 5; }

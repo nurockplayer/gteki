@@ -38,7 +38,7 @@ export class Ride {
   readonly start = { x: -0.25, y: Y.train, z: 7.4, face: -0.16 };
   private readonly loops: THREE.Object3D[] = [];
   private readonly halts: THREE.Object3D[] = [];
-  private readonly open: { value: number }; private readonly slide: number;
+  private readonly open: { value: number };
   readonly people: People;
   t = 0; done = false; speed = 0; leg = 0;
   get stops() { return RIDES[this.id].stops; }
@@ -46,7 +46,7 @@ export class Ride {
   constructor(readonly id: RideId, low: boolean) {
     const r = RIDES[id], line = LINES[r.line], n = r.stops.length; this.total = (n - 1) * RUN + (n - 2) * REST;
     const train = buildTrain(r.line, { line: r.line, ja: r.ja, en: r.en, side: -1 }, 3, undefined, lcd(line.color, `${line.ja}　${r.stops[n - 1]!.ja} 行`, r.stops.map(s => s.ja), 0));
-    this.group.add(train.group); this.open = train.open; this.slide = train.slide;
+    this.group.add(train.group); this.open = train.open;
     // Car floor, seats, gangways.
     const f = this.frame; this.nav.slab("car", "train", f, -1.4, 1.4, -29, 29, Y.train); this.nav.block(f, -1.4, 1.4, -29, 29, 0, 3);
     const crowd: Person[] = [], rnd = seeded(n * 31);
@@ -92,7 +92,7 @@ export class Ride {
     const before = this.at(this.t).s; this.t = Math.min(this.total, this.t + dt); const { s, leg, rest } = this.at(this.t); this.speed = dt ? (s - before) / dt : 0; this.leg = leg; this.done = this.t >= this.total;
     this.people.update(dt); const m = s % LOOP; this.loops[0]!.position.z = m; this.loops[1]!.position.z = m - LOOP;
     this.halts.forEach((h, i) => { h.position.z = s - i * GAP; h.visible = Math.abs(h.position.z) < 330; });
-    this.open.value = rest < 0 ? 0 : this.slide * Math.min(1, Math.max(0, rest - 0.5)) * Math.min(1, Math.max(0, REST - 0.4 - rest));
+    this.open.value = rest < 0 ? 0 : Math.min(1, Math.max(0, rest - 0.5)) * Math.min(1, Math.max(0, REST - 0.4 - rest));
   }
   get next() { return this.stops[Math.min(this.stops.length - 1, this.leg + 1)]!; }
   skip() { this.t = Math.max(this.t, this.total - 4.5); }

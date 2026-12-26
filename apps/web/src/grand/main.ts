@@ -112,7 +112,7 @@ const walkable = (x: number, z: number) => nav.at(x, z, 0)?.floor.id === "street
 const goShinjuku = (at: { x: number; y: number; z: number; face: number; pitch?: number }, label = "新宿") => swap(label, () => shinjuku, () => at);
 /** Frame the storefront for a direct jump. A guided walk still ends at the door. */
 function goPlace(id: string) {
-  const p = spots.find(s => s.id === id)!, at = { ...p.at, face: p.face, pitch: 0 };
+  const p = spots.find(s => s.id === id)!, at = { ...p.at, face: p.face, pitch: id.startsWith("track-") ? -0.14 : 0 };
   if (id.startsWith("door-")) {
     // From the approach point the 8.8 m marquee projects 0.45 m towards
     // the camera. Back up only along a continuous, unobstructed path.
