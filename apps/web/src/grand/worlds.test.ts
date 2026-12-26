@@ -2,13 +2,37 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it, vi } from "vitest";
 vi.mock("three/examples/jsm/loaders/GLTFLoader.js", () => ({ GLTFLoader: class {} }));
+import { Group } from "three";
+vi.mock("./people.ts", async original => ({
+  ...await original<typeof import("./people.ts")>(),
+  People: class { group = new Group(); },
+}));
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { Frame, GUIDE_REACH } from "./nav.ts";
-import { floorsOf, matchesTenant, planFloor, storeIds } from "./store.ts";
+import { Kit } from "./kit.ts";
+import { buildFloor, floorsOf, matchesTenant, planFloor, storeIds } from "./store.ts";
 
 const O = new Frame(0, 0, 0);
 describe("store floors", () => {
   it("covers thirteen stores", () => expect(storeIds).toHaveLength(13));
+
+  it.each([
+    ["isetan-shinjuku-main", "1F"], ["keio-shinjuku", "1F"], ["keio-shinjuku", "B1"],
+    ["odakyu-shinjuku", "1F"], ["lumine-1-shinjuku", "1F"],
+  ])("faces an open aisle from the %s %s door", (id, level) => {
+    const signs = vi.spyOn(Kit.prototype, "sign").mockImplementation(() => {});
+    const { spawn: { door }, plan } = buildFloor(id, floorsOf(id).findIndex(f => f.level === level), true);
+    signs.mockRestore();
+    const { x, z, face } = door;
+    expect(Math.hypot(x - plan.exit!.x, z - plan.exit!.z)).toBeLessThan(2.4);
+    // B1 has a shorter diagonal approach between the food stalls and the shop backs.
+    const reach = level === "B1" ? 9 : 15;
+    for (let d = 0; d <= reach; d += 0.25) {
+      const px = x - d * Math.sin(face), pz = z - d * Math.cos(face);
+      expect(plan.nav.at(px, pz, 0)).toBeTruthy();
+      expect(plan.nav.clear(px, pz, 0, 0.5), `aisle at ${d} m`).toBe(true);
+    }
+  });
 
   it("keeps Odakyu 2F counters and tenants in place when the building moves in world coordinates", () => {
     const id = "odakyu-shinjuku", index = floorsOf(id).findIndex(f => f.level === "2F");
