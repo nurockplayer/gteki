@@ -2,6 +2,42 @@ import { catalogPart, placeCatalogPart } from "../../../stations/shared/catalog-
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 
 const assets = {
+  lift: {
+    high: new URL("../../../assets/library/glb/gteki_lift_portal_w1000.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_lift_portal_w1000.glb", import.meta.url),
+  },
+  rail: {
+    high: new URL("../../../assets/library/glb/gteki_street_guard_rail_3000.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_street_guard_rail_3000.glb", import.meta.url),
+  },
+  planter: {
+    high: new URL("../../../assets/library/glb/gteki_street_planter_box_1200x600_h600.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_street_planter_box_1200x600_h600.glb", import.meta.url),
+  },
+  light: {
+    high: new URL("../../../assets/library/glb/gteki_street_lamp_h5000_arm900.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_street_lamp_h5000_arm900.glb", import.meta.url),
+  },
+  column: {
+    high: new URL("../../../assets/library/glb/gteki_column_square_600.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_column_square_600.glb", import.meta.url),
+  },
+  poster: {
+    high: new URL("../../../assets/library/glb/gteki_poster_lightbox_04.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_poster_lightbox_04.glb", import.meta.url),
+  },
+  drink: {
+    high: new URL("../../../assets/library/glb/gteki_vending_machine.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_vending_machine.glb", import.meta.url),
+  },
+  fence: {
+    high: new URL("../../../assets/library/glb/gteki_fare_fence_glass_h1150.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_fare_fence_glass_h1150.glb", import.meta.url),
+  },
+  dots: {
+    high: new URL("../../../assets/library/glb/gteki_tactile_strip_dots_3m.glb", import.meta.url),
+    low: new URL("../../../assets/library/mobile/glb/gteki_tactile_strip_dots_3m.glb", import.meta.url),
+  },
   gate: {
     high: new URL("../../../assets/library/glb/gteki_gate_array_4w1.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_gate_array_4w1.glb", import.meta.url),
@@ -37,13 +73,29 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
   const placements = new Map<keyof typeof assets, InstanceType<typeof T.Matrix4>[]>();
   for (const yaw of [0, Math.PI]) {
     const frame = new T.Matrix4().makeRotationY(yaw);
-    function put(key: keyof typeof assets, x: number, y: number, z: number, angle = 0) {
+    function put(key: keyof typeof assets, x: number, y: number, z: number, angle = 0, sx = 1, sz = 1) {
       const list = placements.get(key) ?? [];
-      list.push(frame.clone().multiply(new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)));
+      list.push(frame.clone().multiply(new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)).multiply(new T.Matrix4().makeScale(sx, 1, sz)));
       placements.set(key, list);
     }
     put("stairs", -9, -4, 27, Math.PI);
     put("stairs", 0, -8, 5, Math.PI);
+    put("lift", -5.13, -4, 24, -Math.PI / 2);
+    put("drink", 2.85, -4, 19.8, -Math.PI / 2);
+    for (const x of [-25, -19, -13, 6, 12, 18, 24]) put("column", x, -4, 7);
+    for (const x of [-21, -16, 6, 12, 18, 24]) put("poster", x, -4, 15.28, Math.PI);
+    for (const x of [-14.75, -3.25]) put("light", x, 0, 45, Math.PI);
+    for (const x of [-13.25, -4.75]) {
+      put("planter", x, 0, 38.25);
+      put("planter", x, 0, 46.35);
+    }
+    for (const x of [-15.9, -2.1]) for (let i = 0; i < 3; i++)
+      put("rail", x, 0, 46.9 - 3.14 * i, 0, 1, 3.14 / 3);
+    for (let i = 0; i < 5; i++) put("rail", -15.9 + 2.76 * i, 0, 46.9, -Math.PI / 2, 1, 2.76 / 3);
+    for (const x of [-16, -7.6]) for (let i = 0; i < 2; i++) put("rail", x + 2.8 * i, 0, 37.47, -Math.PI / 2, 1, 2.8 / 3);
+    for (const [x, w] of [[-14, 1.9], [-8.32, 3.32]] as const) put("fence", x, -4, 21, 0, w / 3.6);
+    put("dots", -10.5, 0.006, 37.9, -Math.PI / 2);
+    put("dots", -1.5, -3.994, 15.95, -Math.PI / 2);
     put("gate", -10.23, -4, 21.95);
     for (let i = 0; i < 10; i++) put("doors", -28 + i * 5.6, -4, 4, -Math.PI / 2);
     for (let i = -4; i <= 4; i++) put("edge", i * 6 - 3, -3.995, 4.68, -Math.PI / 2);
@@ -53,7 +105,8 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     for (const x of [-27, -24, -21, -18, -15, -12, -9, -6, 3, 6, 9, 12, 15, 18, 21, 24])
       put("bars", x, -3.99, 8.6, -Math.PI / 2);
     for (const z of [40.5, 43.5, 46.5]) put("bars", -9, 0.005, z);
-    put("bars", 0, -7.995, 3);
+    put("bars", 0, -7.995, 4.5);
+    put("bars", 0, -7.995, 1.5, 0, 1, 0.5);
   }
   await Promise.all([...placements].map(async ([key, matrices]) => {
     placeCatalogPart(root, await catalogPart(assets[key][quality]), matrices);

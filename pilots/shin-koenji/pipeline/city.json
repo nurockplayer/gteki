@@ -2,7 +2,7 @@
   "mode": "exterior-only",
   "origin": [35.69786, 139.64851],
   "radiusM": 150,
-  "excludeHalfExtentsM": [65, 30],
+  "excludeHalfExtentsM": [32, 52],
   "credit": "国土交通省 Project PLATEAU 東京都杉並区 3D都市モデル（加工）",
   "tiles": [
     {

@@ -1,6 +1,7 @@
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
-import { Blocks, Signs, SignSheet, text, lamp, tree, rng } from "../../../stations/shared/plateau-city/parts.ts";
+import { Blocks, Signs, SignSheet, text, shopfront, tree, rng } from "../../../stations/shared/plateau-city/parts.ts";
+import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
 import { stationKit } from "../scene/kit.ts";
 import { route } from "../scene/route.ts";
 
@@ -14,10 +15,12 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const root = await stationKit(ctx);
+  const [root, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
-  const signs = new Signs(new SignSheet(T, 2048, 4), b);
+  const sheet = new SignSheet(T, ctx.quality === "low" ? 1024 : 2048, 4);
+  const signs = new Signs(sheet, b), wayfinding = new Signs(sheet, b, true);
   const box = b.box.bind(b);
   const invisible = new T.MeshBasicMaterial({ side: T.DoubleSide });
   function volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number) {
@@ -36,7 +39,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     b.at(x, y, z, yaw, () => {
       box(0, 0, 0, w + 0.07, h + 0.07, 0.1, ink, "metal");
       if (typeof document === "undefined") return;
-      signs.add([badge, ja, en, w, h].join("|"), w, h, 0, 0, 0.053, 0, 220, (g, W, H) => {
+      const faces = y > 0 || (y === -1.34 && !yellow) ? wayfinding : signs;
+      faces.add([badge, ja, en, w, h].join("|"), w, h, 0, 0, 0.053, 0, 220, (g, W, H) => {
         const fg = yellow ? "#172331" : "#ffffff";
         g.fillStyle = yellow ? "#ffda47" : "#142536"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#e83249"; g.fillRect(0, H * 0.936, W, H * 0.064);
@@ -123,7 +127,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     barrier(0, -2.25, 4.5, 2.9, 3.5, 1);
     box(0, -2.25, 4.5, 2.9, 3.5, 0.98, 0x526171);
     board(0, -2.12, 5.18, 0, 2.35, 0.56, other, "連絡通路 ↓", "Other platform");
-    board(0, -5.65, 4.86, pi, 2.4, 0.52, num, dest, en);
+    for (const x of [-0.94, 0.94]) box(x, -5.25, 4.86, 0.04, 0.4, 0.04, ink, "metal");
+    board(0, -5.58, 4.86, pi, 2.4, 0.52, num, dest, en);
+    board(0, -5.58, 4.97, 0, 2.4, 0.52, other, cross, "Other platform");
     wall(-21, -4, 15.4, 14);
     wall(15.5, -4, 15.4, 25);
     for (const x of [-24, -18, 9, 15, 21]) {
@@ -137,10 +143,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       board(x, -1.06, 4.42, 0, 3.7, 0.68, num, dest, en);
     }
     for (const x of [-25, -19, -13, 6, 12, 18, 24]) {
-      barrier(x, -2.25, 7, 0.56, 3.5, 0.56);
-      box(x, -2.25, 7, 0.56, 3.5, 0.56, 0xdedbd2);
-      box(x, -3.86, 7, 0.59, 0.28, 0.59, steel, "metal");
-      box(x, -2.6, 7, 0.58, 0.26, 0.58, red);
+      box(x, -1.09, 7, 0.6, 0.24, 0.6, 0xe3e0d6);
+      box(x, -1.18, 7, 0.615, 0.12, 0.615, red);
       box(x, -0.76, 7, 0.74, 0.52, 0.74, ink);
       board(x, -1.99, 7.35, 0, 0.47, 0.32, num, "乗場", "B1");
     }
@@ -158,9 +162,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     wall(-6.3, -4, 27, 2.6);
     for (const [x, width] of [[-13.05, 1.9], [-6.66, 3.32]] as const) {
       barrier(x, -3.3, 21, width, 1.4, 0.24);
-      box(x, -3.37, 21, width, 1.26, 0.15, 0x637682, "glass");
-      for (const y of [-3.92, -3.29, -2.72]) box(x, y, 21, width, 0.085, 0.22, steel, "metal");
-      for (const e of [-1, 1]) box(x + e * (width / 2 - 0.055), -3.35, 21, 0.11, 1.3, 0.24, ink);
     }
     function hanging(x: number, z: number, w: number, yaw: number, badge: string, title: string, sub: string, exit = false) {
       board(x, -1.34, z, yaw, w, 0.64, badge, title, sub, exit);
@@ -176,11 +177,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     board(0, -2.17, 20.8, pi, 4.2, 0.84, num, "ホーム・出口 " + num + " →", en + "  /  Exit " + num, true);
     board(-13.8, -1.73, 24, pi / 2, 2.6, 0.45, "¥", "きっぷ・チャージ", "Tickets / Recharge");
     board(-9, -1.12, 26.95, pi, 2.75, 0.51, num, "出口 " + num + " ↑", "Street", true);
-    // Closed lift portal on the unpaid side.
-    box(-5.16, -2.89, 24, 0.15, 2.22, 1.83, ink);
-    for (const e of [-1, 1]) box(-5.25, -2.96, 24 + e * 0.38, 0.05, 2.08, 0.745, steel, "metal");
-    barrier(-5.2, -2.89, 24, 0.2, 2.22, 1.83);
-    board(-5.34, -2.58, 24, -pi / 2, 1.5, 0.36, "×", "使用不可", "Lift unavailable", true);
+    board(-5.47, -1.09, 24, -pi / 2, 1.65, 0.36, "×", "使用不可", "Lift unavailable", true);
+    board(-5.16, -2.4, 21.7, -pi / 2, 0.96, 0.48, "M03", "新高円寺", "Shin-koenji");
 
     // A stair lantern with glazed clerestory, louvred roof and a deep entrance fascia.
     for (const e of [-1, 1]) {
@@ -196,32 +194,50 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     box(-9, 3.39, 32.8, 4.04, 0.32, 11.98, ink, "metal");
     box(-9, 3.57, 32.8, 4.08, 0.09, 12, red);
     board(-9, 2.91, 38.81, 0, 4.04, 0.85, "M03", "新高円寺駅　" + num, "Shin-koenji  /  丸ノ内線");
-    board(-9, 2.16, 37.43, 0, 2.79, 0.46, "!", "示意／模式図・案内不可", "Illustration only", true);
+    board(-9, 2.16, 37.43, 0, 2.79, 0.46, "!", "模式図・経路案内不可", "Illustration only", true);
     floor(-9, 0, 42.2, 14, 9.6);
     for (const e of [-1, 1]) {
       const x = -9 + e * 5.75;
       tree(b, x, 0, 39, random);
-      lamp(b, x, 0, 45);
       barrier(x, 1, 39, 0.45, 2, 0.45);
-      barrier(x, 1, 45, 0.32, 2, 0.32);
     }
-    function fence(x: number, z: number, width: number, yaw = 0) {
-      b.at(x, 0, z, yaw, () => {
-        barrier(0, 0.6, 0, width, 1.2, 0.15);
-        box(0, 0.12, 0, width, 0.24, 0.23, 0x747877, "stone");
-        for (const y of [0.5, 1.08]) box(0, y, 0, width, 0.055, 0.07, steel, "metal");
-        for (let i = 0; i <= Math.ceil(width / 1.5); i++)
-          box(-width / 2 + width * i / Math.ceil(width / 1.5), 0.55, 0, 0.06, 1.1, 0.06, ink);
-      });
+    // Generic frontage beyond the play boundary. Heights follow the broad
+    // north/south contrast in LAS 09LD1518, never an individual property.
+    for (const x of [-23, 7, 17]) {
+      const h = south && x === 7 ? 32 : south ? 14 : 10;
+      box(x, h / 2 - 0.05, 30, 9.95, h, 9, x === 7 ? 0xa9a5a0 : 0xcec9bf);
+      for (let y = 4.1; y < h - 1; y += 3.1) {
+        for (let i = -2; i <= 2; i++) {
+          box(x + i * 1.85, y + 0.6, 34.54, 1.56, 1.66, 0.12, i % 2 ? 0x546471 : 0x758591, "metal");
+          box(x + i * 1.85, y + 0.6, 34.615, 0.04, 1.66, 0.04, steel);
+        }
+        box(x, y - 0.35, 34.65, 9.95, 0.16, 0.43, 0xaaa9a6, "stone");
+        const edge = x + (x < 0 ? 5 : -5);
+        for (const z of [27.4, 30, 32.6]) box(edge, y + 0.6, z, 0.09, 1.65, 1.94, 0x596e79, "metal");
+        box(edge, y - 0.35, 30, 0.28, 0.16, 9, 0xaaa9a6, "stone");
+      }
+      if (typeof document !== "undefined") for (const dx of [-2.5, 2.5]) shopfront(b, signs, {x: x + dx, y: -0.03, z: 34.52, w: 5, yaw: 0}, Math.round(x + dx + 33 + side));
     }
-    fence(-9, 46.9, 14);
+    // Close the street slab along both sides of the open stair box.
     for (const e of [-1, 1]) {
-      fence(-9 + e * 6.9, 42.2, 9.6, pi / 2);
-      fence(-9 + e * 4.2, 37.47, 5.6);
+      box(-9 + e * 4.2, -0.13, 32.2, 5.6, 0.2, 10.4, 0xada89b);
+      box(-9 + e * 4.2, -0.023, 36.9, 5.6, 0.04, 0.32, 0xc7c4b7);
     }
+    for (const x of [-25, -19, -1, 5, 12, 19, 25]) tree(b, x, -0.04, 36.9, random);
+    for (const x of [-17.3, 0.4]) tree(b, x, -0.04, 32.7, random);
+    box(15, -0.015, 39.8, 33, 0.018, 0.12, 0xf3eee3);
+    for (let i = 0; i < 9; i++) box(0.45, -0.015, 40.4 + i * 0.8, 3.1, 0.02, 0.4, 0xe6e4da);
   });
 
-  root.add(b.build(), signs.build());
+  // Street scenery around the fenced landings. Keep the stair openings clear.
+  for (const side of [-1, 1]) {
+    box(side * 89, -0.13, 0, 142, 0.2, 320, 0x777975);
+    box(0, -0.13, side * 104, 36, 0.2, 112, 0x777975);
+    box(0, -0.13, side * 47.5, 36, 0.2, 1, 0xb3afa5);
+    for (const [x,w] of [[-17,2],[8,20]] as const) box(x * side, -0.13, side * 37, w, 0.2, 20, 0xb3afa5);
+  }
+  box(0, -0.13, 0, 36, 0.2, 54, 0x666966);
+  root.add(b.build(), signs.build(), wayfinding.build());
   root.add(new T.HemisphereLight(0xf2f6ff, 0xe0c9bc, 1.68));
   const key = new T.DirectionalLight(0xfff0d8, 1.17);
   key.position.set(8, 14, 6);
@@ -232,10 +248,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(light);
   }
   root.updateMatrixWorld(true);
+  const roles = sceneFromGlbRoles(root);
+  root.add(city.root);
   return {
-    root, ...sceneFromGlbRoles(root),
+    root, ...roles,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
-    dispose: () => disposePlacement(root),
+    dispose() { city.dispose(); disposePlacement(root); },
   };
 }
