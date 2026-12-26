@@ -31,6 +31,17 @@ describe("Tokyo Station data", () => {
     for (const f of publicFiles) expect(fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), f).not.toMatch(/gransta\.|tokyoinfo\.com|yaechika\.com|p:tokyo:|\[tier P\]/iu);
   });
 
+  it("distinguishes Marunouchi exits from ticket gates in Traditional Chinese", () => {
+    const index = createSearchIndex(bundle);
+    const ids = (query: string) => index.search(query).map(hit => hit.poi.id);
+    for (const [id, name] of Object.entries({ north: "丸之內北口", central: "丸之內中央口", south: "丸之內南口" })) {
+      const gate = `gate-marunouchi-${id}`;
+      expect(ids(name)).toEqual([`exit-marunouchi-${id}`, gate]);
+      expect(ids(`${name}改札`)).toEqual([gate]);
+      expect(ids(`${name}剪票口`)).toEqual([gate]);
+    }
+  });
+
   it("finds a shop by name and answers with its building and floor", () => {
     const store = directory.stores.find(s => s.id === "daimaru-tokyo")!, floor = store.floors.find(f => f.level === "8F")!, shop = floor.tenants[0]!;
     const hit = createSearchIndex(bundle).search(shop.ja).find(h => h.poi.id === store.poiId);

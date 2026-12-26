@@ -110,6 +110,14 @@ const pois: Poi[] = [
     .map(([id, ja, en, kana]) => poi(`shop-tyo-${id}`, "shop", ja, en, [kana], null, null, ev(["gteki-tokyo-notes"], "place name only; its shop list is not published here"))),
 ];
 
+for (const [id, direction] of Object.entries({ north: "北", central: "中央", south: "南" })) {
+  const name = `丸之內${direction}口`;
+  const exit = pois.find(p => p.id === `exit-marunouchi-${id}`)!;
+  const gate = pois.find(p => p.id === `gate-marunouchi-${id}`)!;
+  exit.aliases.push({ lang: "zh-Hant", text: name });
+  gate.aliases.push({ lang: "zh-Hant", text: `${name}改札` }, { lang: "zh-Hant", text: `${name}剪票口` });
+}
+
 const tenants: TenantFile = { schema: TENANTS_SCHEMA_VERSION, tenants: STORES.flatMap(st => rows.filter(r => r.store === st.id).map((r, i) => ({
   id: `tenant-tyo-${st.id}-${String(i + 1).padStart(3, "0")}`, poiId: `shop-tyo-${st.id}`, names: [{ lang: "ja", text: r.name }], aliases: r.latin && r.latin !== r.name ? [{ lang: "ja-Latn", text: r.latin }] : [],
   floorLabel: [{ lang: "ja", text: r.floor }], ...(r.category ? { category: [{ lang: "ja", text: r.category }] } : {}), evidence: ev([st.source], "facts-only directory listing (OD-34), UNVERIFIED, SEARCH_ONLY"),
