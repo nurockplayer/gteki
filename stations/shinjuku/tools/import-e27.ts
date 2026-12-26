@@ -1556,16 +1556,36 @@ sources.push({
   datasetDate: "2020-06-02",
   notes: "改札名称変更の事実のみ参照。JR付きの検索語はS03の事業者名に基づく。",
 });
-for (const [id, name] of [
-  ["poi:jreast-gate:9", "東改札"],
-  ["poi:jreast-gate:10", "西改札"],
-  ["poi:jreast-gate:5", "中央東改札"],
-  ["poi:jreast-gate:7", "南改札"],
-  ["poi:jreast-gate:8", "東南改札"],
+// 新南口 → 新南改札. Do not infer :4 from サザンテラス口, which is not its S03 name.
+// JR East corroboration only (OD-35), 2016-02-16 JST, p. 1 and the 2020 notice above:
+// https://www.jreast.co.jp/press/2015/tokyo/20160216_t02.pdf
+const NEW_SOUTH_SOURCE = "itmedia-nlab-shinjuku-shinminami-2016-03-08";
+sources.push({
+  id: NEW_SOUTH_SOURCE,
+  title: "新宿駅のダンジョン度が上がる？　新たな改札口「ミライナタワー改札」誕生",
+  publisher: "アイティメディア株式会社",
+  url: "https://nlab.itmedia.co.jp/cont/articles/3252664/",
+  license: null,
+  rights: "REFERENCE_ONLY",
+  usage: "facts-only",
+  decision: { url: "https://github.com/nurockplayer/gteki/blob/main/docs/research/use-tiers.md", date: "2026-12-26" },
+  attribution: "ねとらぼ (アイティメディア株式会社), 2016-03-08 JST (新南口 gate rename, facts only)",
+  modified: false,
+  retrievedAt: "2026-12-26T22:38:00+09:00",
+  datasetDate: "2016-03-08",
+  notes: "新南口から新南改札への名称変更の事実のみ。JRはS03の事業者名に基づく。OD-35, S, recheck-at-C (https://www.itmedia.co.jp/info/rule/ §2, §8).",
+});
+for (const [id, name, source] of [
+  ["poi:jreast-gate:2", "新南改札", NEW_SOUTH_SOURCE],
+  ["poi:jreast-gate:9", "東改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:10", "西改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:5", "中央東改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:7", "南改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:8", "東南改札", JR_GATE_SOURCE],
 ] as const) {
   const poi = pois.find((p) => p.id === id)!;
   poi.aliases.push({ lang: "ja", text: name }, { lang: "ja", text: `JR${name}` });
-  poi.evidence = { ...poi.evidence, sourceIds: [...poi.evidence.sourceIds, JR_GATE_SOURCE], checkedDate: "2026-12-26" };
+  poi.evidence = { ...poi.evidence, sourceIds: [...poi.evidence.sourceIds, source], checkedDate: "2026-12-26" };
 }
 
 const coverage = {

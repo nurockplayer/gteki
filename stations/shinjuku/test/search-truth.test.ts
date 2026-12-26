@@ -26,8 +26,11 @@ const byCategory = (c: string) => pois.filter((p) => p.category === c);
 /** #411: search-only line POIs cite tokyo-s03-zip and nothing else. */
 const S03_SOURCE = "tokyo-s03-zip";
 // #2512: Impress Watch, 2020-06-02 JST, https://www.watch.impress.co.jp/docs/news/1256405.html
-const jrSource = "impress-watch-shinjuku-gates-2020-06-02";
+const jrSource = (id: string) => id === "poi:jreast-gate:2"
+  ? "itmedia-nlab-shinjuku-shinminami-2016-03-08" // https://nlab.itmedia.co.jp/cont/articles/3252664/
+  : "impress-watch-shinjuku-gates-2020-06-02";
 const jrGates = new Map([
+  ["poi:jreast-gate:2", "新南改札"],
   ["poi:jreast-gate:9", "東改札"],
   ["poi:jreast-gate:10", "西改札"],
   ["poi:jreast-gate:5", "中央東改札"],
@@ -274,8 +277,8 @@ describe("POI aliases", () => {
       const allowed = new Map<string, string>();
       const gate = jrGates.get(p.id);
       if (gate) {
-        allowed.set(`ja:${gate}`, jrSource);
-        allowed.set(`ja:JR${gate}`, "S03 operator + " + jrSource);
+        allowed.set(`ja:${gate}`, jrSource(p.id));
+        allowed.set(`ja:JR${gate}`, "S03 operator + " + jrSource(p.id));
       }
       const add = (k: string, why: string) => allowed.set(k, why);
       if (p.category === "platform") for (const [k, why] of Object.entries(PLATFORM_ALIASES)) add(k, why);
@@ -566,7 +569,7 @@ describe("S03 search-only line POIs (#411)", () => {
   it("cites tokyo-s03-zip, plus only the applicable Metro or JR alias source", () => {
     for (const p of s03Pois) {
       const lineAlias = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
-      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : jrGates.has(p.id) ? [S03_SOURCE, jrSource] : [S03_SOURCE]);
+      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : jrGates.has(p.id) ? [S03_SOURCE, jrSource(p.id)] : [S03_SOURCE]);
     }
   });
 
@@ -579,7 +582,7 @@ describe("S03 search-only line POIs (#411)", () => {
     }
   });
 
-  it("limits aliases to the two Marunouchi gates and five unambiguous JR gates", () => {
+  it("limits aliases to the two Marunouchi gates and six unambiguous JR gates", () => {
     for (const p of s03Pois) {
       const metro = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
       const gate = jrGates.get(p.id);
@@ -626,10 +629,15 @@ describe("S03 search-only line POIs (#411)", () => {
     for (const q of [gate, `JR${gate}`]) {
       const hits = visitor(q);
       expect.soft(hits.find((h) => h.poi.category === "ticket_gate")?.poi.id, q).toBe(id);
+      if (id === "poi:jreast-gate:2") expect.soft(hits[0]?.poi.id, q).toBe(id);
       if (q === "JR南改札") expect.soft(hits[0]?.poi.id, q).toBe("poi:jreast-gate:7");
     }
     const oldName = text(s03Pois.find((p) => p.id === id)!, "ja")!;
     expect(visitor(oldName).map((h) => h.poi.id)).toContain(id);
+  });
+
+  it("keeps Miraina Tower separate from the New South Gate", () => {
+    expect(visitor("ミライナタワー改札")[0]?.poi.id).toBe("poi:jreast-gate:3");
   });
 
   it("keeps Metro equipment in the visitor results", () => {

@@ -12,6 +12,26 @@ const { bundle, issues } = loadShinjukuBundle();
 const search = createSearchIndex(bundle).search;
 
 describe("Department store brand search (#419)", () => {
+  it("finds Books Kinokuniya Tokyo by its Japanese name and keeps the theatre distinct", () => {
+    const opts = { lang: "ja", limit: 8 };
+    const poi = { id: "shop-sjk-takashimaya" };
+    const book = search("紀伊國屋書店", opts)[0];
+    expect(book).toMatchObject({
+      poi,
+      tenant: { id: "tenant-sjk-takashimaya-ts-s6f-001", name: "Books Kinokuniya Tokyo", floorLabel: "南館 6F" },
+      routable: false,
+    });
+    expect(bundle.tenants!.find((t) => t.id === book?.tenant?.id)?.evidence).toMatchObject({
+      sourceIds: ["takashimaya-shinjuku-floorguide-2026-10", "takashimaya-kinokuniya-2016-11"],
+      checkedDate: "2026-10-28",
+    });
+    expect(search("紀伊國屋", opts)).toMatchObject([{ poi, moreTenants: 1 }]);
+    expect(search("紀伊國屋サザンシアター", opts)[0]).toMatchObject({
+      poi,
+      tenant: { id: "tenant-sjk-takashimaya-ts-s7f-001", name: "紀伊國屋サザンシアターTAKASHIMAYA", floorLabel: "南館 7F" },
+    });
+  });
+
   it("finds a recovery shop and excludes the removed candidates", () => {
     expect(search("ゼッテリア")).toEqual(expect.arrayContaining([
       expect.objectContaining({ poi: expect.objectContaining({ id: "shop-sjk-rec-001", floorId: null }) }),
