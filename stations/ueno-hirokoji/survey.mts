@@ -330,7 +330,7 @@ const report={
       noses:noses.length,treads:treads.length,width,run,rise,
       method:i===3?'paired nosings':'stationStairs',rejection:verified.rejected.find(r=>r.flight===i)?.reason}
   }),
-  limitsENU:{boundary,endGap,endReason:'floor edge within body radius on next step',top,topStand:false,dropToStart:top[2]-line[0][2],planToStart:plan(top,line[0]),
+  limitsENU:{boundary,endGap,endReason:'next step would extend the footprint beyond the four-room subset',top,topStand:false,dropToStart:top[2]-line[0][2],planToStart:plan(top,line[0]),
     refusedAboveStart:beyondStart,refusedBeyondFloor:beyondEnd},
   joins,segments,total,roundTrip:{plan:2*total.plan,space:2*total.space},
   down:counts[0],back:counts[1],returned:enu(foot),ENU:line,
@@ -356,7 +356,7 @@ function cut(f:Face){
 const ink='#172f44',muted='#476376',teal='#00766c',rust='#bc4024',paper='#f2f5f4'
 const svg=[`<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1250" viewBox="0 0 1500 1250" lang="ja">
 <title>上野広小路 01 ｜ 都営上野御徒町 A4 側の往復計測</title>
-<desc>起点 A は街路より下の踊り場。階段を五区間下り、下部ホールの床端手前 E で同じ線を戻る。</desc>
+<desc>起点 A は街路より下の踊り場。階段を五区間下り、四室の抽出範囲の境界手前 E で同じ線を戻る。</desc>
 <rect width="1500" height="1250" fill="${paper}"/>
 <g font-family="Noto Sans CJK JP, Hiragino Sans, sans-serif" stroke-linejoin="round" stroke-linecap="round">`]
 const fmt=(v:number)=>+v.toFixed(2)
@@ -445,7 +445,7 @@ label(1260,222,'階段北側の細い併設部',16,muted)
 label(1260,250,'幅 1.01 m・対象外',16,muted)
 label(486,505,'03',22,ink,true)
 label(1342,510,'折返し',19,rust,true)
-label(1342,538,'床端の手前',16,rust)
+label(1342,538,'四室の範囲端',16,rust)
 label(1342,567,'−7.444 m',16)
 label(927,744,'下部ホール',22,ink,true)
 label(927,775,'柱を避けて東へ進む',17,muted)

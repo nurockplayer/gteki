@@ -144,7 +144,7 @@
       [-18.4860558, 22.1519168, -7.444]
     ],
     "endGap": 0.2349954,
-    "endReason": "floor edge within body radius on next step",
+    "endReason": "next step would extend the footprint beyond the four-room subset",
     "top": [-20.924614, -22.9745836, 4.3049998],
     "topStand": false,
     "dropToStart": 1.4239998,

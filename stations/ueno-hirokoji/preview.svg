@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1250" viewBox="0 0 1500 1250" lang="ja">
 <title>上野広小路 01 ｜ 都営上野御徒町 A4 側の往復計測</title>
-<desc>起点 A は街路より下の踊り場。階段を五区間下り、下部ホールの床端手前 E で同じ線を戻る。</desc>
+<desc>起点 A は街路より下の踊り場。階段を五区間下り、四室の抽出範囲の境界手前 E で同じ線を戻る。</desc>
 <rect width="1500" height="1250" fill="#f2f5f4"/>
 <g font-family="Noto Sans CJK JP, Hiragino Sans, sans-serif" stroke-linejoin="round" stroke-linecap="round">
 <rect x="35" y="128" width="405" height="690" rx="15" fill="white"/>
@@ -981,7 +981,7 @@
 <text x="1260" y="250" text-anchor="start" font-size="16" font-weight="400" fill="#476376">幅 1.01 m・対象外</text>
 <text x="486" y="505" text-anchor="start" font-size="22" font-weight="700" fill="#172f44">03</text>
 <text x="1342" y="510" text-anchor="start" font-size="19" font-weight="700" fill="#bc4024">折返し</text>
-<text x="1342" y="538" text-anchor="start" font-size="16" font-weight="400" fill="#bc4024">床端の手前</text>
+<text x="1342" y="538" text-anchor="start" font-size="16" font-weight="400" fill="#bc4024">四室の範囲端</text>
 <text x="1342" y="567" text-anchor="start" font-size="16" font-weight="400" fill="#172f44">−7.444 m</text>
 <text x="927" y="744" text-anchor="start" font-size="22" font-weight="700" fill="#172f44">下部ホール</text>
 <text x="927" y="775" text-anchor="start" font-size="17" font-weight="400" fill="#476376">柱を避けて東へ進む</text>
