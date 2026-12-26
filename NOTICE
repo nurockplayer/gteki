@@ -133,6 +133,13 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        measurements in stations/asakusa/receipt.json. Unofficial preview.
        https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
        https://creativecommons.org/licenses/by/4.0/
+       Separate from the geometry, stations/asakusa/destinations.json
+       lists public facts and sources including 東武鉄道. The preview
+       also cites Tokyo Tourist Information (Tokyo Convention & Visitors
+       Bureau) for nearby names. Checked 2026-12-26 JST. Non-commercial
+       facts only, no licence to reuse site content (OD-34/35, recheck-at-C).
+       https://www.tobu.co.jp/sitepolicy/ §8
+       https://tokyotouristinfo.com/sitepolicy
 
        Ueno survey (2026-12-26 JST), 13106 Taito FY2025 (JST):
        https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025

@@ -71,6 +71,17 @@ printf '%s\n' "$DIR/asakusa.html"
 - 照明、手すり、仕上げ、金属枠と取っ手のある両開き扉を閉じた描写は演出。実際の通行可否は現地で確認する。
   左上の「東武浅草」から操作方法と出典を開ける。
 
+### 表示の確認
+
+- B で B1 向きのまま A を選ぶ。次に 1F 向きで E を選ぶ。どちらも薄紫の面が
+  見え、A +5.1 m と A +39.3 m で「戻る」を一度押すと折り返す。B・C・D は向きを保つ。
+- 全 9 件。「正面口」は 1F の案内所だけ、「正面改札口」は東武 2F だけ。
+  「改札口」は東京メトロと東武の計 3 件。「5番線」は東武 1F 北改札口から
+  直接行けない旨のみ確認する。「正面改札口 1F」「北改札口 2F」は該当なし。
+- 案内所の周辺の目印は [Tokyo Tourist Information](https://tokyotouristinfo.com/detail/M0153)
+  掲載の名称との照合用。改札の階は [東武鉄道](https://www.tobu.co.jp/railway/guide/station/insidemap/?stationId=1102)
+  による。測線の A・E やモデル内の位置に対応付けない。
+
 ## [計測記録](receipt.json) の読み方
 
 - rooms と floors は 1F、階段、B1 の順。FloorSurface の ID 数を数える。

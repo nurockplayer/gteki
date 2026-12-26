@@ -42,11 +42,18 @@ const text = {
   shop:['位置未確認。松屋浅草 B1 のフロア案内をご確認ください。','位置未確認。請查看松屋浅草 B1 現場樓層指南。','Position unverified. Check the floor guide at Matsuya Asakusa B1.'],
   local:['位置未確認。現地の駅案内をご確認ください。','位置未確認。請查閱現場車站指引。','Position unverified. Consult station signs on site.'],
   source:['出典','來源','Source'],
-  empty:['この6件に該当なし','六筆資料中沒有符合項目','No match in these six records'],
+  empty:['該当なし','沒有符合項目','No matches'],
+  unplaced:['モデル上の位置は未確認。経路案内はありません。','模型中未定位，不提供路線引導。','Not located in the model. No directions provided.'],
+  north:['北改札口から5番線へは直接行けません。','北改札口無法直達 5 號月台。','No direct access to platform 5 from the North Gate.'],
+  entrance:['1F 正面口付近','1F 正面口附近','Near 正面口 (front entrance), 1F'],
+  nearby:['周辺の目印','附近標示','Nearby signs'],
+  frontSign:['東武 正面改札口（2F）','東武 正面改札口（2F）· 正面檢票口','東武 正面改札口（2F） · Tobu Front Gate'],
+  metroSign:['東京メトロ銀座線 浅草駅 7番出口','東京メトロ銀座線 浅草駅 7番出口 · 7 號出口','東京メトロ銀座線 浅草駅 7番出口 · Tokyo Metro Ginza Line, Asakusa Station, Exit 7'],
+  gateFloor:['改札の階','改札樓層','Gate floor'],
   help:['画面をドラッグして見回し、照準で正面に戻ります。A〜E またはスライダーで移動。⇄ で向きを変え、重なった面のボタンで俯瞰表示。','拖曳環視，按準星回正。用 A 至 E 或滑桿移動。⇄ 可反向，圖層鍵切換俯視剖面。','Drag to look. Use the crosshair to reset. Pick A–E or scrub the slider. Swap direction with ⇄ and toggle the cutaway with Layers.'],
   scope:['東武浅草駅の西扉内側から地下通路の南端手前まで。実際の通行、工事状況、改札・店舗への接続、バリアフリー経路は未確認です。','從東武淺草站西門內側到地下通道南端前。現場通行、施工、改札與店鋪接續及無障礙路線皆未確認。','From inside the west door of Tobu Asakusa to just before the south end of the underground passage. Access, works, connections, and step-free travel are unverified.'],
   art:['照明・手すり・仕上げ・扉の閉じた表現は演出です。実在を示しません。','照明、扶手、飾面和門扇關閉樣式為原創詮釋，未經現場確認。','GTEki adapted MLIT geometry for this unofficial model. Lighting, handrails, finishes and closed door treatments are illustrative.'],
-  facts:['名称・分類・階は事実のみ。各出典は目的地一覧に掲載。','僅引用名稱、分類與樓層事實，來源見目的地列表。','Names, categories and floors are facts only. Individual sources appear in Places.'],
+  facts:['東武鉄道・Tokyo Tourist Information などの公開事実のみ。各出典は目的地一覧に掲載。','僅採用東武鐵道、Tokyo Tourist Information 等公開事實。來源見目的地列表。','Public facts from Tobu Railway, Tokyo Tourist Information and others. Sources appear in Places.'],
   error:['3D を表示できません。計測図を横にスクロールしてご覧ください。','無法顯示 3D。可左右捲動檢視量測圖。','3D unavailable. Scroll across the survey drawing below.'],
 }
 // Keep the Japanese names from destinations.json first in every language.
@@ -57,6 +64,9 @@ const categories = [
   [null,'食品','Groceries'],
   [null,'咖啡','Coffee'],
   [null,'便當','Bento'],
+  ['東武','東武正面檢票口','Tobu Main Gate'],
+  ['東武','東武北檢票口','Tobu North Gate'],
+  [null,'東武觀光服務中心淺草','TOBU Tourist Information Center Asakusa'],
 ]
 const aliases = [
   'まつやすみだこうえんほうめんかいさつ すみだ公園 松屋 淺草 驗票口 matsuya sumida park ticket gate metro すみだこうえん まつやかいさつ 剪票口 檢票口 改札口 驗票閘口',
@@ -65,6 +75,9 @@ const aliases = [
   'きたのえーす kitano ace groceries food 食品 超市',
   'きゃぴたるこーひー coffee capital coffee 咖啡',
   'きようけん 弁当 べんとう 便當 bento kiyoken',
+  'しょうめんかいさつぐち 東武正面改札口 2F 正面檢票口 正面驗票閘口 Tobu Main Gate Front Gate',
+  'きたかいさつぐち 東武北改札口 1F 北檢票口 北驗票閘口 Tobu North Gate 5番線 platform 5 5號月台 5号月台',
+  '正面口 1F しょうめんぐち 東武觀光服務中心淺草 東武旅遊服務中心淺草 TOBU Tourist Information Center Asakusa help',
 ]
 let language=0
 const t = k => text[k][language]
@@ -74,15 +87,49 @@ function results() {
   const list=$('results')
   list.replaceChildren()
   destinations.facts.forEach(([name,kind,floor,url],i)=>{
-    const extra=floor ? '松屋淺草 B1 Matsuya Asakusa B1' : i<2 ? '銀座線 Ginza Line' : ''
-    if (!searchKey([name,kind,floor,aliases[i],extra].join(' ')).includes(q)) return
+    const shop=floor==='松屋浅草 B1'
+    const extra=shop ? '松屋淺草 B1 Matsuya Asakusa B1' : i<2 ? '銀座線 Ginza Line' : ''
+    // Keep nearby sign names out of the centre's search terms.
+    const terms=[name,kind,floor,aliases[i],extra].join(' ')
+    if (!searchKey(terms).includes(q) && !(floor && searchKey(name+floor).includes(q))) return
     const card=document.createElement('article')
-    const title=document.createElement('strong'), note=document.createElement('p'), source=document.createElement('a')
-    title.textContent=[name,categories[i][language] ?? kind,floor].filter(Boolean).join(' · ')
-    note.textContent=t(i<2?'metro':floor?'shop':'local')
-    source.href=url
-    source.textContent=t('source')+' · '+new URL(url).hostname
-    card.append(title,note,source)
+    const title=document.createElement('strong'), note=document.createElement('p')
+    const category=categories[i][language] ?? kind
+    const tobu=i>=6
+    title.textContent=(tobu ? [name,floor,category] : [name,category,floor]).filter(Boolean).join(' · ')
+    note.textContent=t(tobu?'unplaced':i<2?'metro':shop?'shop':'local')
+    card.append(title)
+    if (i===7 || i===8) {
+      const emphasis=document.createElement('p')
+      const bold=document.createElement('b')
+      bold.textContent=t(i===7?'north':'entrance')
+      emphasis.append(bold)
+      card.append(emphasis)
+    }
+    card.append(note)
+    function source(href,label) {
+      const link=document.createElement('a')
+      link.href=href
+      link.textContent=label
+      card.append(link)
+    }
+    source(url,t('source')+' · '+(i===8?'東武 PDF':new URL(url).hostname))
+    if (i===8) {
+      if (language) {
+        card.append(' · ')
+        source('https://www.tobu.co.jp/sightseeing/asakusa_skytree/tourism/38.html?area=2&version='+
+          (language===1?'tcn':'en'),language===1?'東武繁中':'Tobu EN')
+      }
+      card.append(' · ')
+      source('https://www.tobu.co.jp/tcn/service/tourist/?version=tcn','東武 · 正面口')
+      const signs=document.createElement('p')
+      card.append(document.createElement('br'))
+      source('https://tokyotouristinfo.com/'+['','tc/','en/'][language]+'detail/M0153',
+        'Tokyo Tourist Information · '+t('nearby'))
+      signs.append(t('frontSign'),document.createElement('br'),t('metroSign'))
+      card.append(signs)
+      source(destinations.facts[6][3],t('gateFloor')+' · 東武')
+    }
     list.append(card)
   })
   if (!list.childElementCount) list.textContent=t('empty')
@@ -306,7 +353,11 @@ function walk(data,canvas,context) {
   keys.forEach((k,i)=>{
     const button=document.createElement('button')
     button.innerHTML='<b>'+k+'</b><span></span>'
-    button.onclick=()=>jump(marks[i])
+    button.onclick=()=>{
+      if (k==='A') sign=-1
+      if (k==='E') sign=1
+      jump(marks[i])
+    }
     $('places').append(button)
   })
   let drag
