@@ -3292,6 +3292,12 @@ export class App {
     };
   }
 
+  /** The record ties a building to its nearest exit, so that pair fails as "same place" though the preview walks it. */
+  private previewBeyondNote(): string | undefined {
+    const r = this.s.route;
+    return r && !r.ok && r.reason === "start_equals_goal" && this.offeredWalk() && !this.onPreview ? this.t.previewBeyondData : undefined;
+  }
+
   private previewOriginNote(): string | undefined {
     const o = this.s.origin;
     if (this.onPreview || o?.kind !== "poi" || !o.atPreviewEntrance) return;
@@ -3407,7 +3413,7 @@ export class App {
         if (level) this.startLevelInk(l, level, l.place !== null);
       }
     }
-    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText ?? this.previewOriginNote()));
+    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText ?? this.previewBeyondNote() ?? this.previewOriginNote()));
     this.renderSheet();
   }
 
@@ -3471,7 +3477,8 @@ export class App {
       const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
         ?? (r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null);
       const tieStatus = this.stepFreeTieStatus();
-      card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? this.previewOriginNote() ?? noRouteText(t, r, this.s.destination)));
+      const offer = this.previewOffer();
+      card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? this.previewBeyondNote() ?? this.previewOriginNote() ?? noRouteText(t, r, this.s.destination)));
       if (tieStatus && tieStatus !== "stepFreeTie") card.append(el("p", "entrance-unverified", t.merchant[tieStatus]));
       // The picked brand came from an unverified directory (#419): the failed card says when it was checked.
       const asOf = tenantAsOfNote(this.s.destinationTenant, t);
@@ -3499,7 +3506,6 @@ export class App {
         }
         card.append(relax);
       }
-      const offer = this.previewOffer();
       if (offer) card.append(offer);
       sheet.append(card);
       // The shop's own recorded facts (source, checked date, precision) sit beside the no-route card (#213).

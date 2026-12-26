@@ -117,6 +117,9 @@ it.each(["ja", "en"] as const)("Shinjuku: the planner stops at Exit 1 and the Lu
   expect(added(base, app.s.route)).toEqual([]);
   expect(app.ui.toNote.textContent).toContain(lang === "ja" ? "店舗入口は未確認" : "store entrance unverified");
 
+  // The offered walk is not a walk to the same place (#2460).
+  expect(app.ui.sheet.textContent).toContain(strings(lang).previewBeyondData);
+  expect(app.ui.sheet.textContent).not.toContain(strings(lang).noRouteWhy.start_equals_goal);
   const offer = root.querySelector(".preview-walk")!;
   expect(offer.textContent).toContain(mark);
   offer.querySelector("button")!.click();
