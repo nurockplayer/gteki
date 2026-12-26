@@ -43,6 +43,20 @@ export function matchesTenant(t: Tenant, s: string) {
   return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
 }
 
+type ShopHit = { id: string; index: number; tenant: Tenant };
+
+export function searchStores(s: string) {
+  const exact: ShopHit[] = [], english: ShopHit[] = [], partial: ShopHit[] = [];
+  for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
+    for (const tenant of floor.tenants) {
+      if (!matchesTenant(tenant, s)) continue;
+      const tier = tenant.ja.toLowerCase() === s ? exact : tenant.en?.toLowerCase() === s ? english : partial;
+      tier.push({ id, index, tenant });
+    }
+  });
+  return [...exact, ...english, ...partial].slice(0, 40);
+}
+
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
 const TRADE: Record<string, string> = { cosmetics: "化粧品・雑貨", "food-hall": "食品", womens: "婦人服", mens: "紳士服", living: "リビング", kids: "ベビー・こども", restaurants: "レストラン", accessories: "服飾雑貨", sweets: "菓子", rooftop: "屋上", other: "ファッション・雑貨" };
 export const label = (f: FloorRow) => { const s = f.label.ja.split(" / ")[0]!; return /^(キッズ|ショップ・サービス|\d+F)$/.test(s) || s.length > 26 ? (s.length > 26 ? s.slice(0, 25) + "…" : TRADE[f.category] ?? "ショップ") : s; };

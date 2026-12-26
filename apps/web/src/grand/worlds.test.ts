@@ -10,7 +10,7 @@ vi.mock("./people.ts", async original => ({
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { Frame, GUIDE_REACH } from "./nav.ts";
 import { Kit } from "./kit.ts";
-import { buildFloor, floorsOf, matchesTenant, planFloor, storeIds } from "./store.ts";
+import { buildFloor, floorsOf, planFloor, searchStores, storeIds } from "./store.ts";
 
 const O = new Frame(0, 0, 0);
 describe("store floors", () => {
@@ -59,9 +59,37 @@ describe("store floors", () => {
     expect(planFloor(id, 6).booths[0]!.kind).toBe("theatre");
   });
 
+  const search = (query: string) => searchStores(query.toLowerCase()).map(({ id, index, tenant }) =>
+    [id, floorsOf(id)[index]!.level, tenant.ja]);
+
+  it.each([
+    ["va", "2F", "va"], ["ソン", "4F", "ソン"], ["Kinokuniya", "B1", "紀ノ国屋"],
+  ])("ranks %s first at Takashimaya", (query, level, name) => {
+    const hits = search(query);
+    const rank = hits.findIndex(h => h[2] === name);
+    expect(hits[0], rank < 0 ? "outside first 40" : `found at #${rank + 1}`).toEqual(["takashimaya-shinjuku", level, name]);
+  });
+
+  it("returns every displayed shop name on all its floors in directory order", () => {
+    const names = new Map<string, ReturnType<typeof searchStores>>();
+    for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
+      for (const tenant of floor.tenants) {
+        const key = tenant.ja.trim().toLowerCase();
+        if (!names.has(key)) names.set(key, []);
+        names.get(key)!.push({ id, index, tenant });
+      }
+    });
+    for (const [query, expected] of names) {
+      const hits = searchStores(query);
+      for (const [i, hit] of expected.entries()) {
+        const actual = hits[i];
+        if (actual?.tenant !== hit.tenant || actual.id !== hit.id || actual.index !== hit.index)
+          throw new Error(`${query} #${i + 1}: expected ${hit.id}/${hit.index}, got ${JSON.stringify(actual)}`);
+      }
+    }
+  });
+
   it("distinguishes Kinokuniya books, theatre and groceries in department store search", () => {
-    const search = (query: string) => storeIds.flatMap(id => floorsOf(id).flatMap(f =>
-      f.tenants.filter(t => matchesTenant(t, query.toLowerCase())).map(t => [id, f.level, t.ja])));
     const books = ["takashimaya-shinjuku-south", "6F", "Books Kinokuniya Tokyo"];
     const theatre = ["takashimaya-shinjuku-south", "7F", "紀伊國屋サザンシアターTAKASHIMAYA"];
     const grocery = ["takashimaya-shinjuku", "B1", "紀ノ国屋"];
@@ -71,7 +99,7 @@ describe("store floors", () => {
     }
     for (const name of ["紀ノ国屋", "紀ノ國屋"]) expect(search(name)).toEqual([grocery]);
     expect(search("Kinokuniya")).toEqual([
-      ["lumine-2-shinjuku", "1F", "KINOKUNIYA entrée【コンコースショップ】"], grocery, books,
+      grocery, ["lumine-2-shinjuku", "1F", "KINOKUNIYA entrée【コンコースショップ】"], books,
     ]);
     expect(search("サザンシアター")).toEqual([theatre]);
     expect(search("紀伊國屋書店 新宿本店")).toEqual([]);
