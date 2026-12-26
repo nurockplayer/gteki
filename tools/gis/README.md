@@ -933,6 +933,114 @@ The new directory under `$GTEKI_GIS_STORE/out/floor-shops/` contains private out
 Keep all three files private. They carry unverified geometry for inspection only. This step neither
 adds shops to a station nor opens routes, decides paid boundaries or publishes the plan.
 
+### Audit a reconstructed floor against an authorized plan
+
+Start from the exact private PNG and `ocr.json` used by the builder. Obtain permission to derive
+geometry. Have an annotator complete the shop outlines (including interior voids) and entrance
+endpoints with the two blind tools before looking at the reconstruction. Record the reference
+scale, acceptable errors and expected access from independent evidence.
+
+1. Open [the offline shop audit](floor-shops-audit.html). Load the OCR manifest, PNG,
+   `region-truth.json` and `entrance-truth.json` for that floor. Give the reference metres per pixel,
+   maximum absolute relative area error in percent and allowed wall, opening centre and width errors
+   in metres. There are no default acceptance limits.
+2. Select blocked or open, then click the endpoints of a short straight test. Each line tests both
+   directions. Include blocked crossings and traversable control segments. Keep the endpoints on
+   supported floor, clear of walls, and at most 2 m apart in the model. The expected result is
+   explicit. A gap in ink cannot determine it. Use only cases with the same expectation both ways.
+3. Give an edition and the source of the scale and access rules. Check the declaration, then save
+   `shop-truth.json`. A control remains a control even when it meets all limits. The editor cannot
+   verify blindness, completeness, accuracy or rights. Use control for synthetic or previously seen
+   examples. Both embedded annotations must be final before declaring a blind test.
+
+```sh
+pnpm --dir tools/gis gis floor-shops-score /private/ocr.json /private/ocr-report.json /private/space.json /private/shop-truth.json /private/shop-output
+```
+
+The fifth path is optional. The tool always rebuilds the floor in memory. If supplied, the
+`floor-shops` output directory must contain the matching `shops.json` and byte-identical `shops.glb`
+(no GLB when there are no shops). Changing either the plan or a bound input invalidates stale
+evidence. Validation errors stop the command. A successful measurement writes a private
+`score.json` and self-contained `score.html` under `$GTEKI_GIS_STORE/out/floor-shops-score/`.
+Read `verdict` to distinguish a successful measurement from meeting the limits. The report keeps
+the evidence, source hashes and restrictions. It omits the PNG. Reload the same image to inspect
+the overlay. Click a result to focus, drag to pan and use the wheel to zoom.
+
+- Match the actual shop subset one to one by pixel-mask IoU of at least 0.5. Compare the horizontal
+  area of decoded GLB triangles with the continuous annotated polygon minus holes. Keep the signed
+  difference and absolute relative error. Pairing is spatial and does not establish shop identity.
+- Compare the complete shop perimeter (including the lintel over each gap and all voids) to the
+  annotation in both directions. Sample each segment at both ends and at most one source pixel
+  apart, measuring to the nearest segment of the other perimeter. Report the sample mean, sampled
+  maximum and worst location. The maximum is a sampled estimate. Missing and extra shops stay
+  separate from the matched error statistics.
+- Associate the existing entrance candidates one to one using the 16 px endpoint test above.
+  Retain the detector's pixel errors. For acceptance, measure the projected width and centre of the
+  actual blocking spans, weighted by width. Incomplete spans fail. Store separate metres for centre
+  displacement and absolute width error. All metric comparisons align the two images at their upper
+  left, applying each scale separately. They cannot check absolute station position or elevation.
+- Decode all GLB faces into `stationGround` without removing the guards. Unsupported endpoints,
+  overlong steps and missing geometry are untestable. Count false opens per testable direction
+  expected blocked and false blocks per testable direction expected open. A zero denominator gives
+  null. This tests only the marked steps and cannot certify untested access or route safety.
+
+A missed or extra shop or entrance, any exceeded limit, or a wrong crossing yields `fail`.
+Otherwise any untestable direction, extrapolated shop, lack of matched shops or lack of either kind
+of movement evidence yields `incomplete`. Only the remaining cases receive `pass`. Results remain
+`UNVERIFIED`, `NOT_FOR_ROUTING` and private for all verdicts.
+
+### Batch shop audits and version comparison
+
+Collect the single-floor inputs in a private JSON file. Give each release a version
+(for example the builder commit) and each floor a unique identifier matching its OCR manifest.
+Use the same floor identifiers across releases. Resolve paths relative to this file or give
+absolute paths. The optional `saved` directory checks a previously built model as above.
+
+```json
+{
+  "format": "floor-shops-batch/1",
+  "version": "R1",
+  "floors": [
+    { "floorId": "mall:B1", "manifest": "B1/ocr.json", "report": "B1/ocr-report.json",
+      "space": "B1/space.json", "truth": "B1/shop-truth.json", "saved": "B1/model" },
+    { "floorId": "mall:1F", "manifest": "1F/ocr.json", "report": "1F/ocr-report.json",
+      "space": "1F/space.json", "truth": "1F/shop-truth.json" }
+  ]
+}
+```
+
+```sh
+pnpm --dir tools/gis gis floor-shops-batch /private/release-a.json
+pnpm --dir tools/gis gis floor-shops-batch /private/release-b.json
+# Supply the two output directories printed above, baseline first.
+pnpm --dir tools/gis gis floor-shops-diff /private/run-a /private/run-b
+```
+
+Each command prints a new private `output` directory. Open `index.html` from disk or read the
+JSON. A successful command means the report was written. Inspect its `verdict` and the individual
+rows to decide whether to accept the release. The batch refuses an empty or ambiguous manifest.
+Within a valid list, a failed input produces an error row and a local diagnostic while the other
+floors run. The batch verdict in `batch.json` prioritizes errors, then failures, then incomplete
+evidence. Declared blind scores and controls have separate totals. Each directional error rate
+divides the sum of errors by the sum of testable directions of that kind. No denominator gives null.
+
+Keep the whole output directory. Comparison checks the batch checksum and each numbered
+`floor-N/score.json` digest, then recreates both sets of drilldowns from the data. It needs
+neither the old executable nor the inputs. Checksums detect edits, not authorship. Use your own
+trusted archives. Reports omit the PNG, but can identify the shops and their locations.
+
+`comparison.json` joins by floor id regardless of order. Changing the plan, OCR manifest,
+truth file (including limits and probes), or evidence class makes a floor incomparable.
+The OCR readings, model settings and built model can change. Measurements follow truth ids,
+movement follows each probe and direction, and unmatched extras follow pixel geometry.
+New violations, worsening errors over the limit and lost testable directions count as regressions.
+Repairs, reductions and restored evidence stay visible even when another check regresses.
+Changes inside tolerance alone leave the result unchanged. Missing matches never earn a repair
+for the measurement that disappeared. Any regression leads the comparison verdict. Otherwise
+added, removed, incomparable or failed-to-run floors make the comparison incomplete, followed
+by improved or unchanged. Improvement alone cannot certify a floor. This compares per-floor
+audits, without testing absolute placement, vertical links or route permissions.
+
 ### Blind shop boundary evaluation
 
 Open [floor-regions-truth.html](floor-regions-truth.html) from disk with only the original PNG and its

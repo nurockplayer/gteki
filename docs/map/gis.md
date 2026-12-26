@@ -30,6 +30,10 @@ Each build also writes a private `features.json` that maps triangle spans in the
 
 `floor-shops` (`tools/gis/src/floor-shops.ts`) rebuilds shop floors, walls, closed candidate openings and collision segments from the original OCR inputs and explicit dimensions. Use a local scale or a fresh accepted floor registration. The optional offline `floor-shops-view.html` and `floor-shops-view.js` bundle loads the generated GLB and tests it with `stationGround`. No station data or routes are written.
 
+`tools/gis/floor-shops-audit.html` combines the two bound annotations, independent scale, error limits and movement probes. `floor-shops-score` in `tools/gis/src/floor-shops-score.ts` rebuilds the model and optionally checks a saved package. `floor-shops-metrics.ts` compares decoded floor area, walls, openings and actual bidirectional collision outcomes. Private reports reuse the HTML for an image overlay.
+
+`tools/gis/src/floor-shops-batch.ts` runs these audits per floor. `floor-shops-diff` checks two saved runs and uses `tools/gis/src/floor-shops-diff.ts` to compare the same annotations and directed steps. `tools/gis/floor-shops-batch.html` presents both kinds of report and links to their local single-floor evidence.
+
 `tools/gis/floor-entrances-truth.html` records blind endpoint pairs without predictions. `floor-entrances-score` (`tools/gis/src/floor-entrances-score.ts`) reruns detection and reports matched geometry, misses and extras at three tolerances. Controls stay separate. Tests in `tools/gis/test/floor-entrances-score.test.ts`.
 
 `tools/gis/floor-regions-truth.html` accepts only the original PNG, OCR manifest and optional matching draft. After annotation, `floor-regions-score` (`tools/gis/src/floor-regions-score.ts`) checks the declarations and bindings, repeats the detector and scores complete shop masks, holes excluded. The OCR assignment solver pairs by pixel IoU. Private score files keep non-blind controls separate. Tests in `tools/gis/test/floor-regions-score.test.ts`.

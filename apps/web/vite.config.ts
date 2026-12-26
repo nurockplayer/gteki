@@ -24,7 +24,18 @@ export default defineConfig({
     __TURNSTILE_SITEKEY__: JSON.stringify(process.env.VITE_TURNSTILE_SITEKEY ?? ""),
   },
   base: "./",
-  plugins: [gtekiStations(roots, { overlay }), fieldOffline(), fieldPrivate(overlay)],
+  plugins: [
+    gtekiStations(roots, { overlay }), fieldOffline(), fieldPrivate(overlay),
+    {
+      name: "gteki-approx-area-retry",
+      enforce: "pre",
+      // WebKit can cache a failed dependency too. Bundle the map's local drawing code into its retry entry.
+      resolveId(source, importer) {
+        if (!importer?.endsWith("?retry") || !["./surveyRailPlan.ts", "./surveyRoofPlan.ts", "./roofLabels.ts"].includes(source)) return;
+        return path.resolve(path.dirname(importer), source) + "?retry";
+      },
+    },
+  ],
   resolve: {
     // Station scene modules live outside this package; give them the explorer's single three.
     alias: threeAliases(fs.realpathSync(path.join(here, "node_modules/three"))),
