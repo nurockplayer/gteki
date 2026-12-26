@@ -3,7 +3,7 @@
 // #2362: a visitor who walks freely through the JR Central 2 gates is told that a ticket is needed, and is not stopped.
 import fs from "node:fs";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
-import { hooks, settleFrames, shotPath } from "../lib/gteki.ts";
+import { hooks, PROBE_SCRIPT, settleFrames, shotPath } from "../lib/gteki.ts";
 
 test.use({ trace: "off", video: "off" });
 
@@ -22,6 +22,7 @@ async function shot(page: Page, info: TestInfo, name: string) {
 test("ikebukuro: walking freely through JR Central 2 says a ticket is needed @phone", async ({ page }, info) => {
   test.setTimeout(480_000); // Desktop takes 3.1-4.8 min on the CI runners (2026-12-25 JST).
   await page.setViewportSize(info.project.name.startsWith("phone") ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  await page.addInitScript(PROBE_SCRIPT);
   await page.goto("/?station=ikebukuro&next=1&lang=en");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await expect(page.locator(".boot-card")).toBeHidden({ timeout: 90_000 });
