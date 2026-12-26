@@ -15,7 +15,7 @@ import { POSE, People, route, type Person } from "./people.ts";
 import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts";
 import { THEMES } from "./themes.ts";
 
-interface Tenant { ja: string; en?: string; category?: string }
+interface Tenant { ja: string; en?: string; category?: string; zone_text?: string }
 export interface FloorRow { level: string; order: number; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
 const sites = [...rollout.stores, ...modeledStores];
@@ -41,6 +41,62 @@ export function matchesTenant(t: Tenant, s: string) {
   }
   if (t.ja === "紀伊國屋サザンシアターTAKASHIMAYA") return s === "紀伊国屋";
   return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
+}
+
+type ShopHit = { id: string; index: number; tenant: Tenant; detail?: { text: string; action: string } };
+
+type BuildingHit = { id: string };
+
+const indexedBuildings = storeIds.map(id => ({
+  id,
+  name: THEMES[id]!.ja.toLowerCase().replaceAll("髙", "高"),
+}));
+
+const indexedTenants = storeIds.flatMap(id => floorsOf(id).flatMap((floor, index) => floor.tenants.map(tenant => ({
+  id,
+  index,
+  tenant,
+  ja: tenant.ja.toLowerCase(),
+  en: tenant.en?.toLowerCase(),
+  haystack: `${tenant.ja} ${tenant.en ?? ""}`.toLowerCase(),
+}))));
+
+export function searchStores(s: string): (ShopHit | BuildingHit)[] {
+  const buildingQuery = s.replaceAll("髙", "高");
+  const buildings: BuildingHit[] = [], containing: BuildingHit[] = [];
+  for (const b of indexedBuildings) {
+    if (b.name === buildingQuery) buildings.push({ id: b.id });
+    else if (b.name.includes(buildingQuery)) containing.push({ id: b.id });
+  }
+  const exact: ShopHit[] = [], english: ShopHit[] = [], partial: ShopHit[] = [];
+  for (const row of indexedTenants) {
+    const { id, index, tenant } = row;
+    let matched = row.haystack.includes(s);
+    if (!matched) {
+      if (tenant.ja === "Books Kinokuniya Tokyo") {
+        matched = s === "紀伊國屋" || s === "紀伊国屋" || s === "紀伊國屋書店" || s === "紀伊国屋書店";
+      } else if (tenant.ja === "紀伊國屋サザンシアターTAKASHIMAYA") {
+        matched = s === "紀伊国屋";
+      } else if (tenant.ja === "紀ノ国屋") {
+        matched = s === "紀ノ國屋";
+      }
+    }
+    if (!matched) continue;
+    const tier = row.ja === s ? exact : row.en === s ? english : partial;
+    tier.push({ id, index, tenant });
+  }
+  const hits: (ShopHit | BuildingHit)[] = [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
+  for (const hit of hits) {
+    if (!("tenant" in hit)) continue;
+    const { id, index, tenant } = hit;
+    const floor = floorsOf(id)[index]!;
+    const peers = floor.tenants.filter(t => t !== tenant && t.ja === tenant.ja);
+    if (!peers.length) continue;
+    const text = peers.some(t => t.category === tenant.category)
+      ? `${tenant.category}・${tenant.zone_text}` : tenant.category!;
+    hit.detail = { text, action: `前往 ${tenant.ja} ${THEMES[id]!.ja} ${floor.level} · ${text}` };
+  }
+  return hits;
 }
 
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
