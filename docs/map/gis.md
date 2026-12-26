@@ -54,6 +54,8 @@ Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis
 
 `station-landings` (`tools/gis/src/station-landings.ts`) compares those ends with floor triangles using the same walking limits. It reports signed height and horizontal gaps, body support and unambiguous height candidates. `tools/gis/station-landings.html` is the offline viewer. Tests in `tools/gis/test/station-landings.test.ts`. Journey replay is a separate workspace tool documented in `docs/qa/station-trip.md`.
 
+`station-elevation` (`tools/gis/src/station-elevation.ts`) binds private survey rows to those ends via `tools/gis/src/station-survey.ts`. Shared controls constrain vertical translations. A local difference can survive an unknown absolute elevation. Floor model candidates, unresolved heights and conflicts stay separate in `tools/gis/station-elevation.html`. Tests in `tools/gis/test/station-elevation.test.ts`.
+
 The finished station pages can be collected with private store listings, see [[depato-interior]].
 
 ## Main files and functions
