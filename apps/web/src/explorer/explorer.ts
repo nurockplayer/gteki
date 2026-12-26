@@ -45,7 +45,7 @@ import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPEN
 import { OverviewLook } from "./overviewLook.ts";
 import { OverviewCompass, stopOrbitGlide } from "./overviewCompass.ts";
 import { LevelSection, hideSectionFixtures, restoreSectionFixtures, sectionFixtures } from "./stationSection.ts";
-import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
+import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, overviewPoints, pointsBounds, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameBehind, identityNameCentre, identityNameCorners, identityNameSamples, identityRegionRect, intersectsRect, protectIdentityChip, withinObject, type IdentityBoard, type ScreenRect } from "./identityBoards.ts";
 import { IDENTITY_RANGE_M, LOOK_PITCH, identityFraming, type FramingRig } from "./identityFraming.ts";
@@ -643,9 +643,9 @@ export class Explorer {
   /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
   private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
-  /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
+  /** The default overview's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
-  /** The routable network's points (the bounds' source), for the overviewFrame QA hook. */
+  /** The default overview's points (the bounds' source), for the overviewFrame QA hook. */
   private routablePts: THREE.Vector3[] = [];
   /** What the overview is framed on, so a resize can refit; cleared by the user's own orbit/zoom/pan. */
   private framed: THREE.Box3 | null = null;
@@ -1912,7 +1912,7 @@ export class Explorer {
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
+    this.routablePts = overviewPoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
@@ -2379,7 +2379,7 @@ export class Explorer {
   }
 
   /**
-   * Frame a box (default: the routable slice, else the station scene without the street surfaces it
+   * Frame a box (default: the routable slice or preview paths, else the station scene without the street surfaces it
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
