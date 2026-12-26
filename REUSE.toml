@@ -153,7 +153,8 @@ SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 # is no Shinjuku GLB path to add here. The #61 surface layer is PLATEAU-derived and flattened.
 # 2026-12-17 JST survey data: the plateau-section/-envelope files hold ubld 53394576 (Ikebukuro)
 # and 53394536 (Shinjuku) geometry (2023 survey, FY2025 releases) and keep the default Ikebukuro
-# credit. survey-city.json holds Shinjuku bldg bases at real heights (survey comparison only).
+# credit. survey-city.json holds Shinjuku bldg bases at real heights.
+# Grand flattens the bases at street level. Its east-district file includes road geometry only.
 # This layer also takes the default credit. surveyCityNames.ts and
 # import-survey-city.ts stay Apache-2.0 code (their SPDX headers; names are source labels only).
 [[annotations]]
@@ -162,6 +163,8 @@ path = [
   "stations/ikebukuro/scene/*.json",
   "tools/gis/test/fixtures/plateau-catalog-meshes-13116-13104.json",
   "stations/shinjuku/data/surface.json",
+  "apps/web/src/grand/marui-men.json",
+  "apps/web/src/grand/east-district.json",
   "stations/shinjuku/data/department-stores.json",
   "stations/ikebukuro/data/plateau-section.json",
   "stations/ikebukuro/data/plateau-envelope.json",
@@ -599,6 +602,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 
+# Ueno-hirokoji measurement preview (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno-hirokoji/preview.svg", "stations/ueno-hirokoji/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno-hirokoji/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (国土交通省, 東京都交通局, 東京メトロ, 台東区, 松坂屋, みはし, 崎陽軒, なだ万); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
 # Asakusa measurement preview (2026-12-26 JST). Destination facts have no geometry.
 [[annotations]]
 path = ["stations/asakusa/preview.svg", "stations/asakusa/receipt.json"]
@@ -610,4 +626,17 @@ SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
 path = ["stations/asakusa/destinations.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, EKIMISE, 北野エース, キャピタルコーヒー, 崎陽軒); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Ueno survey (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno/preview.svg", "stations/ueno/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス, 東京都産業労働局); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"

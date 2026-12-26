@@ -1,8 +1,8 @@
 {
   "file": "apps/web/public/avatars/cat.glb",
   "issue": "#854",
-  "sha256": "7b28f739f76a154d036caa6117e0e659712f2e101a40af104aa8162671d33820",
-  "bytes": 541852,
+  "sha256": "c8badf4581e4d2a16e9fd6c89ba6f6564eca60b5d4ac071d464ab20a52f36084",
+  "bytes": 536616,
   "license_spdx": "CC-BY-4.0",
   "attribution": "This work is based on \"3d modelling my cat: Fripouille\" (https://sketchfab.com/3d-models/3d-modelling-my-cat-fripouille-0ab14bf98e754f8d90fe1bf1c84ca66c) by guillaume bolis (https://sketchfab.com/guillaume.bolis.neko) licensed under CC-BY-4.0 (http://creativecommons.org/licenses/by/4.0/)",
   "rig_source": {
@@ -16,7 +16,7 @@
     "New silver tabby by GTEki contributors: body reduced from the Astra IV sculpt, head modelled from the project's own AI-generated silver tabby concept art. No geometry or texture of the Fripouille model or of the offline Hunyuan3D reconstruction is included.",
     "Moved the 30 joints to the new proportions, rebuilt the skin weights, and added one sparse morph target that lowers the jaw for the meow.",
     "One 1024 px base-colour texture painted from the same concept art: silver tabby coat, yellow-green eyes and a navy collar with a brass buckle. The character stands 0.345 m tall, feet at 0, facing -Z.",
-    "Encoded for the 6 MB first-load limit: rounded 16-bit rotations, keys thinned to within 1.3 mm of the authored motion, one 1024 px JPEG."
+    "Encoded for the 6 MB first-load limit: rounded 16-bit rotations, keys thinned to within 1.8 mm of the authored motion, one 1024 px JPEG."
   ],
   "clip_authorship": "Authored by GTEki contributors from code (no motion capture, no third-party clips): idle, run, run_a, run_b, sit, sit_down, stand_up, start, stop, trot, trot_a, trot_b, turn_l, turn_r, walk",
   "generator": "GTEki contributors, scripted mesh, skin, texture and clips written as glTF 2.0. The shipped GLB is the game master.",

@@ -4392,7 +4392,7 @@ export class Explorer {
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
-        toneKeptMaterials(subtree);
+        toneKeptMaterials(subtree, this.qualityLevel === "low");
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);

@@ -305,6 +305,70 @@ with 1. Unreachable and skipped links do not.
 nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
 passage.
 
+### Cross-floor connection acceptance
+
+Run `station-vertical` on a GTEki directory. Optionally pass a fixed reference directory second
+and/or a private `station-build` directory. Each station input supplies `station.json`,
+`graph.json` and `pois.json`. The command uses the repository's dependency-free station
+schema sources for the same preflight as the app. It needs no root install.
+
+```sh
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/shinjuku/gteki"
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/ikebukuro/gteki" /private/reference/gteki --model /private/ikebukuro-build
+```
+
+Read `verdict` on stdout. A completed run writes `vertical.json` and a self-contained
+`index.html` beside it under the private store, even on a finding. Invalid input fails the command.
+The unit is one direct graph edge between different floor IDs. Same-floor fragments are
+listed separately. Splitting a staircase at a mezzanine gives two checks. No other elevator
+stops are inferred. Counts do not represent distinct machines.
+
+The reference must share the station, synthetic status and ENU origin. Stable edge IDs
+pair the records. A new or missing edge, a different floor, device, direction, closure,
+fare condition, step or wheelchair flag, or service window needs investigation. Reversing
+a bidirectional record is immaterial. The landing comparison uses the station contract's
+endpoint tolerances of 1 m horizontally and 0.10 m vertically. Display heights are excluded.
+A missing reference or insufficient evidence leaves a check incomplete unless it already fails.
+An unchanged version is a consistency control, never independent evidence.
+
+The directed entry and exit checks concern local graph incidence. They exclude the edge
+itself and closed edges. They do not calculate a journey through gates or opening hours.
+With `--model`, a matching station ID, horizontal origin and vertical datum are mandatory.
+The tool checks the GLB digest and embedded provenance and runs the existing walking body's
+support and clearance test at each known landing in metres, converting ENU to east, up,
+minus north. A failed probe can mean missing model coverage. Without the model there is no
+collision test. Neither endpoint support nor a report pass proves the intervening flight,
+lift car, escalator operation, right of way or real-world accessibility. Nothing is published.
+
+### Street landings and model coverage
+
+```sh
+pnpm --dir tools/gis gis station-landings "$PWD/stations/ikebukuro/gteki" /private/ikebukuro-build
+```
+
+This joins the same direct cross-floor edges to a private `station-build` model. Open the
+reported `index.html` offline or read `landings.json`. Counts in `summary.checks` include each
+end of each edge. Shared ends appear just once under `landings` with the IDs of all their
+edges. Filter by floor or finding to compare street ends with the other end of each flight.
+
+* `supported` uses the full walking body at the original foot. A missing survey height leaves
+  this check null. A failure can reflect a model gap, independent of the real entrance.
+* `deltaM` is nearest projected floor height minus foot height. `coverageGapM` measures
+  plan distance to any floor projection. `planGapM` measures plan distance to a floor face
+  within the allowed grade and height band, clipping slopes at the band's edges first.
+  A null distance means there is no comparable face or height. A zero distance alone does
+  not test the footprint or overhead clearance. No suggested distance is a correction.
+* Outside the floor bounds, internal gaps, excess slope, missing body support and interference
+  from non-floor parts have separate findings. The report includes local model face indices.
+
+For an EPSG:6668 JGD2011 graph without a vertical datum the tool accepts a model of the
+same station at exactly the same horizontal origin with zero height reference. Only x/y
+are registered. It keeps all distinct supporting heights at that point. A missing rise
+gets a separate `candidateRiseM` only where both ends resolve uniquely and agree with
+the operator's floor order. Overlapping lift stops stay ambiguous. Even a unique match
+needs source review. Nothing writes heights, moves nodes, opens passages or grants access.
+To exercise an entire routed journey, see [station-trip](../../docs/qa/station-trip.md).
+
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1
