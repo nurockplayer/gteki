@@ -25,6 +25,15 @@ const description = (p: Poi, lang: string) => p.descriptions?.find((n) => n.lang
 const byCategory = (c: string) => pois.filter((p) => p.category === c);
 /** #411: search-only line POIs cite tokyo-s03-zip and nothing else. */
 const S03_SOURCE = "tokyo-s03-zip";
+// #2512: Impress Watch, 2020-06-02 JST, https://www.watch.impress.co.jp/docs/news/1256405.html
+const jrSource = "impress-watch-shinjuku-gates-2020-06-02";
+const jrGates = new Map([
+  ["poi:jreast-gate:9", "東改札"],
+  ["poi:jreast-gate:10", "西改札"],
+  ["poi:jreast-gate:5", "中央東改札"],
+  ["poi:jreast-gate:7", "南改札"],
+  ["poi:jreast-gate:8", "東南改札"],
+]);
 const isS03 = (p: Poi) => p.evidence.sourceIds.includes(S03_SOURCE);
 /** #214: facts-only merchant listings (shops). Search-only like S03, but with their own directory sources. */
 const isShop = (p: Poi) => p.category === "shop";
@@ -263,6 +272,11 @@ describe("POI aliases", () => {
   it("traces every alias to a source field or a cited fact", () => {
     for (const p of pois) {
       const allowed = new Map<string, string>();
+      const gate = jrGates.get(p.id);
+      if (gate) {
+        allowed.set(`ja:${gate}`, jrSource);
+        allowed.set(`ja:JR${gate}`, "S03 operator + " + jrSource);
+      }
       const add = (k: string, why: string) => allowed.set(k, why);
       if (p.category === "platform") for (const [k, why] of Object.entries(PLATFORM_ALIASES)) add(k, why);
       for (const [k, why] of Object.entries(GENERIC_ALIASES[p.category] ?? {})) add(k, why);
@@ -542,10 +556,10 @@ describe("S03 search-only line POIs (#411)", () => {
     }
   });
 
-  it("cites tokyo-s03-zip, plus the printed line page on the two Marunouchi gates", () => {
+  it("cites tokyo-s03-zip, plus only the applicable Metro or JR alias source", () => {
     for (const p of s03Pois) {
       const lineAlias = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
-      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : [S03_SOURCE]);
+      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : jrGates.has(p.id) ? [S03_SOURCE, jrSource] : [S03_SOURCE]);
     }
   });
 
@@ -558,10 +572,12 @@ describe("S03 search-only line POIs (#411)", () => {
     }
   });
 
-  it("has no aliases, except the printed line code and English line name on the two Marunouchi gates", () => {
+  it("limits aliases to the two Marunouchi gates and five unambiguous JR gates", () => {
     for (const p of s03Pois) {
       const metro = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
+      const gate = jrGates.get(p.id);
       expect(p.aliases, p.id).toEqual(
+        gate ? [{ lang: "ja", text: gate }, { lang: "ja", text: `JR${gate}` }] :
         metro ? [{ lang: "en", text: "M08" }, { lang: "en", text: "Marunouchi Line" }] : [],
       );
     }
@@ -596,6 +612,25 @@ describe("S03 search-only line POIs (#411)", () => {
       expect(top, q).toBeDefined();
       expect(top!.poi.connectorNodeIds.length, `${q} → ${top!.poi.id}`).toBeGreaterThan(0);
     }
+  });
+
+  const visitor = (q: string) => index.search(q, { lang: "ja", limit: 8 });
+  it.each([...jrGates])("finds %s by both current forms and its S03 name", (id, gate) => {
+    for (const q of [gate, `JR${gate}`]) {
+      const hits = visitor(q);
+      expect.soft(hits.find((h) => h.poi.category === "ticket_gate")?.poi.id, q).toBe(id);
+      if (q === "JR南改札") expect.soft(hits[0]?.poi.id, q).toBe("poi:jreast-gate:7");
+    }
+    const oldName = text(s03Pois.find((p) => p.id === id)!, "ja")!;
+    expect(visitor(oldName).map((h) => h.poi.id)).toContain(id);
+  });
+
+  it("keeps Metro equipment in the visitor results", () => {
+    expect(visitor("東改札").map((h) => h.poi.id)).toEqual(expect.arrayContaining([
+      "poi:tokyometro-lift:1", "poi:tokyometro-lift:3", "poi:tokyometro-lift:4",
+      "poi:tokyometro-escalator:1", "poi:tokyometro-escalator:2",
+    ]));
+    expect(visitor("西改札").map((h) => h.poi.id)).toContain("poi:tokyometro-lift:2");
   });
 
   it("finds an S03 gate by its own name (read from pois.json, not written here)", () => {
