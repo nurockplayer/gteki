@@ -305,6 +305,41 @@ with 1. Unreachable and skipped links do not.
 nothing about other ways or the floor beside it. The result is `NOT_FOR_ROUTING` and grants no
 passage.
 
+### Cross-floor connection acceptance
+
+Run `station-vertical` on a GTEki directory. Optionally pass a fixed reference directory second
+and/or a private `station-build` directory. Each station input supplies `station.json`,
+`graph.json` and `pois.json`. The command uses the repository's dependency-free station
+schema sources for the same preflight as the app. It needs no root install.
+
+```sh
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/shinjuku/gteki"
+pnpm --dir tools/gis gis station-vertical "$PWD/stations/ikebukuro/gteki" /private/reference/gteki --model /private/ikebukuro-build
+```
+
+Read `verdict` on stdout. A completed run writes `vertical.json` and a self-contained
+`index.html` beside it under the private store, even on a finding. Invalid input fails the command.
+The unit is one direct graph edge between different floor IDs. Same-floor fragments are
+listed separately. Splitting a staircase at a mezzanine gives two checks. No other elevator
+stops are inferred. Counts do not represent distinct machines.
+
+The reference must share the station, synthetic status and ENU origin. Stable edge IDs
+pair the records. A new or missing edge, a different floor, device, direction, closure,
+fare condition, step or wheelchair flag, or service window needs investigation. Reversing
+a bidirectional record is immaterial. The landing comparison uses the station contract's
+endpoint tolerances of 1 m horizontally and 0.10 m vertically. Display heights are excluded.
+A missing reference or insufficient evidence leaves a check incomplete unless it already fails.
+An unchanged version is a consistency control, never independent evidence.
+
+The directed entry and exit checks concern local graph incidence. They exclude the edge
+itself and closed edges. They do not calculate a journey through gates or opening hours.
+With `--model`, a matching station ID, horizontal origin and vertical datum are mandatory.
+The tool checks the GLB digest and embedded provenance and runs the existing walking body's
+support and clearance test at each known landing in metres, converting ENU to east, up,
+minus north. A failed probe can mean missing model coverage. Without the model there is no
+collision test. Neither endpoint support nor a report pass proves the intervening flight,
+lift car, escalator operation, right of way or real-world accessibility. Nothing is published.
+
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1

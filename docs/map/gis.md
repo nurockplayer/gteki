@@ -50,6 +50,8 @@ Continuous evidence in `station-reach.ts` covers bent connections only. A side l
 
 Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis/README.md`: they have neither a `pnpm gis` command nor a package script. `tools/gis/src/station-sections.ts` measures what stops the body at each failed crossing in `reach.breaks` and writes a private page (`tools/gis/src/station-sections-html.ts`) and `sections.json` to the store. It checks the package with `readStationReport` from `tools/gis/src/station-shells.ts`. `tools/gis/src/station-impact.ts` closes reachable stair links alone, in pairs or as a group and counts the grid cells lost. With an earlier build of the same source it also compares the two. It prints JSON only and shares `loadStation` with the replay. A replay walks one build in small steps, a comparison walks nothing. Findings, cells and alternatives are inferred from the model's faces. They say nothing about access, real position or parts the source leaves out. Tests: `tools/gis/test/station-sections.test.ts`, `tools/gis/test/station-impact.test.ts`.
 
+`station-vertical` (`tools/gis/src/station-vertical.ts`) reads the validated station graph and checks directed stair, elevator and escalator connections. An optional reference graph binds comparisons to edge IDs and the same station frame. A matching station-build model enables landing checks with stationGround. Same-floor pieces stay separate. The offline `tools/gis/station-vertical.html` report grants no access. Tests in `tools/gis/test/station-vertical.test.ts`.
+
 The finished station pages can be collected with private store listings, see [[depato-interior]].
 
 ## Main files and functions
