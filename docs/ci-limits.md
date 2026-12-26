@@ -6,9 +6,9 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 
 - **At most 100 changed files per PR** (Owner rule, #6). CodeRabbit skips anything larger, so split big work into stacked PRs. Check before opening or pushing: `git diff --name-only origin/main...HEAD | wc -l`. #61 is grandfathered.
 - **Push once, when the PR is ready.** Each push to an open PR costs a CodeRabbit review event (see below). Squash local fix-ups into one push.
-- **Run `pnpm prepush` before pushing.** In a few seconds it finds a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
+- **Run `pnpm prepush` before pushing.** It checks the current worktree for a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
 - **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Since 2026-12-25 16:40 JST a PR no longer has to be up to date with `main` to merge, only free of conflicts (Owner decision).
-- **Merge with `gh pr merge N --merge --match-head-commit <sha>`**, so an unreviewed push cannot slip in.
+- **Use the project review gate for the current head.** The lead runs `lead-wait pr N`. A new push needs a new review. A direct merge bypasses the lead workflow.
 
 ## GitHub checks
 
