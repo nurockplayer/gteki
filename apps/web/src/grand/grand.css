@@ -38,6 +38,7 @@ button:focus-visible { outline: 3px solid var(--exit); outline-offset: 2px; }
 .row small { display: block; font-weight: 400; color: #4d585f; font-size: 13px; }
 .row i { font-style: normal; font-weight: 800; min-width: 34px; height: 34px; display: grid; place-items: center; color: #fff; padding: 0 5px; }
 .row button { background: var(--ink); color: #fff; min-height: 40px; padding: 0 13px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.row button.counter { max-width: 42%; white-space: normal; overflow-wrap: anywhere; }
 .row button.alt { background: #d9d8cf; color: var(--ink); }
 .row.here { background: #fff3b8; margin: 0 -18px; padding: 6px 18px; }
 .note { font-size: 13px; line-height: 1.7; color: #4d585f; }

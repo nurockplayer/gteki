@@ -217,7 +217,14 @@ async function showPanel(t: Tab = tab) {
       for (const hit of hits) {
         if (!("tenant" in hit)) { building(hit.id); continue; }
         const { id, index: i, tenant: t } = hit;
-        row(out, t.ja, `${storeName(id)} ${m.floorsOf(id)[i]!.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face); })]]);
+        const locationLabel = `${storeName(id)} ${m.floorsOf(id)[i]!.level}`;
+        const result = row(out, t.ja, locationLabel + entranceNote(id), [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face); })]]);
+        if (hit.detail) {
+          const button = result.querySelector("button")!;
+          button.classList.add("counter");
+          button.textContent = `前往 ${hit.detail}`;
+          button.setAttribute("aria-label", `${button.textContent} ${t.ja} ${locationLabel}`);
+        }
       }
       if (!hits.length) el("p", "note", "找不到這個店名。", out);
     };

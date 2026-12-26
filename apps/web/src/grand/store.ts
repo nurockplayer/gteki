@@ -15,7 +15,7 @@ import { POSE, People, route, type Person } from "./people.ts";
 import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts";
 import { THEMES } from "./themes.ts";
 
-interface Tenant { ja: string; en?: string; category?: string }
+interface Tenant { ja: string; en?: string; category?: string; zone_text?: string }
 export interface FloorRow { level: string; order: number; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
 const sites = [...rollout.stores, ...modeledStores];
@@ -43,7 +43,7 @@ export function matchesTenant(t: Tenant, s: string) {
   return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
 }
 
-type ShopHit = { id: string; index: number; tenant: Tenant };
+type ShopHit = { id: string; index: number; tenant: Tenant; detail?: string };
 
 type BuildingHit = { id: string };
 
@@ -63,7 +63,15 @@ export function searchStores(s: string): (ShopHit | BuildingHit)[] {
       tier.push({ id, index, tenant });
     }
   });
-  return [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
+  const hits: (ShopHit | BuildingHit)[] = [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
+  for (const hit of hits) {
+    if (!("tenant" in hit)) continue;
+    const { id, index, tenant } = hit;
+    const peers = floorsOf(id)[index]!.tenants.filter(t => t !== tenant && t.ja === tenant.ja);
+    if (peers.length) hit.detail = peers.some(t => t.category === tenant.category)
+      ? `${tenant.category}・${tenant.zone_text}` : tenant.category!;
+  }
+  return hits;
 }
 
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
