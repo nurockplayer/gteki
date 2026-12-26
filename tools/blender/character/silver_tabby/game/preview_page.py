@@ -1,6 +1,7 @@
 """Build the standalone motion preview page."""
 import sys,io,base64,json; from preview_poses import *; import preview_poses as pw; from scipy.spatial.transform import Rotation as Ro
-OUT=sys.argv[1]; g=np.load(S+"glb.npz"); K=np.load(S+"clips.npz"); off=g["off"]; ex=json.load(open(S+"speeds.json"))["calib"]; b64=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode(); f4=lambda a:b64(np.asarray(a).astype("<f4"))
+OUT=sys.argv[1]; g=np.load(S+"glb.npz"); K=np.load(S+"clips.npz"); off=g["off"]; ex_=json.load(open(S+"speeds.json")); ex=ex_["calib"]; ex["run"]=ex_["variants"]["run_a"]["calib_mps"]; GAME={"run":"run_a"};   # the game plays run_a for the run
+b64=lambda a:base64.b64encode(np.ascontiguousarray(a).tobytes()).decode(); f4=lambda a:b64(np.asarray(a).astype("<f4"))
 b_=io.BytesIO(); Image.open(__import__("os").environ["CAT_SRC"]+"/coat.png").convert("RGB").resize((1024,1024),Image.LANCZOS).save(b_,"WEBP",quality=88,method=6); open(OUT+"/cat-texture-1024.webp","wb").write(b_.getvalue())
 GL=[idx[x] for x in('foreleg_shoulder_L','foreleg_shoulder_R','hindleg_hip_L','hindleg_hip_R')]
 ZL=[idx[x+s_] for x in('hindleg_hip_','hindleg_upper_','hindleg_lower_') for s_ in 'LR']; G3=lambda m:np.cbrt(np.linalg.det(m[:3,:3])); uni=lambda M:np.array([np.r_[np.c_[m[:3,:3]/G3(m),m[:3,3]],m[3:4]] for m in M]); zl=lambda M:np.array([G3(M[i])/G3(M[par[i]]) for i in ZL])
@@ -17,7 +18,7 @@ for c_,a_,end_ in J:
     t_=K[c_+"|t"]; i_=t_<=end_; [parts[x].append(K[c_+"|"+x][i_]) for x in "qrsz"]; parts["t"].append(t_[i_]+T0); T0=parts["t"][-1][-1]+.0001
 for x in "tqrsz": K["cycle|"+x]=np.concatenate(parts[x])
 for i_ in range(1,len(K["cycle|q"])): K["cycle|q"][i_]*=np.where((K["cycle|q"][i_]*K["cycle|q"][i_-1]).sum(-1,keepdims=True)<0,-1,1)
-for k,n in(("idle","待機"),("cycle","坐下再起身"),("sit","坐著"),("walk","走路"),("trot","小跑"),("run","快跑"),("turn_l","轉身")): cl[k]=dict(n=n,t=f4(K[k+"|t"]),q=f4(K[k+"|q"]),r=f4(K[k+"|r"]+off),v=ex.get(k,0) if k!="turn_l" else 0,say=say[k],**({"s":f4(full(K[k+"|s"]))} if k+"|s" in K else {}),**({"z":f4(K[k+"|z"])} if k+"|z" in K else {}))
+for k,n in(("idle","待機"),("cycle","坐下再起身"),("sit","坐著"),("walk","走路"),("trot","小跑"),("run","快跑"),("turn_l","轉身")): c=GAME.get(k,k); cl[k]=dict(n=n,t=f4(K[c+"|t"]),q=f4(K[c+"|q"]),r=f4(K[c+"|r"]+off),v=ex.get(k,0) if k!="turn_l" else 0,say=say[k],**({"s":f4(full(K[c+"|s"]))} if c+"|s" in K else {}),**({"z":f4(K[c+"|z"])} if c+"|z" in K else {}))
 pv=part[None]; nh=int((part!=4).sum())*3; tri=g["i"].reshape(-1,3)[np.argsort(part==4,kind="stable")];   # two-sided whiskers last, after nh
 D=dict(p=f4(g["p"]),nn=f4(g["n"]),u=f4(g["uv"]),i=b64(tri.astype("<u2")),o=b64(g["o"].astype("u1")),w=b64(g["q"].astype("u1")),nh=nh,par=[int(x) for x in par],sh=[int(x) for x in GL],zl=[int(x) for x in ZL],order=[int(x) for x in order],ib=f4(ib[:,:3,:]),lt=f4(LOC[:,:3,3]),off=off.tolist(),poses=pz,clips=cl,tex="data:image/webp;base64,"+base64.b64encode(b_.getvalue()).decode())
 H_=open(__import__("os").path.dirname(__file__)+"/preview.html").read().replace("/*DATA*/null",json.dumps(D)); open(OUT+"/cat-motion-preview.html","w").write(H_); print("page",round(len(H_)/1e6,2),"MB, texture",len(b_.getvalue())//1000,"KB")
