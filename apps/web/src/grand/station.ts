@@ -314,8 +314,8 @@ function basement(k: Kit) {
     }, { density: 260 });
     for (let i = 0; i < 9; i++) { const u = -6.8 + i * 0.98; k.box(M.panel, i > 6 ? 0x2c9a6a : 0xd0d4d5, u, 0.98, 0.34, 0.82, 1.96, 0.34); k.sign(u, 1.36, 0.515, 0.6, 0.46, 0, `tvm-${i > 6 ? 1 : 0}`, (g, w, h) => { g.fillStyle = i > 6 ? "#0f6f49" : "#183a63"; g.fillRect(0, 0, w, h); for (let q = 0; q < 12; q++) { g.fillStyle = "#e8f1f7"; g.fillRect(50 + (q % 4) * 230, 240 + Math.floor(q / 4) * 165, 200, 130); } text(g, i > 6 ? "チャージ" : "きっぷ", 50, 120, 130, "#fff"); }, { lit: 1.4 }); }
   });
-  // Coin lockers.
-  for (let i = 0; i < 26; i++) for (let q = 0; q < 4; q++) k.box(M.paint, q === 3 ? 0x506f86 : 0xe2ddd0, -98 + i * 0.46, y + 0.3 + q * 0.5, PASS.w1 - 0.35, 0.43, 0.47, 0.5);
+  // Leave the east end of the locker bank clear of the Keio door frame.
+  for (let i = 0; i < 26; i++) for (let q = 0; q < 4; q++) k.box(M.paint, q === 3 ? 0x506f86 : 0xe2ddd0, -99.4 + i * 0.46, y + 0.3 + q * 0.5, PASS.w1 - 0.35, 0.43, 0.47, 0.5);
   for (let i = 0; i < 4; i++) vending(k, -84 + 8 + i * 1.1, y, PASS.w1 - 0.5, Math.PI, i);
   // Overhead guidance along the passage.
   const guide = (u: number) => hang(k, u, y + 2.86, -48, 9.5, 0.62, Math.PI / 2, "pass-e", jr([{ ja: "東口", en: "East Exit · Isetan · Kabukichō", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "→" }]), c, { key: "pass-w", draw: jr([{ ja: "西口", en: "West Exit · Keio · Odakyu", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "←" }]) });
