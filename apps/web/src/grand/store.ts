@@ -47,22 +47,44 @@ type ShopHit = { id: string; index: number; tenant: Tenant; detail?: { text: str
 
 type BuildingHit = { id: string };
 
+const indexedBuildings = storeIds.map(id => ({
+  id,
+  name: THEMES[id]!.ja.toLowerCase().replaceAll("髙", "高"),
+}));
+
+const indexedTenants = storeIds.flatMap(id => floorsOf(id).flatMap((floor, index) => floor.tenants.map(tenant => ({
+  id,
+  index,
+  tenant,
+  ja: tenant.ja.toLowerCase(),
+  en: tenant.en?.toLowerCase(),
+  haystack: `${tenant.ja} ${tenant.en ?? ""}`.toLowerCase(),
+}))));
+
 export function searchStores(s: string): (ShopHit | BuildingHit)[] {
   const buildingQuery = s.replaceAll("髙", "高");
   const buildings: BuildingHit[] = [], containing: BuildingHit[] = [];
-  for (const id of storeIds) {
-    const name = THEMES[id]!.ja.toLowerCase().replaceAll("髙", "高");
-    if (name === buildingQuery) buildings.push({ id });
-    else if (name.includes(buildingQuery)) containing.push({ id });
+  for (const b of indexedBuildings) {
+    if (b.name === buildingQuery) buildings.push({ id: b.id });
+    else if (b.name.includes(buildingQuery)) containing.push({ id: b.id });
   }
   const exact: ShopHit[] = [], english: ShopHit[] = [], partial: ShopHit[] = [];
-  for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
-    for (const tenant of floor.tenants) {
-      if (!matchesTenant(tenant, s)) continue;
-      const tier = tenant.ja.toLowerCase() === s ? exact : tenant.en?.toLowerCase() === s ? english : partial;
-      tier.push({ id, index, tenant });
+  for (const row of indexedTenants) {
+    const { id, index, tenant } = row;
+    let matched = row.haystack.includes(s);
+    if (!matched) {
+      if (tenant.ja === "Books Kinokuniya Tokyo") {
+        matched = s === "紀伊國屋" || s === "紀伊国屋" || s === "紀伊國屋書店" || s === "紀伊国屋書店";
+      } else if (tenant.ja === "紀伊國屋サザンシアターTAKASHIMAYA") {
+        matched = s === "紀伊国屋";
+      } else if (tenant.ja === "紀ノ国屋") {
+        matched = s === "紀ノ國屋";
+      }
     }
-  });
+    if (!matched) continue;
+    const tier = row.ja === s ? exact : row.en === s ? english : partial;
+    tier.push({ id, index, tenant });
+  }
   const hits: (ShopHit | BuildingHit)[] = [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
   for (const hit of hits) {
     if (!("tenant" in hit)) continue;
