@@ -3847,6 +3847,9 @@ export class Explorer {
       ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
     const entries = store?.width
       ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
+    // The tighter station framing can put an exit behind the ride button below the map.
+    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
+    if (ride?.width) entries.push(ride);
     const entryBounds = entries.map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
