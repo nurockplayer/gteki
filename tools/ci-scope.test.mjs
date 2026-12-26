@@ -90,10 +90,20 @@ describe("which browser jobs run", () => {
     expect(pr(files, { base: "claude/feature" })).toEqual(EVERYTHING);
   });
 
-  it.each(["apps/web/src/ui/grandReturn.ts", "apps/web/src/ui/app.ts"])("adds grand to the usual jobs for %s", (file) => {
-    expect(pr([file])).toEqual(EVERYTHING);
-    expect(pr([file], { draft: true })).toEqual({ ...GOLDEN_ONLY, grand: true });
-    expect(pr([file], { draft: true, fork: true })).toEqual(EVERYTHING);
+  it.each([
+    "apps/web/src/ui/grandReturn.ts",
+    "apps/web/src/ui/app.ts",
+    "apps/web/src/styles.css",
+    "stations/shinjuku/data/department-stores.json",
+    "stations/shinjuku/data/depato-floors.json",
+    "stations/shinjuku/data/depato-rollout.json",
+    "stations/shinjuku/data/surface.json",
+    "stations/shinjuku/data/survey-city.json",
+  ])("adds grand to the usual jobs for %s", (file) => {
+    const ikebukuro = !file.startsWith("stations/shinjuku/");
+    expect(pr([file])).toEqual({ ...EVERYTHING, ikebukuro });
+    expect(pr([file], { draft: true })).toEqual({ ...GOLDEN_ONLY, ikebukuro, grand: true });
+    expect(pr([file], { draft: true, fork: true })).toEqual({ ...EVERYTHING, ikebukuro });
     expect(pr([["docs/old.ts", file]])).toEqual(EVERYTHING);
   });
 

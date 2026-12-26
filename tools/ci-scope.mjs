@@ -22,7 +22,16 @@ const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/f
 // The grand Shinjuku page. No other page imports it, so its own spec is all it needs; ci-scope.test.mjs holds that true.
 export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "tests/e2e/specs/44-grand.spec.ts"];
 const isGrand = (file) => GRAND.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
-const GRAND_SHARED = ["apps/web/src/ui/grandReturn.ts", "apps/web/src/ui/app.ts"];
+const GRAND_SHARED = [
+  "apps/web/src/ui/grandReturn.ts",
+  "apps/web/src/ui/app.ts",
+  "apps/web/src/styles.css",
+  "stations/shinjuku/data/department-stores.json",
+  "stations/shinjuku/data/depato-floors.json",
+  "stations/shinjuku/data/depato-rollout.json",
+  "stations/shinjuku/data/surface.json",
+  "stations/shinjuku/data/survey-city.json",
+];
 
 // The Store floors spec and the store directory code it drives (#2383).
 const STORE_ATLAS = ["tests/e2e/specs/35-store-atlas.spec.ts", "apps/web/src/explorer/storeAtlas", "apps/web/src/ui/storeAtlasPanel"];
