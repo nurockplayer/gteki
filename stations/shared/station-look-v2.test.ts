@@ -40,7 +40,9 @@ it("preserves Shinjuku's fixture fill and wall contact fields", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column; the wall contact field moves (previous hash a6dfe53a…).
     // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): 115 joint-field bytes change
     // inside that shaft, the troffer field is unchanged (previous hash 703da551…).
-    expect(hash.digest("hex")).toBe("19b1a21c1684d1780bf9e1a1dd43c09ec8ce61d96fa78950e55af287bfbafdb9");
+    // 2026-12-26 JST: one lintel height per landing opening (#2378): 50 joint-field bytes change, all within 0.71 m of a changed B1 wall (36 at exit 2, 14 at the
+    // -3.20 and -5.32 m landings); the troffer field is unchanged (previous hash 19b1a21c…).
+    expect(hash.digest("hex")).toBe("21901a0aac4ee3f779e2de3e6283628776f6ca51903c6482227945574968ecb4");
   } finally {
     station.dispose();
   }
