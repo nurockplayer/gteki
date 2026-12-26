@@ -135,10 +135,7 @@ const CEILING = `
 
 const CANOPY = "float glassy=0.; float r=ln(dot(vWorldP.xz,vec2(.292,-.956))*2.2,.12); diffuseColor.rgb=mix(vec3(.60,.63,.63),vec3(.44,.47,.48),r)*(.9+.15*n1(vWorldP.xz*.2));";
 
-export async function loadCity(ctx: SceneContext, options: CityOptions) {
-  const T = ctx.THREE;
-  const [city, under, dist] = await Promise.all([ctx.loadGlb("assets/city.glb"), ctx.loadGlb("assets/under.glb"), ctx.loadTexture("assets/ground.png", { colorSpace: "linear" })]);
-  dist.wrapS = dist.wrapT = T.ClampToEdgeWrapping;
+function cityMaterials(T: typeof THREE, options: Pick<CityOptions, "cuts" | "plazas">, dist?: THREE.Texture) {
   const cuts = options.cuts ?? [], plazas = options.plazas ?? [];
   const uniforms = {
     uPassageBase: { value: 0 },
@@ -173,6 +170,48 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
   };
   const mats: Record<string, THREE.Material> = {
     walls: material("facade", FACADE, { data: true, double: true, cut: true }), roofs: material("roof", FACADE, { data: true, double: true, cut: true }),
+  };
+  return { mats, material, uniforms, cuts };
+}
+
+function assemble(T: typeof THREE, scenes: THREE.Group[], mats: Record<string, THREE.Material>, required: string[], dist?: THREE.Texture) {
+  const root = new T.Group(); root.name = "plateau-city";
+  const meshes: Record<string, THREE.Mesh> = {};
+  for (const scene of scenes) {
+    root.add(scene);
+    scene.traverse(o => {
+      if (!(o as THREE.Mesh).isMesh) return;
+      const mesh = o as THREE.Mesh, name = mesh.name || mesh.parent?.name || "";
+      const m = mats[name]; if (!m) return;
+      (mesh.material as THREE.Material).dispose(); mesh.material = m; meshes[name] = mesh;
+    });
+  }
+  const missing = required.filter(k => !meshes[k]);
+  if (missing.length) throw new Error(`city assets lack ${missing.join(", ")}`);
+  return {
+    root, meshes,
+    dispose() {
+      root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      for (const m of Object.values(mats)) m.dispose();
+      dist?.dispose(); root.removeFromParent();
+    },
+  };
+}
+
+/** Visual-only LOD1 shells, with no terrain, collision or underground assets. */
+export async function loadCityBackdrop(ctx: SceneContext): Promise<{ root: THREE.Group; dispose(): void }> {
+  const city = await ctx.loadGlb("assets/city.glb");
+  const { mats } = cityMaterials(ctx.THREE, {});
+  const { root, dispose } = assemble(ctx.THREE, [city.scene], mats, ["walls", "roofs"]);
+  return { root, dispose };
+}
+
+export async function loadCity(ctx: SceneContext, options: CityOptions) {
+  const T = ctx.THREE;
+  const [city, under, dist] = await Promise.all([ctx.loadGlb("assets/city.glb"), ctx.loadGlb("assets/under.glb"), ctx.loadTexture("assets/ground.png", { colorSpace: "linear" })]);
+  dist.wrapS = dist.wrapT = T.ClampToEdgeWrapping;
+  const { mats, material, uniforms, cuts } = cityMaterials(T, options, dist);
+  Object.assign(mats, {
     brick_walls: material("brick", BRICK, { data: true, double: true, cut: true }), brick_roofs: material("slate", BRICK, { data: true, double: true, cut: true }),
     canopies: material("canopy", CANOPY, { double: true, roughness: 0.6 }), ground: material("ground", GROUND, { roughness: 0.95, double: true }),
     b1_floor: material("b1-floor", FLOOR, { double: true, roughness: 0.5, emissive: 0.32 }), b1_wall: material("b1-wall", WALL, { double: true, roughness: 0.6, emissive: 0.34 }),
@@ -180,20 +219,9 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
     b1_door: material("b1-door", SHUTTER, { double: true, roughness: 0.4, emissive: 0.32 }),
     b1_window: new T.MeshStandardMaterial({ color: 0x9fc0c8, roughness: 0.1, transparent: true, opacity: 0.45, side: T.DoubleSide, flatShading: true }),
     b1_fitment: material("b1-fitment", COLUMN, { double: true, roughness: 0.5, emissive: 0.3 }),
-  };
-  const root = new T.Group(); root.name = "plateau-city";
-  const meshes: Record<string, THREE.Mesh> = {};
-  for (const gltf of [city, under]) {
-    root.add(gltf.scene);
-    gltf.scene.traverse(o => {
-      if (!(o as THREE.Mesh).isMesh) return;
-      const mesh = o as THREE.Mesh, name = mesh.name || mesh.parent?.name || "";
-      const m = mats[name]; if (!m) return;
-      (mesh.material as THREE.Material).dispose(); mesh.material = m; meshes[name] = mesh;
-    });
-  }
-  const missing = ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"].filter(k => !meshes[k]);
-  if (missing.length) throw new Error(`city assets lack ${missing.join(", ")}`);
+  });
+  const result = assemble(T, [city.scene, under.scene], mats, ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"], dist);
+  const { meshes, root } = result;
   // The walls are what the walker collides with, so their openings are real holes.
   if (cuts.length) for (const wall of [meshes.walls, meshes.brick_walls]) {
     if (wall) cutOpenings(T, wall.geometry, cuts);
@@ -203,14 +231,7 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
   uniforms.uPassageBase.value = meshes.b1_floor!.geometry.boundingBox!.min.y;
   const earth = new T.Mesh(new T.CircleGeometry(options.radiusM * 1.3, 48), new T.MeshBasicMaterial({ color: 0x23211f })); earth.name = "earth"; earth.rotation.x = -Math.PI / 2;
   earth.position.y = meshes.b1_floor!.geometry.boundingBox!.min.y - 1.2; mats.earth = earth.material as THREE.Material; root.add(earth);
-  return {
-    root, meshes,
-    dispose() {
-      root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-      for (const m of Object.values(mats)) m.dispose();
-      dist.dispose(); root.removeFromParent();
-    },
-  };
+  return result;
 }
 
 /** A station's own axis: local x runs across the tracks, local −z along them. */
