@@ -119,9 +119,9 @@ export function auditVertical(bundle: StationBundle, baseline?: StationBundle, g
       else if (!riseM || (from.operatorId===to.operatorId && from.ordinal!==null && to.ordinal!==null
         && (to.ordinal-from.ordinal)*riseM<0)) failures.push('rise');
       if (mode!=='elevator' && !current.spanM) {
-        // A returning flight can have aligned landings and still travel in plan.
+        // Navigation snaps both endpoints to the landings. Only interior points can add a turn.
         const line=bundle.edges.find(e=>e.id===id)!.geometry;
-        if (!line?.some(p=>xy(p,line[0])>0)) failures.push('span');
+        if (!line?.slice(1,-1).some(p=>xy(p,from)>0)) failures.push('span');
       }
       if (current.endpointM>tolerance.horizontalM) failures.push('endpointXY');
       if (from.supported===false || to.supported===false) failures.push('support');

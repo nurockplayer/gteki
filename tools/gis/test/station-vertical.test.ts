@@ -121,4 +121,14 @@ describe('reference, service-day and winding flight comparisons',()=>{
     b.edges[0].geometry=[a,end];
     expect(auditVertical(b,b).rows.find(r=>r.id==='S')?.failures).toEqual(['span']);
   });
+
+  it('does not count a sub-tolerance endpoint offset as travel after snapping to the landings',()=>{
+    const before=sample();
+    const a=before.nodes[0].position, end=before.nodes[1].position;
+    end.x=a.x;
+    before.edges[0].geometry=[a,{x:a.x+3,y:a.y,z:1},end];
+    const now=structuredClone(before);
+    now.edges[0].geometry=[a,{...end,x:end.x+0.1}];
+    expect(auditVertical(now,before).rows.find(r=>r.id==='S')?.failures).toEqual(['span']);
+  });
 });
