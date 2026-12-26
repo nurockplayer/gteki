@@ -37,6 +37,7 @@ jobs:
       golden: ${{ steps.scope.outputs.golden }}
       ikebukuro: ${{ steps.scope.outputs.ikebukuro }}
       shinjuku: ${{ steps.scope.outputs.shinjuku }}
+      grand: ${{ steps.scope.outputs.grand }}
       storeAtlas: ${{ steps.scope.outputs.storeAtlas }}
       unreadable: ${{ steps.scope.outputs.unreadable }}
     steps:
@@ -479,10 +480,48 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The grand Shinjuku page: visit both shops and return from both Explorer stations.
+  grand:
+    needs: changes
+    if: needs.changes.outputs.grand == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.24.0'
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            tests/e2e/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - name: Install Playwright harness
+        working-directory: tests/e2e
+        run: |
+          pnpm install --ignore-workspace --frozen-lockfile
+          pnpm exec playwright install --with-deps chromium
+      - name: Run the grand page spec
+        timeout-minutes: 12
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+        run: pnpm exec playwright test specs/44-grand.spec.ts --project=desktop-chromium --workers=1 --trace=off
+      - name: Upload failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: grand-results
+          path: tests/e2e/artifacts/test-results
+          retention-days: 7
+          if-no-files-found: ignore
+
   # Says on every PR whether the full set this commit needs has passed: the commit status `e2e-full`. A status can be
   # replaced, so a draft's "pending" turns green later. A fork's token cannot write one; there this job is `e2e-full`.
   report:
-    needs: [changes, e2e-smoke, golden-cameras, journey, e2e-smoke-webkit]
+    needs: [changes, e2e-smoke, golden-cameras, journey, e2e-smoke-webkit, grand]
     # Not after the whole run is cancelled: the status then stays pending, and a re-run need not wait for this job to
     # get a runner. A fork's job must still fail there, because a skipped one would count as passed.
     if: github.event_name == 'pull_request' && (!cancelled() || github.event.pull_request.head.repo.full_name != github.repository)

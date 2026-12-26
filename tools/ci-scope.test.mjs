@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
+import { DRAFT, GRAND, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
 
-const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true };
-const NOTHING = { full: false, golden: false, ikebukuro: false, shinjuku: false };
-const GOLDEN_ONLY = { full: false, golden: true, ikebukuro: true, shinjuku: true };
+const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true, grand: true };
+/** The full set on a PR to main that leaves the grand page alone. */
+const FULL = { ...EVERYTHING, grand: false };
+const NOTHING = { full: false, golden: false, ikebukuro: false, shinjuku: false, grand: false };
+const GOLDEN_ONLY = { ...FULL, full: false };
 
 /** A ready PR to main from this repository; `files` are names or [new name, old name] for a rename. */
 function pr(files, more = {}) {
@@ -23,16 +27,16 @@ describe("which browser jobs run", () => {
   it("runs only the golden cameras on a draft, and everything once it carries full-ci", () => {
     expect(pr([APP], { draft: true })).toEqual(GOLDEN_ONLY);
     expect(pr([APP], { draft: true, labels: ["bug"] })).toEqual(GOLDEN_ONLY);
-    expect(pr([APP], { draft: true, labels: ["bug", "full-ci"] })).toEqual(EVERYTHING);
+    expect(pr([APP], { draft: true, labels: ["bug", "full-ci"] })).toEqual(FULL);
   });
 
   it("runs everything on a fork's draft, whose token could not start the full set later", () => {
-    expect(pr([APP], { draft: true, fork: true })).toEqual(EVERYTHING);
+    expect(pr([APP], { draft: true, fork: true })).toEqual(FULL);
   });
 
   it("runs everything on a ready PR with app code or a workflow change", () => {
-    expect(pr([APP])).toEqual(EVERYTHING);
-    expect(pr([".github/workflows/reuse.yml"])).toEqual(EVERYTHING);
+    expect(pr([APP])).toEqual(FULL);
+    expect(pr([".github/workflows/reuse.yml"])).toEqual(FULL);
   });
 
   it.each([
@@ -45,8 +49,8 @@ describe("which browser jobs run", () => {
   });
 
   it("keeps the one-station rules", () => {
-    expect(pr(["stations/ikebukuro/gteki/graph.json"])).toEqual({ ...EVERYTHING, shinjuku: false });
-    expect(pr(["stations/shinjuku/scene/layout.ts"])).toEqual({ ...EVERYTHING, ikebukuro: false });
+    expect(pr(["stations/ikebukuro/gteki/graph.json"])).toEqual({ ...FULL, shinjuku: false });
+    expect(pr(["stations/shinjuku/scene/layout.ts"])).toEqual({ ...FULL, ikebukuro: false });
   });
 
   it("skips nothing for its files on a PR to another branch, whose green would outlive a retarget to main", () => {
@@ -59,11 +63,11 @@ describe("which browser jobs run", () => {
   });
 
   it("runs everything for the shape of #1670, because the site build reads REUSE.toml", () => {
-    expect(pr([".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt", "REUSE.toml"])).toEqual(EVERYTHING);
+    expect(pr([".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt", "REUSE.toml"])).toEqual(FULL);
   });
 
   it("runs everything when one file is off the list", () => {
-    expect(pr(["docs/ci-limits.md", APP])).toEqual(EVERYTHING);
+    expect(pr(["docs/ci-limits.md", APP])).toEqual(FULL);
   });
 
   it.each([
@@ -72,11 +76,54 @@ describe("which browser jobs run", () => {
     "docs/research/field/shinjuku-route.md",
     "docs/assets/img/hero.jpg",
   ])("runs everything for %s, which the site or the browser suite reads", (file) => {
-    expect(pr([file])).toEqual(EVERYTHING);
+    expect(pr([file])).toEqual(FULL);
+  });
+
+  it("runs only the grand page's spec when a PR touches nothing else, draft or ready", () => {
+    const files = ["apps/web/src/grand/city.ts", "docs/map/web-grand.md"];
+    expect(pr(files)).toEqual({ ...NOTHING, grand: true });
+    expect(pr(files, { draft: true })).toEqual({ ...NOTHING, grand: true });
+    expect(pr(["apps/web/src/grand/plan.test.ts"])).toEqual(NOTHING);
+    expect(pr([...files, APP])).toEqual(EVERYTHING);
+    expect(pr([...files, APP], { draft: true })).toEqual({ ...GOLDEN_ONLY, grand: true });
+    expect(pr([["apps/web/src/grand/main.ts", APP]])).toEqual(EVERYTHING);
+    expect(pr(files, { base: "claude/feature" })).toEqual(EVERYTHING);
+  });
+
+  it.each([
+    "apps/web/src/ui/grandReturn.ts",
+    "apps/web/src/ui/app.ts",
+    "apps/web/src/styles.css",
+    "stations/shinjuku/data/department-stores.json",
+    "stations/shinjuku/data/depato-floors.json",
+    "stations/shinjuku/data/depato-rollout.json",
+    "stations/shinjuku/data/surface.json",
+    "stations/shinjuku/data/survey-city.json",
+  ])("adds grand to the usual jobs for %s", (file) => {
+    const ikebukuro = !file.startsWith("stations/shinjuku/");
+    expect(pr([file])).toEqual({ ...EVERYTHING, ikebukuro });
+    expect(pr([file], { draft: true })).toEqual({ ...GOLDEN_ONLY, ikebukuro, grand: true });
+    expect(pr([file], { draft: true, fork: true })).toEqual({ ...EVERYTHING, ikebukuro });
+    expect(pr([["docs/old.ts", file]])).toEqual(EVERYTHING);
+  });
+
+  it("only treats the exact grand entry and spec as grand-only files", () => {
+    for (const file of ["apps/web/grand.html", "tests/e2e/specs/44-grand.spec.ts"]) {
+      expect(pr([file])).toEqual({ ...NOTHING, grand: true });
+      expect(pr([file + ".bak"])).toEqual(FULL);
+    }
+  });
+
+  it("may do so because no other page imports the grand page", () => {
+    const src = path.resolve(import.meta.dirname, "../apps/web/src"), own = path.join(src, "grand") + path.sep;
+    const files = fs.readdirSync(src, { recursive: true }).map((file) => path.join(src, file)).filter((file) => /\.(ts|css)$/.test(file) && !file.startsWith(own));
+    expect(files.length).toBeGreaterThan(100);
+    expect(files.filter((file) => /["'(][^"'()\n]*\/grand\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
+    for (const file of GRAND) expect(fs.existsSync(path.resolve(import.meta.dirname, "..", file)), file).toBe(true);
   });
 
   it("counts both names of a rename", () => {
-    expect(pr([["docs/main.ts", APP]])).toEqual(EVERYTHING);
+    expect(pr([["docs/main.ts", APP]])).toEqual(FULL);
   });
 
   it("runs everything when the file list is empty, cut short or unreadable", () => {
@@ -106,7 +153,14 @@ describe("whether a PR runs the Store floors spec (#2383)", () => {
 });
 
 describe("what e2e-full reports", () => {
-  const passed = { changes: "success", "e2e-smoke": "success", "golden-cameras": "success", journey: "success", "e2e-smoke-webkit": "success" };
+  const passed = { changes: "success", "e2e-smoke": "success", "golden-cameras": "success", journey: "success", "e2e-smoke-webkit": "success", grand: "success" };
+
+  it("needs the grand page's spec whenever it was chosen", () => {
+    const only = { ...NOTHING, grand: true }, skipped = { changes: "success", "e2e-smoke": "skipped", "golden-cameras": "skipped", journey: "skipped", "e2e-smoke-webkit": "skipped" };
+    expect(verdict(only, { ...skipped, grand: "success" }).state).toBe("success");
+    expect(verdict(only, { ...skipped, grand: "failure" }).state).toBe("failure");
+    expect(verdict(EVERYTHING, { ...passed, grand: "failure" }).state).toBe("failure");
+  });
   const skipped = { changes: "success", "e2e-smoke": "skipped", "golden-cameras": "skipped", journey: "skipped", "e2e-smoke-webkit": "skipped" };
 
   it("is green when the full set passed or was validly skipped", () => {

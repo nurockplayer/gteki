@@ -97,12 +97,12 @@ describe("pinned sign font", () => {
     const script = gtekiStations([]).transformIndexHtml.handler('document.documentElement.dataset.coldOpen = "1";', {
       filename: "index.html", bundle,
     });
-    const run = new Function("params", "document", "matchMedia", "screen", script);
+    const run = new Function("params", "document", "matchMedia", "screen", "coldStation", script);
     for (const [query, file] of [["", fontFile], ["next=1", previewFontFile]]) {
       const preloads = [];
       run(new URLSearchParams(query), {
         documentElement: { dataset: {} }, createElement: () => ({}), head: { append: (link) => preloads.push(link) },
-      }, () => ({ matches: false }), { width: 1600, height: 900 });
+      }, () => ({ matches: false }), { width: 1600, height: 900 }, "shinjuku");
       expect(preloads.map((link) => link.href)).toEqual([`./assets/${path.basename(file)}`]);
     }
   });

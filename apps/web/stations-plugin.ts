@@ -536,6 +536,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
         // Insert before the stylesheet: a later classic script would wait for CSS and cost another RTT.
         return _html.replace('document.documentElement.dataset.coldOpen = "1";', `
 document.documentElement.dataset.coldOpen = "1";
+if (coldStation === "shinjuku") {
   const low = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
   const preview = params.get("next") === "1";
   const v2 = !preview && params.get("look") !== "legacy";
@@ -554,6 +555,7 @@ document.documentElement.dataset.coldOpen = "1";
     link.rel = "preload"; link.as = asset.as; link.href = "./" + asset.href; link.crossOrigin = "anonymous";
     document.head.append(link);
   }
+}
 `);
       },
     },
