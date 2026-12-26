@@ -4,9 +4,10 @@ import * as THREE from "three";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import type { City } from "./city.ts";
 import { clock, dispose } from "./kit.ts";
-import { Frame, GUIDE_REACH, Nav, type Floor, type P2, type Spot } from "./nav.ts";
-import { EXITS, ISLANDS, LINES, S, TRACKS, Y, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
-import { POSE, People, route, view, type Person } from "./people.ts";
+import { Frame, GUIDE_REACH, Nav, type Floor, type Spot } from "./nav.ts";
+import { ISLANDS, LINES, S, TRACKS, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
+import { crowd } from "./crowd.ts";
+import { People, view } from "./people.ts";
 import { RIDES, Ride, type RideId } from "./ride.ts";
 import { Stage, type Mood } from "./stage.ts";
 import { buildStation, type Station } from "./station.ts";
@@ -62,7 +63,7 @@ async function buildShinjuku() {
   const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
   station = buildStation(); await progress(0.62); traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
   station.b1.add(city.passageDoors);
-  walkers = new People(crowd(), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
+  walkers = new People(crowd(low, nav, doors), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
   traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); if (t.dest) say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以上車`); } };
   traffic.closing = t => { if (world !== shinjuku) return; if (aboard === t) depart(t); else if (t.island === islandHere() && floor?.zone === "platform") tone(CHIME.doors, 0.045); };
   let clockBoards = 0, inGate = false;
@@ -92,23 +93,6 @@ async function buildShinjuku() {
 const islandHere = () => { const u = S.from(me.x, me.z)[0]; return ISLANDS.reduce((b, s, i) => Math.abs(s.u - u) < Math.abs(ISLANDS[b]!.u - u) ? i : b, 0); };
 const nearestStore = () => { const d = doors.filter(d => d.y >= 0).sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0]!; return `最近的百貨：${storeName(d.id)} ${Math.round(Math.hypot(d.x - me.x, d.z - me.z))} m`; };
 function depart(t: Track) { if (leaving >= 0) return; traffic.held = t; leaving = 0; tone(CHIME.doors); say("車門即將關閉"); }
-function crowd(): Person[] {
-  const list: Person[] = [], n = low ? 0.35 : 1, P = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return { x, y, z }; };
-  ISLANDS.forEach((s, i) => { for (let k = 0; k < 44 * n; k++) { const side = k % 2 ? 1 : -1, w = s.w0 + 20 + ((k * 37 + i * 11) % Math.floor(s.w1 - s.w0 - 40)), p = P(s.u + side * (2.55 + ((k * 7) % 5) * 0.12), Y.platform, w); if (s.u + 1.9 > s.u && w % 5 < 0) continue; list.push({ ...p, ry: S.angle - (side * Math.PI) / 2 + ((k * 13) % 7) * 0.1 - 0.3, pose: k % 3 ? POSE.phone : POSE.stand, speed: 1 }); } });
-  const loop = (pts: [number, number][], y: number, count: number) => { const r = route([...pts, ...[...pts].reverse()].map(([u, w]) => P(u, y, w))); for (let k = 0; k < count * n; k++) list.push({ x: 0, y, z: 0, ry: 0, pose: POSE.walk, speed: 1 + ((k * 7) % 5) * 0.12, path: r, s: (r.total * ((k * 0.618) % 1)), side: 0.5 + ((k * 5) % 7) * 0.32 }); };
-  loop([[-95, -48], [105, -48]], Y.b1, 60); loop([[-95, -40.5], [105, -40.5]], Y.b1, 26); loop([[-36, -29], [38, -29]], Y.b1, 26); loop([[-30, 3], [37, 3]], Y.b1, 18); loop([[-38, 91], [86, 91]], Y.south, 30); loop([[24, 112], [24, 121], [20, 128], [20, 148]], Y.south, 22);
-  const W = (pts: P2[], count: number) => { const r = route([...pts, ...[...pts].reverse()].map(([x, z]) => ({ x, y: 0, z }))); for (let k = 0; k < count * n; k++) list.push({ x: 0, y: 0, z: 0, ry: 0, pose: POSE.walk, speed: 0.95 + ((k * 7) % 5) * 0.12, path: r, s: r.total * ((k * 0.618) % 1), side: 0.4 + ((k * 5) % 7) * 0.4 }); };
-  for (const exit of EXITS) {
-    const u = exit.head + (exit.head > exit.foot ? 5 : -5);
-    let north = -48, south = -48;
-    while (north > -66 && walkable(...S.to(u, north - 1))) north--;
-    while (south < -30 && walkable(...S.to(u, south + 1))) south++;
-    if (south - north > 12) W([S.to(u, north), S.to(u, south)], 9);
-  }
-  for (const d of doors) if (d.y === 0) { const a = d.x - d.in[0] * 4.2, b = d.z - d.in[1] * 4.2, tx = -d.in[1], tz = d.in[0]; let l = 0, r = 0; while (l < 45 && walkable(a - tx * (l + 2), b - tz * (l + 2))) l += 2; while (r < 45 && walkable(a + tx * (r + 2), b + tz * (r + 2))) r += 2; if (l + r > 12) W([[a - tx * l, b - tz * l], [a + tx * r, b + tz * r]], 12); }
-  return list;
-}
-const walkable = (x: number, z: number) => nav.at(x, z, 0)?.floor.id === "street" && nav.clear(x, z, 0, 1.4);
 const goShinjuku = (at: { x: number; y: number; z: number; face: number; pitch?: number }, label = "新宿") => swap(label, () => shinjuku, () => at);
 /** Frame the storefront for a direct jump. A guided walk still ends at the door. */
 function goPlace(id: string) {
