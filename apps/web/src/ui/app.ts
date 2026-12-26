@@ -73,6 +73,7 @@ import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, st
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
+import { catSwitcherEnabled, createCatSwitcherHud, formatCatSwitchToast, withCatQueryParam } from "./catSwitcherHud.ts";
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -393,7 +394,7 @@ export class App {
     this.coldStation = landingFor(params);
     this.coldOpen = this.coldStation !== null;
     if (this.coldOpen) this.panelFold.fold();
-    this.layout(previewNext);
+    this.layout(previewNext, params);
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
@@ -528,7 +529,7 @@ export class App {
 
   // ---- Layout ----------------------------------------------------------------------
 
-  private layout(previewNext = false): void {
+  private layout(previewNext = false, params?: URLSearchParams): void {
     this.book = previewNext ? new WalkBook(safeStorage()) : null;
     this.root.innerHTML = "";
     this.root.className = "app";
@@ -565,6 +566,11 @@ export class App {
     const layerLabel = el("span", "layer-preview-label");
     layerLabel.append(el("span", "layer-preview-name"), el("span", "layer-preview-sep"), el("span", "layer-preview-tag"));
     layer.append(hudIcon("layers"), layerLabel, knob);
+    const catSwitcher = params && catSwitcherEnabled(params) ? createCatSwitcherHud(params, this.s.lang, (profile) => {
+      const search = withCatQueryParam(location.search, profile.queryAlias);
+      history.replaceState(history.state, "", `${location.pathname}${search}${location.hash}`);
+      this.toast(formatCatSwitchToast(profile, this.s.lang), 2500);
+    }) : null;
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
       const url = new URL(location.href);
@@ -572,6 +578,7 @@ export class App {
       history.replaceState(history.state, "", url);
       this.renderStationSelect();
       this.ui.minimap.setLang(this.s.lang);
+      catSwitcher?.setLang(this.s.lang);
       this.layoutText();
       this.interactionPrompt.refresh();
       // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
@@ -621,9 +628,14 @@ export class App {
       }).catch((error: unknown) => this.toast(String(error), 5000));
     });
     actions.append(this.ui.coverageBtn, this.ui.langBtn, topMore);
+    if (catSwitcher) actions.insertBefore(catSwitcher.el, topMore);
     const syncTop = () => {
       if (this.explorer.currentMode === "guide") menuItems.append(this.ui.langBtn);
       else actions.insertBefore(this.ui.langBtn, topMore);
+      if (catSwitcher) {
+        const parent = this.explorer.currentMode === "guide" ? menuItems : actions;
+        if (catSwitcher.el.parentElement !== parent) parent.insertBefore(catSwitcher.el, parent === actions ? topMore : null);
+      }
     };
     this.root.addEventListener("transitionend", syncTop);
     this.syncTopMenu = syncTop;
