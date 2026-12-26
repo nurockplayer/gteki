@@ -2795,9 +2795,18 @@ export class App {
       ? "現在の通行可否と利用時間は未確認です。" : " Current access and hours are unconfirmed.");
   }
 
+  private plannerNote(poi: Poi): string | null {
+    // The network's B3 stop lacks a matching station-map point. Never present it as a confirmed stop.
+    if (this.s.entry?.key === "shinjuku" && poi.id === "poi:elevator:2")
+      return this.s.lang === "ja"
+        ? "資料上のB3は経路図ではB4と表示されます。構内地図で停止を確認できません。現地の案内をご確認ください。"
+        : "Source level B3 appears as B4 on the route map. The station map does not confirm this stop. Check signs on site.";
+    return poiNoteText(poi, this.s.lang);
+  }
+
   private renderEndpointNote(box: HTMLParagraphElement, poi: Poi | null): void {
     const note = this.provisionalExit(poi) ? this.provisionalNote()
-      : poi && (poi.connectorNodeIds.length === 0 || poi.category === "toilet" || poi.category === "elevator") ? poiNoteText(poi, this.s.lang)
+      : poi && (poi.connectorNodeIds.length === 0 || poi.category === "toilet" || poi.category === "elevator") ? this.plannerNote(poi)
       : this.exitLimit(poi, box === this.ui.fromNote ? "from" : "to");
     // An approximate point says so beside the note: its floor is unverified and the ± radius is not for directions (#463).
     const floor = poi?.approximatePosition ? this.floorLabel(poi) : null;
@@ -2948,7 +2957,7 @@ export class App {
     if (parcoMain && !pickedHit && !barrierFree) hits = hits.filter(h => h.poi.id === "shop-ikb-parco");
     // Generic lift searches from a platform should not start with a lift on another level.
     const origin = this.s.origin;
-    if (which === "to" && !barrierFree && !pickedHit && origin?.kind === "poi" && origin.poi.category === "platform"
+    if (which === "to" && q && !barrierFree && !pickedHit && origin?.kind === "poi" && origin.poi.category === "platform"
         && origin.poi.floorId && hits[0]?.poi.category === "elevator") {
       const floor = origin.poi.floorId;
       const nodes = this.s.loaded.bundle.nodes;
@@ -3081,7 +3090,7 @@ export class App {
       // A routable store whose route ends at a station gate says so, and carries its note too (#213).
       const arrival = h.routable ? arrivalPrecision(h.poi) : null;
       const note = this.provisionalExit(h.poi) ? this.provisionalNote()
-        : h.routable && !arrival && h.poi.category !== "toilet" && h.poi.category !== "elevator" ? this.exitLimit(h.poi, which) : poiNoteText(h.poi, this.s.lang);
+        : h.routable && !arrival && h.poi.category !== "toilet" && h.poi.category !== "elevator" ? this.exitLimit(h.poi, which) : this.plannerNote(h.poi);
       const tie = arrival ? this.t.merchant.precision[arrival]
         : !h.routable && h.poi.category === "shop" ? this.t.merchant.precision.unverified : null;
       if (tie) b.append(el("span", "result-note", tie));

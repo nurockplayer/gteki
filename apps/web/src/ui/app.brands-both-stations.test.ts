@@ -17,13 +17,14 @@ import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with {
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
+import { writeRecent } from "./emptySuggestions.ts";
 
 type Harness = {
   s: {
     lang: Lang; entries: StationEntry[]; entry: StationEntry; loaded: LoadedStation;
     search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>;
     origin?: { kind: "poi"; poi: StationBundle["pois"][number] };
-    filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
+    filter: "shop" | "toilet" | "elevator" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
   ui: { toNote: HTMLElement; fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
   combo: { to: { count: number } };
@@ -156,6 +157,29 @@ describe("public brand search across stations", () => {
       expect(row.textContent).toContain(note);
       row.click();
       expect(a.ui.toNote.textContent).toContain(note);
+    }
+  });
+
+  it("does not offer unverified source floor numbers as confirmed elevator stops", () => {
+    const { a } = mounted("shinjuku");
+    type(a.ui.toInput, "エレベーター");
+    const row = options(a.ui.toResults).find(r => r.dataset.poi === "poi:elevator:2")!;
+    expect(row.textContent).toContain("構内地図で停止を確認できません");
+    row.click();
+    expect(a.ui.toNote.textContent).toContain("経路図ではB4");
+  });
+
+  it("preserves recent lift suggestions when the destination query is empty", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    a.s.filter = "elevator";
+    writeRecent(localStorage, "shinjuku", ["poi:elevator:1"]);
+    try {
+      a.ui.toInput.focus();
+      type(a.ui.toInput, "");
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:1");
+    } finally {
+      writeRecent(localStorage, "shinjuku", []);
     }
   });
 
