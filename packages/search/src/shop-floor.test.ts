@@ -1,0 +1,79 @@
+import { readFileSync } from "node:fs";
+import { parseStationFiles } from "@gteki/schema";
+import { describe, expect, it } from "vitest";
+import { createTenantFixtureBundle, syntheticStorePoi } from "../../navigation/src/fixtures.ts";
+import { createSearchIndex } from "./index.ts";
+
+function stationSearch(station: string) {
+  const read = (name: string) => JSON.parse(readFileSync(new URL(`../../../stations/${station}/gteki/${name}.json`, import.meta.url), "utf8"));
+  const parsed = parseStationFiles(read("station"), read("graph"), read("pois"), read("tenants"));
+  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+  return createSearchIndex(parsed.bundle).search;
+}
+
+describe("exact directory brand with a shop floor", () => {
+  const tokyo = stationSearch("tokyo");
+  const ikebukuro = stationSearch("ikebukuro");
+  const shinjuku = stationSearch("shinjuku");
+
+  it.each(["ハンズ 10F", "ハンズ１０Ｆ"])("selects the printed row for %s", (query) => {
+    expect(tokyo(query)).toMatchObject([{
+      poi: { id: "shop-tyo-daimaru-tokyo" },
+      tenant: { id: "tenant-tyo-daimaru-tokyo-507", name: "ハンズ", floorLabel: "10F" },
+    }]);
+    expect(tokyo(query)[0]!.moreTenants).toBeUndefined();
+  });
+
+  it("keeps the floor separate from the brand key", () => {
+    expect(tokyo("ハンズ 1F")).toEqual([]);
+    expect(tokyo("丸善・丸の内本店 4F")[0]?.tenant?.id).toBe("tenant-tyo-marunouchi-oazo-028");
+    expect(ikebukuro("RF1 B2F")[0]?.tenant?.name).toBe("RF1");
+    expect(ikebukuro("MUJI 2F")[0]?.tenant?.floorLabel).toBe("別館・書籍館 2F");
+  });
+
+  it.each(["美濃吉 15階", "美濃吉15F", "Minokichi 15f", "美濃吉　１５樓"])("matches %s", (query) => {
+    expect(ikebukuro(query)).toMatchObject([{ tenant: { id: "tenant-ikb-tobudept-117725501" } }]);
+  });
+
+  it("matches aliases across stores only on the requested level", () => {
+    expect(ikebukuro("人形町今半 B2F").map((hit) => hit.tenant?.id).sort()).toEqual([
+      "tenant-ikb-seibuhonten-ningyocho-imahan", "tenant-ikb-tobudept-101529701",
+    ]);
+    expect(ikebukuro("人形町今半 15F")).toMatchObject([{ tenant: { id: "tenant-ikb-tobudept-117529701" } }]);
+    expect(ikebukuro("美濃吉 地下2階")).toMatchObject([{ tenant: { floorLabel: "B2F" } }]);
+    expect(ikebukuro("美濃吉 2F")).toEqual([]);
+  });
+
+  it("preserves wing and width, excluding MB and mezzanines", () => {
+    expect(shinjuku("フルラ 1F")).toMatchObject([{ tenant: { floorLabel: "本館1階" } }]);
+    expect(shinjuku("フルラ 2F")).toMatchObject([{ tenant: { floorLabel: "２階" } }]);
+    expect(shinjuku("美濃吉 B1F")).toMatchObject([{ tenant: { floorLabel: "本館地下1階" } }]);
+    expect(shinjuku("ジャックバニー 2F")).toEqual([]);
+  });
+
+  it("matches 地下一階 only as the first basement and preserves the printed label", () => {
+    expect(shinjuku("台湾小籠包 B1F")).toMatchObject([{
+      poi: { id: "shop-sjk-subnade" },
+      tenant: { id: "tenant-sjk-subnade-food-008", floorLabel: "地下一階" },
+    }]);
+    expect(shinjuku("台湾小籠包 1F")).toEqual([]);
+  });
+
+  it("counts only matching rows and filters the parent independently", () => {
+    const bundle = createTenantFixtureBundle();
+    const row = bundle.tenants!.find((tenant) => tenant.id === "tenant-store-1")!;
+    for (const [i, text] of ["B1", "メンズ館 地下1階", "B1F～2F", "屋上 / 1階", "M1F"].entries()) {
+      bundle.tenants!.push({ ...row, id: `copy-${i}`, floorLabel: [{ lang: "ja", text }] });
+    }
+    bundle.pois.push(syntheticStorePoi("direct", "サンプル薬局 3F"));
+    const { search } = createSearchIndex(bundle);
+    expect(search("サンプル薬局 B1F", { floorIds: ["concourse"], lang: "en", limit: 1 })).toMatchObject([{
+      tenant: { id: "copy-0", name: "Sample Pharmacy", floorLabel: "B1" }, moreTenants: 1, routable: true,
+    }]);
+    expect(search("サンプル薬局 B1F", { floorIds: ["B1"] })).toEqual([]);
+    expect(search("サンプル薬局 B1F", { categories: ["exit"] })).toEqual([]);
+    expect(search("サンプル薬局 1F")).toEqual([]);
+    expect(search("サンプル薬局 2F")).toEqual([]);
+    expect(search("サンプル薬局 3F")[0]?.poi.id).toBe("direct");
+  });
+});
