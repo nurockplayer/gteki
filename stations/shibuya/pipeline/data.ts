@@ -42,11 +42,23 @@ for (const [a, b] of city.walk.links) link(a, b, "walk", turns[`${a}__${b}`]);
 const STORES = [["shibuya-scramble-square", "渋谷スクランブルスクエア", "Shibuya Scramble Square", "すくらんぶるすくえあ"], ["shibuya-hikarie", "渋谷ヒカリエ", "Shibuya Hikarie", "ひかりえ"], ["shibuya-stream", "渋谷ストリーム", "Shibuya Stream", "すとりーむ"]] as const;
 for (const [id] of STORES) { const d = city.doors[id]!, a = d[3]! * Math.PI / 180, r = (v: number) => Math.round(v * 100) / 100; put(`door-${id}`, "street", { x: r(d[0]! + Math.sin(a) * 3), y: r(d[1]! - Math.cos(a) * 3), z: d[2]! }, "facility", "outside"); }
 
+const hachikoExit = poi("exit-hachiko", "exit", "ハチ公改札前", "Hachiko exit", ["はちこうぐち"], "street", "hachiko-exit", AUTHORED);
+hachikoExit.aliases.push({ lang: "ja", text: "ハチ公口" });
+const hachikoStatue = poi("hachiko-statue", "other", "ハチ公像", "Hachiko statue", ["はちこう"], "street", "hachiko", AUTHORED);
+hachikoStatue.aliases.push(
+  { lang: "ja", text: "ハチ公" },
+  { lang: "ja", text: "忠犬ハチ公像" },
+  { lang: "zh-Hant", text: "八公像" },
+  { lang: "zh-Hant", text: "忠犬八公像" },
+);
+
 const pois: Poi[] = [
   poi("place-hall", "other", "ハチ公改札内コンコース", "Concourse inside Hachiko Gate", ["こんこーす"], "street", "hall-n", AUTHORED, true),
-  poi("exit-hachiko", "exit", "ハチ公改札前", "Hachiko exit", ["はちこうぐち"], "street", "hachiko-exit", AUTHORED), poi("exit-east", "exit", "東側の出口（イメージ）", "East exit (illustrative)", ["ひがしぐち"], "street", "east-exit", AUTHORED),
+  hachikoExit,
+  poi("exit-east", "exit", "東側の出口（イメージ）", "East exit (illustrative)", ["ひがしぐち"], "street", "east-exit", AUTHORED),
   ...GATES.map(g => poi(`gate-${g.id}`, "ticket_gate", g.ja, g.en, ["かいさつ"], "street", `${g.id}-out`, AUTHORED, null)),
-  poi("hachiko-statue", "other", "ハチ公像", "Hachiko statue", ["はちこう"], "street", "hachiko", AUTHORED), poi("scramble-crossing", "other", "渋谷スクランブル交差点", "Shibuya Scramble Crossing", ["すくらんぶるこうさてん"], "street", "crossing-se", AUTHORED),
+  hachikoStatue,
+  poi("scramble-crossing", "other", "渋谷スクランブル交差点", "Shibuya Scramble Crossing", ["すくらんぶるこうさてん"], "street", "crossing-se", AUTHORED),
   poi("platform-yamanote-outer", "platform", "山手線 外回り（新宿・池袋方面）", "Yamanote Line, outer loop (Shinjuku, Ikebukuro)", ["やまのてせん"], "platform", "platform-outer", ev([JR, "gteki-shibuya-notes"], "one island for both directions as published; position illustrative"), true),
   poi("platform-yamanote-inner", "platform", "山手線 内回り（品川・東京方面）", "Yamanote Line, inner loop (Shinagawa, Tokyo)", ["やまのてせん"], "platform", "platform-inner", ev([JR, "gteki-shibuya-notes"], "one island for both directions as published; position illustrative"), true),
   poi("underground-b1", "other", "地下通路（上層）", "Underground passage, upper level", ["ちかつうろ"], "b1", "b1-hachi", SURVEY), poi("underground-b2", "other", "地下通路（下層）", "Underground passage, lower level", ["ちかつうろ"], "b2", "b1-n-m", SURVEY),
