@@ -37,13 +37,12 @@ function walkFiles(root, pathspecs) {
   return files;
 }
 
-function trackedFiles(root, pathspecs) {
-  try {
-    const out = execFileSync("git", ["ls-files", ...pathspecs], { cwd: root, encoding: "utf8" });
-    return out.split("\n").filter(Boolean);
-  } catch {
-    return walkFiles(root, pathspecs);
-  }
+function worktreeFiles(root, pathspecs) {
+  if (!fs.existsSync(path.join(root, ".git"))) return walkFiles(root, pathspecs);
+  // Match the files the author sees before staging. -z also keeps Japanese names unquoted.
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", ...pathspecs],
+    { cwd: root, encoding: "utf8" });
+  return out.split("\0").filter(Boolean);
 }
 
 function hasExcludedSegment(relPath) {
@@ -128,15 +127,15 @@ function scriptRows(root, relPath) {
 export function generateSymbols(root = repoRoot) {
   const rows = [];
 
-  for (const relPath of trackedFiles(root, SOURCE_ROOTS).filter(isSourceFile)) {
-    rows.push(...sourceRows(root, relPath));
+  for (const relPath of worktreeFiles(root, SOURCE_ROOTS).filter(isSourceFile)) {
+    if (fs.existsSync(path.join(root, relPath))) rows.push(...sourceRows(root, relPath));
   }
 
-  const packageFiles = trackedFiles(root, [])
+  const packageFiles = worktreeFiles(root, [])
     .filter((relPath) => path.posix.basename(relPath) === "package.json")
     .filter((relPath) => !hasExcludedSegment(relPath));
   for (const relPath of packageFiles) {
-    rows.push(...scriptRows(root, relPath));
+    if (fs.existsSync(path.join(root, relPath))) rows.push(...scriptRows(root, relPath));
   }
 
   rows.sort(
