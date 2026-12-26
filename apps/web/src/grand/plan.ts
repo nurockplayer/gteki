@@ -250,7 +250,7 @@ export function places(doors: readonly Door[], portrait = false): Place[] {
       // Meet a real opening in the platform barrier, clear of the stairs.
       const near = t.island < 5 ? 26 : 140;
       const w = t.dest ? boardingDoors(t).reduce((a, b) => Math.abs(b - near) < Math.abs(a - near) ? b : a) : near;
-      return spot(`track-${t.no}`, `${t.no}番線`, `${t.no} 番線`, ISLANDS[t.island]!.u + t.side * 3, w, Y.platform, t.side, t.dest ? 0 : 0.6);
+      return spot(`track-${t.no}`, `${t.no}番線`, `${t.no} 番線`, ISLANDS[t.island]!.u + t.side * 2.15, w, Y.platform, t.side, t.dest ? 0 : 0.6);
     }),
     ...doors.map(d => ({ id: `door-${d.id}${d.level === "B1" ? "-b1" : ""}`, ja: d.id, zh: d.id, at: { x: d.x - d.in[0] * 2.4, y: d.y, z: d.z - d.in[1] * 2.4 }, face: Math.atan2(-d.in[0], -d.in[1]) })),
   ];

@@ -7,6 +7,7 @@ import { CAR, DOOR, LINES, S, TRACKS, Y, carCentres, doorOffsets, type LineId, t
 
 const steel = material("metal", { metal: 0.85, rough: 0.34, local: true }), paint = material("plain", { rough: 0.42, local: true }), rubber = material("plain", { rough: 0.9, local: true });
 const cloth = material("plain", { rough: 0.95, local: true }), light = lamp(2.6);
+const diffuser = new THREE.MeshBasicMaterial();
 const H = 1.475, FLOOR = 1.13, SILL = 1.95, HEAD = 2.95, TOP = 3.62;
 const STYLE: Record<LineId, { seat: number; body: number; front: number; mask: number }> = {
   yamanote: { seat: 0x3f7d55, body: 0xb9c2c8, front: 0x8fc93a, mask: 0x10161b }, chuo: { seat: 0x8c4a3a, body: 0xbfc5c9, front: 0xe8551f, mask: 0x11161a },
@@ -14,9 +15,35 @@ const STYLE: Record<LineId, { seat: number; body: number; front: number; mask: n
   azusa: { seat: 0x54506e, body: 0xeceef0, front: 0x4b2a7b, mask: 0x15131c }, nex: { seat: 0x3a3d44, body: 0xf1f1ef, front: 0xc4141d, mask: 0x141416 },
 };
 
-/** Leaves slide along the train by `aSlide` × open. */
-export function doorMaterial(open: { value: number }): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ metalness: 0.6, roughness: 0.38 });
+/** Smoked glass, with a rubber seal and the reflection of the platform lights. */
+const pane: Draw = (g, w, h) => {
+  g.fillStyle = "#303941"; g.fillRect(0, 0, w, h);
+  const r = h * 0.035;
+  g.beginPath(); g.roundRect(r, r, w - 2 * r, h - 2 * r, r * 1.4); g.clip();
+  const tint = g.createLinearGradient(0, 0, 0, h);
+  tint.addColorStop(0, "#132128"); tint.addColorStop(0.36, "#3e5662"); tint.addColorStop(0.67, "#25363f"); tint.addColorStop(1, "#506671");
+  g.fillStyle = tint; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#deedf122"; g.transform(1, 0, -0.42, 1, h * 0.36, 0);
+  g.fillRect(w * 0.21, 0, w * 0.15, h); g.fillRect(w * 0.39, 0, w * 0.04, h);
+  g.fillStyle = "#e7faff66"; g.fillRect(-h, h * 0.15, w + 2 * h, h * 0.013);
+};
+let doorSkin: THREE.CanvasTexture | undefined;
+function carDoor() {
+  const canvas = document.createElement("canvas"), g = canvas.getContext("2d")!;
+  canvas.width = 192; canvas.height = 544;
+  g.fillStyle = "#e7ebed"; g.fillRect(0, 0, 192, 544);
+  for (const edge of [0, 189]) { g.fillStyle = "#343a40"; g.fillRect(edge, 0, 3, 544); }
+  for (const stripe of [5, 178]) { g.fillStyle = "#ffbd16"; g.fillRect(stripe, 291, 9, 253); }
+  g.translate(28, 48);
+  g.beginPath(); g.roundRect(0, 0, 136, 232, 16); g.clip(); pane(g, 136, 232);
+  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
+  return map;
+}
+
+/** The instance carries its full travel in metres. The shared opening is a fraction in [0, 1]. */
+export function doorMaterial(open: { value: number }, car = true): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ metalness: car ? 0.35 : 0.6, roughness: 0.38 });
+  if (car) m.map = (doorSkin ??= carDoor());
   m.onBeforeCompile = s => {
     s.uniforms.uOpen = open;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aSlide;uniform float uOpen;")
@@ -65,11 +92,11 @@ const advert = (i: number): Draw => (g, w, h) => {
 };
 export { advert };
 
-export interface Consist { group: THREE.Group; open: { value: number }; slide: number }
+export interface Consist { group: THREE.Group; open: { value: number } }
 /** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side. */
 export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side">, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
   const kit = new Kit(`train-${line}`), st = STYLE[line], l = LINES[line], color = parseInt(l.color.slice(1), 16), open = { value: 0 }, list: Leaf[] = [];
-  const near = -t.side, doorsAt = doorOffsets(line), express = !!l.express, slide = DOOR / 2 - 0.02;
+  const near = -t.side, doorsAt = doorOffsets(line), express = !!l.express;
   for (let c = 0; c < cars; c++) {
     if (only !== undefined && c !== only) continue;
     const zc = only !== undefined ? 0 : (c - (cars - 1) / 2) * CAR, L = CAR - 0.5;
@@ -85,7 +112,8 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
       kit.box(material("tile", { rough: 0.55, local: true }), 0x9b9a95, 0, FLOOR - 0.01, 0, 2.76, 0.03, L);
       kit.box(paint, 0xf2f2ee, 0, 3.42, 0, 2.7, 0.05, L);
       for (const s of [-1, 1]) {
-        kit.box(light, 0xfff6e6, s * 0.62, 3.38, 0, 0.16, 0.05, L - 0.8);
+        // A passenger in the doorway is directly under this diffuser. Keep it below the platform bloom threshold.
+        kit.box(boards ? light : diffuser, 0xfff6e6, s * 0.62, 3.38, 0, 0.13, 0.05, L - 0.8);
         kit.box(steel, st.body, s * 1.38, 3.45, 0, 0.22, 0.32, L, 0, 0, s * 0.42);
         kit.box(steel, st.body, s * H, 3.16, 0, 0.07, 0.42, L);
         if (!express) kit.box(paint, color, s * (H + 0.037), 3.12, 0, 0.012, 0.16, L);
@@ -96,9 +124,23 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
           const a = cuts[i]!, b = cuts[i + 1]!, len = b - a, m = (a + b) / 2;
           if (len < 0.2) continue;
           kit.box(steel, st.body, s * H, (FLOOR + SILL) / 2 - 0.1, m, 0.07, SILL - FLOOR + 0.2, len);
-          const panes = Math.max(1, Math.round(len / 1.75));
-          for (let k = 0; k <= panes; k++) kit.box(k === 0 || k === panes ? steel : rubber, k === 0 || k === panes ? st.body : 0x22282c, s * H, (SILL + HEAD) / 2, a + 0.09 + ((len - 0.18) * k) / panes, 0.07, HEAD - SILL, 0.18);
-          kit.box(glass(), 0x9fb2b8, s * H, (SILL + HEAD) / 2, m, 0.02, HEAD - SILL, len - 0.2);
+          // The sliding panels stow inside solid pockets beside the opening, clear of the windows.
+          if (len < 1) {
+            kit.box(steel, st.body, s * H, (SILL + HEAD) / 2, m, 0.07, HEAD - SILL, len);
+            continue; // Short blank panel at each end of an express car.
+          }
+          const left = i === 0 ? 0.16 : DOOR / 2 + 0.02, right = i + 2 === cuts.length ? 0.16 : DOOR / 2 + 0.02;
+          const span = len - left - right, centre = a + left + span / 2, y = (SILL + HEAD) / 2, h = HEAD - SILL - 0.14;
+          kit.box(steel, st.body, s * H, y, a + left / 2, 0.07, HEAD - SILL, left);
+          kit.box(steel, st.body, s * H, y, b - right / 2, 0.07, HEAD - SILL, right);
+          for (const edge of [SILL + 0.035, HEAD - 0.035]) kit.box(steel, st.body, s * H, edge, centre, 0.07, 0.07, span);
+          const panes = Math.max(1, Math.round(span / 1.45)), width = span / panes;
+          for (let k = 0; k < panes; k++) {
+            // Exterior only. Riders looking out still see the moving scenery through the glass.
+            kit.sign(s * (H + 0.012), y, a + left + width * (k + 0.5), width, h, s * Math.PI / 2, `pane-${width.toFixed(2)}`, pane, { density: 160 });
+            if (k) kit.box(rubber, 0x303941, s * H, y, a + left + k * width, 0.055, h, 0.036);
+          }
+          kit.box(glass(), 0x9fb2b8, s * H, y, centre, 0.02, h, span);
           if (!express) kit.box(paint, color, s * (H + 0.037), 1.82, m, 0.012, 0.09, len);
           if (len > 1.5) {
             kit.box(cloth, st.seat, s * 1.18, 1.52, m, 0.46, 0.14, len - 0.3); kit.box(cloth, st.seat, s * 1.39, 1.82, m, 0.1, 0.5, len - 0.3, 0, 0, -s * 0.1);
@@ -116,11 +158,12 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
         kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, 0, 0.016, L - 1, Math.PI / 2);
         for (const d of doorsAt) {
           for (const k of [-1, 1]) {
-            list.push({ x: s * (H - 0.01), y: 2.04, z: zc + d + k * DOOR / 4, w: 0.045, h: 0, d: DOOR / 2, slide: 0, color: 0 });
-            const q = list.pop()!, move = s === near ? k * slide : 0;
-            list.push({ ...q, y: 1.52, h: 0.8, slide: move, color: st.body }, { ...q, y: 2.93, h: 0.12, slide: move, color: st.body }, { ...q, z: zc + d + k * (DOOR / 2 - 0.05), y: 2.4, h: 0.96, d: 0.1, slide: move, color: st.body },
-              { ...q, z: zc + d + k * 0.045, y: 2.4, h: 0.96, d: 0.09, slide: move, color: 0x31383d }, { ...q, w: 0.052, z: zc + d + k * 0.03, y: 1.52, h: 0.8, d: 0.06, slide: move, color: express ? color : 0xe9c22c });
+            list.push({ x: s * H, y: (FLOOR + HEAD) / 2, z: zc + d + k * DOOR / 4, w: 0.04, h: HEAD - FLOOR, d: DOOR / 2,
+              slide: s === near ? k * DOOR / 2 : 0, color: st.body });
+            kit.box(rubber, 0x3c4549, s * H, (FLOOR + HEAD) / 2, d + k * (DOOR / 2 + 0.016), 0.085, HEAD - FLOOR, 0.032);
           }
+          kit.box(steel, 0xc7cbcc, s * 1.45, FLOOR - 0.02, d, 0.2, 0.04, DOOR);
+          kit.box(paint, 0xffbd16, s * 1.4, FLOOR + 0.003, d, 0.055, 0.006, DOOR);
           kit.box(paint, 0xf0efe9, s * 1.32, 3.12, d, 0.14, 0.3, 1.5);
           kit.sign(s * 1.24, 3.12, d - 0.34, 0.48, 0.27, -s * Math.PI / 2, boards ? "lcd-main" : `lcd-${line}`, boards ?? lcd(l.color, "つぎは　" + (t.ja.split("・")[0] ?? ""), ["新宿", "", "", "", ""], 0), { density: 420 });
           kit.sign(s * 1.24, 3.12, d + 0.34, 0.48, 0.27, -s * Math.PI / 2, `ad-${(c * 4 + d) & 7}`, advert((c * 4 + d) & 7), { density: 260 });
@@ -145,7 +188,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
   }
   const group = kit.build();
   group.add(leaves(list, doorMaterial(open)));
-  return { group, open, slide };
+  return { group, open };
 }
 
 /** Half-height platform screens on the Yamanote faces; the leaves share the train's opening. */
@@ -155,11 +198,11 @@ export function platformScreens(t: Track, open: { value: number }): THREE.Group 
   for (const d of carCentres(t).flatMap(c => doorOffsets(t.line).map(k => c + k))) {
     const a = from, b = d - 0.95, m = (a + b) / 2;
     kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, m, 0.24, 1.24, b - a); kit.box(body, 0x9acd32, edge, Y.platform + 1.17, m, 0.25, 0.08, b - a); kit.box(steel, 0x6c757b, edge, Y.platform + 0.08, m, 0.26, 0.16, b - a);
-    for (const k of [-1, 1]) list.push({ x: edge, y: Y.platform + 0.66, z: d + k * 0.475, w: 0.05, h: 1.1, d: 0.95, slide: k * 0.9, color: 0xc7d3d6 }, { x: edge, y: Y.platform + 1.2, z: d + k * 0.475, w: 0.07, h: 0.05, d: 0.95, slide: k * 0.9, color: 0x4a5257 });
+    for (const k of [-1, 1]) list.push({ x: edge, y: Y.platform + 0.66, z: d + k * 0.475, w: 0.05, h: 1.1, d: 0.95, slide: k * 0.95, color: 0xc7d3d6 }, { x: edge, y: Y.platform + 1.2, z: d + k * 0.475, w: 0.07, h: 0.05, d: 0.95, slide: k * 0.95, color: 0x4a5257 });
     from = d + 0.95;
   }
   kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, (from + t.wc + 111) / 2, 0.24, 1.24, t.wc + 111 - from);
-  const g = kit.build(); g.add(leaves(list, doorMaterial(open)));
+  const g = kit.build(); g.add(leaves(list, doorMaterial(open, false)));
   return g;
 }
 
@@ -184,7 +227,7 @@ export class Traffic {
         // Same livery, own doors.
         const open = { value: 0 }, group = c.group.clone();
         const leaf = group.children[group.children.length - 1] as THREE.InstancedMesh; leaf.material = doorMaterial(open);
-        c = { group, open, slide: c.slide };
+        c = { group, open };
       }
       c.group.position.x = t.u; this.group.add(c.group); this.trains.set(t.no, c);
       this.phase.set(t.no, t.dest ? EASE + (i % 3) * 5 : (i * 23) % CYCLE);
@@ -204,13 +247,13 @@ export class Traffic {
       const o = p < EASE + 1 ? 0 : Math.min(1, (p - EASE - 1) / 1.4) * Math.min(1, Math.max(0, (EASE + STAY - 1.6 - p) / 1.2));
       if (before < EASE && p >= EASE) this.arrived(t);
       if (before < EASE + STAY - 4 && p >= EASE + STAY - 4) this.closing(t);
-      s.doors = o; s.open = o > 0.7; c.open.value = o * c.slide;
+      s.doors = o; s.open = o > 0.7; c.open.value = o;
       c.group.visible = s.visible; c.group.position.z = t.wc + s.offset;
     }
   }
   /** Seconds until this track's doors open; 0 while open. */
   wait(t: Track) { const p = this.phase.get(t.no)!; return t.state.open ? 0 : p < EASE + 2 ? EASE + 2 - p : CYCLE - p + EASE + 2; }
-  door(t: Track, k: number) { t.state.doors = k; t.state.open = k > 0.7; const c = this.trains.get(t.no)!; c.open.value = k * c.slide; }
+  door(t: Track, k: number) { t.state.doors = k; t.state.open = k > 0.7; const c = this.trains.get(t.no)!; c.open.value = k; }
   release(t: Track) { this.held = null; this.phase.set(t.no, 2 * EASE + STAY); this.door(t, 0); }
   stand(t: Track) { this.phase.set(t.no, EASE + 3); this.held = null; this.update(0); }
 }
