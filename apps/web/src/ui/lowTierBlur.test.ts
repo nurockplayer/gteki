@@ -12,7 +12,10 @@ it("disables backdrop filters across the app only while rendering at low quality
   app.className = "app";
   const host = document.createElement("div");
   const overlay = document.createElement("aside");
-  app.append(host, overlay);
+  const ride = document.createElement("button");
+  ride.className = "ghost rail-launch";
+  app.append(host, overlay, ride);
+  document.body.append(app);
   // Use the survey draw to exercise the real frame boundary without WebGL.
   const explorer = Object.assign(Object.create(Explorer.prototype), {
     host, mode: "overview", surveyScene: {}, renderer: { render: vi.fn() },
@@ -27,6 +30,8 @@ it("disables backdrop filters across the app only while rendering at low quality
     return overlay.matches(rule!.selectorText);
   };
   expect(disabled("low")).toBe(true);
+  expect(getComputedStyle(ride).backgroundColor).toBe("rgb(8, 18, 28)");
   expect(disabled("high")).toBe(false);
+  app.remove();
   style.remove();
 });
