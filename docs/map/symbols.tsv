@@ -4248,6 +4248,8 @@ Crossing	type	tools/gis/src/station-crossing.ts
 advanceCrossing	function	tools/gis/src/station-crossing.ts
 nearbyLink	function	tools/gis/src/station-crossing.ts
 startCrossing	function	tools/gis/src/station-crossing.ts
+registerElevations	function	tools/gis/src/station-elevation.ts
+stationElevation	function	tools/gis/src/station-elevation.ts
 PER_FEATURE_GROUND_HORIZONTAL	const	tools/gis/src/station-enu.ts
 PER_FEATURE_GROUND_VERTICAL	const	tools/gis/src/station-enu.ts
 STATION_ENU_FRAME_ID_PATTERN	const	tools/gis/src/station-enu.ts
@@ -4293,6 +4295,8 @@ readStationReport	function	tools/gis/src/station-shells.ts
 stationShells	function	tools/gis/src/station-shells.ts
 Flight	type	tools/gis/src/station-stairs.ts
 stationStairs	function	tools/gis/src/station-stairs.ts
+surveyReadings	function	tools/gis/src/station-survey.ts
+surveySheet	function	tools/gis/src/station-survey.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
