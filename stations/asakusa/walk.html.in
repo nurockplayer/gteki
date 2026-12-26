@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: GTEki contributors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- Template code only. Embedded geometry and facts retain their own terms in Credits. -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12272e">
+<link rel="icon" href="data:,">
+<title>浅草 ｜ GTEki</title>
+<!--css-->
+</head>
+<body>
+<main id="asakusa">
+  <canvas id="world" tabindex="0" data-label="look"></canvas>
+  <section id="fallback">
+    <p data-text="error">3D を表示できません。計測図をご覧ください。 / 無法顯示 3D，請參考量測圖。 / 3D unavailable. See the survey below.</p>
+    <!--survey-->
+  </section>
+  <header>
+    <button id="about" data-label="about">
+      <svg viewBox="0 0 32 32" class="seal" aria-hidden="true"><path d="M4 11 16 5 28 11M4 17 16 11 28 17M4 23 16 17 28 23M16 17V28"/></svg>
+      <span><strong data-text="title">浅草</strong> <b>1F ↔ B1</b><br><small data-text="truth">モデル内・通行未確認</small></span>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></svg>
+    </button>
+    <div class="tools">
+      <button id="find" data-label="find"><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span data-text="find">目的地</span></button>
+      <select id="lang" aria-label="言語 / 語言 / Language"><option value="ja">日本語</option><option value="zh-Hant">繁中</option><option value="en">EN</option></select>
+    </div>
+  </header>
+  <div id="hud" hidden>
+    <div id="levels" hidden></div>
+    <div class="views">
+      <button id="overview" data-label="map"><svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg></button>
+      <button id="center" data-label="center"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg></button>
+    </div>
+    <div class="dock">
+      <div id="arrival" role="status" hidden></div>
+      <div class="row">
+        <button id="play"><svg viewBox="0 0 24 24"><path id="playIcon" fill="currentColor" stroke="none"/></svg><span></span></button>
+        <strong id="here"></strong><output id="metres"></output>
+        <button id="reverse" data-label="reverse"><svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4M21 17H4l4 4"/></svg><span></span></button>
+      </div>
+      <input id="seek" type="range" min="0" step="any" data-label="seek">
+      <nav id="places" data-label="jump"></nav>
+    </div>
+  </div>
+  <dialog id="panel" aria-labelledby="heading">
+    <div class="row"><h2 id="heading"></h2><button id="close" data-label="close">×</button></div>
+    <section id="searchBox">
+      <input type="search" id="query" data-label="find" autocomplete="off">
+      <p data-text="handoff"></p>
+      <div id="results" aria-live="polite"></div>
+    </section>
+    <section id="credits">
+      <p data-text="help"></p><p data-text="scope"></p>
+      <h3>GTEki · 浅草 02</h3>
+      <p data-text="art"></p>
+      <p>出典：国土交通省 Project PLATEAU（台東区 2025）を GTEki が抽出・座標変換・計測・立体化。非公式。</p>
+      <p><a href="https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025">PLATEAU 13106</a> · <a href="https://www.mlit.go.jp/plateau/site-policy/">Site policy</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> · <a href="https://www.mlit.go.jp/toshi/daisei/content/001997812.pdf#page=71">MLIT p.71</a></p>
+      <p data-text="facts"></p>
+      <details><summary>Three.js r186 · MIT</summary><pre><!--licence--></pre></details>
+    </section>
+  </dialog>
+  <script type="application/json" id="model"><!--model--></script>
+</main>
+<!--bundle-->
+</body></html>

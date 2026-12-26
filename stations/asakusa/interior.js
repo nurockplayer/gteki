@@ -1,0 +1,243 @@
+// SPDX-FileCopyrightText: GTEki contributors
+// SPDX-License-Identifier: Apache-2.0
+import * as T from 'three'
+import fragmentShader from './stone.glsl'
+
+const V = p => new T.Vector3(...p)
+const axis = new T.Vector3(0,1,0)
+const key = {floor:0, wall:1, ceiling:2, door:3, fitment:4,
+  tread:5, steel:6, charcoal:7, brass:8, lamp:9, line:10, screen:11, trim:12}
+
+// A small two-channel contact mask from the measured sections. Keep stacked
+// levels independent, including where the concourse overlaps the B1 floor.
+function contact(cuts) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 1024
+  const ctx = canvas.getContext('2d')
+  ctx.fillRect(0,0,1024,1024)
+  ctx.globalCompositeOperation = 'lighter'
+  cuts.forEach((edges,i) => {
+    ctx.beginPath()
+    for (const [[x,,z],[u,,v]] of edges) {
+      ctx.moveTo((x+12)*32,(z+18)*32)
+      ctx.lineTo((u+12)*32,(v+18)*32)
+    }
+    ctx.strokeStyle = i ? 'blue' : 'red'
+    ctx.lineCap = 'round'
+    for (const [width,opacity] of [[24,.06],[14,.10],[8,.15],[4,.27],[2,.42]]) {
+      ctx.lineWidth = width
+      ctx.globalAlpha = opacity
+      ctx.stroke()
+    }
+  })
+  const map = new T.CanvasTexture(canvas)
+  map.flipY = false
+  return map
+}
+
+export function interior(data, scene) {
+  const top = V(data.top)
+  const [left,right] = data.profiles[0][0].map(V).sort((a,b)=>a.x-b.x)
+  const across = right.sub(left).normalize()
+  const forward = across.clone().cross(axis)
+  const local = (x,s,y) => top.clone().addScaledVector(across,x).addScaledVector(forward,s).setY(y)
+  const along = p => p.clone().sub(top).dot(forward)
+  const box = new T.BoxGeometry()
+  const cylinder = new T.CylinderGeometry(1,1,1,12)
+  const pos = [], normals = [], types = [], lamps = []
+  const ceiling = []
+  const up = new T.Raycaster()
+  const delta = new T.Vector3(), point = new T.Vector3()
+  // Bake transforms into a single non-indexed draw. Material IDs and level
+  // travel with the vertices so the overview needs no duplicate building.
+  function batch(geometry, id, room, matrix) {
+    const g = geometry.index ? geometry.toNonIndexed() : geometry
+    if (matrix) g.applyMatrix4(matrix)
+    if (!g.attributes.normal) g.computeVertexNormals()
+    const {position,normal} = g.attributes
+    for (let i=0;i<position.count;i++) {
+      pos.push(position.getX(i),position.getY(i),position.getZ(i))
+      normals.push(normal.getX(i),normal.getY(i),normal.getZ(i))
+      types.push(id,room)
+    }
+    g.dispose()
+  }
+  const surface = new T.MeshBasicMaterial({side:T.DoubleSide})
+  for (const {kind,room,positions,indices} of data.models) {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+    g.setIndex(indices)
+    if (kind==='ceiling') ceiling.push(new T.Mesh(g,surface))
+    batch(g,room===1 && kind==='fitment' ? key.tread : key[kind],room)
+  }
+  // The short dimension is vertical for horizontal strips. For vertical
+  // jambs and brackets the square/circular cross section is orientation free.
+  function bar(a,b,width,height,id,room=1,round=false) {
+    const len = delta.subVectors(b,a).length()
+    if (len<.0001) return
+    const rotation = new T.Quaternion()
+    if (round) rotation.setFromUnitVectors(axis,delta.normalize())
+    else rotation.setFromRotationMatrix(new T.Matrix4().lookAt(a,b,
+      Math.abs(delta.y)>.999*len ? across : axis))
+    const scale = round ? new T.Vector3(width,len,width) : new T.Vector3(width,height,len)
+    batch(round ? cylinder : box,id,room,new T.Matrix4().compose(point.lerpVectors(a,b,.5),rotation,scale))
+  }
+  const rod = (a,b,r,id=key.steel) => bar(a,b,r,r,id,1,true)
+  function strip(x1,x2,s,y,w,h,id) {
+    bar(local(x1,s,y),local(x2,s,y),w,h,id)
+  }
+  function light(a,b,room) {
+    bar(a,b,.19,.055,key.trim,room)
+    const down = new T.Vector3(0,-.032,0)
+    const p = a.clone().lerp(b,.035).add(down), q = b.clone().lerp(a,.035).add(down)
+    bar(p,q,.119,.016,key.lamp,room)
+    lamps.push(p.clone().lerp(q,.5))
+  }
+
+  for (const group of data.profiles) {
+    group.forEach((pair,i) => {
+      const [a,b] = pair.map(V).sort((a,b)=>a.x-b.x)
+      const s = along(a), y = a.y
+      const x = a.clone().sub(top).dot(across), u = b.clone().sub(top).dot(across)
+      strip(x+.02,u-.02,s-.045,y+.003,.088,.006,key.charcoal)
+      for (const off of [.022,.052,.076]) strip(x+.025,u-.025,s-off,y+.007,.004,.003,key.trim)
+      strip(x+.02,u-.02,s+.003,y-.012,.008,.027,key.steel)
+      if (!i || i===group.length-1) strip(x+.11,u-.11,s-.106,y+.004,.031,.006,key.line)
+      for (const edge of [x+.11,u-.23]) strip(edge,edge+.12,s-.044,y+.008,.081,.004,key.line)
+    })
+  }
+  // Wall-mounted handrails follow the two flights and turn back into the
+  // side walls. On the narrowing side the rail stays inside the shorter edge.
+  const noses = data.profiles.flat().map(pair=>V(pair[0]))
+  for (const sign of [-1,1]) {
+    const railX = sign<0 ? -1.875 : 1.69
+    const wall = s => sign<0 ? -2.01 : s>6.065 ? 1.82 : 2.01
+    const nodes = [0,10,11,22].map(i=>[along(noses[i]),noses[i].y+.84])
+    nodes.unshift([.01,nodes[0][1]])
+    const ends = nodes.map(([s,h])=>local(railX,s,h))
+    for (let i=1;i<nodes.length;i++) {
+      const a = ends[i-1], b = ends[i]
+      rod(a,b,.036)
+      const count = Math.ceil(a.distanceTo(b)/1.28)
+      for (let n=0;n<count;n++) {
+        const at = a.clone().lerp(b,(n+.5)/count), s=along(at)
+        const base = local(wall(s),s,at.y-.115)
+        const elbow = local(railX,s,base.y)
+        rod(base,elbow,.015)
+        rod(elbow,at,.015)
+        rod(base,base.clone().lerp(elbow,.12),.058,key.brass)
+      }
+    }
+    for (const j of [0,nodes.length-1]) {
+      const [s,h] = nodes[j]
+      rod(ends[j],local(wall(s),s,h),.036)
+    }
+  }
+
+  // Slim bronze reveals across the measured lintel. All accents are abstract.
+  for (const h of [4.14,4.18,5.73]) strip(-2,2,4.696,h,.028,.019,key.brass)
+  // Inset the cross-wall light into its backplate at the measured soffit.
+  strip(-1.48,1.48,4.681,4.38,.063,.115,key.trim)
+  for (const [s,h] of [[4.63,4.32],[5.36,3.728],[6.74,3.09]]) {
+    light(local(-1.42,s,h),local(1.42,s,h),1)
+  }
+  // Recessed bronze-edged wave panel in the measured upper cross wall.
+  strip(-1.41,1.41,4.53,4.32,.018,.044,key.lamp)
+  for (const sign of [-1,1]) {
+    const x = sign*1.982
+    for (const s of [1.08,3.40]) {
+      bar(local(x,s,4.65),local(x,s,5.55),.085,.085,key.brass)
+      bar(local(x-sign*.039,s,4.71),local(x-sign*.039,s,5.49),.055,.055,key.lamp)
+      lamps.push(local(x-sign*.12,s,5.01))
+    }
+  }
+
+  // Fix each luminaire to its own ceiling. Reduce span at beam changes.
+  function roof(p) {
+    up.set(p,axis)
+    return up.intersectObjects(ceiling,false)[0]?.point.y
+  }
+  function fixture(p,room,dir) {
+    const height = roof(p)
+    if (height===undefined || height-p.y<1.93 || (room===2 && height>3.6)) return
+    let half = room===0 ? 1.25 : .86
+    while (half>.25) {
+      const a=p.clone().addScaledVector(dir,-half), b=p.clone().addScaledVector(dir,half)
+      if ([a,b].every(q=>Math.abs(roof(q)-height)<.025 && Math.abs(roof(q.clone().lerp(p,.5))-height)<.025)) {
+        light(a.setY(height-.029),b.setY(height-.029),room)
+        return
+      }
+      half-=.15
+    }
+  }
+  for (const p of data.line.slice(0,data.stops[1])) fixture(V(p),0,across)
+  const passage = data.line.slice(data.stops[4]).map(V)
+  let next = .92
+  for (let i=1;i<passage.length;i++) {
+    const a=passage[i-1], b=passage[i], length=a.distanceTo(b)
+    if (next<=length) {
+      const p=a.clone().lerp(b,next/length)
+      if (p.z<5.7) fixture(p,2,p.z>3 ? across : forward)
+      next+=2.48
+    }
+    next-=length
+  }
+  // Follow the lowest strips of the ribbed B1 ceiling near the south end.
+  for (const [x,z] of [[-2.86,1.74],[-3.93,4.48],[-1.61,6.75],[-2.15,8.04],[-2.94,9.13]]) {
+    fixture(V([x,.33,z]),2,across)
+  }
+  // These wave-patterned cut planes mark the data limit. They are neither
+  // doors nor barriers in the collision mesh.
+  for (const {edge,height} of data.limits) {
+    const [a,b] = edge.map(V)
+    const h = height-Math.min(a.y,b.y)
+    bar(a.setY(height-h/2),b.setY(height-h/2),.008,h,key.screen,0)
+  }
+  const [a,b] = data.boundary.map(V)
+  bar(a.clone().setY(.96),b.clone().setY(.96),.035,2.37,key.screen,2)
+  // Repeat the panel rhythm on the long transparent surfaces only.
+  for (const frame of data.frames) {
+    const pts = frame.map(V)
+    if (Math.max(...pts.map(p=>p.y))-Math.min(...pts.map(p=>p.y))<1.7) continue
+    const room = Math.min(...pts.map(p=>p.y))>3 ? 0 : 2
+    pts.forEach((p,i)=>{
+      const q=pts[(i+1)%4]
+      if (p.distanceTo(q)<.18) return
+      bar(p,q,.037,.037,key.steel,room)
+      if (Math.abs(p.y-q.y)<.01 && q.distanceTo(p)>2.5 && p.y<3) {
+        const bottom = Math.min(...pts.map(v=>v.y))
+        if (p.y===bottom) {
+          for (let j=1;j<5;j++) {
+            const v=p.clone().lerp(q,j/5)
+            bar(v,v.clone().setY(Math.max(...pts.map(t=>t.y))),.047,.047,key.steel,room)
+          }
+          const lift = new T.Vector3(0,1.04,0)
+          bar(p.clone().add(lift),q.clone().add(lift),.036,.055,key.trim,room)
+        }
+      }
+    })
+  }
+
+  const geometry = new T.BufferGeometry()
+  geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+  geometry.setAttribute('normal',new T.Float32BufferAttribute(normals,3))
+  geometry.setAttribute('kind',new T.Float32BufferAttribute(types,2))
+  const cut = {value:false}
+  const material = new T.ShaderMaterial({
+    uniforms:{origin:{value:top}, across:{value:across}, lightsAt:{value:lamps},
+      mask:{value:contact(data.cuts)}, cut},
+    defines:{COUNT:lamps.length},
+    side:T.DoubleSide,
+    vertexShader:`
+      attribute vec2 kind;
+      varying vec2 tag;
+      varying vec3 p, n;
+      void main(){
+        p=position; n=normal; tag=kind;
+        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader,
+  })
+  scene.add(new T.Mesh(geometry,material))
+  return cut
+}
