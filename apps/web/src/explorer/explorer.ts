@@ -160,6 +160,8 @@ const ZONE_EPS = 1e-3;
 const CAT_TREAD_RIM = new THREE.Color("#abc9ed").multiplyScalar(0.18);
 /** POI labels float this high above their entrance. */
 const LABEL_LIFT = 2.4;
+/** Same reach as the streamed Shinjuku storefront approach. */
+const DEPATO_LABEL_RANGE_SQ = 32 ** 2;
 
 /** Per-frame occlusion budget: at most this many label rays, and stop once this time (ms) is spent. */
 const LABEL_RAYS = { low: { count: 6, ms: 0.6 }, high: { count: 16, ms: 1.5 } } as const;
@@ -189,6 +191,7 @@ const PHONE_MAX_PX = 720;
 /** A mesh that can hide labels behind it. */
 interface Occluder {
   mesh: THREE.Mesh;
+  depato: boolean;
   /** The geometry at load; the mesh stops occluding while it shows any other one. */
   geometry: THREE.BufferGeometry;
   /** World bounds (all instances), recomputed before each sweep frame when the mesh or its instances moved. */
@@ -237,11 +240,27 @@ function deforming(mesh: THREE.Mesh): boolean {
     || mesh.morphTargetInfluences?.length || (mesh as THREE.InstancedMesh).morphTexture);
 }
 
+function addOccluder(occluders: Occluder[], object: THREE.Object3D, depato = false): void {
+  const mesh = object as THREE.Mesh;
+  if (!mesh.isMesh || !mesh.geometry?.getAttribute("position") || deforming(mesh)) return;
+  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+  cacheBvh(mesh.geometry);
+  occluders.push({
+    mesh, depato, geometry: mesh.geometry,
+    box: new THREE.Box3(), localBox: new THREE.Box3(), instanceBoxes: null,
+    seenMatrix: new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    seenInstanceMatrix: null, seenInstances: "",
+  });
+}
+
 interface PoiLabel {
   poiId: string;
   floorId: string | null;
   connectorNodeIds: readonly string[];
   obj: CSS2DObject;
+  category: string;
+  doorway?: THREE.Vector3;
+  depatoOccluded?: LabelOcclusion;
   /** Floor height under the label (renderer Y). */
   groundY: number;
   selected: boolean;
@@ -612,9 +631,11 @@ export class Explorer {
   /** The user's guide speed tier; kept across instruction changes and later guides. */
   private tier: GuideTierId = DEFAULT_GUIDE_TIER;
   private poiLabels: PoiLabel[] = [];
+  private labelDestination: string | undefined;
+  private depatoLabelsActive = false;
   private readonly labelSweep = new OcclusionSweep();
   private occluders: Occluder[] = [];
-  /** The walker's and follow camera's ray targets (castTargets), fixed at load like them. */
+  /** The walker's wall and floor ray targets used by pill sightlines. */
   private proxies = new Set<THREE.Object3D>();
   private labelSweepDoneAt = -Infinity;
   private labelSweepDirty = false;
@@ -1945,6 +1966,15 @@ export class Explorer {
         for (const object of targets.collider) this.sceneColliderTargets.add(object);
         this.refreshRayTargets();
         this.rayTrees = prepareRayTrees(this.cameraTargets);
+        if (chunk.labelOccluders?.length) {
+          for (const mesh of chunk.labelOccluders) {
+            this.proxies.add(mesh);
+            addOccluder(this.occluders, mesh, true);
+          }
+          for (const label of this.poiLabels) label.depatoOccluded = undefined;
+          this.labelSweep.invalidate(0);
+          this.labelSweepDoneAt = -Infinity;
+        }
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
@@ -3413,10 +3443,11 @@ export class Explorer {
   }
 
   /** Floating labels at each POI's verified entrance (or display position when search-only). */
-  showPois(bundle: StationBundle, label: (poi: Poi) => string, selected: string[] = []): void {
+  showPois(bundle: StationBundle, label: (poi: Poi) => string, selected: string[] = [], destination?: string): void {
     // Rebuilt labels keep their last occlusion result until re-checked, so they do not flash.
     const wasOccluded = new Map(this.poiLabels.map((l) => [l.poiId, l.occluded]));
     this.clearPois();
+    this.labelDestination = destination;
     const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
     const floors = new Map(bundle.floors.map((f) => [f.id, f]));
     for (const poi of bundle.pois) {
@@ -3434,11 +3465,12 @@ export class Explorer {
       const obj = new CSS2DObject(el);
       // Shinjuku preview stores have a display anchor above the doorway header.
       const display = this.station?.key === "shinjuku" && node?.id.startsWith("depato-") ? poi.displayPosition : null;
-      obj.position.copy(display ? R(display.x, display.y, display.z ?? at.y) : at);
+      const doorway = display ? R(display.x, display.y, display.z ?? at.y) : undefined;
+      obj.position.copy(doorway ?? at);
       obj.position.y += LABEL_LIFT;
       this.poiGroup.add(obj);
       const modeledEnd = poi.notes?.some(note => note.at === "modeled_end") ?? false;
-      this.poiLabels.push({ poiId: poi.id, floorId: node?.floorId ?? poi.floorId ?? null, connectorNodeIds: poi.connectorNodeIds, obj, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
+      this.poiLabels.push({ poiId: poi.id, floorId: node?.floorId ?? poi.floorId ?? null, connectorNodeIds: poi.connectorNodeIds, obj, category: poi.category, doorway, groundY: at.y, selected: isSelected, modeledEnd, occluded: wasOccluded.get(poi.id) ?? "none", state: "shown", decluttered: false, reshownUntil: null, klass: labelClass(isSelected, poi.category), routable: Boolean(node), size: null, measureTries: 0, identityHidden: false, identityOffsetY: 0 });
     }
     this.poiGroup.updateMatrixWorld(true);
     this.identityLabelsDirty = true;
@@ -3465,8 +3497,8 @@ export class Explorer {
   }
 
   /**
-   * Candidate occluders, fixed at load (trees are never built mid-frame): every station mesh plus the
-   * walkable/collider meshes. Whether and how each one blocks is decided per sweep frame:
+   * Candidate occluders: every station mesh plus the walkable/collider meshes. Trees are cached at
+   * station load and streamed depato mount. Whether each one blocks is decided per sweep frame:
    * - proxies (the walkable/collider meshes the walker ray-tests, see explorerTargets; never camera-only
    *   blockers) block even when hidden or detached, from either side;
    * - other meshes block while drawn under this scene with an opaque, filled material;
@@ -3477,17 +3509,9 @@ export class Explorer {
   private buildOccluders(root: THREE.Object3D): void {
     const seen = new Set<THREE.Object3D>();
     const add = (o: THREE.Object3D) => {
-      const mesh = o as THREE.Mesh;
-      if (!mesh.isMesh || seen.has(mesh) || !mesh.geometry?.getAttribute("position") || deforming(mesh)) return;
-      seen.add(mesh);
-      if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      cacheBvh(mesh.geometry);
-      this.occluders.push({
-        mesh, geometry: mesh.geometry,
-        box: new THREE.Box3(), localBox: new THREE.Box3(), instanceBoxes: null,
-        seenMatrix: new THREE.Matrix4().set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
-        seenInstanceMatrix: null, seenInstances: "",
-      });
+      if (seen.has(o)) return;
+      seen.add(o);
+      addOccluder(this.occluders, o);
     };
     root.traverse(add);
     // Walls and floors only: a camera-only blocker is hidden geometry and never hides a label (a drawn one
@@ -3552,6 +3576,35 @@ export class Explorer {
     const cam = this.camera;
     const modeChanged = this.labelMode !== this.mode;
     const camMoved = cam.position.distanceToSquared(this.labelCamPos) > 1e-4 || cam.quaternion.angleTo(this.labelCamQuat) > 1e-3 || cam.fov !== this.labelCamFov || cam.aspect !== this.labelCamAspect || modeChanged;
+    const overview = this.mode === "overview";
+    const focusY = overview ? null : this.pos.y;
+    const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
+    const depato = Boolean(this.previewNext && this.station?.key === "shinjuku" && focusY !== null &&
+      (this.stationScene?.insideIllustrativeInterior?.(this.pos) ||
+        labels.some(l => l.doorway && l.doorway.distanceToSquared(this.pos) <= DEPATO_LABEL_RANGE_SQ)));
+    const depatoChanged = depato !== Boolean(this.depatoLabelsActive);
+    this.depatoLabelsActive = depato;
+    const destination = depato ? labels.find(l => l.poiId === this.labelDestination) : undefined;
+    const depatoItems = depato ? new Map<PoiLabel, { klass: LabelClass; distance: number }>() : undefined;
+    if (depatoItems) {
+      const goal = destination?.doorway ?? destination?.obj.position;
+      const nextNode = this.mode === "guide" ? this.guide?.nextLabelNode : undefined;
+      for (const l of labels) {
+        if (depatoChanged) l.depatoOccluded = undefined;
+        const at = l.doorway ?? l.obj.position;
+        const dx = at.x - this.pos.x, dz = at.z - this.pos.z;
+        const distance = dx * dx + dz * dz;
+        const next = nextNode !== undefined && l.connectorNodeIds.includes(nextNode);
+        const passedOrigin = l.selected && goal && dx * (goal.x - at.x) + dz * (goal.z - at.z) < 0;
+        if (l !== destination) {
+          if (!l.selected && !onFocusFloor(l.groundY, focusY, l.floorId, focusFloor)) continue;
+          if (!next && (distance > DEPATO_LABEL_RANGE_SQ || passedOrigin)) continue;
+        }
+        const klass = l === destination ? LABEL_CLASS.endpoint : next ? LABEL_CLASS.nextStep
+          : l.category === "exit" ? LABEL_CLASS.exit : LABEL_CLASS.other;
+        depatoItems.set(l, { klass, distance });
+      }
+    }
     if (camMoved) {
       this.labelCamPos.copy(cam.position);
       this.labelCamQuat.copy(cam.quaternion);
@@ -3562,12 +3615,9 @@ export class Explorer {
       this.labelSweepDirty = true;
     }
     const now = performance.now();
-    const overview = this.mode === "overview";
-    const focusY = overview ? null : this.pos.y;
-    const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
     const labelRange = overview ? null : this.stationScene?.labelRangeAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
-    const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
+    const recheck = depatoChanged || modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
       this.labelSweep.invalidate(labels.length);
       this.labelSweepDirty = false;
@@ -3584,15 +3634,19 @@ export class Explorer {
       let rays = 0;
       while (rays < rayLimit && this.labelSweep.pending) {
         const l = labels[this.labelSweep.take(labels.length)]!;
-        if (l.selected) { l.occluded = "none"; continue; }
+        if (depatoItems && !depatoItems.has(l)) continue;
+        if (!depato && l.selected) { l.occluded = "none"; continue; }
         if (!overview) {
-          if (!onFocusFloor(l.groundY, focusY, l.floorId, focusFloor)) continue;
+          if (!l.selected && !onFocusFloor(l.groundY, focusY, l.floorId, focusFloor)) continue;
           const p = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).project(cam);
           const { w, h } = l.size ?? estimateLabelBox(l.obj.element.textContent ?? "");
           const y = (1 - p.y) * vh / 2 + l.identityOffsetY;
           if (Math.abs(p.z) > 1 || Math.abs(p.x) > 1 + w / vw || y + h / 2 <= 0 || y - h / 2 >= vh) continue;
         }
-        l.occluded = this.labelOccluded(l);
+        if (depato) {
+          l.depatoOccluded = this.labelOccluded({ obj: l.obj, occluded: l.depatoOccluded ?? "geometry" },
+            { depato, segmentOnly: true, target: l === destination ? l.doorway : undefined });
+        } else l.occluded = this.labelOccluded(l);
         rays++;
         if (performance.now() > deadline) break;
       }
@@ -3606,17 +3660,18 @@ export class Explorer {
       const distance = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceTo(cam.position);
       const arrivalDestination = (this.previewNext || this.arrivalState === "active") && this.mode === "guide" && this.arrivalBeaconTime !== null && l.poiId === this.arrivalDestination;
       const focused = onFocusFloor(l.groundY, focusY, l.floorId, focusFloor);
-      const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
+      const blockedDepatoLabel = depatoItems && (!depatoItems.has(l) || l.depatoOccluded !== "none");
+      const holdFade = !depato && this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
-        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
+      const state = l.identityHidden || arrivalDestination || distant || blockedDepatoLabel ? "hidden" : holdFade ? "faded"
+        : labelState({ occluded: depato ? "none" : l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");
       this.declutterDirty = true;
     }
-    this.updateDeclutter(dt);
+    this.updateDeclutter(dt, depatoItems);
     for (const l of labels) {
       const shown = l.state !== "hidden" && !l.decluttered;
       if (shown && l.size && !l.reshownUntil && (l.reshownUntil === null || !l.obj.visible)) {
@@ -3809,7 +3864,7 @@ export class Explorer {
    * CSS2D moves the chips every frame with the camera, so their layout follows the same view matrix.
    * Label boxes are measured once in a batched read and cached.
    */
-  private updateDeclutter(dt: number): void {
+  private updateDeclutter(dt: number, depatoItems?: ReadonlyMap<PoiLabel, { klass: LabelClass; distance: number }>): void {
     const labels = this.poiLabels;
     const view = this.camera.matrixWorld;
     const { w: vw, h: vh } = this.viewSize;
@@ -3887,8 +3942,9 @@ export class Explorer {
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
       el.style.visibility = l.size ? "" : "hidden";
-      const klass = !l.selected && nextLabelNode !== undefined && l.connectorNodeIds.includes(nextLabelNode) ? LABEL_CLASS.nextStep : l.klass;
-      items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
+      const depatoItem = depatoItems?.get(l);
+      const klass = depatoItem?.klass ?? (!l.selected && nextLabelNode !== undefined && l.connectorNodeIds.includes(nextLabelNode) ? LABEL_CLASS.nextStep : l.klass);
+      items.push({ id: l.poiId, x: anchorX + dx, y: y + dy, w: size.w, h: size.h, klass, distance: depatoItem?.distance, routable: l.routable, faded: l.state === "faded", wasVisible: l.obj.visible, holdVisible: !depatoItems && this.mode === "guide" && Boolean(l.reshownUntil), measured: l.size !== null });
       byId.set(l.poiId, { label: l, anchorX, anchorY });
     }
     blocked.push(...shopBayRegions);
@@ -3927,7 +3983,7 @@ export class Explorer {
       }
       return (hold.get(id) ?? 0) <= this.subjectLabelTime;
     }) : items;
-    const keep = declutter(available, { blocked });
+    const keep = declutter(available, { blocked, depato: Boolean(depatoItems) });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
       label.decluttered = !keep.has(id);
@@ -3978,12 +4034,13 @@ export class Explorer {
    * else "none". Identity probes only the name rect (`identityOccluded`), stopping at its visible face,
    * and ignores all faces of the same board.
    */
-  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean; visualOnly?: boolean } = {}): LabelOcclusion {
+  private labelOccluded(label: { obj: Pick<THREE.Object3D, "getWorldPosition">; occluded: LabelOcclusion }, options: { ignore?: readonly THREE.Object3D[]; segmentOnly?: boolean; visualOnly?: boolean; depato?: boolean; target?: THREE.Vector3 } = {}): LabelOcclusion {
     if (this.occluders.length === 0) return "none";
-    const at = label.obj.getWorldPosition(new THREE.Vector3());
+    const anchor = label.obj.getWorldPosition(new THREE.Vector3());
     // Labels behind the camera or past its far plane are hidden by the CSS2D renderer; keep their last
     // result. One whose anchor is just off the screen's side can still show part of its text, so it counts.
-    if (Math.abs(at.clone().project(this.camera).z) > 1) return label.occluded;
+    if (Math.abs(anchor.clone().project(this.camera).z) > 1) return label.occluded;
+    const at = options.target?.clone() ?? anchor;
     const from = this.camera.getWorldPosition(new THREE.Vector3());
     const dist = from.distanceTo(at);
     if (dist < (options.segmentOnly ? 1e-6 : 0.5)) return "none";
@@ -4021,6 +4078,7 @@ export class Explorer {
         drawn = this.cameraCut.drawnSpans(from, to);
       }
       for (const o of this.occluders) {
+        if (o.depato && !options.depato) continue;
         if (options.ignore?.some((root) => withinObject(o.mesh, root))) continue;
         if (this.signMeshes.has(o.mesh) !== (pass === 1)) continue;
         // World-box prefilter: skip meshes the segment does not reach.
