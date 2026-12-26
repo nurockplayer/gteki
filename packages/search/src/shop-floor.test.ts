@@ -24,6 +24,13 @@ describe("exact directory brand with a shop floor", () => {
     expect(tokyo(query)[0]!.moreTenants).toBeUndefined();
   });
 
+  it("accepts the basement as the directory prints it", () => {
+    for (const floor of ["B1", "Ｂ１", "B1F"])
+      expect(tokyo(`mofusand もふもふストア ${floor}`)[0]?.tenant).toMatchObject({ name: "mofusand もふもふストア", floorLabel: "B1" });
+    expect(shinjuku("台湾小籠包 地下一階")).toMatchObject([{ tenant: { id: "tenant-sjk-subnade-food-008" } }]);
+    expect(ikebukuro("美濃吉 B2")).toMatchObject([{ tenant: { floorLabel: "B2F" } }]);
+  });
+
   it("keeps the floor separate from the brand key", () => {
     expect(tokyo("ハンズ 1F")).toEqual([]);
     expect(tokyo("丸善・丸の内本店 4F")[0]?.tenant?.id).toBe("tenant-tyo-marunouchi-oazo-028");

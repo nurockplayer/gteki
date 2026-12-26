@@ -274,11 +274,11 @@ function betterText(current: BestText, score: number, matched: string, quality: 
 
 // Split before folding punctuation and spaces. Only Japanese text can run into the floor.
 function shopFloorQuery(query: string, brands: Set<string>) {
-  const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(b|地下)?([1-9]\d*)[f階樓]$/u.exec(query);
+  const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
   if (!suffix) return null;
   const brand = searchKey(query.slice(0, suffix.index));
   if (!brand || !brands.has(brand)) return null;
-  return { brand, level: (suffix[1] ? "b" : "") + suffix[2] };
+  return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
 
 // Keep the entire label anchored: a range, roof or mezzanine can also end in "2F".
