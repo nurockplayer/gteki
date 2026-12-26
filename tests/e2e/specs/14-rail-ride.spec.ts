@@ -24,8 +24,7 @@ async function fps(page: Page, ms = 2000, minFrames = 1): Promise<number> {
 }
 
 async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to: string, flowOnly = false) {
-  // On SwiftShader the first cabin screenshot can time out before the train even leaves.
-  // The CI round trips record stages and walking distances. Keep the frame reel on GPU runs.
+  // The CI circuit keeps a pair of animated frames from Tokyo. The full reel runs on a GPU.
   const shot = async (name: string) => {
     if (!flowOnly) await page.screenshot({ path: shotPath(testInfo, `${tag}-${name}.png`) });
   };
@@ -41,7 +40,14 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   await action(page).click(rideClick);
   const t0 = Date.now();
   await expect(ride(page)).toHaveAttribute("data-stage", "moving");
-  const rideFps = await fps(page);
+  const departure = flowOnly && from === "tokyo";
+  if (departure) await page.screenshot({ path: shotPath(testInfo, `${tag}-departure.png`), timeout: 60_000 });
+  const rideFps = departure ? await fps(page, 2000, 8) : await fps(page);
+  if (departure) {
+    await page.screenshot({ path: shotPath(testInfo, `${tag}-moving.png`), timeout: 60_000 });
+    // Finish on stage changes. SwiftShader cannot animate a whole multi-stop ride in 90 s.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
   await shot(`2-moving`);
   const stages: { stage: string; ms: number }[] = [];
   let last = "moving";
@@ -159,9 +165,7 @@ for (const [round, stops] of [
 ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
   test.setTimeout(420_000);
   const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
-  // SwiftShader can fall behind the train clock on either viewport. Use the real reduced-motion
-  // ride for CI flow checks and judge the animated cabin on real GPU frames.
-  if (flowOnly) await page.emulateMedia({ reducedMotion: "reduce" });
+  if (flowOnly) await page.emulateMedia({ reducedMotion: "no-preference" });
   // A smaller SwiftShader drawing buffer leaves enough time for real walk frames at every stop.
   await openStation(page, "tokyo", flowOnly ? "&dpr=0.5" : "");
   const legs = [];
