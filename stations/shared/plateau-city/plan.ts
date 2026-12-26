@@ -4,6 +4,12 @@
 export type Rect = readonly [x0: number, z0: number, x1: number, z1: number];
 export interface Gate { readonly id: string; readonly x: number; readonly z: number; readonly half: number; readonly ja: string; readonly en: string }
 export interface Side { a: [number, number]; b: [number, number]; /** Unit normal into the hall. */ n: [number, number] }
+/** With an even number of lanes a cabinet occupies the centre. Aim at the lane beside it. */
+export function gateLayout(width: number) {
+  const cab = 0.22, pitch = 0.95 + cab, n = Math.floor((width - 0.6) / pitch);
+  return { cab, pitch, n, laneOffset: n % 2 === 0 ? pitch / 2 : 0 };
+}
+
 /** Outline of the union of the halls: each rect side minus the stretches another rect continues. */
 export function outline(halls: readonly Rect[], doors: readonly Rect[]): Side[] {
   const open = [...halls, ...doors], out: Side[] = [];

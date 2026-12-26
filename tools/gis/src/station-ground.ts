@@ -24,6 +24,7 @@ const SNAP = 0.03; // largest height error of a queried foot point
 const CONTACT = 0.01; // geometry this close above the supporting floor is contact, not an obstacle
 const EPS = 1e-6; // metres, absorbs rounding only
 const GRADE_EPS = 1e-5; // Float32 rounding of a ramp built at exactly GRADE
+export const LANDING_LIMITS = { snapM: SNAP, grade: GRADE, radiusM: RADIUS, bodyM: BODY, epsM: EPS, gradeEps: GRADE_EPS } as const;
 const PIECES = 128; // most level floors, and most bare pieces between them, examined for one step
 const CELL = 2, STRIDE = 11; // floor record: corners a, b, c (xyz), then dy/dx and dy/dz
 

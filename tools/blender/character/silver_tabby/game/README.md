@@ -6,7 +6,7 @@ These scripts rebuild `apps/web/public/avatars/cat.glb`, the protagonist, from i
 uv run --no-project --python 3.12 --with numpy==2.5.5 --with scipy==1.18.1 --with pillow==13.0.0 --with mozjpeg-lossless-optimization==1.3.3 tools/blender/character/silver_tabby/game/build.py
 ```
 
-It takes about 20 seconds and writes `cat.glb` and `cat-motion-preview.html` to `tools/blender/out/silver-tabby/game/`. With these versions `cat.glb` is byte-identical to the file merged in #2436. Pass a folder to write somewhere else; the intermediate files (`cat.npz`, `clips.npz` and so on) go there too and replace files of the same name. The inputs are read in place and never copied.
+It takes about 20 seconds and writes `cat.glb` and `cat-motion-preview.html` to `tools/blender/out/silver-tabby/game/`. With these versions `cat.glb` is byte-identical to the shipped file. Pass a folder to write somewhere else; the intermediate files (`cat.npz`, `clips.npz` and so on) go there too and replace files of the same name. The inputs are read in place and never copied.
 
 | To change | Edit |
 |---|---|

@@ -1,0 +1,15 @@
+{
+  "basis": "OD-34/35 • facts only • recheck-at-C",
+  "checkedByLead": "2026-12-26 JST",
+  "fields": ["name", "category", "floor", "source"],
+  "facts": [
+    ["Delifrance 京成上野店", "ベーカリー", "京成上野駅 改札外", "https://shop.viedefrance.co.jp/detail/308/"],
+    ["上野公園方面改札", "東京メトロ上野駅 改札", null, "https://www.tokyometro.jp/station/ueno/accessibility/index.html"],
+    ["JR上野駅方面改札", "東京メトロ上野駅 改札", null, "https://www.tokyometro.jp/safety/barrierfree/progress/ginza/index.html"],
+    ["5a出入口", "東京メトロ上野駅 出入口", null, "https://www.tokyometro.jp/station/ueno/accessibility/index.html"],
+    ["7番出口", "東京メトロ上野駅 出口", null, "https://www.tokyometro.jp/news/images_h/metroNews1006_g27.pdf#page=2"],
+    ["ワイアードカフェ", "カフェ", "アトレ上野 EAST B1F", "https://www.atre.co.jp/ueno/shop/1939/"],
+    ["GRILL1930 つばめグリル", "洋食", "アトレ上野 EAST 2F", "https://www.atre.co.jp/ueno/shop/1951/"],
+    ["東京観光情報センター 京成上野", "観光案内所", "京成上野駅 改札口前", "https://www.sangyo-rodo.metro.tokyo.lg.jp/tourism/shisaku/kouiki"]
+  ]
+}
