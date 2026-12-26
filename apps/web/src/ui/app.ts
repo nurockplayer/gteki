@@ -210,7 +210,7 @@ function levelsIcon(): SVGSVGElement {
 const STATION_TIME_ZONE = "Asia/Tokyo";
 
 /** Where a route starts: a POI (via its verified entrances) or a graph node (spawn / avatar). */
-type Origin = { kind: "poi"; poi: Poi } | { kind: "node"; nodeId: string; label: string };
+type Origin = { kind: "poi"; poi: Poi; atPreviewEntrance?: boolean } | { kind: "node"; nodeId: string; label: string };
 
 interface State {
   lang: Lang;
@@ -3248,7 +3248,7 @@ export class App {
     if (best) this.setOrigin({ kind: "node", nodeId: best.id, label: `${this.t.avatarHere} → ${this.nodeLabel(b, best.id)}` });
     else if (place) {
       this.previewPoi = null;
-      this.setOrigin({ kind: "poi", poi: place.poi });
+      this.setOrigin({ kind: "poi", poi: place.poi, atPreviewEntrance: true });
     }
   }
 
@@ -3257,7 +3257,7 @@ export class App {
     if (p.get("station") !== this.s.entry?.key || this.s.origin || this.s.destination) p.delete("jump");
     if (p.get("station") !== this.s.entry?.key) { p.delete("view"); p.delete("pick"); }
     if (this.s.entry) p.set("station", this.s.entry.key);
-    if (!this.coldOpen && this.s.origin?.kind === "poi") p.set("from", this.s.origin.poi.id); else p.delete("from");
+    if (!this.coldOpen && this.s.origin?.kind === "poi" && !this.s.origin.atPreviewEntrance) p.set("from", this.s.origin.poi.id); else p.delete("from");
     if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
     history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
@@ -3275,6 +3275,13 @@ export class App {
       today: tokyo.date,
       timeZone: STATION_TIME_ZONE,
     };
+  }
+
+  private previewOriginNote(): string | undefined {
+    const o = this.s.origin;
+    if (this.onPreview || o?.kind !== "poi" || !o.atPreviewEntrance) return;
+    const exit = this.s.loaded?.bundle.pois.find(p => p.category === "exit" && p.connectorNodeIds.some(id => o.poi.connectorNodeIds.includes(id)));
+    return exit && this.t.previewOriginAt(this.poiName(exit));
   }
 
   private computeRoute(keepLevel = false): void {
@@ -3312,6 +3319,10 @@ export class App {
       : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
     let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
+    // A landmark's public connector may be hundreds of metres from the avatar. Only the preview starts here.
+    if (best.ok && !walk && origin.kind === "poi" && origin.atPreviewEntrance) {
+      best = { ok: false, reason: "unknown_start", message: "No verified walk from the avatar to the station" };
+    }
     this.s.route = best;
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, bundle, routeOrigin, routeDestination, profile);
@@ -3381,7 +3392,7 @@ export class App {
         if (level) this.startLevelInk(l, level, l.place !== null);
       }
     }
-    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText));
+    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText ?? this.previewOriginNote()));
     this.renderSheet();
   }
 
@@ -3445,7 +3456,7 @@ export class App {
       const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
         ?? (r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null);
       const tieStatus = this.stepFreeTieStatus();
-      card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? noRouteText(t, r, this.s.destination)));
+      card.append(el("h2", undefined, t.noRoute), el("p", undefined, view?.text ?? this.previewOriginNote() ?? noRouteText(t, r, this.s.destination)));
       if (tieStatus && tieStatus !== "stepFreeTie") card.append(el("p", "entrance-unverified", t.merchant[tieStatus]));
       // The picked brand came from an unverified directory (#419): the failed card says when it was checked.
       const asOf = tenantAsOfNote(this.s.destinationTenant, t);

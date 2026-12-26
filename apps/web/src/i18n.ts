@@ -223,6 +223,7 @@ const STRINGS = {
     seibuApproachEnd: "南通路で案内終了",
     routePreview: "経路プレビュー · 通行時間未確認",
     previewWalk: (name: string) => `${name}まで経路プレビュー`,
+    previewOriginAt: (exit: string) => `確認済みの経路は${exit}からです。現在地から出口までの経路は未確認です。`,
     seibuPreviewLeg: "西武B1へ · 参考ルート（未確認）",
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
     /** A graph node with no POI is never shown by its raw id (#203 B11). */
@@ -507,6 +508,7 @@ const STRINGS = {
     seibuApproachEnd: "Guidance ends · South Passage",
     routePreview: "Route preview · Access hours unverified",
     previewWalk: (name: string) => `Preview the walk to ${name}`,
+    previewOriginAt: (exit: string) => `The verified route starts at ${exit}. The walk from here to the exit is unverified.`,
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
     unnamedPoint: "Unnamed point",

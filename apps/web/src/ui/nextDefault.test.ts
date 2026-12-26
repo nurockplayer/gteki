@@ -275,3 +275,27 @@ it.each(["ja", "en"] as const)("Ikebukuro: current position at Sunshine offers a
   expect(app.s.origin).toMatchObject({ kind: "node", nodeId: "x35" });
   expect(added(ikebukuro, app.s.route)).toEqual([]);
 });
+
+it.each(["ja", "en"] as const)("Ikebukuro: the return from the avatar at Sunshine must not start at a distant station exit (%s)", async lang => {
+  const guide = await ikebukuroPreview(ikebukuro);
+  const { app, explorer, root, mark, loaded } = await open("ikebukuro", ikebukuro, guide, null, "jr-central-gate-2", lang);
+  explorer.currentMode = "walk";
+  explorer.avatarEnu = guide.nodes.find(n => n.id === "sunshine-city-west-plaza")!.position;
+  App.prototype["renderSpawnChips"].call(app, loaded.bundle);
+  app.ui.spawnChips.querySelector("button.accent").click();
+  expect(app.s.origin.poi.id).toBe("landmark-sunshine-city");
+  expect(new URL(location.href).searchParams.has("from")).toBe(false);
+  expect.soft(app.s.route.ok, "a route from the exit would skip the plaza").toBe(false);
+  expect.soft(app.ui.sheet.querySelector("button.primary"), "no shortcut to the exit").toBeNull();
+  expect.soft(app.ui.sheet.textContent).toContain(lang === "ja" ? "35番出口" : "Exit 35");
+  expect(explorer.startGuide).not.toHaveBeenCalled();
+  const offer = root.querySelector(".preview-walk")!;
+  expect(offer.textContent).toContain(mark);
+  offer.querySelector("button")!.click();
+  const nodes = explorer.startGuide.mock.calls.at(-1)![4];
+  expect(nodes[0]).toBe("sunshine-city-west-plaza");
+  expect(nodes).toContain("x35");
+  expect(app.s.destination.connectorNodeIds).toContain(nodes.at(-1));
+  app.renderHud();
+  expect(app.ui.hud.textContent).toContain(mark);
+});
