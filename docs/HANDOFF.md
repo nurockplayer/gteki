@@ -33,7 +33,7 @@ Owner decisions, 2026-12-25 JST. Finishing the project comes first.
 3. Crowd variety, wall detail, and an Ikebukuro opening that starts in the scene.
 4. Tokyo and Shibuya ([#2400](https://github.com/nurockplayer/gteki/pull/2400), then [#2404](https://github.com/nurockplayer/gteki/pull/2404)) merge after step 1.
 
-On hold: the Oedo line's Shinjuku station, except its escalator ride. The v1.0 journey runs through that station, so its failing rows (J10, J11) wait too.
+The Owner paused work on the Oedo line at Shinjuku, except for its escalator ride. Keep J10 on hold. Read the individual [journey rows](release/journey.md#the-table) for current verdicts. The release candidate needs J1–J14 at one commit on desktop and phone.
 
 ## One change, one owner, one reproducer
 
