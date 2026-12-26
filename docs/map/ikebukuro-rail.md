@@ -1,7 +1,7 @@
 ---
 area: ikebukuro-rail
 owner: rail-scaffold-ikebukuro
-updated: 2026-12-22 JST
+updated: 2026-12-24 JST
 ---
 # Ikebukuro rail preview
 
@@ -10,7 +10,7 @@ JR trips to Shinjuku (2026-12-23 JST). From the public preview at Central 2, the
 `stations/ikebukuro/scene/rail/jr-trains.ts` dresses 1, 3 and 8 in one visual batch. Keep the Metropolitan walk clear of train bodies and leave the animated Yamanote kit on 6. Track occupancy does not imply a boarding point or live service.
 
 
-The five non-JR models share `apps/web/src/explorer/ikebukuroStock.ts`. Each room adds one static train on its own track, built only when the model opens and disposed on close. Car counts, positions, paint and fittings are illustrations. The train never supplies a destination, schedule, collision surface or boarding action. The sign list in `ikebukuroTrips.ts` takes Japanese names from public-side rail records and adds English translations for comparison. Its rows contain text only. Check the separate station connectors before offering a walk.
+The five non-JR models share `apps/web/src/explorer/ikebukuroStock.ts`. Each room adds one static train on its own track, built only when the model opens and disposed on close. `apps/web/src/explorer/ikebukuroMetroScale.ts` (2026-12-24 JST) holds the three Metro gauges and M25's six cars as Tokyo Metro publishes them, with the car spacing, stopping positions and door centres that the islands and their trains share. Those last three, the other car counts, paint and fittings are illustrations. The train never supplies a destination, schedule, collision surface or boarding action. The sign list in `ikebukuroTrips.ts` takes Japanese names from public-side rail records and adds English translations for comparison. Its rows contain text only. Check the separate station connectors before offering a walk.
 
 West Central Passage (2026-12-22 JST). The M25 West and TJ01 Central 2 cards in `apps/web/src/ui/centralTransfer.ts` resolve to one public B1 junction. See `stations/ikebukuro/docs/tobu-central-printed-tie.md` for the printed relationship. They confer no gate or platform access. The train room remains a separate model.
 

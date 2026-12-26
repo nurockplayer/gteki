@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { stableHypot } from "./stable-hypot.ts";
 
+/** The drawn shell, an illustration: len is not the published car length, which is the coupled spacing (CAR_PITCH in build.ts). */
 export const CAR = { len: 16.3, w: 2.48, h: 2.39, r: 0.3, base: -0.25 } as const;
 export const FLOOR = 0.255;
 /** Clear door opening and leaf travel; each leaf slides DOOR.travel into the wall pocket. */

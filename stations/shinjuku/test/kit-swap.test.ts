@@ -107,16 +107,18 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // lists of station-owned stair collision. Geometry, appearance, textures, meshes and bytes are unchanged.
 // 2026-12-26 JST: one lintel height per landing opening (#2378): geometryDigest (b0b799be…), bytes (-2,520), listsDigest (4633183c…) and walls (14,878 -> 14,860).
 // Appearance, nodes, textures, meshes and the other counts are unchanged.
+// 2026-12-26 JST: #2315 moves the E27 train groups and changes the rails and platform doors.
+// Relative to #2378, only geometryDigest, nodesDigest and bytes (+291,556) change.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "6ad01e49985b7f0e5482fd7025dd1706a55baac10e0c682907d9b7638d149682",
+    "geometryDigest": "f88901b85dffb652bf8a5a11dd6971c3b5ad36773fb544098344729100ef7bb9",
     "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
-    "nodesDigest": "1fcc626f345c0bcd595578ceb6f067de8053befe06c048cb863ac58c9c162f18",
+    "nodesDigest": "b5456826849dd000203cdcc2e0ec1e84c1acf5d099981fa7a900390a47360e03",
     "texturesDigest": "ea5d6078d79a4d1ba1665e5b02f28ab5006394350394b1192899a3903bda2b9d",
     // #2329: +1 platform-shaft-walls; the shell side panels carry the shaft's stripe.
     "meshes": 109,
-    "bytes": 17866636
+    "bytes": 18158192
   },
   "lists": {
     "listsDigest": "c300d2191c8283a322a83580c39416684b31d069c6680a9e4fcd9e34bb67a440",

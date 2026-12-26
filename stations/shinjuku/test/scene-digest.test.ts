@@ -47,6 +47,11 @@ import { exactHash, fullDigest, protectOnly, stationDigest, visualDigest, withCa
  * scene-digest.json comes from the existing fixture tool, and no other level is expected to change.
  * 2026-12-17 JST: open train shells and independent leaves replace the old car windows and both instanced
  * 96-triangle mat.accent bands. All other visual and physical fields match in both tiers.
+ * 2026-12-24 JST: 16.5 m car spacing and 1435 mm rail gauge move the train, screen door, door threshold and rail
+ * triangles. Every triangle count, other visual key and physical field is unchanged in both tiers.
+ * 2026-12-24 JST: the E27 guide lines past the platform ends ease from the end tangent, and the missing south end of the
+ * second track is drawn: mat.rail +864, mat.trackBed +2,952, mat.tunnel +146 and mat.light +204 triangles; the train
+ * drawn at time 0 starts on the new line. Screen doors, markings and every physical field are unchanged in both tiers.
  */
 const { bundle } = loadShinjukuBundle();
 const plan = planJson as unknown as Plan;
