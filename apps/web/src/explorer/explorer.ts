@@ -638,6 +638,7 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterControl?: DOMRect;
+  private declutterEntries = "";
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
@@ -3837,6 +3838,17 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
+    // Only the open phone planner with a visible directory has the paired entry row.
+    const root = this.host.parentElement;
+    const store = this.mode === "overview" && vw <= 720 && root?.dataset?.panel === "open"
+      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
+    const entries = store?.width
+      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
+    const entryBounds = entries.map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    if (this.declutterEntries !== entryBounds) {
+      this.declutterEntries = entryBounds;
+      this.declutterDirty = true;
+    }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
@@ -3853,8 +3865,13 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
+    // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
+    const shopBayRegions: ScreenRect[] = [];
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
+      for (const q of entries) {
+        shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
+      }
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3866,7 +3883,6 @@ export class Explorer {
       if (compass) blocked.push(compass);
     }
     const p = new THREE.Vector3();
-    const shopBayRegions: ScreenRect[] = [];
     if (this.previewNext && this.stationScene?.shopBays) {
       const eye = new THREE.Vector3().setFromMatrixPosition(view);
       const inverse = new THREE.Matrix4();

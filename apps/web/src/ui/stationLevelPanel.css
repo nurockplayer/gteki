@@ -32,6 +32,14 @@
     top: calc(var(--panel-bottom, 300px) + 8px); min-height: 40px;
   }
 }
+/* Tall phones have room for the labelled store entry opposite Levels below the planner. */
+@media (min-width: 360px) and (max-width: 720px) and (min-height: 720px) and (orientation: portrait) {
+  .app[data-mode="overview"][data-panel="open"]:not(.cold-opening, .atlas-open):not(:has(.sheet.open, .station-levels-entry[aria-expanded="true"])) .store-atlas-entry {
+    display: inline-flex; left: max(12px, env(safe-area-inset-left));
+    top: calc(var(--panel-bottom, 300px) + 8px); min-width: 40px; min-height: 40px;
+    padding: 7px 12px 7px 10px; border-radius: 999px; font-size: 13px; font-weight: 600;
+  }
+}
 /* The narrowest phones keep the top row on one line: the entry shows its glyph only (its name stays the label). */
 @media (max-width: 380px) {
   .station-levels-entry { padding: 7px 10px; min-width: 40px; min-height: 40px; justify-content: center; }
