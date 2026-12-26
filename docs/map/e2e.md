@@ -1,7 +1,7 @@
 ---
 area: e2e
 owner: gteki-fa
-updated: 2026-12-25 JST
+updated: 2026-12-26 JST
 ---
 # Browser e2e harness (tests/e2e)
 
@@ -27,18 +27,19 @@ Standalone Lane F Playwright harness (@gteki/e2e, @playwright/test 1.64.1). It i
 
 ## Data flow
 - Config reads GTEKI_ROOT → serves the built apps/web → specs open each station through lib/gteki.ts openStation → the explorer reports state through hooks and the probe script → specs compare it with stationData (station JSON on disk) and the goldens.
-- Output: artifacts/results.json (JSON reporter), artifacts/html (HTML report, local only), artifacts/evidence and artifacts/test-results (per-test JSON, screenshots). CI uploads only results.json, evidence JSON and test-results on failure.
+- Output: artifacts/results.json (JSON reporter), artifacts/html (HTML report, local only), artifacts/evidence and artifacts/test-results (per-test JSON, screenshots). Ikebukuro runners upload evidence and test-results even on success. Other smoke runners upload failure evidence only.
 
 ## Tests CI runs
-.github/workflows/e2e-smoke.yml, job e2e-smoke (ubuntu, Node 24, 20 min timeout). Triggers: pull_request with no path filter, daily on main at about 04:30 JST, and workflow_dispatch. `tools/ci-scope.mjs` picks the jobs: a plain draft gets only the golden cameras (`docs/ci-limits.md`). `e2e-full`, which reports whether the jobs passed, is a required check on `main` since 2026-12-25 JST. Steps in order:
+.github/workflows/e2e-smoke.yml, job e2e-smoke (ubuntu, Node 24, 50 min timeout). Triggers: pull_request with no path filter, daily on main at about 04:30 JST, and workflow_dispatch. `tools/ci-scope.mjs` picks the jobs: a plain draft gets only the golden cameras (`docs/ci-limits.md`). `e2e-full`, which reports whether the jobs passed, is a required check on `main` since 2026-12-25 JST. Steps in order:
 - At the repo root: `pnpm install --frozen-lockfile`, then `pnpm build`.
 - In tests/e2e: `pnpm install --ignore-workspace --frozen-lockfile`, then `pnpm exec playwright install --with-deps chromium`.
 - In tests/e2e with GTEKI_ROOT set to the workspace and GTEKI_GUIDE_FLOW_ONLY=1: `pnpm exec playwright test specs/01-smoke.spec.ts specs/03-guided-walkthrough.spec.ts --project=desktop-chromium --trace=off` (10 min cap).
 - Group `walk-hud`: 32 and 34 on desktop and phone, then 35 on `phone-chromium` only. 35 runs daily, by hand, and in the full set of a PR that changes the spec or the store directory code (#2383).
-- On failure only: upload artifacts for 7 days.
+- The smoke matrix in `.github/workflows/e2e-smoke.yml` assigns the cold-open, Central 2 and search shards. From the root with root and E2E dependencies installed, run `tachi-run --allow-light --host --cpu -- node tools/qa/check-shards.mjs` to compare each split against Playwright's full list. This is collection only. Use the real browser to verify behaviour.
+- For a local rerun of a return leg in 42, select both legs of the serial journey (grep `Fountain Plaza` or `Seibu Annex`). The second test continues on the page left by the first.
 Local runs of the full suite need a real GPU for 05 and the visual specs. Run them through tachi-run (`tachi-run --heavy --host -- <command>` for GPU work).
 
-## Specs (23 files in specs/; 01 and 03 run in CI)
+## Selected specs
 - 01-smoke — each station opens at phone width, renders its scene and states its limits; switching stations drops the previous state. (CI)
 - 02-navigation — route regression through the real explorer for both stations, checked against the goldens.
 - 03-guided-walkthrough — guided walk through the "fast" tier per scenario; in CI only the UI flow, arrival is not checked. (CI)
@@ -66,8 +67,9 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 30-journey — Shinjuku cold open and guided-walk reel, with per-sample metrics and contact sheets.
 - 32-gpu-fps — `pnpm measure:gpu-fps` builds production and runs the default morning journey in headed GPU Chromium via `tests/e2e/playwright.gpu-fps.config.ts`: desktop 960×600 and phone 412×839, both scale 2, phone touch/mobile with CDP 4× CPU throttling. Raw rAF deltas, route distances/steps, median/p5 fps, worst sliding 1 s window and below-target stretches go to `tests/e2e/artifacts/gpu-fps/{desktop,phone}.{json,md}`. Run through `job-run --id gpu-fps-j12 --artifact tests/e2e/artifacts/gpu-fps -- tachi-run --heavy --host -- pnpm measure:gpu-fps` after installing root and standalone e2e dependencies. Phone is a Mac GPU stand-in, not phone hardware; J12 scoring stays with the lead.
 - 35-store-atlas — Store floors: pick a store and floor, close, reopen, route to an exit, and search after closing. (CI: daily and store directory PRs, phone)
-- 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview` and `ikebukuro-central-desktop-2`, phone on `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
+- 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview`, `ikebukuro-central-desktop-2` and `ikebukuro-central-desktop-3`, phone on `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
 - 44-grand — board at Shinjuku, visit the Tokyo and Ikebukuro Explorer pages and ride back. Walk to Marui Men and Takashimaya South, enter Isetan and use its escalator and floor directory. CI runs one desktop-chromium worker with software WebGL, with 12 minutes for the spec step and 18 minutes for the `grand` job.
+- 43-search-route-walk and 44-gate-notice — two shards across both projects on `ikebukuro-central-desktop-3` and `ikebukuro-central-phone-2`. The runner name indicates the Central 2 project only. Look in both artifacts for search and gate evidence.
 - journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs.
 - walkscan — opt-in GPU route-wide player-view floor scan, with ray measurements and contact sheets (#1032).
 
