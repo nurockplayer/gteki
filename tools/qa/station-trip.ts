@@ -25,11 +25,11 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 const still = { forward: 0, strafe: 0, run: false };
 
 /** One uninterrupted run of the E27 guide. A lift transfer is a controller event, never a swept path. */
-export function walkGuide(world: WalkWorld, points: GuidePoint[]) {
+export function walkGuide(world: WalkWorld, points: (GuidePoint & { liftCar?: boolean })[]) {
   const first = points[0]!, end = points.at(-1)!, player = new Player(world, first);
   const trace: [number, number, number, number, number][] = [];
   const liftEvents: { frame: number; step: number }[] = [];
-  const checkpoints: { frame: number; reachedFrame: number | null; step: number; horizontalM: number; verticalM: number }[] = [];
+  const checkpoints: { frame: number; reachedFrame: number | null; support: "ground" | "in-car" | "missing" | null; step: number; horizontalM: number; verticalM: number }[] = [];
   let arrived = false, frame = 0, escalatorFrames = 0, confirmed = 0;
   const close = (a: { x:number; y:number; z:number }, b: GuidePoint) =>
     Math.hypot(a.x-b.x, a.y-b.y) <= 0.6 && Math.abs(a.z-b.z) <= 0.35;
@@ -62,7 +62,7 @@ export function walkGuide(world: WalkWorld, points: GuidePoint[]) {
     for (let i = target; i < player.guideIndex; i++) {
       const p = points[i]!;
       const at = p.elevator ? player : { x,y,z };
-      checkpoints.push({ frame, reachedFrame: null, step: i-1, horizontalM: round(Math.hypot(p.x-at.x,p.y-at.y)), verticalM: round(Math.abs(p.z-at.z)) });
+      checkpoints.push({ frame, reachedFrame: null, support: null, step: i-1, horizontalM: round(Math.hypot(p.x-at.x,p.y-at.y)), verticalM: round(Math.abs(p.z-at.z)) });
     }
     // The guide can switch targets early on stairs. Require the body to reach each
     // accepted point before the next one, including the approach before a lift jumps.
@@ -71,8 +71,14 @@ export function walkGuide(world: WalkWorld, points: GuidePoint[]) {
       const before = !p.elevator && close({x,y,z},p);
       if (!before && ((transfer && !p.elevator) || !close(player,p))) break;
       const body = before ? {x,y,z} : player;
-      if (world.groundAt(body,body.z) === null) return result("no-ground",p);
-      checkpoints[confirmed++]!.reachedFrame = before ? frame-1 : frame;
+      const cp = checkpoints[confirmed]!;
+      // The model has no static floor in the shaft. A car point must be between
+      // two transfer events. Both hall approaches and the final landing need ground.
+      const inCar = transfer && p.elevator && p.liftCar && points[confirmed+2]?.elevator;
+      cp.support = inCar ? "in-car" : world.groundAt(body,body.z) === null ? "missing" : "ground";
+      if (cp.support === "missing") return result("no-ground",p);
+      cp.reachedFrame = before ? frame-1 : frame;
+      confirmed++;
     }
     if (confirmed+1 < checkpoints.length) return result("missed-checkpoint",points[confirmed+1]!);
   }
@@ -114,8 +120,10 @@ export async function replayTrips(station: string, exitId?: string, platformId?:
     const points = route.nodeIds.map((nodeId,i) => {
       const {x,y}=nodes.get(nodeId)!.position, z=layout.nodeZ.get(nodeId);
       if (z===undefined) throw new Error("No scene height for "+nodeId);
-      const mode=route.steps[i-1]?.mode;
-      return {x,y,z,nodeId,elevator:mode==="elevator",escalator:mode==="escalator"};
+      const incoming=route.steps[i-1], outgoing=route.steps[i], mode=incoming?.mode;
+      const liftCar=nodes.get(nodeId)!.kind==="elevator" && incoming?.mode==="elevator" && outgoing?.mode==="elevator" &&
+        (incoming.fromFloorId!==incoming.toFloorId || outgoing.fromFloorId!==outgoing.toFloorId);
+      return {x,y,z,nodeId,liftCar,elevator:mode==="elevator",escalator:mode==="escalator"};
     });
     const walk = walkGuide(world,points);
     return { ...pair,status:walk.status,message:null,route,walk };

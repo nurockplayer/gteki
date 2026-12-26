@@ -55,4 +55,20 @@ describe("entrance to platform replay", () => {
     expect(walk.status).toBe("missed-checkpoint");
     expect(walk.stop?.nodeId).toBe("b");
   });
+
+  it("distinguishes consecutive in-car transfers from unsupported lift landings", () => {
+    const layout = { levels: [], pads: [], runs: [], runWalls: [], linkStrips: [], streetPads: [] } as unknown as Layout;
+    const world = new WalkWorld(layout);
+    for (const [x,z] of [[0,0],[5,3]] as const) {
+      world.addSlab({ spaceId: "landing"+z, category: "walkway", fare: "free", z,
+        rings: [[{x:x-1,y:-1},{x:x+1,y:-1},{x:x+1,y:1},{x:x-1,y:1}]] });
+    }
+    const points = [{nodeId:"a",x:0,y:0,z:0},{nodeId:"b",x:2,y:0,z:0,elevator:true,liftCar:true},
+      {nodeId:"c",x:2,y:0,z:3,elevator:true,liftCar:true},{nodeId:"d",x:5,y:0,z:3,elevator:true}];
+    const w = walkGuide(world,points);
+    expect(w.status).toBe("arrived");
+    expect(w.checkpoints.map(c=>c.support)).toEqual(["in-car","in-car","ground"]);
+    expect(walkGuide(world,points.slice(0,-1)).status).toBe("no-ground");
+    expect(walkGuide(world,points.map(p=>({...p,liftCar:false}))).status).toBe("no-ground");
+  });
 });

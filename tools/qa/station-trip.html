@@ -183,7 +183,8 @@ function select(){
     b.onclick=()=>{stop();seek(start)}
   }
   const checked=walk.checkpoints.filter(c=>c.reachedFrame!==null).length
-  $('hint').textContent='已到達 '+checked+' / '+steps.length+' 個路段終點。點選路段跳到起點。電梯轉移以兩端標記，未模擬車廂。'
+  const car=walk.checkpoints.filter(c=>c.support==='in-car').length
+  $('hint').textContent='已到達 '+checked+' / '+steps.length+' 個路段終點。'+(car?'其中 '+car+' 個為車內轉移點，未驗證車廂地板。':'')+'點選路段可跳到起點。'
   $('metrics').textContent='終點誤差　水平 '+num(walk.endErrorM.horizontal)+' m · 垂直 '+num(walk.endErrorM.vertical)+' m　｜　電梯轉移 '+walk.liftEvents.length+' 次 · 電扶梯運載 '+secs(walk.escalatorFrames)+(walk.stop?'　停止時目標 '+walk.stop.nodeId:'')
   $('time').max=walk.frames;seek(0)
 }

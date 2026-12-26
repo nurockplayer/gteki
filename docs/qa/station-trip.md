@@ -38,6 +38,9 @@ the body's actual visit within the same tolerance, checked at full frame rate, i
 the position before a lift transfer. Accepting a second point without reaching the first
 reports `missed-checkpoint`. Consecutive lift edges can
 represent stops in the same shaft. Each `liftEvents` record is an instantaneous transfer.
+Only an elevator node between two lift edges, at least one crossing floors, is an
+`in-car` checkpoint. It validates the controller transfer only. The shaft does not
+have a static floor. Boarding, alighting and other waypoints still need ground.
 `escalatorFrames` counts frames carried by the controller. Replay time excludes real lift
 waits and is independent of the router's travel estimate.
 
