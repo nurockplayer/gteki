@@ -14,6 +14,14 @@ const ikebukuro = load("ikebukuro");
 const shinjuku = load("shinjuku");
 
 describe("printed brand aliases on the real public bundles", () => {
+  it.each(["フルラ", "ReD"])("ranks the exact Shinjuku brand %s above longer shop names", (query) => {
+    expect(shinjuku.search(query, { limit: 1 })[0]).toMatchObject({ matched: query, tenant: { name: query } });
+  });
+
+  it("keeps the exact Ikebukuro exit alias first", () => {
+    expect(ikebukuro.search("C3")[0]?.poi.id).toBe("exit-c3");
+  });
+
   it.each([
     ["ikebukuro", "アールエフワン", "shop-ikb-tobudept", "tenant-ikb-tobudept-101119301", "RF1", "B2F"],
     ["ikebukuro", "ASAKUSA IMAHAN", "shop-ikb-tobudept", "tenant-ikb-tobudept-101113101", "浅草今半", "B2F"],
