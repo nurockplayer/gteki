@@ -23,8 +23,8 @@
    "id": "square-gate",
    "floorId": "street",
    "position": {
-    "x": -34,
-    "y": 54.5,
+    "x": -46.5,
+    "y": 55,
     "z": 15.1
    },
    "kind": "junction",
@@ -176,8 +176,8 @@
    "id": "east-out",
    "floorId": "street",
    "position": {
-    "x": 51.37,
-    "y": -26.7,
+    "x": 51.49,
+    "y": -27.27,
     "z": 15.1
    },
    "kind": "ticket_gate",
@@ -193,8 +193,8 @@
    "id": "east-in",
    "floorId": "street",
    "position": {
-    "x": 46.28,
-    "y": -27.78,
+    "x": 46.41,
+    "y": -28.35,
     "z": 15.1
    },
    "kind": "ticket_gate",
@@ -261,8 +261,8 @@
    "id": "hall-e-n",
    "floorId": "street",
    "position": {
-    "x": 21.31,
-    "y": 58.93,
+    "x": 19.85,
+    "y": 58.61,
     "z": 15.1
    },
    "kind": "junction",
@@ -623,16 +623,16 @@
    "to": "east-in",
    "direction": "both",
    "mode": "gate",
-   "lengthM": 5.2,
+   "lengthM": 5.19,
    "geometry": [
     {
-     "x": 51.37,
-     "y": -26.7,
+     "x": 51.49,
+     "y": -27.27,
      "z": 15.1
     },
     {
-     "x": 46.28,
-     "y": -27.78,
+     "x": 46.41,
+     "y": -28.35,
      "z": 15.1
     }
    ],
@@ -658,7 +658,7 @@
    "to": "square-gate",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 24.01,
+   "lengthM": 14.42,
    "geometry": [
     {
      "x": -54.5,
@@ -666,8 +666,8 @@
      "z": 15.1
     },
     {
-     "x": -34,
-     "y": 54.5,
+     "x": -46.5,
+     "y": 55,
      "z": 15.1
     }
    ],
@@ -693,11 +693,11 @@
    "to": "hachiko-exit",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 19.96,
+   "lengthM": 32.46,
    "geometry": [
     {
-     "x": -34,
-     "y": 54.5,
+     "x": -46.5,
+     "y": 55,
      "z": 15.1
     },
     {
@@ -833,7 +833,7 @@
    "to": "hall-e-n",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 9.96,
+   "lengthM": 8.55,
    "geometry": [
     {
      "x": 11.4,
@@ -841,8 +841,8 @@
      "z": 15.1
     },
     {
-     "x": 21.31,
-     "y": 58.93,
+     "x": 19.85,
+     "y": 58.61,
      "z": 15.1
     }
    ],
@@ -906,8 +906,8 @@
    "lengthM": 90.01,
    "geometry": [
     {
-     "x": 21.31,
-     "y": 58.93,
+     "x": 19.85,
+     "y": 58.61,
      "z": 15.1
     },
     {
@@ -973,7 +973,7 @@
    "to": "east-in",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 6.4,
+   "lengthM": 6.44,
    "geometry": [
     {
      "x": 40.02,
@@ -981,8 +981,8 @@
      "z": 15.1
     },
     {
-     "x": 46.28,
-     "y": -27.78,
+     "x": 46.41,
+     "y": -28.35,
      "z": 15.1
     }
    ],
@@ -1008,11 +1008,11 @@
    "to": "east-exit",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 4.9,
+   "lengthM": 4.93,
    "geometry": [
     {
-     "x": 51.37,
-     "y": -26.7,
+     "x": 51.49,
+     "y": -27.27,
      "z": 15.1
     },
     {
@@ -1428,12 +1428,17 @@
    "to": "b1-n-e",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 50.04,
+   "lengthM": 51.6,
    "geometry": [
     {
      "x": -10,
      "y": 108,
      "z": 4.85
+    },
+    {
+     "x": 40,
+     "y": 108.4,
+     "z": 4.7
     },
     {
      "x": 40,
@@ -1452,7 +1457,7 @@
     "sourceIds": [
      "plateau-shibuya-ubld-2025"
     ],
-    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "method": "spatial: polyline drawn around fitments on the surveyed PLATEAU ubld floor",
     "checkedDate": "2026-12-25"
    },
    "accessEvidence": null
@@ -1463,11 +1468,16 @@
    "to": "b1-hachi",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 57.31,
+   "lengthM": 59.06,
    "geometry": [
     {
      "x": -100.5,
      "y": 78.5,
+     "z": 10.53
+    },
+    {
+     "x": -45,
+     "y": 87,
      "z": 10.53
     },
     {
@@ -1487,7 +1497,7 @@
     "sourceIds": [
      "plateau-shibuya-ubld-2025"
     ],
-    "method": "spatial: straight line inside the surveyed PLATEAU ubld floor",
+    "method": "spatial: polyline drawn around fitments on the surveyed PLATEAU ubld floor",
     "checkedDate": "2026-12-25"
    },
    "accessEvidence": null

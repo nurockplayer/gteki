@@ -81,6 +81,7 @@ const WP4_SOURCES = new Set([
 ]);
 /** #526: the facts-only English line-alias source adds M08 / "Marunouchi Line" to a POI without changing its own source. */
 const LINE_ALIAS_SOURCE = "tokyometro-shinjuku-station-en-2026-10";
+const RENAMED_JR_GATES = new Set([5, 7, 8, 9, 10].map((id) => `poi:jreast-gate:${id}`));
 // Non-empty: `every` is true for an empty source list, which would class an unsourced POI as WP4.
 const isWp4 = (p: { category: string; evidence: { sourceIds: string[] } }) =>
   p.category !== "shop" &&
@@ -187,8 +188,11 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
         expect(h.poi.evidence.sourceIds, h.poi.id).toHaveLength(1);
       } else if (h.poi.id.startsWith("poi:sep-")) {
         expect(h.routable).toBe(false);
+      } else if (RENAMED_JR_GATES.has(h.poi.id)) {
+        // #2512 retains the original name alongside the evidence for the current gate name.
+        expect(h.poi.evidence.sourceIds, h.poi.id).toEqual(["tokyo-s03-zip", "impress-watch-shinjuku-gates-2020-06-02"]);
       } else {
-        // An S03 name cites only the S03 dataset; a WP4 line name cites only its operator sources (station
+        // Other S03 names cite the S03 dataset. A WP4 line name cites only its operator sources (station
         // page, plus the yard map for a Metro exit). Either may also cite the facts-only English line-alias
         // source (#526), which adds the M08 / Marunouchi Line aliases to those POIs.
         const sources = h.poi.evidence.sourceIds.filter((id) => id !== LINE_ALIAS_SOURCE);

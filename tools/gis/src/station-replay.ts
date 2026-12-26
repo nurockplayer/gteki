@@ -39,7 +39,7 @@ type Route = { flight: number; status: 'verified' | 'failed' | 'unreachable' | '
 const gap = (a: Vec, b: Vec) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The source notes in a station.glb, and its geometry as station-mesh handed it to the analysis. */
-async function readModel(glb: Uint8Array) {
+export async function readModel(glb: Uint8Array) {
   const root = (await new NodeIO().readBinary(glb)).getRoot();
   const parts = root.listMeshes().map((mesh) => {
     const [primitive] = mesh.listPrimitives();

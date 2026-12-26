@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { gtekiStations } from "../stations-plugin.ts";
 import { describe, expect, it } from "vitest";
 
 // The shell's two classic scripts: the head picks the landing and its poster, the body names it on first paint.
@@ -87,4 +88,26 @@ describe("first-paint landing poster", () => {
   ])("%s (%s) names the landing on first paint", (search, language, title, sub) => {
     expect(paint(search, { language })).toMatchObject({ title, sub });
   });
+});
+
+it("preloads Shinjuku's baked layout only on its own landing", () => {
+  const transform = gtekiStations([]).transformIndexHtml as { handler(html: string, ctx: unknown): string };
+  const script = transform.handler(head!, {
+    filename: "index.html",
+    bundle: { layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] } },
+  });
+  function preloads(station: string) {
+    const links: string[] = [];
+    const document = {
+      documentElement: { dataset: {}, style: { setProperty() {} } },
+      createElement: () => ({}),
+      head: { append: (link: HTMLLinkElement) => links.push(link.href) },
+    };
+    new Function("location", "document", "matchMedia", "screen", script)(
+      { search: `?station=${station}` }, document, () => ({ matches: false }), { width: 1440, height: 900 },
+    );
+    return links;
+  }
+  expect(preloads("shinjuku")).toContain("./layout.bin");
+  expect(preloads("ikebukuro")).not.toContain("./layout.bin");
 });

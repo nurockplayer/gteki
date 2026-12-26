@@ -6,6 +6,7 @@
  * group's own local metres (Y up). Nothing is a survey, and no sign shows a logo.
  */
 import type * as THREE from "three";
+import { gateLayout } from "./plan.ts";
 
 type Three = typeof THREE;
 export type Finish = "paint" | "metal" | "lit" | "glass" | "stone" | "leaf";
@@ -233,7 +234,7 @@ export function shopfront(b: Blocks, s: Signs, bay: Bay, index: number, height =
 
 /** A line of IC gates across a passage running along local Z, with walkable lanes. Returns the solid cabinets as x ranges. */
 export function gateLine(b: Blocks, s: Signs, x0: number, x1: number, y: number, z: number, name: { ja: string; en: string }, fence = true): [number, number][] {
-  const lane = 0.95, cab = 0.22, pitch = lane + cab, n = Math.floor((x1 - x0 - 0.6) / pitch), left = (x0 + x1) / 2 - n * pitch / 2;
+  const { cab, pitch, n } = gateLayout(x1 - x0), left = (x0 + x1) / 2 - n * pitch / 2;
   const solid: [number, number][] = [];
   for (let i = 0; i <= n; i++) {
     const x = left + i * pitch;

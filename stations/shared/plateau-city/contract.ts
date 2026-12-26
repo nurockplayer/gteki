@@ -26,11 +26,17 @@ export function contract(options: { axisDeg: number; origin?: { x: number; y: nu
       nodes.push({ id, floorId, position, kind, inOut, sourceRefs: [under(floorId) ? { sourceId: options.surveyed.source, featureId: `floor:${id}` } : { sourceId: options.notes, featureId: `authored:${id}` }] });
       return id;
     },
-    link(from: string, to: string, mode: Edge["mode"] = "walk"): void {
+    link(from: string, to: string, mode: Edge["mode"] = "walk", via?: P3): void {
       const a = node(from), b = node(to), p = a.position, q = b.position;
+      const geometry = via ? [p, via, q] : [p, q];
+      const length = geometry.slice(1).reduce((sum, t, i) => {
+        const u = geometry[i]!;
+        return sum + Math.hypot(t.x - u.x, t.y - u.y, t.z! - u.z!);
+      }, 0);
+      const floorEvidence = via ? ev([options.surveyed.source], "spatial: polyline drawn around fitments on the surveyed PLATEAU ubld floor") : survey;
       edges.push({
-        id: `${from}__${to}`, from, to, direction: "both", mode, lengthM: r2(Math.hypot(p.x - q.x, p.y - q.y, p.z! - q.z!)), geometry: [p, q], paid: null, crossesFareBoundary: mode === "gate" ? true : null, wheelchair: null, steps: mode === "stairs" ? true : null,
-        hours: null, closed: false, verification: "geometry_only", geometryEvidence: under(a.floorId) && under(b.floorId) ? survey : authored, accessEvidence: null,
+        id: `${from}__${to}`, from, to, direction: "both", mode, lengthM: r2(length), geometry, paid: null, crossesFareBoundary: mode === "gate" ? true : null, wheelchair: null, steps: mode === "stairs" ? true : null,
+        hours: null, closed: false, verification: "geometry_only", geometryEvidence: under(a.floorId) && under(b.floorId) ? floorEvidence : authored, accessEvidence: null,
       });
     },
     poi: (id: string, category: Poi["category"], ja: string, en: string, kana: string[], floorId: string | null, at: string | null, evidence: Evidence, paid: boolean | null = false): Poi => ({
