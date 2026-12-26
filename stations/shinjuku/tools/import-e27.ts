@@ -1517,6 +1517,37 @@ for (const id of s03MetroGateIds) {
   if (!poi.names[0]!.text.startsWith("丸の内線")) throw new Error(`line aliases: ${id} no longer names 丸の内線`);
 }
 
+// #2512: rename facts only. JR East (2020-06-02 JST, p. 2) corroborates under OD-34:
+// https://www.jreast.co.jp/press/2020/tokyo/20200602_to01.pdf
+// 中央西改札 could mean either :1 or :6. JR is a search prefix from the S03 operator identity.
+const JR_GATE_SOURCE = "impress-watch-shinjuku-gates-2020-06-02";
+sources.push({
+  id: JR_GATE_SOURCE,
+  title: "JR新宿駅、東西自由通路を7月19日供用開始。改札を通らず移動可能に",
+  publisher: "株式会社インプレス",
+  url: "https://www.watch.impress.co.jp/docs/news/1256405.html",
+  license: null,
+  rights: "REFERENCE_ONLY",
+  usage: "facts-only",
+  decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+  attribution: "Impress Watch (株式会社インプレス), 2020-06-02 JST (gate renames, facts only)",
+  modified: false,
+  retrievedAt: "2026-12-26T19:16:00+09:00",
+  datasetDate: "2020-06-02",
+  notes: "改札名称変更の事実のみ参照。JR付きの検索語はS03の事業者名に基づく。",
+});
+for (const [id, name] of [
+  ["poi:jreast-gate:9", "東改札"],
+  ["poi:jreast-gate:10", "西改札"],
+  ["poi:jreast-gate:5", "中央東改札"],
+  ["poi:jreast-gate:7", "南改札"],
+  ["poi:jreast-gate:8", "東南改札"],
+] as const) {
+  const poi = pois.find((p) => p.id === id)!;
+  poi.aliases.push({ lang: "ja", text: name }, { lang: "ja", text: `JR${name}` });
+  poi.evidence = { ...poi.evidence, sourceIds: [...poi.evidence.sourceIds, JR_GATE_SOURCE], checkedDate: "2026-12-26" };
+}
+
 const coverage = {
   summary: [
     { lang: "ja", text: "都営大江戸線 新宿駅（E27）の公開歩行空間ネットワーク／構内地図の範囲のみ。他社線の改札・ホームは2020年3月時点の資料から名前を収録し、改札と乗換の一部に同資料の形状から求めたおおよその位置を付加（検索表示のみ、±5 m 以上、経路案内には不使用）。他社の出口・エレベーター・エスカレーターは各事業者の公開ページから名前のみ収録（検索のみ）。乗換通路は未収録。高さは推定値（実測ではない）。" },

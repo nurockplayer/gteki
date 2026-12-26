@@ -269,6 +269,23 @@ function walk(data,canvas,context) {
     const view=stair.clone().sub(camera.position)
     aim({heading:bearing(view),pitch:Math.atan2(view.y+.58,Math.hypot(view.x,view.z))},
       heading-Math.PI,back*ease(position,d+1,last-2.3))
+    const hall=(1-back)*(1-ease(position,b-2.4,b))
+    if (hall) {
+      const ahead=position+5.6
+      const target=at(Math.min(b+.45,ahead-.85)).lerp(at(Math.min(b+.45,ahead+.85)),.5)
+      // Frame the open side of the next column, then release into the bend.
+      target.lerp(at(b+1.55),ease(position,11.9,16)*(1-ease(position,18,21)))
+      target.lerp(at(distances[4]),1-ease(position,9.8,13.8))
+      const look=bearing(target.sub(foot))
+      aim({heading:look,pitch:-.035},heading,hall)
+      // The west view and the floor ahead straddle zero. Take the short
+      // arc, with the existing turn easing, past the near face of the pier.
+      if (position===first && turn) azimuth=T.MathUtils.lerp(look,west.heading,-angle/Math.PI)
+    }
+    // Shift framing down with a nearly level lens to keep piers upright.
+    const shift=(.17-.035*ease(position,10.5,13))*hall
+    if (shift) camera.setViewOffset(camera.aspect,1,0,shift,camera.aspect,1)
+    else if (camera.view?.enabled) camera.clearViewOffset()
     camera.rotation.set(clamp(elevation+pitch,-1.48,1.4),azimuth+yaw,0,'YXZ')
     cursor.position.copy(foot)
     halo.position.copy(foot)
