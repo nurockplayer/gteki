@@ -158,3 +158,33 @@ describe("the route sheet as an overview occluder (#385)", () => {
     expect(e.fitOverview).toHaveBeenCalledTimes(2);
   });
 });
+
+it("keeps Ikebukuro 20a beside the compass and ahead of its neighbouring exit (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.compass = { blockedRect: () => ({ x0: 299, y0: 100, x1: 363, y1: 172 }) };
+  e.poiLabels = [["20a", 269.6, 132.2], ["JR Central 2", 110, 285], ["20c", 269, 132]].map(
+    ([poiId, x, y], i) => ({
+      poiId, klass: i < 2 ? 0 : 2, selected: i < 2, identityOffsetY: 0, size: { w: 82, h: 28 },
+      obj: { matrixWorld: new THREE.Matrix4().makeTranslation(Number(x), 667 - Number(y), -1), element: { style: {} } },
+    }));
+  e.updateDeclutter(0);
+  expect(e.poiLabels.map((l: any) => l.decluttered)).toEqual([false, false, true]);
+  const dx = parseFloat(e.poiLabels[0].obj.element.style.translate);
+  expect(269.6 + dx + 41).toBeLessThanOrEqual(299);
+  expect(Math.abs(dx)).toBeLessThan(20);
+});
+
+it("moves JR Central 2 below the visible levels control with the phone planner collapsed (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.host.parentElement = { dataset: { panel: "closed" }, querySelector: (s: string) => s === ".station-levels-entry"
+    ? { getBoundingClientRect: () => ({ left: 124, right: 164, top: 100, bottom: 140, width: 40, height: 40 }) } : null };
+  e.poiLabels = [{ poiId: "jr-central-gate-2", klass: 0, selected: true, identityOffsetY: 0, size: { w: 108, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(138, 667 - 130, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(130 + parseFloat(e.poiLabels[0].obj.element.style.translate.split(" ")[1]) - 14).toBeGreaterThanOrEqual(140);
+});
