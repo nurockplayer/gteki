@@ -28,7 +28,7 @@ details{margin-top:16px}summary{font-weight:650}#meta{white-space:pre-wrap;overf
 </style>
 <main>
 <header><div><small>GTEki　/　VERTICAL SURVEY</small><h1 id="title"></h1><p>本機查核用 · 未核實 · 不作導航或通行依據</p></div>
-<nav><a href="targets.csv" download>下載空白量測表</a><a href="elevation.json" download>匯出 JSON</a></nav></header>
+<nav><a href="targets.csv" download>下載空白量測表</a><a id="export" download="elevation.json">匯出 JSON</a></nav></header>
 <div class="metrics" id="metrics"></div>
 <section><div class="row"><h2>基準與控制點</h2><small id="datum"></small></div><div id="fits"></div></section>
 <div class="split">
@@ -40,6 +40,8 @@ details{margin-top:16px}summary{font-weight:650}#meta{white-space:pre-wrap;overf
 </main>
 <script>
 const r=/*REPORT*/null;
+// A file: URL can navigate to the JSON despite the download attribute.
+document.getElementById('export').href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)+'\n'],{type:'application/json'}));
 const $=id=>document.getElementById(id), add=(parent,tag,text='',cls='')=>{
   const e=document.createElement(tag);e.className=cls;e.textContent=text;parent.append(e);return e;
 };
