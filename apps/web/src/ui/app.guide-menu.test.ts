@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline, ROUTE_PACE, type Instruction, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
 import { Group, PerspectiveCamera, Quaternion, Vector3 } from "three";
 import type { CSS2DObject } from "three/addons/renderers/CSS2DRenderer.js";
@@ -162,6 +163,127 @@ it("keeps the straight-through junction hint before the next right turn on the E
   }) as { guideHudInstruction(): Instruction };
 
   expect(app.guideHudInstruction()).toBe(current);
+});
+
+function compactLineAt(polyline: PolylinePoint[], instructions: Instruction[], guideS: number): string | null | undefined {
+  const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
+  const guideStarts = instructionStartsM(polyline, instructions);
+
+  const app = new App(document.createElement("div")) as unknown as {
+    explorer: Explorer;
+    s: { lang: string; polyline: typeof polyline; instructions: Instruction[]; activeInstruction: number };
+    guideStarts: number[];
+    guideS: number;
+    ui: { hud: HTMLElement };
+    renderHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+  };
+  app.explorer = Object.assign(Object.create(Explorer.prototype), {
+    mode: "guide", guide: { paused: false }, tier: "run",
+  });
+  Object.assign(app.s, { lang: "en", polyline, instructions, activeInstruction });
+  app.guideStarts = guideStarts;
+  app.guideS = guideStarts[activeInstruction]!;
+  app.renderHud();
+  app.onGuideProgress({ s: guideS, stepIndex, done: false });
+  return app.ui.hud.querySelector(".guide-card-line")?.textContent;
+}
+
+it("changes the compact Exit 1 to Exit 5 guide from the left turn to the straight-through cue", () => {
+  const { bundle } = loadShinjukuBundle();
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:5")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+  const instructions = describeRoute(bundle, route, "en", destination, origin);
+  expect(compactLineAt(polyline, instructions, 24.6)).toMatch(/^Turn left/);
+  expect(compactLineAt(polyline, instructions, 27)).toMatch(/^Continue straight/);
+});
+
+// The fare rules now reject Exit 1 → Exit 3. Replay its two measured legs from 08b4e94f2
+// in guide metres, so these regressions do not depend on a route through the paid area.
+function capturedLeg(distances: number[], firstStep: number, ins: Instruction, s: number) {
+  const polyline = distances.map((x, i) => ({
+    x, y: 0, z: 0, zKnown: true, stepIndex: i === 0 ? -1 : firstStep + i - 2, floorId: ins.toFloorId!,
+  }));
+  return compactLineAt(polyline, [ins], s);
+}
+
+it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.7 m", () => {
+  const leg: Instruction = {
+    kind: "turn_left", stepIndexes: [20, 21], distanceM: 9.1, vertical: null, toFloorId: "toei-nwd-m3",
+    text: "Turn left, ~9 m. After ~4 m, continue straight through the junction.",
+    junctions: [{ nodeId: "n:739b48540e42449d80464e2590de95b4", stepIndex: 21, atM: 4, action: "straight", name: null }],
+  };
+  expect(capturedLeg([0, 175.564, 179.633, 184.684], 20, leg, 178.7)).toMatch(/^Continue straight/);
+});
+
+it("keeps the compact turn cue until after the last turn of a combined instruction", () => {
+  const leg: Instruction = {
+    kind: "turn_left", leadTurns: ["right"], stepIndexes: [26, 27, 28], distanceM: 12.7, vertical: null, toFloorId: "toei-nwd-m2",
+    text: "Turn right, then left, ~8 m. After ~2 m, continue straight through the junction.",
+    junctions: [{ nodeId: "n:2ca2e5022f854975a517802623b7f6bc", stepIndex: 28, atM: 2, action: "straight", name: null }],
+  };
+  const metres = [0, 247.802, 252.335, 254.594, 260.528];
+  expect(capturedLeg(metres, 26, leg, 250)).toMatch(/^Turn right/);
+  expect(capturedLeg(metres, 26, leg, 253.8)).toMatch(/^Continue straight/);
+});
+
+it("advances from straight to keep left within one compact Ikebukuro Exit 22 to Exit 41 instruction", async () => {
+  const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/ikebukuro/${file}.json`, import.meta.url), "utf8"));
+  const parsed = parseStationFiles(read("gteki/station"), read("gteki/graph"), read("gteki/pois"));
+  if (!parsed.ok) throw new Error("Invalid Ikebukuro station");
+  const { bundle } = parsed;
+  const origin = bundle.pois.find(p => p.id === "exit-22")!;
+  const destination = bundle.pois.find(p => p.id === "exit-41")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const paths = read("navmesh-paths");
+  const polyline = routePolyline(bundle, route, undefined, paths.edges, paths.joins);
+  const instructions = describeRoute(bundle, route, "ja", destination, origin);
+  const lengths = cumulativeLengths(polyline);
+  const stepAt = (s: number) => polyline[samplePolyline(polyline, lengths, s).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepAt(205)));
+  const current = instructions[activeInstruction]!;
+  expect(current.junctions?.map(j => j.action)).toContain("keep_left");
+  const hud = new App(document.createElement("div")) as unknown as {
+    explorer: Explorer;
+    s: { lang: string; instructions: Instruction[]; activeInstruction: number; polyline: PolylinePoint[] };
+    guideStarts: number[];
+    guideS: number;
+    ui: { hud: HTMLElement };
+    renderHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+  };
+  hud.explorer = Object.assign(Object.create(Explorer.prototype), {
+    mode: "guide", guide: { paused: false }, tier: "run", previewNext: true, arrivalBeaconTime: null,
+  });
+  Object.assign(hud.s, { lang: "ja", polyline, instructions, activeInstruction });
+  hud.guideStarts = instructionStartsM(polyline, instructions);
+  hud.guideS = 124;
+  const root = hud.ui.hud;
+  document.body.append(root);
+  try {
+    hud.renderHud();
+    await new Promise(requestAnimationFrame);
+    const card = root.querySelector<HTMLButtonElement>("button.guide-card")!;
+    const line = () => card.querySelector(".guide-card-line")?.textContent;
+    const advance = (s: number) => hud.onGuideProgress({ s, stepIndex: stepAt(s), done: false });
+    expect(line()).toBe("そのまま直進");
+    advance(205);
+    expect(line()).toBe("左寄りに進む");
+    card.click();
+    expect(line()).toBe(current.text);
+    advance(124);
+    expect(line()).toBe(current.text);
+    card.click();
+    expect(line()).toBe("そのまま直進");
+    expect(root.querySelector("button.guide-card")).toBe(card);
+  } finally {
+    root.remove();
+  }
 });
 
 it("hides the destination world label during a truncated guide", () => {
