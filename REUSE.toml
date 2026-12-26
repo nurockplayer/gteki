@@ -599,6 +599,19 @@ precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (大丸東京店, 東京駅一番街, KITTE丸の内, 丸の内.com, 東京ミッドタウン八重洲); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
 
+# Ueno-hirokoji measurement preview (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno-hirokoji/preview.svg", "stations/ueno-hirokoji/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno-hirokoji/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (国土交通省, 東京都交通局, 東京メトロ, 台東区, 松坂屋, みはし, 崎陽軒, なだ万); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
 # Asakusa measurement preview (2026-12-26 JST). Destination facts have no geometry.
 [[annotations]]
 path = ["stations/asakusa/preview.svg", "stations/asakusa/receipt.json"]
