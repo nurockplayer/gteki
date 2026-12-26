@@ -3812,7 +3812,7 @@ export class App {
 
   private spokenInstruction: Instruction | null = null;
   private guideMoreOpen = false;
-  /** Set by guideBox when its card states a distance: rewrites that figure for the guide's distance. */
+  /** Update the compact cue and its distance in place as the guide advances or rewinds. */
   private guideCountdown: ((s: number) => void) | null = null;
 
   /** Where the displayed instruction starts and the next one does (guide metres); null outside a guide run. */
@@ -3836,6 +3836,16 @@ export class App {
       current?.kind === "turn_right" && next?.kind === "turn_left";
     if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
     return current;
+  }
+
+  private guideStraightAt(ins: Instruction): number | undefined {
+    const junction = ins.junctions?.[0];
+    if ((ins.kind !== "turn_left" && ins.kind !== "turn_right") ||
+      ins !== this.s.instructions[this.s.activeInstruction] || junction?.action !== "straight") return undefined;
+    // atM starts at the last turn, after any folded lead turns. The junction is the last
+    // point before its outgoing step. Keep the turn on the card for one more metre.
+    const k = this.s.polyline.findIndex(p => p.stepIndex === junction.stepIndex);
+    return k < 1 ? undefined : polylineLengthM(this.s.polyline.slice(0, k)) - junction.atM + 1;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
@@ -3887,8 +3897,11 @@ export class App {
         t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
     const span = this.guideSpan(ins);
     let card = countdownCard(stated, this.guideS, span);
+    const straightAt = this.guideStraightAt(ins);
+    const straightText = lang === "ja" ? "そのまま直進" : "Continue straight";
+    let straight = straightAt !== undefined && this.guideS >= straightAt;
     const instruction = el("div", "hud-instruction");
-    const line = el("span", "guide-card-line", card.line);
+    const line = el("span", "guide-card-line", straight ? straightText : card.line);
     instruction.append(line);
     box.append(instruction);
     // Secondary text after the gate arrival line (read in that order), grouped in one subtle full-width panel under the card.
@@ -3898,13 +3911,18 @@ export class App {
       box.append(notes);
     }
     let distanceText: HTMLElement | null = null;
-    // Progress rewrites only the figure, in place and only when it changes: no card or control rebuild, no announcement.
-    if (stated.distance !== undefined && span) this.guideCountdown = (s) => {
+    let refreshCompact: (() => void) | undefined;
+    if ((stated.distance !== undefined && span) || straightAt !== undefined) this.guideCountdown = (s) => {
       const next = countdownCard(stated, s, span);
-      if (next.distance === card.distance) return;
+      const nextStraight = straightAt !== undefined && s >= straightAt;
+      if (next.distance === card.distance && nextStraight === straight) return;
       card = next;
-      line.textContent = card.line;
+      line.textContent = nextStraight ? straightText : card.line;
       if (distanceText) distanceText.textContent = card.distance!;
+      if (nextStraight !== straight) {
+        straight = nextStraight;
+        refreshCompact?.();
+      }
     };
     requestAnimationFrame(() => {
       if (!instruction.isConnected) return;
@@ -3921,7 +3939,11 @@ export class App {
         distanceText!,
         el("span", "guide-card-action", now.line.slice(distanceIndex + now.distance.length)),
       ];
-      label.append(...compactLabel);
+      const compact = () => straight ? [straightText] : compactLabel;
+      label.append(...compact());
+      refreshCompact = () => {
+        if (button.getAttribute("aria-expanded") === "false") label.replaceChildren(...compact());
+      };
       const icon = el("span", "guide-card-icon", "ⓘ");
       icon.setAttribute("role", "img");
       icon.setAttribute("aria-label", this.t.dataNotes);
@@ -3929,7 +3951,7 @@ export class App {
       button.addEventListener("click", () => {
         const open = button.getAttribute("aria-expanded") !== "true";
         button.setAttribute("aria-expanded", String(open));
-        label.replaceChildren(...(open ? [card.detail ?? card.line] : compactLabel));
+        label.replaceChildren(...(open ? [card.detail ?? card.line] : compact()));
       });
       instruction.replaceWith(button);
     });

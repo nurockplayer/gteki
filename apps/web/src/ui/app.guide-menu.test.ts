@@ -164,6 +164,72 @@ it("keeps the straight-through junction hint before the next right turn on the E
   expect(app.guideHudInstruction()).toBe(current);
 });
 
+function compactLineAt(polyline: PolylinePoint[], instructions: Instruction[], guideS: number): string | null | undefined {
+  const stepIndex = polyline[samplePolyline(polyline, cumulativeLengths(polyline), guideS).segment + 1]!.stepIndex;
+  const activeInstruction = instructions.findIndex(ins => ins.stepIndexes.includes(stepIndex));
+  const guideStarts = instructionStartsM(polyline, instructions);
+
+  const app = new App(document.createElement("div")) as unknown as {
+    explorer: Explorer;
+    s: { lang: string; polyline: typeof polyline; instructions: Instruction[]; activeInstruction: number };
+    guideStarts: number[];
+    guideS: number;
+    ui: { hud: HTMLElement };
+    renderHud(): void;
+    onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+  };
+  app.explorer = Object.assign(Object.create(Explorer.prototype), {
+    mode: "guide", guide: { paused: false }, tier: "run",
+  });
+  Object.assign(app.s, { lang: "en", polyline, instructions, activeInstruction });
+  app.guideStarts = guideStarts;
+  app.guideS = guideStarts[activeInstruction]!;
+  app.renderHud();
+  app.onGuideProgress({ s: guideS, stepIndex, done: false });
+  return app.ui.hud.querySelector(".guide-card-line")?.textContent;
+}
+
+it("changes the compact Exit 1 to Exit 5 guide from the left turn to the straight-through cue", () => {
+  const { bundle } = loadShinjukuBundle();
+  const origin = bundle.pois.find(p => p.id === "poi:exit:1")!;
+  const destination = bundle.pois.find(p => p.id === "poi:exit:5")!;
+  const route = routeBetween(createRouter(bundle), { kind: "poi", poi: origin }, destination, DEFAULT_PROFILE);
+  if (!route.ok) throw new Error(route.message);
+  const polyline = routePolyline(bundle, route, undefined, navmesh.edges, navmesh.joins);
+  const instructions = describeRoute(bundle, route, "en", destination, origin);
+  expect(compactLineAt(polyline, instructions, 24.6)).toMatch(/^Turn left/);
+  expect(compactLineAt(polyline, instructions, 27)).toMatch(/^Continue straight/);
+});
+
+// The fare rules now reject Exit 1 → Exit 3. Replay its two measured legs from 08b4e94f2
+// in guide metres, so these regressions do not depend on a route through the paid area.
+function capturedLeg(distances: number[], firstStep: number, ins: Instruction, s: number) {
+  const polyline = distances.map((x, i) => ({
+    x, y: 0, z: 0, zKnown: true, stepIndex: i === 0 ? -1 : firstStep + i - 2, floorId: ins.toFloorId!,
+  }));
+  return compactLineAt(polyline, [ins], s);
+}
+
+it("shows the straight-through cue on the compact Exit 1 to Exit 3 guide at 178.7 m", () => {
+  const leg: Instruction = {
+    kind: "turn_left", stepIndexes: [20, 21], distanceM: 9.1, vertical: null, toFloorId: "toei-nwd-m3",
+    text: "Turn left, ~9 m. After ~4 m, continue straight through the junction.",
+    junctions: [{ nodeId: "n:739b48540e42449d80464e2590de95b4", stepIndex: 21, atM: 4, action: "straight", name: null }],
+  };
+  expect(capturedLeg([0, 175.564, 179.633, 184.684], 20, leg, 178.7)).toMatch(/^Continue straight/);
+});
+
+it("keeps the compact turn cue until after the last turn of a combined instruction", () => {
+  const leg: Instruction = {
+    kind: "turn_left", leadTurns: ["right"], stepIndexes: [26, 27, 28], distanceM: 12.7, vertical: null, toFloorId: "toei-nwd-m2",
+    text: "Turn right, then left, ~8 m. After ~2 m, continue straight through the junction.",
+    junctions: [{ nodeId: "n:2ca2e5022f854975a517802623b7f6bc", stepIndex: 28, atM: 2, action: "straight", name: null }],
+  };
+  const metres = [0, 247.802, 252.335, 254.594, 260.528];
+  expect(capturedLeg(metres, 26, leg, 250)).toMatch(/^Turn right/);
+  expect(capturedLeg(metres, 26, leg, 253.8)).toMatch(/^Continue straight/);
+});
+
 it("hides the destination world label during a truncated guide", () => {
   const label = { occluded: "none", distance: 200, onFocusFloor: true, selected: true, overview: false } as const;
   const truncated = { ...label, modeledEnd: true };
