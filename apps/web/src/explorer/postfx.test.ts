@@ -1,10 +1,29 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
-import { FadeAwareGTAOPass, POSTFX_HIGH, PostFx, qaPostFxSettings } from "./postfx.ts";
+import { FadeAwareGTAOPass, POSTFX_HIGH, POSTFX_NEXT, PostFx, qaPostFxSettings } from "./postfx.ts";
+import { displayError, forwardDisplay, srgbToLinear, type Vec3 } from "./toneComp.ts";
 import { AVATAR_DITHER_DISCARD } from "./avatarDither.ts";
 import { createAvatarRig } from "./avatarSelection.ts";
 import { fadeUniform, skinnedAvatarFixture } from "./avatarGlb.fixture.ts";
+
+describe("Shared preview grade", () => {
+  it("keeps the Seibu coat near black and retains the mid-grey output", () => {
+    const coat = srgbToLinear(24 / 255);
+    const midGrey: Vec3 = [0.18, 0.18, 0.18];
+    // Recheck the original Seibu sample and the post-#2191 grade against their own mid-tones.
+    const original = { contrast: 1.06, saturation: 1.12, lift: 0.036 };
+    const current = { contrast: 1.15, saturation: 1.16, lift: 0.014 };
+    for (const [before, after] of [
+      [original, { ...original, shadowToe: POSTFX_NEXT.grade.shadowToe }],
+      [current, POSTFX_NEXT.grade],
+    ] as const) {
+      expect(Math.max(...forwardDisplay([coat, coat, coat], 1, after)) * 255).toBeLessThanOrEqual(15);
+      expect(displayError(forwardDisplay(midGrey, 1, after), forwardDisplay(midGrey, 1, before))).toBeLessThanOrEqual(1);
+    }
+    expect(forwardDisplay([0, 0, 0], 1, POSTFX_NEXT.grade)).toEqual([0, 0, 0]);
+  });
+});
 
 describe("FadeAwareGTAOPass", () => {
   afterEach(() => vi.restoreAllMocks());
