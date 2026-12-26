@@ -24,14 +24,11 @@ async function fps(page: Page, ms = 2000, minFrames = 1): Promise<number> {
 }
 
 async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to: string, flowOnly = false) {
-  // On SwiftShader the first cabin screenshot can time out before the train even leaves.
-  // The CI round trips record stages and walking distances. Keep the frame reel on GPU runs.
+  // The CI circuit keeps a pair of animated frames from Tokyo. The full reel runs on a GPU.
   const shot = async (name: string) => {
     if (!flowOnly) await page.screenshot({ path: shotPath(testInfo, `${tag}-${name}.png`) });
   };
-  // Both CI directions exercise the live walk loop at Shibuya. Step the other stations
-  // under real keys to fit the round timeout on SwiftShader.
-  const steppedWalk = flowOnly && to !== "shibuya";
+  // Pause only the background station during the ride. Resume before the real Exit click.
   if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(true));
   await page.locator(".rail-launch").click();
   await page.locator(`.ride-card[data-to="${to}"]`).click();
@@ -43,7 +40,14 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   await action(page).click(rideClick);
   const t0 = Date.now();
   await expect(ride(page)).toHaveAttribute("data-stage", "moving");
-  const rideFps = await fps(page);
+  const departure = flowOnly && from === "tokyo";
+  if (departure) await page.screenshot({ path: shotPath(testInfo, `${tag}-departure.png`), timeout: 60_000 });
+  const rideFps = departure ? await fps(page, 2000, 8) : await fps(page);
+  if (departure) {
+    await page.screenshot({ path: shotPath(testInfo, `${tag}-moving.png`), timeout: 60_000 });
+    // Finish on stage changes. SwiftShader cannot animate a whole multi-stop ride in 90 s.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+  }
   await shot(`2-moving`);
   const stages: { stage: string; ms: number }[] = [];
   let last = "moving";
@@ -57,8 +61,7 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   await shot(`4-${last}`);
   const arrivedUrl = page.url();
   if (last === "arrived") {
-    if (steppedWalk) await hooks.simulate(page, 1 / 60);
-    else if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(false));
+    if (flowOnly) await page.evaluate(() => (window as any).__gteki.holdFrames(false));
     await action(page).click(rideClick);
   }
   await expect(ride(page)).toHaveCount(0, { timeout: 10_000 });
@@ -70,8 +73,7 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   // Leave focus untouched after Exit so a button swallowing W/A fails on every leg.
   for (const key of ["w", "a"]) {
     await page.keyboard.down(key);
-    if (steppedWalk) await hooks.simulate(page, 1.2);
-    else if (flowOnly) await fps(page, 1200, 20); // Wait for real frames even on a slow software renderer.
+    if (flowOnly) await fps(page, 1200, 20); // Wait for real frames even on a slow software renderer.
     else await page.waitForTimeout(1200);
     await page.keyboard.up(key);
   }
@@ -79,7 +81,7 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
   const p1 = await hooks.avatar(page);
   const walkedM = p0 && p1 ? Math.round(Math.hypot(p1.x - p0.x, p1.y - p0.y) * 100) / 100 : null;
   await shot(`6-after-walk`);
-  const r = { from, to, note, rideFps: Math.round(rideFps * 10) / 10, stages, final: last, arrivedUrl, after, walk: { p0, p1, walkedM, steppedWalk } };
+  const r = { from, to, note, rideFps: Math.round(rideFps * 10) / 10, stages, final: last, arrivedUrl, after, walk: { p0, p1, walkedM, steppedWalk: false } };
   expect.soft(walkedM ?? 0, `${tag}: WASD moves the avatar after the ride (m)`).toBeGreaterThan(0.5);
   expect.soft(last, `${tag}: ride reaches arrival`).toBe("arrived");
   expect.soft(note, `${tag}: says the platform is not surveyed`).toMatch(/unsurveyed|未測量|not surveyed|仮/i);
@@ -163,10 +165,9 @@ for (const [round, stops] of [
 ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
   test.setTimeout(420_000);
   const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
-  // SwiftShader can fall behind the train clock on either viewport. Use the real reduced-motion
-  // ride for CI flow checks and judge the animated cabin on real GPU frames.
-  if (flowOnly) await page.emulateMedia({ reducedMotion: "reduce" });
-  await openStation(page, "tokyo");
+  if (flowOnly) await page.emulateMedia({ reducedMotion: "no-preference" });
+  // A smaller SwiftShader drawing buffer leaves enough time for real walk frames at every stop.
+  await openStation(page, "tokyo", flowOnly ? "&dpr=0.5" : "");
   const legs = [];
   for (const [i, from] of stops.slice(0, -1).entries()) legs.push(await leg(page, testInfo, `${tag}-${i}-${from}`, from, stops[i + 1]!, flowOnly));
   save(testInfo, `rail-ride-${tag}.json`, { project: testInfo.project.name, legs, diag });

@@ -24,8 +24,11 @@ const stations = {
       ...lanes("Yaesu Central", [113.5, 158], [-4, 0, 4]), ...lanes("Yaesu lobby", [139, 151], [42, 45, 48]),
       ...lanes("Marunouchi Central", [-118, -106], [-3.5, 0, 3.5]), ...DOMES.flatMap(d => lanes(d.en, [-118, -106], [d.z - 2.5, d.z, d.z + 2.5])),
     ],
-    // The building beside the Yaesu openings, and the lobby's own wall beside its door.
-    solid: [...lanes("Yaesu Central", [146, 158], [-9]), ...lanes("Yaesu lobby", [139, 151], [36, 54, 65])],
+    solid: [
+      ...lanes("Yaesu Central", [146, 158], [-9]), ...lanes("Yaesu lobby", [139, 151], [36, 54, 65]),
+      ...lanes("Marunouchi brick facade", [-120, -94], [-44, -24, 24, 44]),
+      ...lanes("North canopy", [-137, -130], [-94]), ...lanes("South canopy", [-149, -140], [106]),
+    ],
   },
   shibuya: {
     build: shibuya, floor: SHIBUYA_FLOOR, deck: SHIBUYA_DECK, run: SHIBUYA_RUN, width: SHIBUYA_W,
@@ -40,17 +43,18 @@ const stations = {
 const context = new Proxy({}, { get: () => () => ({ width: 0, addColorStop() {} }) });
 class Environment { fromScene() { return { texture: new THREE.Texture(), dispose() {} }; } dispose() {} }
 
-async function load(id: keyof typeof stations): Promise<StationScene> {
+async function load(id: keyof typeof stations) {
   const file = (f: string) => new URL(`../../${id}/gteki/${f}`, import.meta.url), json = (f: string): unknown => JSON.parse(fs.readFileSync(file(f), "utf8"));
+  const bundle = parseStationFiles(json("station.json"), json("graph.json"), json("pois.json"), undefined).bundle!;
   const scene = await stations[id].build({
-    THREE: { ...THREE, PMREMGenerator: Environment }, bundle: parseStationFiles(json("station.json"), json("graph.json"), json("pois.json"), undefined).bundle!,
+    THREE: { ...THREE, PMREMGenerator: Environment }, bundle,
     quality: "low", renderer: {}, assetUrl: () => null,
     enuToRenderer: p => [p.x, p.z, -p.y],
     loadTexture: () => Promise.resolve(new THREE.Texture()),
     loadGlb: uri => { const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
   } as unknown as SceneContext);
   scene.root.updateMatrixWorld(true);
-  return scene;
+  return { scene, edges: bundle.edges };
 }
 
 /** The Explorer's walking step (explorer.ts, without the slide): walls, body collision, then ground. */
@@ -84,11 +88,11 @@ function walker(scene: StationScene) {
 
 describe.each(["tokyo", "shibuya"] as const)("%s, as a walker meets it", id => {
   const spec = stations[id];
-  let scene: StationScene, walk: ReturnType<typeof walker>, frame: THREE.Object3D;
+  let scene: StationScene, edges: Awaited<ReturnType<typeof load>>["edges"], walk: ReturnType<typeof walker>, frame: THREE.Object3D;
   const local = (x: number, y: number, z: number) => frame.localToWorld(new THREE.Vector3(x, y, z));
   beforeAll(async () => {
     vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
-    scene = await load(id); walk = walker(scene); frame = scene.root.getObjectByName(`${id}-station`)!;
+    ({ scene, edges } = await load(id)); walk = walker(scene); frame = scene.root.getObjectByName(`${id}-station`)!;
   }, 60_000);
   afterAll(() => { scene?.dispose(); vi.unstubAllGlobals(); });
 
@@ -110,6 +114,21 @@ describe.each(["tokyo", "shibuya"] as const)("%s, as a walker meets it", id => {
       expect.soft({ stop: down.stop, y: down.at.y.toFixed(1) }, `down, stair at x ${s.x}`).toEqual({ stop: null, y: spec.floor.toFixed(1) });
     }
   });
+
+  it("lets the walker follow every graph edge in both directions", () => {
+    for (const edge of edges) {
+      const path = edge.geometry!.map(p => new THREE.Vector3(p.x, p.z!, -p.y));
+      for (const line of [path, [...path].reverse()]) {
+        let at = line[0]!;
+        for (const next of line.slice(1)) {
+          const step = walk(at, next);
+          expect.soft(step.stop, `${edge.id} ${line === path ? "forward" : "reverse"}`).toBeNull();
+          if (step.stop) break;
+          at = step.at;
+        }
+      }
+    }
+  }, 60_000);
 
   /** What stops the walker on a line, going +x and going -x. */
   const stops = ({ x: [x0, x1], z }: Line) => {

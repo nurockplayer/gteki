@@ -2686,6 +2686,7 @@ Gate	interface	stations/shared/plateau-city/plan.ts
 HallBay	interface	stations/shared/plateau-city/plan.ts
 Rect	type	stations/shared/plateau-city/plan.ts
 Side	interface	stations/shared/plateau-city/plan.ts
+gateLayout	function	stations/shared/plateau-city/plan.ts
 outline	function	stations/shared/plateau-city/plan.ts
 wallBays	function	stations/shared/plateau-city/plan.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts

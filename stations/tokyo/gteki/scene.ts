@@ -33,7 +33,13 @@ export const buildScene: BuildScene = async ctx => {
       plazas: [...HALLS.map(r => plaza(...r)), [cx, cz, 38, 78, f.yaw], [ax, az, 60, 20, f.yaw], plaza(152, -30, 172, 60)],
       cuts: [
         cut(-124, -4.6, -80, 4.6, 2, 8.2), cut(108, -5.4, 156, 5.4, 2, 7.6), cut(112.5, 5.4, 149, 62.4, 2, 7.6),
-        ...DOMES.flatMap(d => [cut(-130, d.z - 3.4, -74, d.z + 3.4, 2, 8.4), cut(d.x - 9.4, d.z - 9.4, d.x + 9.4, d.z + 9.4, 2, 29)]),
+        // The back of the brick shell crosses the west hall near both domes.
+        cut(-82, -94.2, -72, 114.9, 2, CEILING),
+        ...DOMES.flatMap(d => [
+          // The canopies are closed shells. Open their street faces below the roofs.
+          cut(-145, d.z - 1.6, -129, d.z + 1.6, 2, CEILING),
+          cut(-130, d.z - 3.4, -74, d.z + 3.4, 2, 8.4), cut(d.x - 9.4, d.z - 9.4, d.x + 9.4, d.z + 9.4, 2, 29),
+        ]),
       ],
     };
   });
