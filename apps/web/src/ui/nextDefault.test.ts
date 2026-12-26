@@ -35,6 +35,11 @@ function opens(search: string) {
   return { next: nextRequested(params), look: resolveStationLook(params), card };
 }
 
+it.each(["tokyo", "shibuya"])("%s matches a shared next=1 walk and boot card", station => {
+  const query = `?station=${station}`;
+  expect(opens(query)).toEqual(opens(query + "&next=1"));
+});
+
 it.each(["shinjuku", "ikebukuro"])("%s opens the next walk by default and the old one on next=0", (station) => {
   const query = `?station=${station}&qaTimeBand=midday`;
   const next = opens(`${query}&next=1`), old = opens(`${query}&next=0`);

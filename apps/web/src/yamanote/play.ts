@@ -120,10 +120,11 @@ const runName = (l: MetroLine) =>
 // optionally walking on to JR. The URL keeps only the game and language.
 const entry = params.get("entry");
 const entryJR = params.get("jr") === "1";
-if (entry || params.has("jr")) {
+if (entry || params.has("jr") || params.get("next") === "1") {
   const clean = new URLSearchParams(params);
   clean.delete("entry");
   clean.delete("jr");
+  clean.delete("next", "1");
   history.replaceState(history.state, "", "?" + clean + location.hash);
 }
 // JR East, Yamanote inner / outer stop order, checked 2026-12-19 JST.
@@ -157,7 +158,7 @@ const exploreUrl = (query: Record<string, string>) =>
   "./?" +
   new URLSearchParams({
     station,
-    next: next ? "1" : "0",
+    ...old,
     lang: language === "zh" ? "ja" : language,
     ...(language === "zh" ? { returnLang: "zh" } : {}),
     ...query,
