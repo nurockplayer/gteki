@@ -505,12 +505,11 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     const firstCutFloor = p.input.entrances.some(e => e.level !== "1F") ? p.floors[0]!.level : "1F";
     return footprintCuts(p.input.footprint, p.height(firstCutFloor) - 0.1, p.height("1F") + 4.1);
   });
-  // Northeast B1's storefront bays and wall extend beyond the route centreline envelope.
-  const northeast = new THREE.Box3(new THREE.Vector3(69.9, 28.35, -116.7), new THREE.Vector3(86.4, 32.1, -104.6));
   const rolloutDoors=stationRollout.flatMap(p=>p.input.entrances.map(e=>{
     const outside=ctx.bundle.nodes.find(n=>n.id===e.outsideNode)!,a=ctx.enuToRenderer({...outside.position,z:outside.position.z!}),y=p.height(e.level);
-    // The n_h doorway crosses a second wall just inside PARCO. Stop at the first protected shop bay.
-    const east = e.outsideNode === "n_h" ? northeast.min.x : Math.max(a[0],e.point[0])+2.1;
+    // Carry the PARCO B1 opening to the 2 m indoor turn. The angled wall there clips a full-width walker.
+    const innerX = e.outsideNode === "n_h" ? e.point[0] + 2 * e.inward![0] : e.point[0];
+    const east = Math.max(a[0], innerX) + 2.1;
     const cut=volume(Math.min(a[0],e.point[0])-2.1,east,
       Math.min(a[2],e.point[1])-2.1,Math.max(a[2],e.point[1])+2.1,y-0.1,y+4.1);
     // Open the wall without cutting the walkable approach to the threshold.
@@ -529,7 +528,8 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       return box;
     });
   });
-  passages.push(northeast);
+  // Northeast B1's storefront bays and wall extend beyond the route centreline envelope.
+  passages.push(new THREE.Box3(new THREE.Vector3(69.9, 28.35, -116.7), new THREE.Vector3(86.4, 32.1, -104.6)));
   // The cutter includes its boundary faces. Keep those faces outside each protected box too.
   passages.forEach(box => box.expandByScalar(0.001));
   const rolloutCuts = [...rolloutRooms.flatMap(cut => sparePassages(cut, passages)), ...rolloutDoors];

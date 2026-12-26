@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { readFileSync } from "node:fs";
 import { enuToRenderer } from "../../../../packages/geo/src/index.ts";
-import type { SceneContext } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext } from "@gteki/scene-api";
 import { parseStationFiles } from "@gteki/schema";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it, vi } from "vitest";
+import { bodyBlock, hitNormal, type CastFn } from "../../../../apps/web/src/explorer/bodyCollision.ts";
 import * as portalCut from "../../../../apps/web/src/explorer/portalCut.ts";
 import graph from "../../gteki/graph.json";
 import pois from "../../gteki/pois.json";
@@ -115,6 +116,18 @@ it("keeps the approach to n_h walkable and opens the PARCO B1 threshold to both 
       const origin = inside.clone().add(new THREE.Vector3(0, height, 0));
       const ray = new THREE.Raycaster(origin, intoAisle, 0, 2);
       expect.soft(ray.intersectObject(wall)[0]?.distance, `inside PARCO at ${height} m`).toBeUndefined();
+    }
+
+    const cast: CastFn = (origin, dir, far) => {
+      const hit = new THREE.Raycaster(origin, dir, 0, far).intersectObject(wall)[0];
+      return hit ? { distance: hit.distance, normal: hitNormal(hit, dir) } : null;
+    };
+    // A clear centerline can still catch the walker's shoulder on the angled wall. Check both directions.
+    for (let step = 0; step < 40; step++) {
+      const from = inside.clone().addScaledVector(intoAisle, step * 0.05);
+      const to = from.clone().addScaledVector(intoAisle, 0.05);
+      expect(bodyBlock(from, to, cast, WALKER_BODY.radiusM), `PARCO inward step ${step}`).toBeNull();
+      expect(bodyBlock(to, from, cast, WALKER_BODY.radiusM), `PARCO outward step ${step}`).toBeNull();
     }
 
     const approach = station.bundle.edges.find(edge => edge.id === "c_n__n_h")!.geometry!;
