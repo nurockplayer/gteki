@@ -141,3 +141,39 @@ test("walk into Isetan, take the escalator and open the floor directory", async 
   await expect(page.locator(".panel.on")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("the B1 passage shows both glass shopfronts while the street is hidden", async ({ page }) => {
+  await page.goto("/grand.html?q=low", { waitUntil: "commit" });
+  await ready(page);
+  for (const id of ["keio-shinjuku", "lumine-est-shinjuku"]) {
+    await page.evaluate(id => (window as any).grand.at(`door-${id}-b1`), id);
+    await settled(page);
+    await page.keyboard.down("w");
+    const at = await advance(page, 8, "door");
+    await page.keyboard.up("w");
+    expect(at.options[0]).toContain("B1");
+    // A working prompt used to let the visitor enter through a blank tiled wall.
+    // Look for actual glass in front of the camera, excluding hidden ancestors.
+    const glass = await page.evaluate(() => {
+      const { scene, camera } = (window as any).grand.stage;
+      camera.updateMatrixWorld();
+      const matrix = camera.matrixWorld.clone(), p = camera.position.clone();
+      let panes = 0;
+      scene.traverseVisible((mesh: any) => {
+        if (!mesh.isInstancedMesh || !mesh.material.transparent) return;
+        for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix);
+          p.setFromMatrixPosition(matrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
+          if (p.z < 0 && p.z > -5 && Math.abs(p.x) < 3 && Math.abs(p.y) < 1) panes++;
+        }
+      });
+      return panes;
+    });
+    expect(glass, id).toBeGreaterThan(0);
+    await page.locator(".prompt .main").click();
+    expect((await settled(page)).world).toMatch(new RegExp(`^store:${id}:`));
+    await expect(page.locator(".where b")).toHaveText("B1");
+    await page.locator(".prompt button", { hasText: "走出百貨" }).click();
+    expect((await settled(page)).options[0]).toContain("B1");
+  }
+});
