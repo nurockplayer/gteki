@@ -88,15 +88,21 @@ describe("store floors", () => {
     expect(hits[0], rank < 0 ? "outside first 40" : `found at #${rank + 1}`).toEqual(["takashimaya-shinjuku", level, name]);
   });
 
-  it("distinguishes same-name counters on the same floor by their action detail", () => {
+  it("distinguishes same-name counters on the same floor in the row and accessible action", () => {
     for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
       const counts = new Map<string, number>();
       for (const { ja } of floor.tenants) counts.set(ja, (counts.get(ja) ?? 0) + 1);
       for (const [name, count] of counts) {
         if (count < 2) continue;
         const details = searchStores(name.trim().toLowerCase()).flatMap(hit =>
-          "tenant" in hit && hit.id === id && hit.index === index && hit.tenant.ja === name && "detail" in hit ? [hit.detail] : []);
-        expect(new Set(details).size, `${id} ${floor.level} ${name}`).toBe(count);
+          "tenant" in hit && hit.id === id && hit.index === index && hit.tenant.ja === name ? [hit.detail] : []);
+        const tag = `${id} ${floor.level} ${name}`;
+        expect(new Set(details.map(d => d?.text)).size, tag).toBe(count);
+        expect(new Set(details.map(d => d?.action)).size, tag).toBe(count);
+        for (const d of details) {
+          expect(d?.action, tag).toMatch(/^前往 /);
+          expect(d?.action, tag).toContain(d!.text);
+        }
       }
     });
   });

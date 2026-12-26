@@ -220,10 +220,14 @@ async function showPanel(t: Tab = tab) {
         const locationLabel = `${storeName(id)} ${m.floorsOf(id)[i]!.level}`;
         const result = row(out, t.ja, locationLabel + entranceNote(id), [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face); })]]);
         if (hit.detail) {
-          const button = result.querySelector("button")!;
-          button.classList.add("counter");
-          button.textContent = `前往 ${hit.detail}`;
-          button.setAttribute("aria-label", `${button.textContent} ${t.ja} ${locationLabel}`);
+          const note = result.querySelector("small")!;
+          note.append(" · ");
+          for (const part of hit.detail.text.split(/(?<=・|\/ )/)) {
+            const segment = document.createElement("span");
+            segment.textContent = part;
+            note.append(segment);
+          }
+          result.querySelector("button")!.setAttribute("aria-label", hit.detail.action);
         }
       }
       if (!hits.length) el("p", "note", "找不到這個店名。", out);

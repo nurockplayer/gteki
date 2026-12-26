@@ -43,7 +43,7 @@ export function matchesTenant(t: Tenant, s: string) {
   return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
 }
 
-type ShopHit = { id: string; index: number; tenant: Tenant; detail?: string };
+type ShopHit = { id: string; index: number; tenant: Tenant; detail?: { text: string; action: string } };
 
 type BuildingHit = { id: string };
 
@@ -67,9 +67,12 @@ export function searchStores(s: string): (ShopHit | BuildingHit)[] {
   for (const hit of hits) {
     if (!("tenant" in hit)) continue;
     const { id, index, tenant } = hit;
-    const peers = floorsOf(id)[index]!.tenants.filter(t => t !== tenant && t.ja === tenant.ja);
-    if (peers.length) hit.detail = peers.some(t => t.category === tenant.category)
+    const floor = floorsOf(id)[index]!;
+    const peers = floor.tenants.filter(t => t !== tenant && t.ja === tenant.ja);
+    if (!peers.length) continue;
+    const text = peers.some(t => t.category === tenant.category)
       ? `${tenant.category}・${tenant.zone_text}` : tenant.category!;
+    hit.detail = { text, action: `前往 ${tenant.ja} ${THEMES[id]!.ja} ${floor.level} · ${text}` };
   }
   return hits;
 }
