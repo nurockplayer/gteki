@@ -277,6 +277,9 @@ test("guided walk @phone", async ({ page }, info) => {
   expect.soft(j4.audioRunning).toBe(true);
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expect(page.locator(".cold-open")).toBeHidden();
+  // This survey must visit the entire physical route, including the middle of each ride.
+  // Exercise the normal time cut separately so J5 and J6 keep their original sampling.
+  await page.evaluate(() => { (window as any).__gteki.scanProbe().explorer.guide.cuts = []; });
   const median = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
     return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
@@ -376,9 +379,6 @@ test("guided walk @phone", async ({ page }, info) => {
     const { cum, steps } = (window as any).__gteki.scanProbe().explorer.guide;
     return (cum[steps.indexOf(step, 1) - 1] + cum[steps.lastIndexOf(step)]) / 2;
   }, firstEscalatorStep);
-  // Confirm each cut on a single simulation tick before excluding its unrendered distance.
-  const rideCuts = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.guide.cuts as { fromS: number; toS: number }[]);
-  const observedCuts: typeof rideCuts = [];
   let sampledEscalator = false;
   const sample = async (arrival: boolean, simMs: number) => {
     let phaseStart = Date.now();
@@ -437,7 +437,7 @@ test("guided walk @phone", async ({ page }, info) => {
   try {
     extraJ5.push(await probeJ5(0));
     while (simT < 260 && !arrived) {
-      const step = rideCuts.length ? Math.min(2, stepS) : reelMode === "next" && simT < 20 ? 2 : stepS;
+      const step = reelMode === "next" && simT < 20 ? 2 : stepS;
       const ticks = Math.round(step * 60);
       const origin = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.timer.getElapsed() as number);
       let tick = 0, simMs = 0;
@@ -447,22 +447,14 @@ test("guided walk @phone", async ({ page }, info) => {
         const advance = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS }) => {
           const e = (window as any).__gteki.scanProbe().explorer;
           while (tick < ticks) {
-            const before = e.guide.s;
             e.step(1 / 60, origin + tick / 60);
             tick++;
             const j5Due = e.guide.s - lastJ5S >= j5SampleAfterM;
             const escalatorDue = rendererSampleS !== null && e.guide.s >= rendererSampleS;
-            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue, before, after: e.guide.s as number };
+            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue };
           }
           return { tick, j5Due: false, escalatorDue: false };
         }, { tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS: sampledEscalator ? null : escalatorMidS });
-        if (advance.after !== undefined && advance.after - advance.before > 1) {
-          const jump = advance.after - advance.before;
-          const cut = rideCuts.find(c => advance.before < c.fromS && advance.after! >= c.toS
-            && Math.abs(jump - (c.toS - c.fromS)) < 0.1);
-          expect(cut, "each jump must match one planned escalator dissolve").toBeDefined();
-          observedCuts.push(cut!);
-        }
         tick = advance.tick;
         simMs += Date.now() - start;
         if (advance.escalatorDue) {
@@ -637,11 +629,7 @@ test("guided walk @phone", async ({ page }, info) => {
   const j5Samples = [...extraJ5, ...samples.filter(s => !s.arrival).map(({ index, simT, s, voidRatio, nearBlack, nearClip, sceneQuery }) => ({ index, simT, s, voidRatio, nearBlack, nearClip, sceneQuery }))].sort((a, b) => a.simT - b.simT);
   const j5Coverage = {
     sampleCount: j5Samples.length,
-    maxGapM: j5Samples.reduce((max, sample, i) => {
-      const from = j5Samples[i - 1]?.s ?? 0;
-      const cut = observedCuts.filter(c => from < c.fromS + 1e-6 && sample.s >= c.toS).reduce((sum, c) => sum + c.toS - c.fromS, 0);
-      return Math.max(max, sample.s - from - cut);
-    }, 0),
+    maxGapM: j5Samples.reduce((max, sample, i) => Math.max(max, sample.s - (j5Samples[i - 1]?.s ?? 0)), 0),
     samples: j5Samples,
   };
   const summary: Record<string, any> = {}, unknown: string[] = [];
@@ -790,4 +778,35 @@ test("guided walk @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const summaryPath = path.join(out, "summary.md");
   fs.writeFileSync(summaryPath, fs.readFileSync(summaryPath, "utf8").replace(/^- J14 \(report\):.*$/m, `- J14 (report): ${JSON.stringify(journey.j14)}`));
+});
+
+test("guided walk escalator dissolve @phone", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(PROBE_SCRIPT);
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&next=0&qaTimeBand=morning&qaSceneQuery=1");
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000 });
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".cold-open .primary").click();
+  await expect.poll(() => hooks.mode(page)).toBe("guide");
+  const ride = await page.evaluate(() => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const cut = e.guide.cuts[0];
+    const origin = e.timer.getElapsed();
+    for (let i = 0; i < 260 * 60; i++) {
+      const before = e.guide.s;
+      e.step(1 / 60, origin + i / 60);
+      if (e.guide.s - before <= 1) continue;
+      const still = document.querySelector<HTMLCanvasElement>(".ride-dissolve");
+      const pixels = still?.getContext("2d")?.getImageData(0, 0, still.width, still.height).data;
+      return {
+        crosses: before < cut.fromS && e.guide.s >= cut.toS,
+        error: Math.abs(e.guide.s - before - (cut.toS - cut.fromS)),
+        painted: pixels?.some((value, i) => i % 4 !== 3 && value > 16),
+      };
+    }
+    return null;
+  });
+  expect(ride).toMatchObject({ crosses: true, painted: true });
+  expect(ride!.error).toBeLessThan(0.1);
+  await expect(page.locator(".ride-dissolve")).toHaveCount(0);
 });
