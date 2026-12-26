@@ -363,8 +363,8 @@
       },
       "circulation": {
         "aisleX": 89,
-        "from": -121,
-        "to": -109
+        "from": -123,
+        "to": -111
       },
       "entrances": [
         {
