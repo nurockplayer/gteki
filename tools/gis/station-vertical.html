@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>跨層連接驗收 · GTEki</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#192e38;background:#f1f4f3;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang TC",sans-serif;overflow-wrap:anywhere}
+main{max-width:1250px;margin:auto;padding:0 30px}header{background:#102f38;color:white;padding:28px 0 38px;border-top:5px solid #19bd9a}
+header main,.top,nav,.line,.pair{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:.04em}h2{font-size:19px}h3{font-size:15px}
+header p{color:#c5dcde;max-width:680px}.brand{font-weight:700;letter-spacing:.12em;color:#7ee7cd;font-size:13px}
+.counts{display:grid;grid-template-columns:repeat(5,1fr);margin:-19px 0 18px;padding:16px 0}
+.box{background:white;border:1px solid #d7e1e1;border-radius:13px;box-shadow:0 3px 12px #14303906}
+.counts div{padding:0 21px;border-left:1px solid #e2e9e9}.counts div:first-child{border:0}strong{font-size:27px;display:block;line-height:1.25;font-variant-numeric:tabular-nums}
+small,.quiet,.counts{color:#526a71;font-size:13px}.pass{color:#08674f;--tint:#d9f4e9}.incomplete{color:#885206;--tint:#fff0cf}.fail{color:#a02d26;--tint:#ffe7e2}.same{color:#4d6377;--tint:#e8eef4}
+.tag{font-size:13px;font-weight:650;display:inline-block;background:var(--tint);padding:4px 10px;border-radius:6px;white-space:nowrap}
+#notice{margin-bottom:19px;line-height:1.7}nav{margin:0 0 15px}button,select,input{font:inherit;color:inherit;background:white;border:1px solid #c8d6d7;border-radius:7px;padding:8px 12px;min-width:0}
+select,button{cursor:pointer}button:hover{background:#eef8f6}button[aria-pressed=true]{background:#105c57;color:white;border-color:#105c57}
+#filters{display:flex;gap:5px;flex-wrap:wrap}.search{display:flex;gap:8px;min-width:0}.search input{width:210px;max-width:100%}
+.layout{display:grid;grid-template-columns:minmax(0,0.93fr) minmax(0,1.25fr);align-items:start;gap:18px}
+.top{padding:15px 18px;border-bottom:1px solid #dee6e6}#list{max-height:640px;overflow:auto;padding:5px}
+#list button{display:grid;grid-template-columns:4.4em 1fr auto;gap:5px;align-items:center;text-align:left;width:100%;border:1px solid transparent;padding:12px 10px;border-bottom-color:#e8eded;border-radius:6px}
+#list button[aria-current=true]{background:#e5f6f2;border:1px solid #459d8c}#list small{display:block;font-size:12px}#list b{font-size:14px}
+#detail{padding:20px;min-width:0}#detail h2{font-size:18px}#detail .id{font:13px/1.6 ui-monospace,monospace;color:#526a71}
+.message{padding:10px 14px;border-radius:8px;background:var(--tint);margin-top:12px;font-size:14px}
+.pair{margin:16px 0;align-items:stretch}.panel{padding:14px;background:#f5f8f8;flex:1;min-width:0;border-radius:9px;border:1px solid #dde6e6}
+.panel h3{color:#28565d}.track{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;margin:10px 0;text-align:center;gap:9px}
+.track b{background:white;padding:10px 4px;border-radius:6px;border:1px solid #d2dfde}.track span{font-size:21px;color:#187263}
+.metric{color:#28565d;font-size:14px;margin-bottom:8px}.point{margin-top:10px;font-size:13px}.point small{display:block;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:14px;table-layout:fixed}th,td{padding:7px 6px;text-align:left;border-bottom:1px solid #e2eaea;font-weight:400;vertical-align:top}th{color:#536970}td.changed{background:#fff1eb;color:#902c1c}
+section>p{padding:15px}.note{padding:16px 0;font-size:13px;color:#4d656e}.hint{margin:12px 0;padding:12px;color:#305d5d;background:#eaf5f2;border-radius:7px}
+summary{cursor:pointer;font-weight:650}details{margin:15px 0}details p{padding:7px 1px}footer{padding-bottom:38px}
+@media(max-width:840px){main{padding:0 14px}header{padding-top:20px}h1{font-size:25px}.layout{grid-template-columns:1fr;gap:14px}#list{max-height:264px}#list button{padding:10px 8px}.counts div{padding:0 7px}.counts{font-size:12px}strong{font-size:22px}#detail{padding:14px}.search{width:100%}.search input{flex:1}button,select,input{font-size:14px;padding:8px}.panel{padding:10px}.pair{gap:8px}}
+@media(max-width:540px){.pair{display:grid;grid-template-columns:1fr}.counts div{font-size:11px}.counts{margin-bottom:12px}.top{padding:11px 14px}#filters{gap:4px}#filters button{padding:7px}#list button{grid-template-columns:4em 1fr auto}.tag{padding:4px 7px}table{font-size:13px}}
+</style>
+<header><main><div><div class="brand">GTEki　／　車站資料驗收</div><h1>跨層連接驗收</h1><p id="version"></p></div><div id="badge"></div></main></header>
+<main>
+<section class="counts box" id="counts" aria-label="總計"></section>
+<p class="quiet" id="notice"></p>
+<nav aria-label="篩選連接">
+<div id="filters"></div>
+<div class="search"><select aria-label="設備" id="mode"><option value="">全部設備</option><option value="stairs">樓梯</option><option value="elevator">電梯</option><option value="escalator">電扶梯</option></select><input id="search" type="search" aria-label="搜尋識別碼或樓層" placeholder="搜尋識別碼或樓層"></div>
+</nav>
+<div class="layout">
+<section class="box"><div class="top"><h2 id="heading">跨層連接</h2><span id="result" class="quiet" aria-live="polite"></span></div><div id="list"></div></section>
+<section class="box" id="detail" aria-live="polite"></section>
+</div>
+<footer class="note">本報告只核對資料與選定模型的落點。未驗證整段穿越、設備運轉或現場通行權。不可用於旅客導航。
+<details><summary>驗收規則、來源與檔案識別</summary><div id="source"></div></details>
+UNVERIFIED　·　NOT_FOR_ROUTING　·　routable = false</footer></main>
+<script>
+'use strict'
+const data=/*REPORT*/null
+const $=id=>document.getElementById(id)
+function add(parent,name,text,cls){
+  const el=document.createElement(name)
+  if(text!==undefined)el.textContent=text
+  if(cls)el.className=cls
+  parent.append(el)
+  return el
+}
+const kinds={stairs:'樓梯',escalator:'電扶梯',elevator:'電梯'}
+const statusName={all:'全部',pass:'通過',fail:'未通過',incomplete:'待查',same:'同層段'}
+const reasons={direction:'通行方向改變',mode:'設備類型改變',floor:'接到不同樓層或營運單位',node:'接續節點改變',landingXY:'平面落點偏移超差',landingZ:'落點高度超差',endpointXY:'線段端點偏離節點',rise:'高差為零或與樓層順序相反',span:'兩端平面位置重合',support:'模型落點缺少支撐或淨空',entry:'缺少進入接續',exit:'缺少離開接續',paid:'付費區標示改變',crossesFareBoundary:'票區邊界標示改變',wheelchair:'輪椅條件改變',steps:'階差標示改變',closed:'封閉狀態改變',hours:'服務時段改變',verification:'查證狀態改變',missing:'基準連接遺失',extra:'新增連接，需要核對'}
+const pending={height:'缺少可比高度',access:'通行證據不足',hours:'時段未知',reference:'沒有基準版本',runningDirection:'電扶梯雙向標示需查證'}
+const fmt=n=>n===null?'未知':Number(n.toFixed(3))+' m'
+const yes=v=>v===null?'未知':v?'是':'否'
+const flow=e=>e.direction==='both'?'↔':'→'
+const s=data.summary
+$('version').textContent=[data.station.id,data.station.synthetic?'合成對照':'車站圖資',data.reference?data.reference.version+' → '+data.station.version:data.station.version].join('　·　')
+add($('badge'),'span',statusName[s.verdict],'tag '+s.verdict)
+for(const [label,k] of [['現版跨層','connections'],['通過','pass'],['未通過','fail'],['待查','incomplete'],['同層段','sameFloor']]){
+  const el=add($('counts'),'div',label)
+  add(el,'strong',s[k],k)
+}
+$('notice').textContent=(data.reference?'依連接識別碼比對，統計含基準中遺失的項目。':'未提供基準，僅檢查現版。')+(data.model?'已檢查模型落點。':'未測模型碰撞。')+' 同層段不計入跨層結果。數量以連接段計，並非設備台數。'
+function panel(parent,title,e){
+  const block=add(parent,'div',undefined,'panel')
+  add(block,'h3',title+(e?' · '+kinds[e.mode]:''))
+  if(!e){ add(block,'p','無此連接');return }
+  const t=add(block,'div',undefined,'track')
+  add(t,'b',e.from.floorId);add(t,'span',flow(e));add(t,'b',e.to.floorId)
+  add(block,'p','高差 '+fmt(e.riseM)+'　平距 '+fmt(e.spanM),'metric')
+  for(const [label,p] of [['起',e.from],['迄',e.to]]){
+    const box=add(block,'div',label+' · '+p.id,'point')
+    add(box,'small','東 '+fmt(p.x)+' ／ 北 '+fmt(p.y)+' ／ 高 '+fmt(p.z))
+    if(title==='現版' && data.model)add(box,'small','模型落點　'+(p.supported===null?'未測':p.supported?'可站立':'未通過'))
+  }
+  if(e.closed)add(block,'p','封閉，無允許方向','fail message')
+  e.directions.forEach((d,i)=>add(block,'div',(i?'反向':'正向')+' · 進入 '+yes(d.entry)+' ／ 離開 '+yes(d.exit),'point'))
+}
+const hours=v=>v===null?'未知':v==='always'?'全天':v.open+'–'+v.close+' '+v.days.join(' ')
+const fields=[['direction','方向',v=>v==='both'?'雙向':'起點至終點'],['closed','封閉',yes],['paid','付費區',yes],['crossesFareBoundary','跨票區',yes],['wheelchair','輪椅可用',yes],['steps','有階差',yes],['hours','服務時段',hours],['verification','查證狀態',String],['endpointM','端點最大偏移',fmt]]
+function show(r){
+  const box=$('detail');box.replaceChildren()
+  if(!r){add(box,'p','沒有符合條件的連接。請調整篩選條件。');return}
+  const e=r.current||r.reference
+  const head=add(box,'div',undefined,'line')
+  add(head,'h2',kinds[e.mode]+'　'+e.from.floorId+' '+flow(e)+' '+e.to.floorId)
+  add(head,'span',statusName[r.verdict],'tag '+r.verdict)
+  add(box,'div',r.id,'id')
+  if(r.failures.length)add(box,'div',r.failures.map(k=>reasons[k]).join('、'),'message fail')
+  if(r.unknown.length)add(box,'div',r.unknown.map(k=>pending[k]).join('、'),'message incomplete')
+  const pair=add(box,'div',undefined,'pair')
+  const both=!!data.reference && r.verdict!=='same'
+  if(both)panel(pair,'基準',r.reference)
+  panel(pair,'現版',r.current)
+  if(r.delta){
+    const text=r.delta.offsets.map((p,i)=>(i?'迄':'起')+'點　平面 '+fmt(p.horizontalM)+' ／ 垂直 '+fmt(p.verticalM))
+    if(r.delta.swapped)text.unshift('兩版起迄對調，偏移量依相對應的落點計算。')
+    const note=add(box,'div',undefined,'hint')
+    text.forEach(t=>add(note,'div',t))
+  }
+  const table=add(box,'table'), tr=add(table,'tr')
+  for(const label of (both?['項目','基準','現版']:['項目','現版']))add(tr,'th',label)
+  for(const [key,label,render] of fields){
+    const row=add(table,'tr');add(row,'th',label)
+    if(both)add(row,'td',r.reference?render(r.reference[key]):'—')
+    add(row,'td',r.current?render(r.current[key]):'—',r.failures.includes(key)?'changed':'')
+  }
+}
+let filter='all'
+for(const k of ['all','fail','incomplete','pass','same']){
+  const b=add($('filters'),'button',statusName[k])
+  b.value=k;b.onclick=()=>{filter=k;update()}
+}
+function update(){
+  for(const b of $('filters').children)b.setAttribute('aria-pressed',b.value===filter)
+  const word=$('search').value.trim().toLowerCase(), mode=$('mode').value
+  const rows=filter==='same'?data.sameFloor.map(current=>({current,id:current.id,failures:[],unknown:[],verdict:'same'})):data.rows
+  const rank={fail:0,incomplete:1,pass:2,same:3}
+  const matches=rows.filter(r=>(filter==='all'||filter===r.verdict) && [r.current,r.reference].some(e=>e && (!mode||mode===e.mode) &&
+    [e.id,e.from.id,e.to.id,e.from.floorId,e.to.floorId].some(x=>x.toLowerCase().includes(word)))).sort((a,b)=>rank[a.verdict]-rank[b.verdict])
+  $('heading').textContent=filter==='same'?'同層段':'跨層連接'
+  $('result').textContent=matches.length+' / '+rows.length+' 段'
+  const list=$('list');list.replaceChildren()
+  matches.forEach((r,i)=>{
+    const e=r.current||r.reference,b=add(list,'button')
+    add(b,'b',kinds[e.mode])
+    const floors=add(b,'span',e.from.floorId+' '+flow(e)+' '+e.to.floorId)
+    add(floors,'small',r.id)
+    add(b,'span',statusName[r.verdict],'tag '+r.verdict)
+    b.setAttribute('aria-current',i===0)
+    b.onclick=()=>{for(const item of list.children)item.setAttribute('aria-current',item===b);show(r)}
+  })
+  list.scrollTop=0;show(matches[0])
+}
+$('search').oninput=update;$('mode').onchange=update
+add($('source'),'p','以現版起迄方向顯示。水平容差 '+fmt(data.tolerance.horizontalM)+'，垂直容差 '+fmt(data.tolerance.verticalM)+'。進出只檢查相鄰圖邊，封閉邊不計。雙向連接允許交換端點。')
+for(const [label,v] of [['現版',data.station],['基準',data.reference],['模型',data.model]])if(v){
+  add($('source'),'h3',label)
+  add($('source'),'p',JSON.stringify(v))
+}
+update()
+</script>
+</html>

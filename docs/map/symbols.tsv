@@ -4135,6 +4135,7 @@ Graph	type	tools/gis/src/station-reach.ts
 stationReach	function	tools/gis/src/station-reach.ts
 readStation	function	tools/gis/src/station-reader.ts
 loadStation	function	tools/gis/src/station-replay.ts
+readModel	function	tools/gis/src/station-replay.ts
 replayStation	function	tools/gis/src/station-replay.ts
 sectionsHtml	function	tools/gis/src/station-sections-html.ts
 Cut	interface	tools/gis/src/station-sections.ts
@@ -4152,6 +4153,8 @@ stationStairs	function	tools/gis/src/station-stairs.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
+auditVertical	function	tools/gis/src/station-vertical.ts
+stationVertical	function	tools/gis/src/station-vertical.ts
 stationWalk	function	tools/gis/src/station-walk.ts
 Triangulation	interface	tools/gis/src/triangulate.ts
 triangulate	function	tools/gis/src/triangulate.ts
