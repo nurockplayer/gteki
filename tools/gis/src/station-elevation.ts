@@ -64,7 +64,8 @@ export function registerElevations(station:Station, links:Link[], csv?:Buffer,
       if (!ref || !local) return [];
       return [{id:p.id,offset:difference(ref,local)}];
     });
-    const invalid=observations.some(({bounds,conflicts})=>conflicts.includes(datum) ||
+    const invalid=observations.some(({bounds,conflicts})=>
+      (conflicts.includes(datum) && (bounds.has(absolute) || conflicts.includes(absolute))) ||
       (conflicts.includes(absolute) && bounds.has(datum)));
     const offset=common(controls.map(c=>c.offset));
     const status=invalid || (controls.length && !offset) ? 'conflict' : controls.length<2 ? 'insufficient' : 'aligned';

@@ -49,6 +49,14 @@ describe('station elevation registration',()=>{
     expect(split.connections[0]).toMatchObject({basis:'unresolved',candidateRiseM:null});
   });
 
+  it('isolates conflicting local readings at a landing that is not a control',()=>{
+    const r=registerElevations(station,edges,rows(absolute('a',21),absolute('b',24),reading('a',1),reading('b',4),
+      reading('c',6,'LOCAL:site',0.02),reading('c',6.1,'LOCAL:site',0.02)));
+    expect(r.alignments[0]).toMatchObject({status:'aligned',offsetM:20});
+    expect(r.connections[0]).toMatchObject({basis:'survey',candidateRiseM:3});
+    expect(r.connections[1]).toMatchObject({basis:'conflict',candidateRiseM:null});
+  });
+
   it('preserves the ENU origin, original height and conflicts with supplied evidence',()=>{
     const known={...station,origin:{...origin,hM:20,crs:'EPSG:6697'}};
     const link={...edges[0],from:{...a,z:1},to:{...b,z:5},riseM:4};
