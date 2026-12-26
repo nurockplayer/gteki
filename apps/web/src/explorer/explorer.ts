@@ -1563,8 +1563,10 @@ export class Explorer {
     this.bloomThreshold = plan.bloomThreshold;
     this.composer?.setBloomThreshold(plan.bloomThreshold);
     this.applyOverlayTone();
-    // The PMREM is only built when something samples it: the high tier's scene.environment, or a scene-lit station's avatar.
-    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
+    // Shinjuku already baked the same RoomEnvironment at 0.04. Borrow it for the avatar
+    // instead of submitting a second PMREM just before the greybox and stairwell cuts.
+    const room = this.station?.key === "shinjuku" ? this.stationScene?.generatedMeshEnvMap : undefined;
+    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? room ?? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
     this.envProbe.intensity = plan.environmentIntensity;

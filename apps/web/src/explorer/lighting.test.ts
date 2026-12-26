@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as THREE from "three";
+import { createAvatar } from "./avatar.ts";
 import { Explorer } from "./explorer.ts";
 import { AGX_EXPOSURE_GAIN, BLOOM_THRESHOLD, DEFAULT_ENV_INTENSITY, HEMI_INTENSITY, resolveLighting } from "./lighting.ts";
 
@@ -62,6 +63,21 @@ describe("core lighting plan", () => {
 
     expect(envProbe.visible).toBe(true);
     expect(envProbe.sh.getIrradianceAt(new THREE.Vector3(0, 1, 0), new THREE.Vector3()).x).toBeGreaterThan(0);
+  });
+
+  it("lights the avatar with Shinjuku's room map without baking another during attach", () => {
+    const avatarRig = createAvatar({ quality: "low" });
+    const room = new THREE.WebGLRenderTarget(1, 1);
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      quality: "low", scene: new THREE.Scene(), coreLights: [], renderer: {}, overlayTints: [],
+      envProbe: new THREE.LightProbe(), avatarRig, station: { key: "shinjuku" },
+      stationScene: { generatedMeshEnvMap: room.texture },
+    });
+    explorer.applyLighting({ lighting: "scene" });
+    const jacket = avatarRig.root.getObjectByName("avatar-low-jacket") as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+    expect(jacket.material.envMap).toBe(room.texture);
+    avatarRig.dispose();
+    room.dispose();
   });
 
   it("has no environment path when the scene has no environment, on either tier", () => {
