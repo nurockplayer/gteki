@@ -376,8 +376,9 @@ test("guided walk @phone", async ({ page }, info) => {
     const { cum, steps } = (window as any).__gteki.scanProbe().explorer.guide;
     return (cum[steps.indexOf(step, 1) - 1] + cum[steps.lastIndexOf(step)]) / 2;
   }, firstEscalatorStep);
-  // The guide dissolves over the middle of a long ride; no frame shows that stretch, so it is not a sampling gap.
+  // Confirm each cut on a single simulation tick before excluding its unrendered distance.
   const rideCuts = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.guide.cuts as { fromS: number; toS: number }[]);
+  const observedCuts: typeof rideCuts = [];
   let sampledEscalator = false;
   const sample = async (arrival: boolean, simMs: number) => {
     let phaseStart = Date.now();
@@ -436,7 +437,7 @@ test("guided walk @phone", async ({ page }, info) => {
   try {
     extraJ5.push(await probeJ5(0));
     while (simT < 260 && !arrived) {
-      const step = reelMode === "next" && simT < 20 ? 2 : stepS;
+      const step = rideCuts.length ? Math.min(2, stepS) : reelMode === "next" && simT < 20 ? 2 : stepS;
       const ticks = Math.round(step * 60);
       const origin = await page.evaluate(() => (window as any).__gteki.scanProbe().explorer.timer.getElapsed() as number);
       let tick = 0, simMs = 0;
@@ -446,14 +447,22 @@ test("guided walk @phone", async ({ page }, info) => {
         const advance = await page.evaluate(({ tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS }) => {
           const e = (window as any).__gteki.scanProbe().explorer;
           while (tick < ticks) {
+            const before = e.guide.s;
             e.step(1 / 60, origin + tick / 60);
             tick++;
             const j5Due = e.guide.s - lastJ5S >= j5SampleAfterM;
             const escalatorDue = rendererSampleS !== null && e.guide.s >= rendererSampleS;
-            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue };
+            if (j5Due || escalatorDue) return { tick, j5Due, escalatorDue, before, after: e.guide.s as number };
           }
           return { tick, j5Due: false, escalatorDue: false };
         }, { tick, ticks, origin, lastJ5S, j5SampleAfterM, rendererSampleS: sampledEscalator ? null : escalatorMidS });
+        if (advance.after !== undefined && advance.after - advance.before > 1) {
+          const jump = advance.after - advance.before;
+          const cut = rideCuts.find(c => advance.before < c.fromS && advance.after! >= c.toS
+            && Math.abs(jump - (c.toS - c.fromS)) < 0.1);
+          expect(cut, "each jump must match one planned escalator dissolve").toBeDefined();
+          observedCuts.push(cut!);
+        }
         tick = advance.tick;
         simMs += Date.now() - start;
         if (advance.escalatorDue) {
@@ -630,7 +639,7 @@ test("guided walk @phone", async ({ page }, info) => {
     sampleCount: j5Samples.length,
     maxGapM: j5Samples.reduce((max, sample, i) => {
       const from = j5Samples[i - 1]?.s ?? 0;
-      const cut = rideCuts.filter(c => from < c.fromS + 1e-6 && sample.s >= c.toS).reduce((sum, c) => sum + c.toS - c.fromS, 0);
+      const cut = observedCuts.filter(c => from < c.fromS + 1e-6 && sample.s >= c.toS).reduce((sum, c) => sum + c.toS - c.fromS, 0);
       return Math.max(max, sample.s - from - cut);
     }, 0),
     samples: j5Samples,
