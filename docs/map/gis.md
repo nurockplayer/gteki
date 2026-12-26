@@ -52,6 +52,8 @@ Two more tools read a finished build. Run them with `tsx` as shown in `tools/gis
 
 `station-vertical` (`tools/gis/src/station-vertical.ts`) reads the validated station graph and checks directed stair, elevator and escalator connections. An optional reference graph binds comparisons to edge IDs and the same station frame. A matching station-build model enables landing checks with stationGround. Same-floor pieces stay separate. The offline `tools/gis/station-vertical.html` report grants no access. Tests in `tools/gis/test/station-vertical.test.ts`.
 
+`station-landings` (`tools/gis/src/station-landings.ts`) compares those ends with floor triangles using the same walking limits. It reports signed height and horizontal gaps, body support and unambiguous height candidates. `tools/gis/station-landings.html` is the offline viewer. Tests in `tools/gis/test/station-landings.test.ts`. Journey replay is a separate workspace tool documented in `docs/qa/station-trip.md`.
+
 The finished station pages can be collected with private store listings, see [[depato-interior]].
 
 ## Main files and functions
