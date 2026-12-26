@@ -175,7 +175,9 @@ it("hides only the destination world label on a truncated Isetan preview guide",
   const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
   const origin = bundle.pois.find(p => p.id === "shop-sjk-isetan-mens")!;
   const destination = bundle.pois.find(p => p.id === "shop-sjk-isetan-honkan")!;
-  const route = createRouter(bundle).route(origin.connectorNodeIds, destination.connectorNodeIds);
+  // The street walk is drawn, not routed (#2255): opt in, and name its ends, to get a guide with a modeled end.
+  const route = createRouter(bundle, { allowUnverified: true })
+    .route("depato-isetan-shinjuku-mens-approach-0", "depato-isetan-shinjuku-main-modeled-end");
   if (!route.ok) throw new Error(route.message);
   const instructions = describeRoute(bundle, route, "ja", destination, origin);
   const polyline = routePolyline(bundle, route);

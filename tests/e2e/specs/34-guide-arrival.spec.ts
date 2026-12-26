@@ -11,7 +11,7 @@ test("natural guided arrival stays at the platform @phone", async ({ page }, inf
     await page.locator("#menu").click({ timeout: 60_000 });
     await page.locator("#cross").click({ timeout: 60_000 });
   } else {
-    await page.goto("/?station=shinjuku");
+    await page.goto("/?station=shinjuku&next=0");
   }
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000 });
   const goalId = await page.evaluate(() => (window as any).__gteki.route().nodeIds.at(-1));

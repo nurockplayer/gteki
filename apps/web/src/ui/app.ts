@@ -1,4 +1,4 @@
-import { createRouter, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
@@ -68,6 +68,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
+import { nextRequested } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
@@ -362,6 +363,12 @@ export class App {
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
   private exitGuide?: typeof Exit35Walk;
+  /** The full preview behind the guided walks the app offers. The planner and search never use it (#2255). */
+  private preview: { bundle: StationBundle; router: Router; exits: Map<string, Poi | undefined> } | null = null;
+  /** The place whose preview walk the visitor chose, and whether the current route is that walk. */
+  private previewPoi: string | null = null;
+  private onPreview = false;
+  private freePreview = false;
   private exitWalk: Exit35Walk | null = null;
   private bootValue = 0;
   private bootWalkAt: number | null = null;
@@ -385,7 +392,7 @@ export class App {
 
   async start(): Promise<void> {
     const params = new URLSearchParams(location.search);
-    const previewNext = params.get("next") === "1";
+    const previewNext = nextRequested(params);
     const inspecting = params.get("inspect") === "1";
     const inspectedView = inspecting && params.has("view");
     const freshOpening = params.get("open") !== "search" && !params.has("from") && !params.has("to") && !inspectedView;
@@ -905,12 +912,13 @@ export class App {
       [t.landmarkPicker.shinjuku, "station=shinjuku"],
       [t.landmarkPicker.central, "station=ikebukuro&jump=central"],
     ];
-    if (new URLSearchParams(location.search).get("next") === "1") {
+    const next = new URLSearchParams(location.search).get("next") !== "0";
+    if (next) {
       places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
-      link.href = `?${query}&lang=${this.s.lang}${rallyFragment()}`;
+      link.href = `?${query}${next ? "" : "&next=0"}&lang=${this.s.lang}${rallyFragment()}`;
       picker.append(link);
     }
     this.ui.langBtn.textContent = t.language;
@@ -985,11 +993,13 @@ export class App {
 
   private setGameLinks() {
     const play = this.ui.stationSelect.value === "ikebukuro" ? "ikebukuro" : "shinjuku";
-    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("returnLang") === "zh" ? "zh" : this.s.lang;
+    const next = params.get("next") !== "0", old: Record<string, string> = next ? {} : { next: "0" };
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.jy-play")) {
-      a.href = "./?" + new URLSearchParams({ play, lang }) + rallyFragment();
+      a.href = "./?" + new URLSearchParams({ play, lang, ...old }) + rallyFragment();
     }
-    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang) + rallyFragment();
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang, next) + rallyFragment();
     this.renderStationSwitch();
   }
 
@@ -999,13 +1009,14 @@ export class App {
     const nav = this.root.querySelector<HTMLElement>(".station-switch");
     const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
     if (!nav || !layer) return;
-    const preview = new URLSearchParams(location.search).get("next") === "1";
+    const params = new URLSearchParams(location.search);
+    const preview = params.get("next") !== "0";
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
     for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
       const key = link.dataset.station as SwitchStation;
-      link.href = stationHref(key, this.s.lang, preview, hash);
+      link.href = stationHref(key, this.s.lang, preview ? nextRequested(params, key) : "0", hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
       if (key === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -1048,8 +1059,9 @@ export class App {
   private updateCrossingLink(): void {
     const key = this.s.entry?.key;
     if (!isLandingStation(key)) return;
-    const lang = new URLSearchParams(location.search).get("returnLang") === "zh" ? "zh" : this.s.lang;
-    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate" }) + rallyFragment();
+    const params = new URLSearchParams(location.search);
+    const lang = params.get("returnLang") === "zh" ? "zh" : this.s.lang;
+    this.toRally.href = "./?" + new URLSearchParams({ play: key, lang, entry: "gate", ...(params.get("next") === "0" ? { next: "0" } : {}) }) + rallyFragment();
     this.toRally.textContent = lang === "zh" ? "山手線 · 走回月台 →"
       : lang === "ja" ? "山手線 · ホームへ歩く →" : "Walk to Yamanote →";
   }
@@ -1071,6 +1083,10 @@ export class App {
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
+    if (this.s.entry && this.s.entry.key !== entry.key) {
+      this.explorer.previewNext = nextRequested(new URLSearchParams(location.search), entry.key);
+      this.root.classList.toggle("next", this.explorer.previewNext);
+    }
     this.s.entry = entry;
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
@@ -1082,6 +1098,10 @@ export class App {
     this.s.loaded = null;
     this.ui.minimap.setStation(null, this.s.lang);
     this.s.router = null;
+    this.preview = null;
+    this.previewPoi = null;
+    this.onPreview = false;
+    this.freePreview = jump === "sunshine";
     this.s.search = null;
     this.s.origin = null;
     this.coldOpenSampleOrigin = null;
@@ -1122,11 +1142,14 @@ export class App {
       this.s.loaded = loaded;
       this.s.router = createRouter(loaded.bundle, { allowUnverified: PRIVATE_BUILD });
       this.s.search = createSearchIndex(loaded.bundle);
-      const ready = await this.explorer.loadStation(loaded, this.s.router);
+      if (loaded.guideBundle) this.preview = { bundle: loaded.guideBundle,
+        router: createRouter(loaded.guideBundle, { allowUnverified: PRIVATE_BUILD }), exits: new Map() };
+      const guided = this.guideSource()!;
+      const ready = await this.explorer.loadStation({ ...loaded, bundle: guided.bundle }, guided.router);
       if (!current()) { this.removeBootCard(); return; }
       this.identityView.hideCard();
       if (!ready) { if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); } return; }
-      this.ui.minimap.setStation(loaded.bundle, this.s.lang);
+      this.ui.minimap.setStation(guided.bundle, this.s.lang);
       this.toast(this.explorer.sceneError ? `${this.t.sceneFallback}: ${this.explorer.sceneError}` : "", this.explorer.sceneError ? 6000 : 0);
       // Beneath the search fields (the toast fades): the 3D scene failed and the line map is shown instead.
       if (this.explorer.sceneError) this.mascotSay({ kind: "scene_fallback" }, this.ui.panel);
@@ -1235,10 +1258,10 @@ export class App {
 
   /** Measure the same round trip for the full directory and the west passage sheet. */
   private centralMeters(stop: CentralStop, origin?: CentralStop): number | null {
-    const { loaded, router } = this.s;
-    if (!loaded || !router || stop.poiId === (origin ?? centralStart).poiId) return null;
+    const source = this.guideSource();
+    if (!source || stop.poiId === (origin ?? centralStart).poiId) return null;
     const profile = this.profile();
-    const plan = (back: boolean) => planCentralWalk(loaded.bundle, router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
+    const plan = (back: boolean) => planCentralWalk(source.bundle, source.router, profile, stop.poiId, back, this.explorer, origin?.poiId, true);
     const out = plan(false);
     if (!out || !plan(true)) return null;
     return Math.ceil(out.points.reduce((m, p, i, points) => {
@@ -1318,7 +1341,7 @@ export class App {
     button.setAttribute("aria-busy", "true");
     try {
       const { centralPicker } = await import("./centralPicker.ts");
-      await centralPicker(this.root, station.baseBundle ?? station.bundle, station.bundle, lang, current,
+      await centralPicker(this.root, station.baseBundle ?? station.bundle, this.guideSource()!.bundle, lang, current,
         stop => this.beginExitWalk(true, stop), (id, hit) => this.openAtlas(this.ui.atlasEntry, id, hit),
         stop => current() ? this.centralMeters(stop, origin) : null, origin, line, this.canPreviewSeibu());
     } catch (error) {
@@ -1333,10 +1356,11 @@ export class App {
   }
 
   private beginExitWalk(auto: boolean, stop?: CentralStop): boolean {
-    const { loaded, router } = this.s;
+    const { loaded } = this.s, source = this.guideSource();
     const origin = this.exitWalk?.location;
     const Exit35Walk = this.exitGuide;
-    if (!Exit35Walk || !loaded || loaded.key !== "ikebukuro" || !router || !(this.coldOpen || origin) || !this.stationReady) return false;
+    if (!Exit35Walk || !loaded || loaded.key !== "ikebukuro" || !source || !(this.coldOpen || origin) || !this.stationReady) return false;
+    const { bundle, router } = source;
     const seibu = stop === seibuAnnex;
     if (seibu && (!this.canPreviewSeibu() || origin?.poiId !== "south-passage")) return false;
     const to35 = origin === sunshineEntry && stop?.poiId === "exit-35";
@@ -1356,11 +1380,16 @@ export class App {
     } else if (passage || toEntry) {
       if (origin !== sunshineBridge) return false;
     } else if (street && (shops || to35 ? origin !== sunshineEntry : origin?.poiId !== "exit-35")) return false;
-    const plan = (back: boolean) => seibu ? planSeibuWalk(loaded.bundle, this.profile(), back, this.explorer)
-      : aquarium ? planAquarium(loaded.bundle, this.profile(), back, this.explorer)
-      : passage ? planPassage(loaded.bundle, router, this.profile(), back !== (toBridge || toWest), this.explorer, mall)
-      : street ? planSunshineWalk(loaded.bundle, router, this.profile(), back !== (to35 || toEntry), this.explorer, shops ? "shops" : "fiveway")
-      : planCentralWalk(loaded.bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
+    const planned = (back: boolean) => seibu ? planSeibuWalk(bundle, this.profile(), back, this.explorer)
+      : aquarium ? planAquarium(bundle, this.profile(), back, this.explorer)
+      : passage ? planPassage(bundle, router, this.profile(), back !== (toBridge || toWest), this.explorer, mall)
+      : street ? planSunshineWalk(bundle, router, this.profile(), back !== (to35 || toEntry), this.explorer, shops ? "shops" : "fiveway")
+      : planCentralWalk(bundle, router, this.profile(), stop?.poiId ?? "exit-35", back, this.explorer, origin?.poiId);
+    const sourced = new Set(loaded.bundle.edges.filter(e => e.verification === "verified").map(e => e.id));
+    const plan = (back: boolean) => {
+      const leg = planned(back);
+      return leg && { ...leg, preview: leg.route.steps.some(s => !sourced.has(s.edgeId)) };
+    };
     const leg = plan(false);
     if (!leg || (stop && !plan(true))) {
       if (!stop || seibu || street || stop === centralStart) this.toast(this.s.lang === "ja" ? "この条件では案内できません" : "No verified route with these settings", 4200);
@@ -1369,14 +1398,14 @@ export class App {
     this.endExitWalk();
     this.dismissColdOpen();
     this.panelFold.fold();
-    const west = street ? [] : westStops(loaded.baseBundle ?? loaded.bundle, loaded.bundle);
+    const west = street ? [] : westStops(loaded.baseBundle ?? loaded.bundle, bundle);
     this.exitWalk = new Exit35Walk(this.root, this.explorer, leg, () => this.s.lang, plan,
       ({ points, route }) => {
         this.explorer.showRoute(points);
         this.ui.minimap.setRoute({ points, steps: route.steps }, null);
       }, () => this.endExitWalk(), stop, button => void this.openCentralPicker(button),
       (store, hit) => this.openAtlas(this.ui.atlasEntry, store, hit), origin, next => this.beginExitWalk(true, next),
-      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? loaded.bundle : undefined,
+      { stops: west, open: button => void this.openWest(button, west) }, this.canPreviewSeibu(), seibu ? bundle : undefined,
       this.s.entries.some(e => e.key === "shinjuku") ? () => void this.startRailRide(this.exitWalk) : undefined);
     this.exitWalk.open(auto);
     return true;
@@ -2587,9 +2616,59 @@ export class App {
     return nodeLabel(b, nodeId, this.s.lang, this.t);
   }
 
+  /** The preview, or the station itself when nothing was added to it. */
+  private guideSource(): { bundle: StationBundle; router: Router } | null {
+    const { loaded, router } = this.s;
+    return this.preview ?? (loaded && router ? { bundle: loaded.bundle, router } : null);
+  }
+
+  /** The street exit where the preview's walk to a search-only place leaves the station. */
+  private previewExit(poi: Poi): Poi | undefined {
+    const preview = this.preview;
+    if (!preview || !this.s.loaded) return undefined;
+    if (!preview.exits.has(poi.id)) {
+      const goal = preview.bundle.pois.find(p => p.id === poi.id);
+      const exits = this.s.loaded.bundle.pois.filter(p => p.category === "exit" && p.floorId === "street" && p.connectorNodeIds.length);
+      const walk = goal?.paid === false && goal.connectorNodeIds.length
+        ? preview.router.route(exits.flatMap(p => p.connectorNodeIds), goal.connectorNodeIds, { ...DEFAULT_PROFILE, fare: "unpaid_only" }) : null;
+      preview.exits.set(poi.id, walk?.ok ? exits.find(p => p.connectorNodeIds.includes(walk.nodeIds[0]!)) : undefined);
+    }
+    return preview.exits.get(poi.id);
+  }
+
+  /** The guided walk over the preview between the picked ends, when the public record stops short of one of them. */
+  private offeredWalk(): { store: Poi; origin: Origin; destination: Poi } | null {
+    const { origin, destination } = this.s, preview = this.preview;
+    if (!preview || !origin || !destination) return null;
+    const drawn = (poi: Poi) => preview.bundle.pois.find(p => p.id === poi.id) ?? poi;
+    const ends = [destination, ...(origin.kind === "poi" ? [origin.poi] : [])];
+    const store = ends.find(p => drawn(p).connectorNodeIds.join() !== p.connectorNodeIds.join());
+    if (!store) return null;
+    const from: Origin = origin.kind === "poi" ? { kind: "poi", poi: drawn(origin.poi) } : origin;
+    const to = drawn(destination);
+    return routeBetween(preview.router, from, to, this.profile()).ok ? { store, origin: from, destination: to } : null;
+  }
+
+  private previewOffer(): HTMLElement | null {
+    const walk = this.onPreview ? null : this.offeredWalk();
+    if (!walk) return null;
+    const box = el("div", "actions preview-walk");
+    const start = el("button", undefined, this.t.previewWalk(this.poiName(walk.store)));
+    start.addEventListener("click", () => {
+      this.previewPoi = walk.store.id;
+      this.computeRoute();
+      this.renderEndpointNote(this.ui.fromNote, this.originPoi());
+      this.renderEndpointNote(this.ui.toNote, this.s.destination);
+      if (this.s.route?.ok) this.startGuide();
+    });
+    box.append(el("p", "guide-provisional-note", this.t.routePreview), start);
+    return box;
+  }
+
   /** A picked endpoint that is search-only shows its note (e.g. "as of 2020; current status unknown") under the field. */
   private provisionalExit(poi: Poi | null): Poi | undefined {
-    if (!poi || poi.connectorNodeIds.length || this.s.entry?.key !== "shinjuku") return undefined;
+    if (!poi || poi.connectorNodeIds.length || (this.onPreview && poi.id === this.previewPoi)) return undefined;
+    if (this.s.entry?.key !== "shinjuku") return this.previewExit(poi);
     const exitId = nearestModeledExits[poi.id];
     return this.s.loaded?.bundle.pois.find(p => p.id === exitId);
   }
@@ -3087,6 +3166,7 @@ export class App {
       this.coldOpenSampleDestination = null;
     }
     this.s.destination = p;
+    this.previewPoi = null;
     this.s.destinationTenant = tenant;
     // A different destination ends the atlas handoff's store context; the same exit picked again keeps it.
     if (this.s.atlasHandoff?.poiId !== p.id) this.s.atlasHandoff = null;
@@ -3147,8 +3227,11 @@ export class App {
     const b = this.stationReady ? this.s.loaded?.bundle : undefined;
     if (!b) return;
     const a = this.explorer.avatarEnu;
+    // Preview geometry is not joined to the public record: starting on one of its nodes would find no route (#2255).
+    const usable = new Set((this.s.loaded?.baseBundle ?? b).edges.filter((e) => this.s.router?.isTraversable(e, DEFAULT_PROFILE)).flatMap((e) => [e.from, e.to]));
     let best: { id: string; d: number } | null = null;
     for (const n of b.nodes) {
+      if (!usable.has(n.id)) continue;
       const z = n.position.z ?? n.renderZ ?? b.floors.find((f) => f.id === n.floorId)?.renderElevationM ?? 0;
       if (Math.abs(z - a.z) > 2.5) continue;
       const d = Math.hypot(n.position.x - a.x, n.position.y - a.y);
@@ -3184,7 +3267,14 @@ export class App {
 
   private computeRoute(keepLevel = false): void {
     this.endExitWalk();
-    const { router, loaded, origin, destination } = this.s;
+    const { loaded } = this.s;
+    const end = this.s.origin?.kind === "poi" ? this.s.origin.poi.id : null;
+    // Ikebukuro's platform links (including the rally) request the illustrated paid-area walk directly.
+    const platform = loaded?.key === "ikebukuro" && this.s.destination?.category === "platform";
+    const walk = platform || (this.previewPoi && [end, this.s.destination?.id].includes(this.previewPoi)) ? this.offeredWalk() : null;
+    this.onPreview = walk !== null;
+    const { origin, destination } = walk ?? this.s;
+    const { router = null, bundle = null } = (walk ? this.preview : loaded && { router: this.s.router, bundle: loaded.bundle }) ?? {};
     this.s.route = null;
     this.s.noPath = null;
     this.s.polyline = [];
@@ -3195,7 +3285,8 @@ export class App {
     // A shown level's strokes belong to the route just cleared; a new good route resets the level view below.
     if (this.levels) this.dropLevelInk(this.levels);
     this.ui.minimap.setRoute(null, null);
-    if (!router || !loaded || !origin || !destination) { this.renderSheet(); return; }
+    if (!router || !bundle || !loaded || !origin || !destination) { this.renderSheet(); return; }
+    this.freePreview = false;
     // One multi-source query: the router ranks entrances by its own cost and keeps "already there";
     // routeBetween also applies the fare policy to the POIs themselves.
     const profile = this.profile();
@@ -3211,7 +3302,7 @@ export class App {
     let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     this.s.route = best;
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
-    if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, loaded.bundle, routeOrigin, routeDestination, profile);
+    if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, bundle, routeOrigin, routeDestination, profile);
     const tieStatus = this.stepFreeTieStatus();
     const failureText = tieStatus && tieStatus !== "stepFreeTie" ? this.t.merchant[tieStatus]
       : this.s.noPath ? noPathView(this.t, this.s.noPath)?.text
@@ -3219,7 +3310,7 @@ export class App {
     if (best.ok) {
       // Baked navmesh paths are public-graph data: the private build keeps its graph polylines (gteki-private#4).
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
-      this.s.polyline = routePolyline(loaded.bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
+      this.s.polyline = routePolyline(bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
       const first = this.s.polyline[0];
       if (shopRow && first) {
         // Give the preview approach its own instruction without renumbering the graph steps.
@@ -3256,7 +3347,7 @@ export class App {
         this.renderSheet();
         return;
       }
-      this.s.instructions = this.routeInstructions(loaded.bundle, best, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
+      this.s.instructions = this.routeInstructions(bundle, best, destinationExit ?? destination, !shopRow && origin.kind === "poi" ? origin.poi : undefined);
       if (destinationExit) {
         const arrival = this.s.instructions.at(-1)!;
         const separator = this.s.lang === "ja" ? "。" : ". ";
@@ -3370,6 +3461,8 @@ export class App {
         }
         card.append(relax);
       }
+      const offer = this.previewOffer();
+      if (offer) card.append(offer);
       sheet.append(card);
       // The shop's own recorded facts (source, checked date, precision) sit beside the no-route card (#213).
       const merchant = this.merchantCard();
@@ -3379,6 +3472,7 @@ export class App {
       return;
     }
     const card = el("div", "card route");
+    if (this.onPreview) card.append(el("p", "guide-provisional-note", t.routePreview));
     const destTenant = this.s.destinationTenant;
     // A tenant destination names the brand on the store's card; the route still ends at the store's entrances.
     if (destTenant) card.append(el("h2", "route-title", this.destinationLabel()));
@@ -3395,7 +3489,7 @@ export class App {
     // The time estimate's assumed pace, taken from the router's own constants (never a copy), and the guide is its own pace.
     card.append(el("p", "muted pace-note", t.paceNote(ROUTE_PACE.walkMps, ROUTE_PACE.stairsMps)));
     // No station records an on-site check, so a real station's route is always said to be desk-checked only (synthetic data says so itself).
-    if (!r.synthetic) card.append(el("p", "desk-check", t.deskChecked));
+    if (!r.synthetic && !this.onPreview) card.append(el("p", "desk-check", t.deskChecked));
     // Store floors above ground are not modelled: the guide stops at the store, never at the brand's floor.
     // The brand came from an unverified directory (#419), so the card repeats when it was checked.
     if (destTenant) {
@@ -3440,6 +3534,8 @@ export class App {
     overview.addEventListener("click", () => this.explorer.focusPoints(this.s.polyline));
     actions.append(guide, walk, overview);
     card.append(actions);
+    const offer = this.previewOffer();
+    if (offer) card.append(offer);
     appendLevelChanges(card, b, r, this.s.polyline, this.s.instructions, this.s.lang, (points) => this.explorer.focusPoints(points));
 
     const list = el("ol", "instructions");
@@ -3620,6 +3716,7 @@ export class App {
     }
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
     if (mode === "walk") hud.append(this.toRally);
+    if (mode === "walk" && (this.onPreview || this.freePreview)) hud.append(el("p", "guide-provisional-note", t.routePreview));
     if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
     let modeButtons = row;
@@ -3856,6 +3953,7 @@ export class App {
     if (walk && this.book) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
+    if (this.onPreview) box.append(el("p", "guide-provisional-note", this.t.routePreview));
     if (this.escalatorSpan && !this.arrived) {
       let distance = 0;
       let start = this.s.polyline[0];
@@ -4350,15 +4448,15 @@ export class App {
         // Read-only plan for the loaded-scene sweep. The browser test grounds
         // the entire polyline itself, including the baked public sections.
         centralWalkPlan: (from: string, to: string) => {
-          const { loaded, router } = this.s;
-          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady || !this.explorer.previewNext) return null;
-          return planCentralWalk(loaded.bundle, router, this.profile(), to, false, this.explorer, from, true);
+          const { loaded } = this.s, source = this.guideSource();
+          if (loaded?.key !== "ikebukuro" || !source || !this.stationReady || !this.explorer.previewNext) return null;
+          return planCentralWalk(source.bundle, source.router, this.profile(), to, false, this.explorer, from, true);
         },
         centralExitPath: (id: string, back: boolean) => {
-          const { loaded, router } = this.s;
-          if (loaded?.key !== "ikebukuro" || !router || !this.stationReady ||
+          const { loaded } = this.s, source = this.guideSource();
+          if (loaded?.key !== "ikebukuro" || !source || !this.stationReady ||
               !loaded.bundle.pois.some(p => p.id === id && p.category === "exit")) return null;
-          return planCentralWalk(loaded.bundle, router, this.profile(), id, back, this.explorer)?.points ?? null;
+          return planCentralWalk(source.bundle, source.router, this.profile(), id, back, this.explorer)?.points ?? null;
         },
       }) }),
       ...(sceneQuery && { sceneQuery: { player: sceneQuery.player, pick: sceneQuery.pick, near: sceneQuery.near } }),

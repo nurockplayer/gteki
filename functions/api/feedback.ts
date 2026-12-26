@@ -1,3 +1,4 @@
+import { nextRequested } from "../../apps/web/src/next.ts";
 import { feedbackUrl } from "../../apps/web/src/ui/feedbackUrl.ts";
 
 interface FeedbackKV {
@@ -59,7 +60,7 @@ export async function onRequestPost({ request, env }: { request: Request; env: {
   const createdAt = new Date().toISOString();
   const { turnstileToken, ...report } = payload;
   try {
-    await env.FEEDBACK.put(`report:${createdAt}:${id}`, JSON.stringify({ ...report, url, mode: { ...payload.mode, next: new URL(url).searchParams.get("next") === "1" }, id, createdAt, status: "new" }), { expirationTtl: 90 * 86400 });
+    await env.FEEDBACK.put(`report:${createdAt}:${id}`, JSON.stringify({ ...report, url, mode: { ...payload.mode, next: nextRequested(new URL(url).searchParams) }, id, createdAt, status: "new" }), { expirationTtl: 90 * 86400 });
   } catch { return new Response("Report could not be stored; please retry", { status: 503 }); }
   return Response.json({ id }, { status: 201, headers: { "Cache-Control": "no-store" } });
 }

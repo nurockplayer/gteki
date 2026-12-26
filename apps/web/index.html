@@ -18,10 +18,11 @@
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
         : null;
+      // Same rule as src/next.ts.
+      const next = params.get("next") !== "0";
       if (coldStation) {
         document.documentElement.dataset.coldOpen = "1";
         document.documentElement.dataset.coldStation = coldStation;
-        const next = params.get("next") === "1";
         const look = params.get("look");
         const band = params.get("qaTimeBand");
         const hour = Number(new Intl.DateTimeFormat("en-GB", {

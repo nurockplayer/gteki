@@ -38,13 +38,6 @@ button, input, select { font: inherit; color: inherit; }
 }
 .app.low-quality .poi-label { background: #09141b; }
 .app.low-quality.atlas-open .gteki-labels .poi-label.atlas-exit-target { background: #0b2418; }
-/* Mute secondary label text without fading the map through its backing. */
-.app.low-quality .poi-label.search-only,
-.app.low-quality:not([data-mode="overview"]) .poi-label.occluded,
-.app.low-quality.atlas-open.atlas-exit-mapped .gteki-labels .poi-label.cat-exit:not(.atlas-exit-target) {
-  opacity: 1;
-  color: var(--muted);
-}
 .app.low-quality.arrival[data-mode="guide"] .top-step-info .guide-card { background: #09151e; }
 .app.low-quality .overview-compass { background: #091117; }
 .app.low-quality :is(.station-switch, .layer-preview, .cold-open, .top-actions > button) { background: #08121c; }
