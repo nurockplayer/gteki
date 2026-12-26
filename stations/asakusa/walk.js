@@ -265,7 +265,11 @@ function walk(data,canvas,context) {
   $('center').onclick=()=>{cut.value=false;reset();update()}
   $('seek').max=total
   $('seek').onpointerdown=pause
-  $('seek').oninput=e=>jump(clamp(+e.target.value,0,total))
+  $('seek').oninput=e=>{
+    const value=clamp(+e.target.value,0,total)
+    // Chromium can round the slider maximum down when serializing its value.
+    jump(total-value<1e-9 ? total : value)
+  }
   keys.forEach((k,i)=>{
     const button=document.createElement('button')
     button.innerHTML='<b>'+k+'</b><span></span>'
