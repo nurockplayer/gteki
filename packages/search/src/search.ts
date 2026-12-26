@@ -272,7 +272,29 @@ function betterText(current: BestText, score: number, matched: string, quality: 
   return current;
 }
 
+// Split before folding punctuation and spaces. Only Japanese text can run into the floor.
+function shopFloorQuery(query: string, brands: Set<string>) {
+  const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
+  if (!suffix) return null;
+  const brand = searchKey(query.slice(0, suffix.index));
+  if (!brand || !brands.has(brand)) return null;
+  return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
+}
+
+// Keep the entire label anchored: a range, roof or mezzanine can also end in "2F".
+function printedLevel(label: string): string | undefined {
+  const text = label.normalize("NFKC").toLowerCase().trim();
+  if (text === "地下一階") return "b1";
+  if (/屋上|中二階|中階|roof|mezzanine/.test(text)) return undefined;
+  const level = text.replace(/^(?:[\p{L}・]+館\s*|[a-z]+'[a-z]+\s+)/u, "")
+    .replace(/\([\p{L}ー・]+\)$/u, "").replace(/^地下/, "b");
+  if (/^b[1-9]\d*$/.test(level)) return level;
+  return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1];
+}
+
 export function createSearchIndex(bundle: StationBundle): SearchIndex {
+  const brands = new Set<string>();
+  const poiNames = new Set<string>();
   const tenantsByPoi = new Map<string, Tenant[]>();
   for (const tenant of bundle.tenants ?? []) {
     const list = tenantsByPoi.get(tenant.poiId);
@@ -281,11 +303,15 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
   }
   const entries: IndexedPoi[] = bundle.pois.map((poi) => {
     const texts: IndexedText[] = [...poi.names, ...poi.aliases].map(({ text }) => ({ original: text, normalized: searchKey(text), wordBreaks: wordBreaks(text) }));
+    for (const text of texts) poiNames.add(text.normalized);
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
     // A store's directory only adds texts to the store itself: one card per store, never one per brand.
     for (const tenant of tenantsByPoi.get(poi.id) ?? [])
-      for (const { text } of [...tenant.names, ...tenant.aliases])
-        texts.push({ original: text, normalized: searchKey(text), tenant });
+      for (const { text } of [...tenant.names, ...tenant.aliases]) {
+        const normalized = searchKey(text);
+        brands.add(normalized);
+        texts.push({ original: text, normalized, tenant });
+      }
     return { poi, routable: poi.connectorNodeIds.length > 0, texts };
   });
   const prefixes = stationPrefixes(bundle.station.names.map(({ text }) => text));
@@ -295,13 +321,14 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
       const normalized = searchKey(query);
       if (!normalized) return [];
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
+      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
         ? latinQuery.split(/[\s\p{P}]+/u).filter(Boolean) : [];
-      const forms = [makeForm(normalized, tokens, 0)];
+      const forms = [makeForm(shop?.brand ?? normalized, shop ? [] : tokens, 0)];
       // A query that is only the station name stays as typed; "池袋東口" also searches "東口".
-      const stripped = prefixes.length ? stripStation(prefixes, normalized, tokens) : null;
+      const stripped = !shop && prefixes.length ? stripStation(prefixes, normalized, tokens) : null;
       if (stripped) forms.push(stripped);
-      const trailing = stripTrailingStation(query, prefixes, tokens);
+      const trailing = shop ? null : stripTrailingStation(query, prefixes, tokens);
       if (trailing) forms.push(trailing);
       const categories = opts.categories === undefined ? null : new Set(opts.categories);
       const floors = opts.floorIds === undefined ? null : new Set(opts.floorIds);
@@ -313,6 +340,8 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
         let viaTenant: (BestText & { tenant: Tenant }) | null = null;
         const matchedTenants = new Set<string>();
         for (const text of entry.texts) {
+          if (shop && (text.normalized !== shop.brand || !text.tenant ||
+            !text.tenant.floorLabel.some(({ text }) => printedLevel(text) === shop.level))) continue;
           for (const form of forms) {
             const raw = scoreText(form, text.normalized, text.original);
             if (raw <= 0) continue;
@@ -332,7 +361,7 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
             }
           }
         }
-        const terms = (CATEGORY_TERMS[entry.poi.category] ?? []).map(searchKey);
+        const terms = shop ? [] : (CATEGORY_TERMS[entry.poi.category] ?? []).map(searchKey);
         for (const form of forms) {
           const termMatch = terms.some((term) => term === form.normalized ||
             (form.normalized.length >= 3 && term.startsWith(form.normalized)));
