@@ -8,6 +8,7 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { SCHEMA_VERSION, TENANTS_SCHEMA_VERSION, type GraphFile, type Poi, type PoiFile, type StationManifestFile, type TenantFile } from "@gteki/schema";
 import { contract, PLATEAU, text } from "../../shared/plateau-city/contract.ts";
+import { gateLayout } from "../../shared/plateau-city/plan.ts";
 import { AXIS_DEG, DECK, DOMES, FLOOR, GATES, PLATFORMS, platformSpan } from "../scene/layout.ts";
 
 const at = (p: string) => new URL(`../${p}`, import.meta.url);
@@ -60,10 +61,17 @@ const directory = {
 // ---- graph
 const k = contract({ axisDeg: AXIS_DEG, checked: TODAY, notes: "gteki-tokyo-notes", outline: "plateau-chuo-bldg-2025", surveyed: { floors: ["b1"], source: "plateau-chuo-ubld-2025" } });
 const { nodes, edges, ev, enu, put, link, poi, gap, authored: AUTHORED, survey: SURVEY } = k;
-put("plaza", "street", enu(-146, 0, FLOOR), "junction", "outside"); put("plaza-n", "street", enu(-138, -60, FLOOR), "junction", "outside"); put("plaza-s", "street", enu(-138, 62, FLOOR), "junction", "outside");
+put("plaza", "street", enu(-146, 0, FLOOR), "junction", "outside");
+// Pass west of the benches and canopy walls before turning toward each entrance.
+for (const d of DOMES) put(d.id === "north" ? "plaza-n" : "plaza-s", "street", enu(-152.5, d.z, FLOOR), "junction", "outside");
 put("marunouchi-central", "street", enu(-118, 0, FLOOR), "exit", "boundary"); put("yaesu-central", "street", enu(155, 0, FLOOR), "exit", "boundary");
 for (const d of DOMES) { put(`marunouchi-${d.id}`, "street", enu(-118, d.z, FLOOR), "exit", "boundary"); put(`dome-${d.id}`, "street", enu(d.x, d.z, FLOOR)); }
-for (const g of GATES) { put(`${g.id}-out`, "street", enu(g.x + (g.x < 0 ? -2.4 : 2.4), g.z, FLOOR), "ticket_gate"); put(`${g.id}-in`, "street", enu(g.x + (g.x < 0 ? 2.4 : -2.4), g.z, FLOOR), "ticket_gate"); link(`${g.id}-out`, `${g.id}-in`, "gate"); }
+for (const g of GATES) {
+  const out = g.x < 0 ? -2.4 : 2.4, z = g.z + Math.sign(out) * gateLayout(2 * g.half).laneOffset;
+  put(`${g.id}-out`, "street", enu(g.x + out, z, FLOOR), "ticket_gate");
+  put(`${g.id}-in`, "street", enu(g.x - out, z, FLOOR), "ticket_gate");
+  link(`${g.id}-out`, `${g.id}-in`, "gate");
+}
 for (const [name, z] of [["n", -89.7], ["c", 0], ["s", 110.4]] as const) { put(`west-${name}`, "street", enu(-77, z, FLOOR)); put(`east-${name}`, "street", enu(105, z, FLOOR)); }
 put("central-mid", "street", enu(24, 0, FLOOR)); put("north-mid", "street", enu(16, -89.7, FLOOR)); put("south-mid", "street", enu(20, 110.4, FLOOR));
 for (const p of PLATFORMS) {
@@ -101,6 +109,14 @@ const pois: Poi[] = [
   ...([["gransta-tokyo", "グランスタ東京", "GRANSTA TOKYO", "ぐらんすた"], ["yaesu-chikagai", "八重洲地下街（ヤエチカ）", "Yaesu Underground Mall", "やえちか"], ["nihombashi-takashimaya", "日本橋髙島屋S.C.", "Nihombashi Takashimaya S.C.", "にほんばしたかしまや"], ["nihombashi-mitsukoshi", "日本橋三越本店", "Nihombashi Mitsukoshi", "にほんばしみつこし"]] as const)
     .map(([id, ja, en, kana]) => poi(`shop-tyo-${id}`, "shop", ja, en, [kana], null, null, ev(["gteki-tokyo-notes"], "place name only; its shop list is not published here"))),
 ];
+
+for (const [id, direction] of Object.entries({ north: "北", central: "中央", south: "南" })) {
+  const name = `丸之內${direction}口`;
+  const exit = pois.find(p => p.id === `exit-marunouchi-${id}`)!;
+  const gate = pois.find(p => p.id === `gate-marunouchi-${id}`)!;
+  exit.aliases.push({ lang: "zh-Hant", text: name });
+  gate.aliases.push({ lang: "zh-Hant", text: `${name}改札` }, { lang: "zh-Hant", text: `${name}剪票口` });
+}
 
 const tenants: TenantFile = { schema: TENANTS_SCHEMA_VERSION, tenants: STORES.flatMap(st => rows.filter(r => r.store === st.id).map((r, i) => ({
   id: `tenant-tyo-${st.id}-${String(i + 1).padStart(3, "0")}`, poiId: `shop-tyo-${st.id}`, names: [{ lang: "ja", text: r.name }], aliases: r.latin && r.latin !== r.name ? [{ lang: "ja-Latn", text: r.latin }] : [],

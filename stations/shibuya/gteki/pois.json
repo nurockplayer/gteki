@@ -56,6 +56,10 @@
     {
      "lang": "ja-Hrkt",
      "text": "はちこうぐち"
+    },
+    {
+     "lang": "ja",
+     "text": "ハチ公口"
     }
    ],
    "floorId": "street",
@@ -171,8 +175,8 @@
    ],
    "floorId": "street",
    "displayPosition": {
-    "x": 51.37,
-    "y": -26.7,
+    "x": 51.49,
+    "y": -27.27,
     "z": 15.1
    },
    "connectorNodeIds": [
@@ -204,6 +208,22 @@
     {
      "lang": "ja-Hrkt",
      "text": "はちこう"
+    },
+    {
+     "lang": "ja",
+     "text": "ハチ公"
+    },
+    {
+     "lang": "ja",
+     "text": "忠犬ハチ公像"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "八公像"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "忠犬八公像"
     }
    ],
    "floorId": "street",

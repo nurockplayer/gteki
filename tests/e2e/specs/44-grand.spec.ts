@@ -152,24 +152,46 @@ test("the B1 passage shows both glass shopfronts while the street is hidden", as
     const at = await advance(page, 8, "door");
     await page.keyboard.up("w");
     expect(at.options[0]).toContain("B1");
-    // A working prompt used to let the visitor enter through a blank tiled wall.
-    // Look for actual glass in front of the camera, excluding hidden ancestors.
-    const glass = await page.evaluate(() => {
-      const { scene, camera } = (window as any).grand.stage;
-      camera.updateMatrixWorld();
-      const matrix = camera.matrixWorld.clone(), p = camera.position.clone();
-      let panes = 0;
-      scene.traverseVisible((mesh: any) => {
-        if (!mesh.isInstancedMesh || !mesh.material.transparent) return;
-        for (let i = 0; i < mesh.count; i++) {
-          mesh.getMatrixAt(i, matrix);
-          p.setFromMatrixPosition(matrix).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse);
-          if (p.z < 0 && p.z > -5 && Math.abs(p.x) < 3 && Math.abs(p.y) < 1) panes++;
-        }
+    // A valid prompt and nearby pane centres do not show that the visitor can see the glass.
+    // Render the same view twice at low resolution. Keep the depth test against the other geometry.
+    const view = await page.evaluate(() => {
+      const { scene, camera, renderer } = (window as any).grand.stage;
+      const glass: any[] = [];
+      scene.getObjectByName("passage-doors").traverseVisible((mesh: any) => {
+        if (mesh.isInstancedMesh && mesh.material.transparent) glass.push(mesh);
       });
-      return panes;
+      const gl = renderer.getContext(), ratio = renderer.getPixelRatio();
+      const near = camera.clone();
+      near.far = 5;
+      near.updateProjectionMatrix();
+      const render = () => {
+        renderer.render(scene, near);
+        const pixels = new Uint8Array(48 * 27 * 4);
+        gl.readPixels(24, 13, 48, 27, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+        return pixels;
+      };
+      const shadows = renderer.shadowMap.enabled;
+      renderer.shadowMap.enabled = false;
+      renderer.setViewport(0, 0, 96 / ratio, 54 / ratio);
+      try {
+        for (const mesh of glass) mesh.visible = false;
+        const without = render();
+        for (const mesh of glass) mesh.visible = true;
+        const withGlass = render();
+        let changed = 0;
+        for (let i = 0; i < without.length; i += 4) {
+          const delta = (c: number) => Math.abs(without[i + c]! - withGlass[i + c]!);
+          if (delta(0) + delta(1) + delta(2) >= 12) changed++;
+        }
+        return { fraction: changed * 4 / without.length, street: scene.getObjectByName("city").visible };
+      } finally {
+        for (const mesh of glass) mesh.visible = true;
+        renderer.shadowMap.enabled = shadows;
+        renderer.setViewport(0, 0, gl.drawingBufferWidth / ratio, gl.drawingBufferHeight / ratio);
+      }
     });
-    expect(glass, id).toBeGreaterThan(0);
+    expect(view.street, id).toBe(false);
+    expect(view.fraction, id).toBeGreaterThan(0.05);
     await page.locator(".prompt .main").click();
     expect((await settled(page)).world).toMatch(new RegExp(`^store:${id}:`));
     await expect(page.locator(".where b")).toHaveText("B1");

@@ -10,12 +10,12 @@ import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { modeledStores } from "./frontages.ts";
 import { type City, figure, flat, outward } from "./city.ts";
 import { Kit, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
-import { Frame, Nav, inside, type P2 } from "./nav.ts";
+import { Frame, Nav, inside, type P2, type Spot } from "./nav.ts";
 import { POSE, People, route, type Person } from "./people.ts";
 import { bench, flight, hang, movingSteps, poster, vending } from "./station.ts";
 import { THEMES } from "./themes.ts";
 
-interface Tenant { ja: string; en?: string; category?: string }
+interface Tenant { ja: string; en?: string; category?: string; zone_text?: string }
 export interface FloorRow { level: string; order: number; category: string; label: { ja: string; en: string }; tenants: Tenant[] }
 const RAW = floorsFile.stores as unknown as { id: string; floors: FloorRow[] }[];
 const sites = [...rollout.stores, ...modeledStores];
@@ -41,6 +41,62 @@ export function matchesTenant(t: Tenant, s: string) {
   }
   if (t.ja === "紀伊國屋サザンシアターTAKASHIMAYA") return s === "紀伊国屋";
   return t.ja === "紀ノ国屋" && s === "紀ノ國屋";
+}
+
+type ShopHit = { id: string; index: number; tenant: Tenant; detail?: { text: string; action: string } };
+
+type BuildingHit = { id: string };
+
+const indexedBuildings = storeIds.map(id => ({
+  id,
+  name: THEMES[id]!.ja.toLowerCase().replaceAll("髙", "高"),
+}));
+
+const indexedTenants = storeIds.flatMap(id => floorsOf(id).flatMap((floor, index) => floor.tenants.map(tenant => ({
+  id,
+  index,
+  tenant,
+  ja: tenant.ja.toLowerCase(),
+  en: tenant.en?.toLowerCase(),
+  haystack: `${tenant.ja} ${tenant.en ?? ""}`.toLowerCase(),
+}))));
+
+export function searchStores(s: string): (ShopHit | BuildingHit)[] {
+  const buildingQuery = s.replaceAll("髙", "高");
+  const buildings: BuildingHit[] = [], containing: BuildingHit[] = [];
+  for (const b of indexedBuildings) {
+    if (b.name === buildingQuery) buildings.push({ id: b.id });
+    else if (b.name.includes(buildingQuery)) containing.push({ id: b.id });
+  }
+  const exact: ShopHit[] = [], english: ShopHit[] = [], partial: ShopHit[] = [];
+  for (const row of indexedTenants) {
+    const { id, index, tenant } = row;
+    let matched = row.haystack.includes(s);
+    if (!matched) {
+      if (tenant.ja === "Books Kinokuniya Tokyo") {
+        matched = s === "紀伊國屋" || s === "紀伊国屋" || s === "紀伊國屋書店" || s === "紀伊国屋書店";
+      } else if (tenant.ja === "紀伊國屋サザンシアターTAKASHIMAYA") {
+        matched = s === "紀伊国屋";
+      } else if (tenant.ja === "紀ノ国屋") {
+        matched = s === "紀ノ國屋";
+      }
+    }
+    if (!matched) continue;
+    const tier = row.ja === s ? exact : row.en === s ? english : partial;
+    tier.push({ id, index, tenant });
+  }
+  const hits: (ShopHit | BuildingHit)[] = [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
+  for (const hit of hits) {
+    if (!("tenant" in hit)) continue;
+    const { id, index, tenant } = hit;
+    const floor = floorsOf(id)[index]!;
+    const peers = floor.tenants.filter(t => t !== tenant && t.ja === tenant.ja);
+    if (!peers.length) continue;
+    const text = peers.some(t => t.category === tenant.category)
+      ? `${tenant.category}・${tenant.zone_text}` : tenant.category!;
+    hit.detail = { text, action: `前往 ${tenant.ja} ${THEMES[id]!.ja} ${floor.level} · ${text}` };
+  }
+  return hits;
 }
 
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */
@@ -179,6 +235,49 @@ const listing = (names: Tenant[], head: string, bg: string, ink: string): Draw =
 
 /** Which of twelve posters hangs here, so neighbours rarely match. */
 const art = (x: number, z: number) => hash(`${Math.round(x * 2)}/${Math.round(z)}`) % 12;
+
+// Keio's guide names B1 食品街 (https://www.keionet.com/info/shinjuku/floor/).
+// The marker and the produce are original scenery, independent of any shop's branding.
+function foodHallEnd(k: Kit, d: number) {
+  const brass = 0xb49a6b;
+  k.box(M.wood, 0x84634b, d / 2, 0.43, 0.006, d, 0.86, 0.018);
+  k.box(M.steel, 0x5a5147, d / 2, 0.05, 0.017, d, 0.1, 0.012);
+  k.box(M.steel, brass, d / 2, 0.865, 0.016, d, 0.012, 0.014);
+  // The narrow end by the door is all a visitor holding a phone can see.
+  k.box(M.steel, brass, 0.32, 2, 0.013, 0.56, 0.8, 0.035);
+  k.sign(0.32, 2, 0.032, 0.542, 0.782, 0, "keio-food-hall", (g, w, h) => {
+    g.fillStyle = "#183c37"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#c2a572"; g.fillRect(86, h * 0.46, w - 172, 10);
+    const centered = { align: "center", weight: 700, max: w - 138 } as const;
+    text(g, "B1", w / 2, h * 0.245, 462, "#f3dbab", centered);
+    text(g, "食品街", w / 2, h * 0.642, 275, "#fff8e9", centered);
+    text(g, "FOOD HALL", w / 2, h * 0.862, 152, "#fff8e9", centered);
+  }, { density: 420 });
+  k.box(M.steel, brass, 1.29, 2, 0.013, 1.33, 0.8, 0.035);
+  k.sign(1.29, 2, 0.032, 1.31, 0.78, 0, "keio-market", (g, w, h) => {
+    const oval = (x: number, y: number, a: number, b: number, angle: number, fill: string) => {
+      g.beginPath(); g.ellipse(x, y, a, b, angle, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+    };
+    g.fillStyle = "#ebdfc1"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#aab8a2"; g.fillRect(0, 390, w, h - 390);
+    oval(501, 451, 408, 54, 0, "#728774");
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      oval(510 + s * (143 + 44 * i), 159 + i * i * 15, 127, 37, s * (-1.12 + i * 0.36), i % 2 ? "#45654d" : "#71905e");
+    }
+    for (const [x, y, radius] of [[341, 294, 111], [535, 232, 115], [705, 306, 106], [477, 381, 126]] as const) {
+      oval(x, y, radius, radius * 0.88, 0, "#b85632");
+      oval(x - 12, y - 13, radius * 0.86, radius * 0.75, 0, "#db803e");
+      oval(x - 55, y - 42, 21, 10, -0.78, "#edbb71");
+      oval(x + 11, y - radius * 0.75, 23, 9, 0.14, "#4c6846");
+      oval(x + 44, y - radius * 0.94, 48, 16, -0.47, "#315a47");
+    }
+    g.fillStyle = "#784b35"; g.beginPath(); g.moveTo(185, 364); g.lineTo(815, 364);
+    g.quadraticCurveTo(745, 539, 500, 536); g.quadraticCurveTo(255, 539, 185, 364); g.fill();
+    g.fillStyle = "#d1a668"; g.fillRect(177, 362, 646, 17);
+    for (let r = 0; r < 5; r++) for (let x = 234 + r * 27; x < 752 - r * 27; x += 42)
+      g.fillRect(x + r % 2 * 9, 392 + r * 22, 35, 12);
+  }, { density: 224, lit: 0.72 });
+}
 
 /** How far a shop's side walls come forward from its back. */
 const finOf = (b: Booth) => b.kind === "dining" || b.kind === "salon" || b.kind === "service" ? b.d : b.kind === "cosmetics" || b.kind === "food" || b.kind === "sweets" ? 0 : b.d * 0.62;
@@ -400,6 +499,51 @@ function displays(k: Kit, p: FloorPlan, theme: (typeof THEMES)[string]) {
   });
 }
 
+/** Fittings can leave a perimeter counter's planned stop behind a neighbouring partition.
+ * Check the last straight segment the guide actually uses, then look along the same shopfront. */
+function fittedStand(b: Booth, nav: Nav, lift: Booth["stand"]): Booth["stand"] {
+  const from = { x: lift.x, y: 0, z: lift.z };
+  const reachable = (p: Spot) => {
+    if (!nav.clear(p.x, p.z, 0)) return false;
+    const end = nav.route(O, from, p)?.at(-1);
+    return end && nav.straight(end, p);
+  };
+  if (reachable({ ...b.stand, y: 0 })) return b.stand;
+  const front = new Frame(b.x, b.z, b.a);
+  const point = (u: number, depth: number) => {
+    const [x, z] = front.to(u, depth);
+    return { x, y: 0, z };
+  };
+  // Sample at eye height (clear starts 0.35 m above the supplied height). Low cases are fine.
+  const sees = (p: Spot, q: Spot) => {
+    const steps = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / 0.15);
+    for (let i = 0; i <= steps; i++)
+      if (!nav.clear(p.x + (q.x - p.x) * i / steps, p.z + (q.z - p.z) * i / steps, 1.2, 0.12)) return false;
+    return true;
+  };
+  // Look into the shop, aiming a little to one side if the centre is hidden.
+  const centre = point(0, -0.75);
+  for (let offset = 0; offset < b.w / 2 - 0.14; offset += 0.25) {
+    for (const u of offset ? [-offset, offset] : [0]) {
+      const side = point(u / 2, -0.75);
+      for (const depth of [2.2, 1.8, 1.4, 1, 0.7, 0.45, 0.2, 0, -0.2, 2.6]) {
+        const p = point(u, depth), aim = sees(p, centre) ? centre : side;
+        if ((aim === side && !sees(p, side)) || !reachable(p)) continue;
+        return { x: p.x, z: p.z, face: Math.atan2(p.x - aim.x, p.z - aim.z) };
+      }
+    }
+  }
+  // When the dining entrance is hidden, face its glass food display to the right instead.
+  if (b.kind === "dining") for (const u of [0.35, 0.4, 0.3]) {
+    const window = point(u * b.w, 0.2);
+    for (const depth of [2.4, 2, 1.6, 1.2]) {
+      const p = point(u * b.w, depth);
+      if (sees(p, window) && reachable(p)) return { x: p.x, z: p.z, face: b.a };
+    }
+  }
+  return b.stand;
+}
+
 export interface Interior { group: THREE.Group; plan: FloorPlan; people: People; spawn: Record<"lift" | "up" | "down" | "door", { x: number; z: number; face: number }>; lift: P2; update(dt: number): void }
 export function buildFloor(id: string, index: number, low: boolean): Interior {
   const p = planFloor(id, index), theme = THEMES[id]!, all = floorsOf(id), root = new THREE.Group(), k = new Kit("floor", undefined, 24), [cx, cz] = p.core, crowd: Person[] = [], r = seeded(hash(id) * 3 + index);
@@ -419,6 +563,14 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
   for (const z of p.rows) for (let x = p.box[0] + 1.6; x < p.box[1]; x += 3.2) { if (!inside(p.ring, x + 1.2, z + 0.3) || !inside(p.ring, x - 1.2, z - 0.3) || (x > cx - 3.6 && x < cx + 0.6 && Math.abs(z - cz) < RUN)) continue; k.box(L, 0xfff4e2, x, C - 0.015, z, 1.7, 0.03, 0.34); k.box(M.steel, 0xd9d6cc, x, C - 0.005, z, 1.82, 0.02, 0.46); }
   if (!p.rows.length) for (let x = p.box[0] + 1.6; x < p.box[1]; x += 3.4) for (let z = p.box[2] + 1.8; z < p.box[3]; z += 3.6) if ([[-1, -0.3], [1, 0.3], [1, -0.3], [-1, 0.3]].every(([a, b]) => inside(p.ring, x + a!, z + b!)) && !(x > cx - 7 && x < cx + 3.4 && Math.abs(z - cz) < RUN + 0.4) && !p.booths.some(b => Math.hypot(b.x - Math.sin(b.a) * b.d * 0.5 - x, b.z - Math.cos(b.a) * b.d * 0.5 - z) < 2.6)) { k.box(L, 0xfff4e2, x, C - 0.015, z, 1.7, 0.03, 0.34); k.box(M.steel, 0xd9d6cc, x, C - 0.005, z, 1.82, 0.02, 0.46); }
   p.booths.forEach((b, i) => k.in(b.x, 0, b.z, b.a, () => fit(k, p.nav, b, i, theme, crowd, label(p.row))));
+  // Right-hand end of the perimeter stall immediately beside this entrance, in the stall's own frame.
+  const hallEnd = id === "keio-shinjuku" && p.row.level === "B1" && p.booths.find(b => {
+    if (!b.wall) return false;
+    const [x, z] = new Frame(b.x, b.z, b.a).from(p.exit!.x, p.exit!.z);
+    return x > b.w / 2 && x < b.w / 2 + 4 && z < 0 && z > -b.d;
+  });
+  if (hallEnd) k.in(hallEnd.x, 0, hallEnd.z, hallEnd.a, () =>
+    k.in(hallEnd.w / 2, 0, 0, Math.PI / 2, () => foodHallEnd(k, hallEnd.d)));
   // A back with no neighbour faces an aisle: panel it.
   p.booths.forEach((b, i) => { const spine = (q: Booth) => q.z - Math.cos(q.a) * q.d; if (b.wall || p.booths.some(q => q.a !== b.a && Math.abs(spine(q) - spine(b)) < 0.4 && Math.min(q.x + q.w / 2, b.x + b.w / 2) - Math.max(q.x - q.w / 2, b.x - b.w / 2) > b.w * 0.5)) return;
     k.in(b.x, 0, spine(b), b.a + Math.PI, () => { k.box(M.wood, theme.wood, 0, C / 2, 0.02, b.w, C, 0.08); k.box(M.marble, theme.stone, 0, 0.12, 0.08, b.w, 0.24, 0.06); k.box(warm, 0xffe9c8, 0, C - 0.2, 0.12, b.w - 0.4, 0.04, 0.06); const n = Math.max(1, Math.floor(b.w / 2.4)); for (let q = 0; q < n; q++) { const x = -b.w / 2 + (b.w * (q + 0.5)) / n; k.box(M.steel, theme.metal, x, 1.72, 0.08, 1.52, 2.12, 0.06); k.sign(x, 1.72, 0.115, 1.4, 2, 0, `back-${art(b.x + q * 3, b.z)}`, poster(art(b.x + q * 3, b.z))); } }); });
@@ -437,7 +589,34 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
   const n = low ? 14 : 44, aisles = p.rows.filter(z => z > p.box[2] + 2 && z < p.box[3] - 2);
   for (let i = 0; i < n && aisles.length; i++) { const z = aisles[i % aisles.length]!; let a = 0, b = 0; for (let x = p.box[0]; x < p.box[1]; x += 0.5) if (p.nav.clear(x, z, 0) && inside(p.ring, x, z)) { let e = x; while (inside(p.ring, e, z) && p.nav.clear(e, z, 0)) e += 0.5; if (e - x > b - a) { a = x; b = e; } x = e; } a += 1; b -= 1; if (b - a < 8) continue; const side = 0.55 + (i % 3) * 0.3; crowd.push({ x: a, y: 0, z, ry: 0, pose: POSE.walk, speed: 0.55 + r() * 0.5, path: route([{ x: a, y: 0, z }, { x: b, y: 0, z }, { x: b, y: 0, z: z + 0.01 }, { x: a, y: 0, z: z + 0.01 }]), s: r() * 2 * (b - a), side }); }
   if (!aisles.length) { const m = 1.5, loop = [[cx - 5.4 - m, cz - RUN - m], [cx + 2.3 + m, cz - RUN - m], [cx + 2.3 + m, cz + RUN + m], [cx - 5.4 - m, cz + RUN + m]].map(([x, z]) => ({ x: x!, y: 0, z: z! })).filter(q => inside(p.ring, q.x, q.z) && p.nav.clear(q.x, q.z, 0, 0.5)); if (loop.length === 4) for (let i = 0; i < (low ? 3 : 7); i++) { const way = route([...loop, loop[0]!]); crowd.push({ ...loop[0]!, ry: 0, pose: POSE.walk, speed: 0.6 + r() * 0.3, path: way, s: r() * way.total, side: (i % 3) * 0.35 }); } }
-  settle(); root.add(k.build()); root.add(movingSteps(0.55));
+  settle();
+  // Step just inside the exit prompt's radius to look along the first aisle.
+  const door = spawn.door;
+  if (p.row.level === "1F") {
+    if (id === "isetan-shinjuku-main") {
+      door.x -= 2.25;
+      door.face = 0.1;
+    } else if (id === "keio-shinjuku" || id === "odakyu-shinjuku") {
+      door.z += 2.2;
+      door.face = Math.PI / 2;
+    } else if (id === "lumine-1-shinjuku") door.face = Math.PI / 2;
+  } else if (id === "keio-shinjuku" && p.row.level === "B1") {
+    // The deeper food stalls leave a diagonal approach around the end wall.
+    door.x += 0.5;
+    door.z += 2.3;
+    door.face = 1.82;
+  }
+  // Resolve only the selected counter, once, after all the furniture is in place.
+  // As in the directory, a tenant spanning multiple booths uses the first one.
+  const assigned = new Set<Tenant>();
+  p.booths = p.booths.map(b => {
+    const first = b.names.some(t => !assigned.has(t));
+    for (const t of b.names) assigned.add(t);
+    if (!b.wall || !first) return b;
+    let stand: Booth["stand"] | undefined;
+    return { ...b, get stand() { return stand ??= fittedStand(b, p.nav, spawn.lift); } };
+  });
+  root.add(k.build()); root.add(movingSteps(0.55));
   const people = new People(crowd, low, index + 3); root.add(people.group);
   return { group: root, plan: p, people, spawn, lift: [cx - 5.4, cz], update: dt => people.update(dt) };
 }

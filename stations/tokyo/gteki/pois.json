@@ -130,6 +130,10 @@
     {
      "lang": "ja-Hrkt",
      "text": "まるのうちちゅうおうぐち"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內中央口"
     }
    ],
    "floorId": "street",
@@ -167,6 +171,10 @@
     {
      "lang": "ja-Hrkt",
      "text": "まるのうちきたぐち"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內北口"
     }
    ],
    "floorId": "street",
@@ -204,6 +212,10 @@
     {
      "lang": "ja-Hrkt",
      "text": "まるのうちみなみぐち"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內南口"
     }
    ],
    "floorId": "street",
@@ -278,6 +290,14 @@
     {
      "lang": "ja-Hrkt",
      "text": "かいさつ"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內北口改札"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內北口剪票口"
     }
    ],
    "floorId": "street",
@@ -315,12 +335,20 @@
     {
      "lang": "ja-Hrkt",
      "text": "かいさつ"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內中央口改札"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內中央口剪票口"
     }
    ],
    "floorId": "street",
    "displayPosition": {
-    "x": -83.96,
-    "y": 25.67,
+    "x": -83.79,
+    "y": 26.23,
     "z": 3.4
    },
    "connectorNodeIds": [
@@ -352,6 +380,14 @@
     {
      "lang": "ja-Hrkt",
      "text": "かいさつ"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內南口改札"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "丸之內南口剪票口"
     }
    ],
    "floorId": "street",
@@ -393,8 +429,8 @@
    ],
    "floorId": "street",
    "displayPosition": {
-    "x": 108.92,
-    "y": -33.3,
+    "x": 108.75,
+    "y": -33.86,
     "z": 3.4
    },
    "connectorNodeIds": [

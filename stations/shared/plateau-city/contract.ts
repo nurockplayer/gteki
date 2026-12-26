@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 /** Small writers for the contract files of a station whose passages are drawn, not surveyed: every edge is geometry_only. */
-import type { CoverageGap, Edge, Evidence, Node, Poi, Source } from "@gteki/schema";
+import type { CoverageGap, Edge, EvidenceRef, Node, Poi, Source } from "@gteki/schema";
 
 type P3 = { x: number; y: number; z: number };
 export const text = (ja: string, en: string) => [{ lang: "ja", text: ja }, { lang: "en", text: en }];
@@ -13,7 +13,7 @@ export const PLATEAU = {
 export function contract(options: { axisDeg: number; origin?: { x: number; y: number }; checked: string; notes: string; surveyed: { floors: readonly string[]; source: string }; outline: string }) {
   const { checked } = options, o = options.origin ?? { x: 0, y: 0 }, c = Math.cos(options.axisDeg * Math.PI / 180), s = Math.sin(options.axisDeg * Math.PI / 180), r2 = (v: number) => Math.round(v * 100) / 100;
   const nodes: Node[] = [], edges: Edge[] = [];
-  const ev = (sourceIds: string[], method: string): Evidence => ({ sourceIds, method, checkedDate: checked });
+  const ev = (sourceIds: string[], method: string): EvidenceRef => ({ sourceIds, method, checkedDate: checked });
   const authored = ev([options.outline], "authored plan inside the PLATEAU outline; illustrative, not surveyed");
   const survey = ev([options.surveyed.source], "spatial: straight line inside the surveyed PLATEAU ubld floor");
   const under = (floor: string) => options.surveyed.floors.includes(floor);
@@ -26,14 +26,20 @@ export function contract(options: { axisDeg: number; origin?: { x: number; y: nu
       nodes.push({ id, floorId, position, kind, inOut, sourceRefs: [under(floorId) ? { sourceId: options.surveyed.source, featureId: `floor:${id}` } : { sourceId: options.notes, featureId: `authored:${id}` }] });
       return id;
     },
-    link(from: string, to: string, mode: Edge["mode"] = "walk"): void {
+    link(from: string, to: string, mode: Edge["mode"] = "walk", via?: P3): void {
       const a = node(from), b = node(to), p = a.position, q = b.position;
+      const geometry = via ? [p, via, q] : [p, q];
+      const length = geometry.slice(1).reduce((sum, t, i) => {
+        const u = geometry[i]!;
+        return sum + Math.hypot(t.x - u.x, t.y - u.y, t.z! - u.z!);
+      }, 0);
+      const floorEvidence = via ? ev([options.surveyed.source], "spatial: polyline drawn around fitments on the surveyed PLATEAU ubld floor") : survey;
       edges.push({
-        id: `${from}__${to}`, from, to, direction: "both", mode, lengthM: r2(Math.hypot(p.x - q.x, p.y - q.y, p.z! - q.z!)), geometry: [p, q], paid: null, crossesFareBoundary: mode === "gate" ? true : null, wheelchair: null, steps: mode === "stairs" ? true : null,
-        hours: null, closed: false, verification: "geometry_only", geometryEvidence: under(a.floorId) && under(b.floorId) ? survey : authored, accessEvidence: null,
+        id: `${from}__${to}`, from, to, direction: "both", mode, lengthM: r2(length), geometry, paid: null, crossesFareBoundary: mode === "gate" ? true : null, wheelchair: null, steps: mode === "stairs" ? true : null,
+        hours: null, closed: false, verification: "geometry_only", geometryEvidence: under(a.floorId) && under(b.floorId) ? floorEvidence : authored, accessEvidence: null,
       });
     },
-    poi: (id: string, category: Poi["category"], ja: string, en: string, kana: string[], floorId: string | null, at: string | null, evidence: Evidence, paid: boolean | null = false): Poi => ({
+    poi: (id: string, category: Poi["category"], ja: string, en: string, kana: string[], floorId: string | null, at: string | null, evidence: EvidenceRef, paid: boolean | null = false): Poi => ({
       id, category, names: text(ja, en), aliases: kana.map(t => ({ lang: /^[\w &!-]+$/.test(t) ? "ja-Latn" : "ja-Hrkt", text: t })), floorId, displayPosition: at ? node(at).position : null, connectorNodeIds: at ? [at] : [], paid, evidence,
     }),
     gap: (id: string, floorId: string | null, zone: [string, string], fact: [string, string], work: [string, string]): CoverageGap => ({ id, floorId, zone: text(...zone), missingFact: text(...fact), fieldWorkNeeded: text(...work), sourceDate: checked }),

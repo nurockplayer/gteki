@@ -685,6 +685,7 @@ frameBounds	function	apps/web/src/explorer/overviewFraming.ts
 freeArea	function	apps/web/src/explorer/overviewFraming.ts
 freeAreas	function	apps/web/src/explorer/overviewFraming.ts
 overviewFar	function	apps/web/src/explorer/overviewFraming.ts
+overviewPoints	function	apps/web/src/explorer/overviewFraming.ts
 pointsBounds	function	apps/web/src/explorer/overviewFraming.ts
 routableBounds	function	apps/web/src/explorer/overviewFraming.ts
 routablePoints	function	apps/web/src/explorer/overviewFraming.ts
@@ -1010,6 +1011,7 @@ figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
+crowd	function	apps/web/src/grand/crowd.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
@@ -1123,6 +1125,7 @@ matchesTenant	function	apps/web/src/grand/store.ts
 outline	function	apps/web/src/grand/store.ts
 planFloor	function	apps/web/src/grand/store.ts
 roofView	function	apps/web/src/grand/store.ts
+searchStores	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
@@ -1175,11 +1178,13 @@ SubmissionProblem	interface	apps/web/src/merchant/submission.ts
 buildSubmission	function	apps/web/src/merchant/submission.ts
 emptyDraft	function	apps/web/src/merchant/submission.ts
 validateDraft	function	apps/web/src/merchant/submission.ts
+nextRequested	const	apps/web/src/next.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
 loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
+publicBundle	function	apps/web/src/publicBundle.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts
 StationEntry	interface	apps/web/src/registry.ts
@@ -2057,6 +2062,7 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
+interior	function	stations/asakusa/interior.js
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
 previewBundle	const	stations/ikebukuro/gteki/scene.ts
@@ -2687,6 +2693,7 @@ Gate	interface	stations/shared/plateau-city/plan.ts
 HallBay	interface	stations/shared/plateau-city/plan.ts
 Rect	type	stations/shared/plateau-city/plan.ts
 Side	interface	stations/shared/plateau-city/plan.ts
+gateLayout	function	stations/shared/plateau-city/plan.ts
 outline	function	stations/shared/plateau-city/plan.ts
 wallBays	function	stations/shared/plateau-city/plan.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts
@@ -4246,6 +4253,8 @@ Crossing	type	tools/gis/src/station-crossing.ts
 advanceCrossing	function	tools/gis/src/station-crossing.ts
 nearbyLink	function	tools/gis/src/station-crossing.ts
 startCrossing	function	tools/gis/src/station-crossing.ts
+registerElevations	function	tools/gis/src/station-elevation.ts
+stationElevation	function	tools/gis/src/station-elevation.ts
 PER_FEATURE_GROUND_HORIZONTAL	const	tools/gis/src/station-enu.ts
 PER_FEATURE_GROUND_VERTICAL	const	tools/gis/src/station-enu.ts
 STATION_ENU_FRAME_ID_PATTERN	const	tools/gis/src/station-enu.ts
@@ -4291,6 +4300,8 @@ readStationReport	function	tools/gis/src/station-shells.ts
 stationShells	function	tools/gis/src/station-shells.ts
 Flight	type	tools/gis/src/station-stairs.ts
 stationStairs	function	tools/gis/src/station-stairs.ts
+surveyReadings	function	tools/gis/src/station-survey.ts
+surveySheet	function	tools/gis/src/station-survey.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts

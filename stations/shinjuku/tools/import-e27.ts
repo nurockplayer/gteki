@@ -1452,17 +1452,37 @@ for (const raw of wp4Imported) {
   if (raw.names.length === 2 && !raw.evidence.sourceIds.some((id) => id.includes("-en-") && WP4_SOURCE_IDS.has(id))) throw new Error(`WP4 import: ${raw.id} English name requires a declared English source`);
   if (raw.aliases.some((a) => !raw.names[0]!.text.startsWith(a.text))) throw new Error(`WP4 import: ${raw.id} has an alias not printed in its name`);
   if (pois.some((p) => p.id === raw.id)) throw new Error(`WP4 import: duplicate id ${raw.id}`);
+  const aliases = [...raw.aliases];
+  let notes = raw.notes;
+  if (raw.category === "exit") {
+    // Search spellings use the entire printed code. The six E27 exit ids are unrelated to these signs.
+    const name = raw.names[0]!.text;
+    const code = name.replace(/番?出口$/, "");
+    aliases.push(
+      { lang: "ja", text: name.includes("番") ? code + "出口" : code + "番出口" },
+      { lang: "ja", text: "出口" + code },
+    );
+    const toei = raw.operatorId === "toei";
+    // Metro already matches the code plus the exit category. "Exit B10" as an alias would outrank both B1 exits for "exit B1".
+    if (toei) aliases.push({ lang: "en", text: "Exit " + code }, { lang: "en", text: code + " Exit" });
+    // The index folds 号 and 號 to 番 only after a digit. B12a and B12b end in a letter.
+    if (/[ab]$/.test(code)) aliases.push({ lang: "ja", text: code + "号出口" }, { lang: "zh-Hant", text: code + "號出口" });
+    notes = raw.notes?.map(note => {
+      const operator = note.lang === "en" ? (toei ? "Toei Subway" : "Tokyo Metro") : (toei ? "都営地下鉄" : "東京メトロ");
+      return { ...note, text: operator + " · " + note.text };
+    });
+  }
   pois.push({
     id: raw.id,
     category: raw.category as "exit" | "elevator" | "escalator",
     names: raw.names,
-    aliases: raw.aliases,
+    aliases,
     floorId: null,
     displayPosition: null,
     connectorNodeIds: [],
     paid: null,
     evidence: raw.evidence,
-    notes: raw.notes,
+    notes,
   });
 }
 
@@ -1483,7 +1503,7 @@ for (const raw of separate.pois) {
 // alias: the 34 WP4 Metro POIs (line "marunouchi") and the two S03 Metro gates, whose printed name starts
 // 丸の内線. Toei's nine station exits carry no line (the page does not split S01 from E27), so they get none.
 // JR East, Keio and Odakyu pages are corroboration only (OD-34), so their codes and English line names stay
-// GAPs; so does any Toei code or English name, because the Toei page cannot be read here.
+// GAPs, as do Toei line codes and English line names. Exit search spellings above use only the sign number.
 const LINE_ALIAS_SOURCE = "tokyometro-shinjuku-station-en-2026-10";
 sources.push({
   id: LINE_ALIAS_SOURCE,
@@ -1515,6 +1535,57 @@ for (const id of marunouchiIds) {
 for (const id of s03MetroGateIds) {
   const poi = pois.find((p) => p.id === id)!;
   if (!poi.names[0]!.text.startsWith("丸の内線")) throw new Error(`line aliases: ${id} no longer names 丸の内線`);
+}
+
+// #2512: rename facts only. JR East (2020-06-02 JST, p. 2) corroborates under OD-34:
+// https://www.jreast.co.jp/press/2020/tokyo/20200602_to01.pdf
+// 中央西改札 could mean either :1 or :6. JR is a search prefix from the S03 operator identity.
+const JR_GATE_SOURCE = "impress-watch-shinjuku-gates-2020-06-02";
+sources.push({
+  id: JR_GATE_SOURCE,
+  title: "JR新宿駅、東西自由通路を7月19日供用開始。改札を通らず移動可能に",
+  publisher: "株式会社インプレス",
+  url: "https://www.watch.impress.co.jp/docs/news/1256405.html",
+  license: null,
+  rights: "REFERENCE_ONLY",
+  usage: "facts-only",
+  decision: { url: "https://github.com/nurockplayer/gteki/issues/26#issuecomment-6302797404", date: "2026-10-21" },
+  attribution: "Impress Watch (株式会社インプレス), 2020-06-02 JST (gate renames, facts only)",
+  modified: false,
+  retrievedAt: "2026-12-26T19:16:00+09:00",
+  datasetDate: "2020-06-02",
+  notes: "改札名称変更の事実のみ参照。JR付きの検索語はS03の事業者名に基づく。",
+});
+// 新南口 → 新南改札. Do not infer :4 from サザンテラス口, which is not its S03 name.
+// JR East corroboration only (OD-35), 2016-02-16 JST, p. 1 and the 2020 notice above:
+// https://www.jreast.co.jp/press/2015/tokyo/20160216_t02.pdf
+const NEW_SOUTH_SOURCE = "itmedia-nlab-shinjuku-shinminami-2016-03-08";
+sources.push({
+  id: NEW_SOUTH_SOURCE,
+  title: "新宿駅のダンジョン度が上がる？　新たな改札口「ミライナタワー改札」誕生",
+  publisher: "アイティメディア株式会社",
+  url: "https://nlab.itmedia.co.jp/cont/articles/3252664/",
+  license: null,
+  rights: "REFERENCE_ONLY",
+  usage: "facts-only",
+  decision: { url: "https://github.com/nurockplayer/gteki/blob/main/docs/research/use-tiers.md", date: "2026-12-26" },
+  attribution: "ねとらぼ (アイティメディア株式会社), 2016-03-08 JST (新南口 gate rename, facts only)",
+  modified: false,
+  retrievedAt: "2026-12-26T22:38:00+09:00",
+  datasetDate: "2016-03-08",
+  notes: "新南口から新南改札への名称変更の事実のみ。JRはS03の事業者名に基づく。OD-35, S, recheck-at-C (https://www.itmedia.co.jp/info/rule/ §2, §8).",
+});
+for (const [id, name, source] of [
+  ["poi:jreast-gate:2", "新南改札", NEW_SOUTH_SOURCE],
+  ["poi:jreast-gate:9", "東改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:10", "西改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:5", "中央東改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:7", "南改札", JR_GATE_SOURCE],
+  ["poi:jreast-gate:8", "東南改札", JR_GATE_SOURCE],
+] as const) {
+  const poi = pois.find((p) => p.id === id)!;
+  poi.aliases.push({ lang: "ja", text: name }, { lang: "ja", text: `JR${name}` });
+  poi.evidence = { ...poi.evidence, sourceIds: [...poi.evidence.sourceIds, source], checkedDate: "2026-12-26" };
 }
 
 const coverage = {

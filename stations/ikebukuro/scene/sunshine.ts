@@ -181,7 +181,7 @@ export function sunshineBundle(bundle: StationBundle): StationBundle {
         geometry: [from.position, to.position],
         lengthM: Math.hypot(x - from.position.x, -z - from.position.y, y - from.position.z!),
         paid: false, crossesFareBoundary: false, wheelchair: null, steps: false, closed: false, hours: null,
-        verification: "verified", geometryEvidence: evidence, accessEvidence: evidence,
+        verification: "verified", geometryEvidence: evidence, accessEvidence: { ...evidence, sourceIds: [] },
       });
       from = to;
     }

@@ -102,6 +102,8 @@ export function railBundle(bundle: StationBundle): StationBundle {
       const mode = connector.kind === "lift" ? "elevator" : connector.kind;
       const steps = mode === "stairs" || mode === "escalator";
       const source = evidence(connector.source);
+      // A source with a path is our own plan, not a public record of the link.
+      const authored = lane.sources.find(row => row.id === connector.source)!.path !== undefined;
       const geometry = [from.position, ...(connector.via ?? []).map(([x, y, z]) => ({ x, y, z })), to.position];
       let lengthM = 0;
       for (let i = 1; i < geometry.length; i++) {
@@ -114,7 +116,7 @@ export function railBundle(bundle: StationBundle): StationBundle {
         // Preview walks and lift landings have no end-to-end wheelchair survey.
         // Keep access unknown even when a JR transfer can be drawn with a lift.
         steps, wheelchair: steps ? false : null,
-        hours: null, closed: false, verification: "verified", geometryEvidence: source, accessEvidence: source,
+        hours: null, closed: false, verification: "verified", geometryEvidence: source, accessEvidence: authored ? { ...source, sourceIds: [] } : source,
         attributes: { deferredScene: connector.deferredScene ?? true },
       });
     }

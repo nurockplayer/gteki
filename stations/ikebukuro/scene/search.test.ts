@@ -338,3 +338,32 @@ describe("Ikebukuro golden search", () => {
     });
   });
 });
+
+describe("Ikebukuro signed exits", () => {
+  const exits = bundle.pois.filter(p => p.id.startsWith("exit-"));
+
+  it("keeps 31 of the 57 signed exits search-only", () => {
+    expect(exits).toHaveLength(57);
+    expect(exits.filter(p => p.connectorNodeIds.length === 0)).toHaveLength(31);
+  });
+
+  it.each(exits)("ranks $id first with its existing routability", (poi) => {
+    const c = poi.names[0]!.text.replace(/番出口$/, "");
+    const full = c.replace(/[a-z0-9]/gi, ch => String.fromCharCode(ch.charCodeAt(0) + 0xfee0));
+    expect(poi.id).toBe(`exit-${c.toLowerCase()}`);
+    for (const query of [
+      `${c}出口`, `${c}番出口`, `出口${c}`, `${c}号出口`, `${c}號出口`,
+      `池袋駅 ${c}出口`, `${c} Exit`, `Exit ${c}`, c, `出口 ${full}`, `Ｅｘｉｔ　${full}`,
+      `池袋駅 ${c}番出口`, `池袋駅 出口${c}`, `Ikebukuro Station Exit ${c}`, `${c.toUpperCase()}出口`,
+    ]) {
+      expect(index.search(query)[0], query).toMatchObject({
+        poi: { id: poi.id }, routable: poi.connectorNodeIds.length > 0,
+      });
+    }
+  });
+
+  it("preserves generic exit results and rejects unrelated codes", () => {
+    for (const q of ["exit", "EXIT"]) expect(ids(q)[0], q).toBe("exit-20a");
+    for (const q of ["B1 exit", "44番出口", "99番出口"]) expect(ids(q), q).toEqual([]);
+  });
+});

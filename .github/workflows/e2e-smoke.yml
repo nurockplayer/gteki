@@ -76,10 +76,10 @@ jobs:
           - { group: walk-hud }
           - { group: boot-card }
           - { group: ikebukuro-overview, project: desktop-chromium, central: 1/3 }
-          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: true }
-          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, search: 1/2 }
-          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, round: true }
-          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, face: 6, search: 2/2 }
+          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: one way }
+          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, round: the other way, search: 1/2 }
+          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, round: one way }
+          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, face: 6, round: the other way, search: 2/2 }
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -210,16 +210,17 @@ jobs:
           RIDE_FACE: ${{ matrix.face }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off --output=artifacts/test-results/ride
 
-      # Eight of the twelve rides, one round each way, on the two shortest Ikebukuro runners.
+      # Split the four-station rounds by direction across four Central runners (#2566).
       - name: Ride around the four stations
         if: matrix.round && !cancelled()
-        timeout-minutes: 16
+        timeout-minutes: 12
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
           GTEKI_GUIDE_FLOW_ONLY: "1"
           RIDE_PROJECT: ${{ matrix.project }}
-        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations" --trace=off --output=artifacts/test-results/ride
+          RIDE_DIRECTION: ${{ matrix.round }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations, $RIDE_DIRECTION" --trace=off --output=artifacts/test-results/round
 
       # Search and gate notice used to dominate the overview runner. Both projects participate in each
       # shard selection, independently of the platform journey's project. Keep earlier failure files.

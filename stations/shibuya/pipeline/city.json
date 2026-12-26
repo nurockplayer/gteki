@@ -14,6 +14,14 @@
   {
    "file": "sources/53393586-bldg.gml",
    "sha256": "7e3bc860ec6404e4c3b131fbcabf42e74f91b695809aa79c868306d9e7b1fc14"
+  },
+  {
+   "file": "sources/53393595-bldg.gml",
+   "sha256": "f510af46f1548f584f257a85796e3e0afcf504490974163757f12b06b3aa4ec9"
+  },
+  {
+   "file": "sources/53393585-bldg.gml",
+   "sha256": "b15701cede323e2e8aafb6c0ce651f2211b1c050a6f7354c73a50bf54572f7cb"
   }
  ],
  "underground": {

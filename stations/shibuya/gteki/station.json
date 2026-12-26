@@ -77,7 +77,7 @@
  "sources": [
   {
    "id": "plateau-shibuya-bldg-2025",
-   "title": "PLATEAU 2025 建築物モデル (bldg) 53393586・53393596 — 渋谷駅周辺",
+   "title": "PLATEAU 2025 建築物モデル (bldg) 53393585・53393586・53393595・53393596 — 渋谷駅周辺",
    "publisher": "国土交通省 Project PLATEAU",
    "url": "https://www.mlit.go.jp/plateau/",
    "license": {
@@ -87,13 +87,15 @@
    "rights": "REUSABLE_WITH_CONDITIONS",
    "attribution": "出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成",
    "modified": true,
-   "retrievedAt": "2026-12-24T00:00:00+09:00",
+   "retrievedAt": "2026-12-26T08:40:12+09:00",
    "datasetDate": "2025",
    "sha256": {
     "53393596-bldg.gml": "88dab9e2cc41dc75b37a83ca3ad78dfa0eb1f081b918af56fc79851c80150724",
-    "53393586-bldg.gml": "7e3bc860ec6404e4c3b131fbcabf42e74f91b695809aa79c868306d9e7b1fc14"
+    "53393586-bldg.gml": "7e3bc860ec6404e4c3b131fbcabf42e74f91b695809aa79c868306d9e7b1fc14",
+    "53393595-bldg.gml": "f510af46f1548f584f257a85796e3e0afcf504490974163757f12b06b3aa4ec9",
+    "53393585-bldg.gml": "b15701cede323e2e8aafb6c0ce651f2211b1c050a6f7354c73a50bf54572f7cb"
    },
-   "notes": "Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki."
+   "notes": "Eastern tiles collected on 2026-12-24 JST, western tiles on 2026-12-26 JST. Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki."
   },
   {
    "id": "plateau-shibuya-ubld-2025",

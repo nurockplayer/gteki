@@ -39,6 +39,14 @@ describe('landing evidence at the source coordinates',()=>{
     expect(landingSurvey([sheet(-2,2,3,0.5)])(foot)).toMatchObject({status:'slope',planGapM:null});
   });
 
+  it('counts the floor we stand on only once when a steep face snaps to it',()=>{
+    const probe=landingSurvey([sheet(-1,1,4),sheet(-0.02,0.02,3.97,0.5)]);
+    const hit=probe({...foot,z:null});
+    expect(hit.surfaces).toHaveLength(2);
+    expect(hit.candidatesM).toEqual([4]);
+    expect(hit.status).toBe('unmeasured');
+  });
+
   it('never fills an unknown height from a different footprint or guesses between stacked floors',()=>{
     const unknown={...foot,z:null};
     const first=sheet(-1,1,4);

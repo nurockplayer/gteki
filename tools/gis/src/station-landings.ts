@@ -82,7 +82,12 @@ export function landingSurvey(parts:Part[]) {
     }
     hits.sort((a,b)=>a.heightM-b.heightM);
     const surfaces=hits.filter((a,i)=>!i || a.heightM-hits[i-1].heightM>epsM);
-    const candidatesM=surfaces.filter(h=>ground.stand([x,h.heightM,-y])!==null).map(h=>h.heightM);
+    // A hit may snap to a different supporting face. Count the floor actually reached.
+    const supportedHeights=surfaces.flatMap(({heightM})=>{
+      const foot=ground.stand([x,heightM,-y]);
+      return foot ? [foot[1]] : [];
+    }).sort((a,b)=>a-b);
+    const candidatesM=supportedHeights.filter((h,i)=>!i || h-supportedHeights[i-1]>epsM);
     const nearest=z===null ? undefined : hits.slice().sort((a,b)=>Math.abs(a.heightM-z)-Math.abs(b.heightM-z))[0];
     const deltaM=z===null || !nearest ? null : nearest.heightM-z;
     const supported=z===null ? null : ground.stand([x,z,-y])!==null;

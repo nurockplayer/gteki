@@ -81,7 +81,7 @@ test("Walk becomes clickable only after the loading poster is hidden @phone", as
   expect(await reveal.jsonValue()).toEqual({ posterHidden: true, buttonClickable: true });
 });
 
-for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=1"])
+for (const url of ["/?station=shinjuku", "/?station=shinjuku&next=0"])
 test(`${url}: loading card blocks early taps and lifts to the route @phone`, async ({ page }, info) => {
   await installBootFrameProbe(page);
   await page.goto(url);

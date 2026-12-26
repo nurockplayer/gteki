@@ -7,6 +7,7 @@ import { stationStairs } from '../../tools/gis/src/station-stairs.ts'
 import { startCrossing, advanceCrossing, nearbyLink, type Crossing } from '../../tools/gis/src/station-crossing.ts'
 import { stationLinks } from '../../tools/gis/src/station-links.ts'
 import type { Face, Point } from '../../tools/gis/src/station-types.ts'
+import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { writeFileSync, readFileSync, mkdtempSync, rmSync } from 'node:fs'
@@ -52,9 +53,13 @@ function subset(path:string,index:number) {
 }
 
 const args=process.argv.slice(2)
-const check=args[0]==='--check'
+const preview=args[0]==='--preview'
+if (preview) args.shift()
+const output=preview ? args.shift() : null
+if (preview) assert(output && /\.html$/i.test(output),'--preview requires a new .html path')
+const check=!preview && args[0]==='--check'
 if (check)args.shift()
-assert.equal(args.length,2,'[--check] bldg.gml ubld.gml')
+assert.equal(args.length,2,'[--check | --preview new.html] bldg.gml ubld.gml')
 const tmp=mkdtempSync(join(tmpdir(),'asakusa-'))
 try {
   for (const [index,input] of args.entries()) {
@@ -401,6 +406,7 @@ const receipt={
 }
 
 function emit(name:string,content:string) {
+  if (preview) return
   const url=new URL(name,import.meta.url)
   if (check)assert(readFileSync(url,'utf8')===content,name+' differs')
   else writeFileSync(url,content)
@@ -455,6 +461,9 @@ for (const r of [0,2]) {
   if (r) {
     draw(polygon(landing),ink,1,'#fffdf5')
     for (const f of treads)draw(polygon(f),'#815d31',.85,'#f0cf92')
+    const stairWalls=faces.filter(f=>f.room===1&&f.kind==='wall').flatMap(f=>slice(f,1.1))
+    assert.equal(stairWalls.length,9)
+    draw(stairWalls.map(s=>path(s.map(pt))).join(''),ink,3)
   }else svg.push('</g>')
   const ps=(r?line.slice(stops[1]):sections[0]).map(pt)
   draw(path(ps),'white',7)
@@ -505,3 +514,90 @@ label(34,928,'非公式の計測図です。改札・出口番号・店舗への
 label(34,956,'出典：国土交通省 Project PLATEAU  台東区 2025（CC BY 4.0）を GTEki が抽出・座標変換・計測・作図。',14,muted)
 label(34,981,'www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025     •     www.mlit.go.jp/plateau/site-policy/     •     creativecommons.org/licenses/by/4.0/',13,muted)
 emit('preview.svg',svg.join('\n')+'\n</g></svg>\n')
+
+// Build only after both native replays. The display copy omits the six
+// sloping proxies, never the landing, installation faces or collision input.
+if (output) {
+  const models = []
+  for (const room of rooms.keys()) {
+    const display = stationMesh()
+    for (const f of faces) {
+      if (f.room !== room || (room === 1 && f.kind === 'floor' && f !== landing)) continue
+      if (f !== door) display.add(f) // A gets its own display material below.
+    }
+    const result = await display.finish()
+    assert.equal(result.stats.rejected, 0)
+    for (const {kind, positions, indices} of result.parts) {
+      models.push({room, kind, positions: Array.from(positions, v => +v.toFixed(5)), indices: [...indices]})
+    }
+  }
+
+  const cuts = [4.9, 1.1].map((height, i) => faces
+    .filter(f => f.room === i * 2 && ['wall', 'fitment', 'door'].includes(f.kind))
+    .flatMap(f => slice(f, height).map(segment => segment.map(gltf))))
+  const profiles = stepGroups.map(group => group.map(f => {
+    const ring = f.rings[0]
+    const [, nose] = edges(f)
+    const i = ring.findIndex((p,j) => j > 0 && distance(mid(ring[j-1],p),nose.center) < 1e-6)
+    assert(i > 0)
+    return [ring[i-1], ring[i]].map(gltf)
+  }))
+  const frames = faces.filter(f => f.kind === 'door' && f !== door ||
+    f.kind === 'fitment' && f.room !== 1 && f.rings[0].length === 5)
+    .filter(f => !flat(f))
+    .map(f => ({room:f.room, kind:f.kind, ring:f.rings[0].slice(0,-1).map(gltf)}))
+  // readStation deliberately omits virtual ClosureSurface objects. Match
+  // exposed sill / lintel pairs on the hall shell only. The stair aperture
+  // has no matching lintel and must remain open between the two rooms.
+  const exposed = new Map<string,Point[]>()
+  for (const f of faces) {
+    if (f.room !== 0) continue
+    for (const ring of f.rings) for (const [i,a] of ring.slice(0,-1).entries()) {
+      const b = ring[i+1]
+      if (distance(xy(a),xy(b)) < 1.3) continue
+      const key = [a.join(','), b.join(',')].sort().join('|')
+      if (!exposed.delete(key)) exposed.set(key,[a,b])
+    }
+  }
+  const limits = []
+  for (const [a,b] of exposed.values()) for (const [c,d] of exposed.values()) {
+    if (c[2]-a[2] < 2) continue
+    const same = (p:Point,q:Point) => distance(xy(p),xy(q)) < .001
+    if ((same(a,c) && same(b,d)) || (same(a,d) && same(b,c))) {
+      limits.push({edge:[gltf(a),gltf(b)], height:c[2]})
+    }
+  }
+  assert.equal(limits.length,7)
+  // The B1 floor ends under the matching ceiling edge (virtual closure).
+  const boundary = south.rings[0].slice(1,3)
+  const ceiling = faces.filter(f=>f.room===2 && f.kind==='ceiling').flatMap(f=>f.rings.flat())
+  const heights = boundary.map(p=>ceiling.find(q=>distance(xy(p),xy(q))<.001)?.[2])
+  assert(heights[0] && heights[0]===heights[1])
+  const west = door.rings[0]
+  // Keep the full plane, but leave neutral margins behind the west
+  // reveal and the south pier. The B1 soffit drops to 1.98 m in front.
+  function section([a,b]:Point[],top:number,margin:number,drop=0) {
+    return {corner:a, top, edge:[mix(a,b,margin),b], height:top-drop}
+  }
+  const sections = [
+    section([west[0],west[3]].map(gltf),west[1][2],.015),
+    section(boundary.map(gltf),heights[0],.18,.15),
+  ]
+  const data = {models, cuts, profiles, frames, limits, sections, line:line.map(gltf), stops, top:gltf(top)}
+  const gis = createRequire(new URL('../../tools/gis/package.json', import.meta.url))
+  const {build} = gis('esbuild')
+  const {outputFiles} = await build({
+    absWorkingDir:import.meta.dirname, entryPoints:['walk.js'], bundle:true, write:false,
+    alias:{three:join(import.meta.dirname,'../../tools/gis/node_modules/three/build/three.module.js')},
+    loader:{'.glsl':'text'}, format:'iife', target:'es2022', minify:true, legalComments:'inline',
+  })
+  const local = (file:string) => readFileSync(new URL(file, import.meta.url),'utf8')
+  const script = outputFiles[0].text.replace(/<\/script/gi, '<\\/script')
+  const html = local('walk.html.in')
+    .replace('<!--css-->', () => '<style>'+local('walk.css')+'</style>')
+    .replace('<!--survey-->', () => svg.join('\n')+'\n</g></svg>')
+    .replace('<!--licence-->', () => local('../../tools/gis/node_modules/three/LICENSE'))
+    .replace('<!--model-->', () => json(data))
+    .replace('<!--bundle-->', () => '<script>'+script+'</script>')
+  writeFileSync(output,html,{flag:'wx'})
+}
