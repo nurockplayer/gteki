@@ -37,7 +37,14 @@ async function startAtCentral2(page: Page, tier?: "high" | "low", entry: "picker
     await expect(choose.locator(".ct-ends")).toContainText("does not reach the gate");
     await expect(choose.locator(".cp-train-find input")).toHaveValue("M25");
     expect(await hooks.avatar(page)).toEqual(origin);
-  } else await open.click();
+  } else {
+    // On desktop SwiftShader the first paint can take longer than the action timeout.
+    // Let it finish before Playwright waits for two stable frames for the picker click.
+    if (process.env.CI && tier === "high") {
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+    }
+    await open.click();
+  }
   return { diagnostics, choose, origin, action: page.locator(".exit35-action") };
 }
 
@@ -598,7 +605,9 @@ test("ikebukuro: platform 6 to Exit 35 and back, then ISP and the East Exit hall
     for (let i = 0; i < body.count; i++) {
       if (!drawn(i)) continue;
       eye.position.setFromMatrixPosition(matrix);
-      if (eye.position.distanceTo(explorer.camera.position) < 8) continue;
+      // Stay outside the near fade and clear of the 50 m relocation threshold.
+      const distance = eye.position.distanceTo(explorer.camera.position);
+      if (distance < 8 || distance > 40) continue;
       eye.updateMatrixWorld(true);
       scene.update(0, t, eye);
       const close = drawn(i);
