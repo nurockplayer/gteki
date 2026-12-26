@@ -17,6 +17,7 @@ import { avatarGlbUrl, avatarKind, catGait } from "../explorer/avatarSelection.t
 import { catCameraEnabled } from "../explorer/catCameraWiring.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
 import { guideStops } from "../explorer/guideStops.ts";
+import { cumulativeLengths } from "../explorer/walker.ts";
 import { firstStopFor, guideKeyActionGuarded, instructionStartsM, jumpTarget, StepClock } from "../explorer/guideSteps.ts";
 import { DEFAULT_GUIDE_TIER, guidePaceSpans, guideTierSpeed, isGuideTier, nextGuideTier, paceReadout, polylineLengthM, type GuideTierId, type PaceSpan } from "../explorer/guidePace.ts";
 import { coverageText, initialLang, pick, strings, type Lang } from "../i18n.ts";
@@ -3838,14 +3839,26 @@ export class App {
     return current;
   }
 
-  private guideStraightAt(ins: Instruction): number | undefined {
-    const junction = ins.junctions?.[0];
+  private guideJunctionCue(ins: Instruction): ((s: number) => string | undefined) | undefined {
     if ((ins.kind !== "turn_left" && ins.kind !== "turn_right") ||
-      ins !== this.s.instructions[this.s.activeInstruction] || junction?.action !== "straight") return undefined;
-    // atM starts at the last turn, after any folded lead turns. The junction is the last
-    // point before its outgoing step. Keep the turn on the card for one more metre.
-    const k = this.s.polyline.findIndex(p => p.stepIndex === junction.stepIndex);
-    return k < 1 ? undefined : polylineLengthM(this.s.polyline.slice(0, k)) - junction.atM + 1;
+      ins !== this.s.instructions[this.s.activeInstruction] || ins.junctions?.[0]?.action !== "straight") return undefined;
+    const text = this.s.lang === "ja"
+      ? { straight: "そのまま直進", keep_left: "左寄りに進む", keep_right: "右寄りに進む" }
+      : { straight: "Continue straight", keep_left: "Keep left", keep_right: "Keep right" };
+    const lengths = cumulativeLengths(this.s.polyline);
+    const cues: { fromM: number; line: string }[] = [];
+    let previousM: number | undefined;
+    for (const junction of ins.junctions) {
+      // The point before the outgoing step is the junction. The first atM starts at
+      // the final turn, after any folded lead turns. Allow a metre to clear each turn or fork.
+      const k = this.s.polyline.findIndex(p => p.stepIndex === junction.stepIndex);
+      if (k < 1) break;
+      const at = lengths[k - 1]!;
+      cues.push({ fromM: (previousM ?? at - junction.atM) + 1, line: text[junction.action] });
+      previousM = at;
+    }
+    cues.reverse();
+    return s => cues.find(cue => cue.fromM <= s)?.line;
   }
 
   /** Announce the displayed instruction once per change; forgotten outside the guide. */
@@ -3897,11 +3910,10 @@ export class App {
         t: this.t, lang, next: true, keepDistance: this.explorer.previewNext });
     const span = this.guideSpan(ins);
     let card = countdownCard(stated, this.guideS, span);
-    const straightAt = this.guideStraightAt(ins);
-    const straightText = lang === "ja" ? "そのまま直進" : "Continue straight";
-    let straight = straightAt !== undefined && this.guideS >= straightAt;
+    const junctionCue = this.guideJunctionCue(ins);
+    let cue = junctionCue?.(this.guideS);
     const instruction = el("div", "hud-instruction");
-    const line = el("span", "guide-card-line", straight ? straightText : card.line);
+    const line = el("span", "guide-card-line", cue ?? card.line);
     instruction.append(line);
     box.append(instruction);
     // Secondary text after the gate arrival line (read in that order), grouped in one subtle full-width panel under the card.
@@ -3912,15 +3924,15 @@ export class App {
     }
     let distanceText: HTMLElement | null = null;
     let refreshCompact: (() => void) | undefined;
-    if ((stated.distance !== undefined && span) || straightAt !== undefined) this.guideCountdown = (s) => {
+    if ((stated.distance !== undefined && span) || junctionCue) this.guideCountdown = (s) => {
       const next = countdownCard(stated, s, span);
-      const nextStraight = straightAt !== undefined && s >= straightAt;
-      if (next.distance === card.distance && nextStraight === straight) return;
+      const nextCue = junctionCue?.(s);
+      if (next.distance === card.distance && nextCue === cue) return;
       card = next;
-      line.textContent = nextStraight ? straightText : card.line;
+      line.textContent = nextCue ?? card.line;
       if (distanceText) distanceText.textContent = card.distance!;
-      if (nextStraight !== straight) {
-        straight = nextStraight;
+      if (nextCue !== cue) {
+        cue = nextCue;
         refreshCompact?.();
       }
     };
@@ -3939,7 +3951,7 @@ export class App {
         distanceText!,
         el("span", "guide-card-action", now.line.slice(distanceIndex + now.distance.length)),
       ];
-      const compact = () => straight ? [straightText] : compactLabel;
+      const compact = () => cue ? [cue] : compactLabel;
       label.append(...compact());
       refreshCompact = () => {
         if (button.getAttribute("aria-expanded") === "false") label.replaceChildren(...compact());
