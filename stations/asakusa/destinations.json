@@ -1,0 +1,13 @@
+{
+  "basis": "OD-34/35 • facts only • recheck-at-C",
+  "checkedByLead": "2026-12-26 JST",
+  "fields": ["name", "category", "floor", "source"],
+  "facts": [
+    ["松屋、隅田公園方面改札", "東京メトロ改札", null, "https://www.tokyometro.jp/safety/barrierfree/progress/ginza/index.html"],
+    ["7番出口", "出口", null, "https://ekimise.jp/"],
+    ["松屋浅草", "百貨店", null, "https://www.tokyometro.jp/station/asakusa/index.html?stationYardmap=Transit"],
+    ["北野エース", "食品", "松屋浅草 B1", "https://www.ace-group.co.jp/store/182_92.html"],
+    ["キャピタルコーヒー", "コーヒー", "松屋浅草 B1", "https://www.capital-coffee.co.jp/?page_id=606"],
+    ["崎陽軒", "弁当", "松屋浅草 B1", "https://kiyoken.com/shop/matsuya_asakusa.html"]
+  ]
+}

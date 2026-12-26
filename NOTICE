@@ -107,6 +107,16 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        re-encoded as glTF, PNG and JSON. Facades, station halls, gates,
        platforms and shops are drawn by GTEki and are not PLATEAU data.
 
+       Asakusa preview (2026-12-26 JST), 13106 Taito FY2025 (JST):
+       https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
+       出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
+       GTEki selected three rooms from bldg and ubld, projected them into
+       ENU, measured openings, stairs and a two-way observation line, and
+       drew plan and profile views in stations/asakusa/preview.svg with
+       measurements in stations/asakusa/receipt.json. Unofficial preview.
+       https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
+       https://creativecommons.org/licenses/by/4.0/
+
    4.2 PLATEAU "related" layers (13104, 13116) - not shipped
        Shelter (P20), park (P13) and emergency route (N10) are RESTRICTED (国土数値情報
        old 利用約款, https://nlftp.mlit.go.jp/ksj/other/agreement_02.html) with
