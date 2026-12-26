@@ -1385,6 +1385,7 @@ annexGuide	const	apps/web/src/ui/seibuAnnex.ts
 bookNotice	const	apps/web/src/ui/seibuAnnex.ts
 seibuLevels	function	apps/web/src/ui/seibuAnnex.ts
 wingCaption	function	apps/web/src/ui/seibuAnnex.ts
+ShopCuriosityHud	class	apps/web/src/ui/shopCuriosityHud.ts
 shortStationLabel	function	apps/web/src/ui/shortStationLabel.ts
 SpawnOrigin	type	apps/web/src/ui/spawnHeading.ts
 spawnHeading	function	apps/web/src/ui/spawnHeading.ts
@@ -2701,6 +2702,10 @@ bakeZoneEnvMap	function	stations/shared/reflection-probes.ts
 buildZoneProbeScene	function	stations/shared/reflection-probes.ts
 createZoneEnvMap	function	stations/shared/reflection-probes.ts
 resolveNearestProbe	function	stations/shared/reflection-probes.ts
+ShopCuriosityController	class	stations/shared/shop-curiosity.ts
+ShopCuriosityPoi	interface	stations/shared/shop-curiosity.ts
+classifyShop	function	stations/shared/shop-curiosity.ts
+shopThought	function	stations/shared/shop-curiosity.ts
 BAY_PLATE_M	const	stations/shared/shuttered-bay.ts
 SHUTTER_HOOD	const	stations/shared/shuttered-bay.ts
 SHUTTER_SLAT_M	const	stations/shared/shuttered-bay.ts
