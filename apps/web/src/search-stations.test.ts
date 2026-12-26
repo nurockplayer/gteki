@@ -43,7 +43,7 @@ const CASES: Case[] = [
     "大江戸線", "都営大江戸線", "Oedo", "oedo line", "Toei Oedo Line", "新宿站", "大江戶線", "都營大江戶線", "ホーム", "月台"]
     .map((q): Case => ({ q, top: P })),
   // Exits
-  ...["でぐち", "deguchi", "exit"].map((q): Case => ({ q, top: ALL_EXITS, score: 105, note: "generic aliases on every exit" })),
+  ...["でぐち", "deguchi"].map((q): Case => ({ q, top: ALL_EXITS, score: 105, note: "generic aliases on every exit" })),
   { q: "出口 地上", top: exit(1, 2, 3, 4), score: 85, note: "prefix of the ja name" },
   { q: "street level", top: exit(1, 2, 3, 4) },
   { q: "出口 地下1階", top: exit(5, 6) },
@@ -70,8 +70,8 @@ const CASES: Case[] = [
   ...["剪票口", "gate"].map((q): Case => ({ q, top: ["poi:gate:1", "poi:gate:2", "poi:gate:3"] })),
 ];
 
-/** Negative cases: no hit with score >= 30 (other operators, other stations, exit numbers, 屋根なし). */
-const NO_STRONG_HIT = ["JR新宿", "Yamanote", "東京メトロ", "Tokyo Metro", "都営新宿線", "屋根なし", "3番出口", "Exit 3"];
+/** Negative cases: no hit with score >= 30 (other operators, other stations, 屋根なし). */
+const NO_STRONG_HIT = ["JR新宿", "Yamanote", "東京メトロ", "Tokyo Metro", "都営新宿線", "屋根なし"];
 /** #501: the WP4 line POIs (Toei exits, Metro M08 exits/lifts/escalators): printed names, facts-only, no route. */
 const WP4_SOURCES = new Set([
   "tokyometro-shinjuku-station-2026-10",
@@ -131,6 +131,29 @@ describe("core search on the real Shinjuku POIs (docs/stations/shinjuku/search-e
 
   it.each(NO_STRONG_HIT)("%s returns no strong hit", (q) => {
     expect(strong(q)).toEqual([]);
+  });
+
+  it.each(["3番出口", "Exit 3"])("%s means Toei exit 3, never the internal E27 id", (q) => {
+    const results = strong(q);
+    expect(results[0]).toMatchObject({ poi: { id: "poi:toei-exit:3", connectorNodeIds: [] }, score: 100, routable: false });
+    expect(results[0]!.poi.notes!.find(n => n.lang === "ja")!.text).toContain("都営地下鉄");
+    expect(results.map(h => h.poi.id)).not.toContain("poi:exit:3");
+  });
+
+  it("keeps the six E27 exits first for exit, then only the 37 signed exits", () => {
+    const results = index.search("exit", { limit: 100 });
+    expect(results.slice(0, 6).map(h => [h.poi.id, h.score, h.routable])).toEqual(ALL_EXITS.map(id => [id, 105, true]));
+    const signed = results.slice(6);
+    const recorded = pois.pois.filter(p => p.category === "exit" && isWp4(p));
+    expect(recorded).toHaveLength(37);
+    expect(ids(signed)).toEqual(recorded.map(p => p.id).sort());
+    // Toei has explicit English aliases. Metro matches the category and printed code.
+    expect(signed.map(h => h.score)).toEqual([...Array(9).fill(80), ...Array(28).fill(24)]);
+    for (const h of signed) {
+      expect(h.score, h.poi.id).toBe(h.poi.id.startsWith("poi:toei-exit:") ? 80 : 24);
+      expect(h.routable, h.poi.id).toBe(false);
+      expect(h.poi.connectorNodeIds, h.poi.id).toEqual([]);
+    }
   });
 
   // #501: A1出口 is the printed name of the search-only Toei exit poi:toei-exit:a1; it also matches the Metro
