@@ -379,3 +379,47 @@ it("counts the preview leg's distance down in place, back up on rewind, and not 
     vi.unstubAllGlobals();
   }
 });
+
+it("wraps the moving walkway action beside its distance in the phone preview guide card", async () => {
+  const root = document.createElement("div");
+  const app = new App(root);
+  const hud = app as unknown as {
+    explorer: Explorer;
+    ui: { hud: HTMLElement };
+    s: { lang: "en"; instructions: import("@gteki/navigation").Instruction[] };
+    renderHud(): void;
+  };
+  hud.explorer = Object.assign(Object.create(Explorer.prototype), {
+    mode: "guide", previewNext: true, guide: { paused: true }, tier: "run",
+  });
+  hud.s.lang = "en";
+  hud.s.instructions = [{
+    kind: "turn_left", stepIndexes: [0], distanceM: 10, vertical: null, toFloorId: "B1",
+    text: "Turn left, then take the moving walkway ~10 m",
+  }];
+  root.classList.add("app", "next");
+  root.dataset.mode = "guide";
+  root.append(hud.ui.hud);
+  const style = document.createElement("style");
+  style.textContent = readFileSync("apps/web/src/styles.css", "utf8");
+  document.head.append(style);
+  document.body.append(root);
+  try {
+    hud.renderHud();
+    await new Promise(requestAnimationFrame);
+    const card = root.querySelector('.guide-card[aria-expanded="false"]')!;
+    const action = card.querySelector(".guide-card-action")!;
+    expect(action.textContent).toContain("moving walkway");
+    expect(card.querySelector(".guide-card-distance")?.textContent).toBe("~10 m");
+
+    // jsdom exposes the media rules but does not apply a viewport layout.
+    const phoneRules = Array.from(style.sheet!.cssRules)
+      .filter((rule): rule is CSSMediaRule => (rule as CSSMediaRule).media?.mediaText.includes("(max-width: 720px)"))
+      .flatMap((rule) => Array.from(rule.cssRules));
+    const actionRule = phoneRules.find((rule): rule is CSSStyleRule => typeof (rule as CSSStyleRule).selectorText === "string" && action.matches((rule as CSSStyleRule).selectorText));
+    expect(actionRule?.style.getPropertyValue("white-space")).toBe("pre-wrap");
+  } finally {
+    root.remove();
+    style.remove();
+  }
+});
