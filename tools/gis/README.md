@@ -340,6 +340,35 @@ minus north. A failed probe can mean missing model coverage. Without the model t
 collision test. Neither endpoint support nor a report pass proves the intervening flight,
 lift car, escalator operation, right of way or real-world accessibility. Nothing is published.
 
+### Street landings and model coverage
+
+```sh
+pnpm --dir tools/gis gis station-landings "$PWD/stations/ikebukuro/gteki" /private/ikebukuro-build
+```
+
+This joins the same direct cross-floor edges to a private `station-build` model. Open the
+reported `index.html` offline or read `landings.json`. Counts in `summary.checks` include each
+end of each edge. Shared ends appear just once under `landings` with the IDs of all their
+edges. Filter by floor or finding to compare street ends with the other end of each flight.
+
+* `supported` uses the full walking body at the original foot. A missing survey height leaves
+  this check null. A failure can reflect a model gap, independent of the real entrance.
+* `deltaM` is nearest projected floor height minus foot height. `coverageGapM` measures
+  plan distance to any floor projection. `planGapM` measures plan distance to a floor face
+  within the allowed grade and height band, clipping slopes at the band's edges first.
+  A null distance means there is no comparable face or height. A zero distance alone does
+  not test the footprint or overhead clearance. No suggested distance is a correction.
+* Outside the floor bounds, internal gaps, excess slope, missing body support and interference
+  from non-floor parts have separate findings. The report includes local model face indices.
+
+For an EPSG:6668 JGD2011 graph without a vertical datum the tool accepts a model of the
+same station at exactly the same horizontal origin with zero height reference. Only x/y
+are registered. It keeps all distinct supporting heights at that point. A missing rise
+gets a separate `candidateRiseM` only where both ends resolve uniquely and agree with
+the operator's floor order. Overlapping lift stops stay ambiguous. Even a unique match
+needs source review. Nothing writes heights, moves nodes, opens passages or grants access.
+To exercise an entire routed journey, see [station-trip](../../docs/qa/station-trip.md).
+
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1

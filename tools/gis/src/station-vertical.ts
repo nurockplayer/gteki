@@ -140,7 +140,7 @@ export function auditVertical(bundle: StationBundle, baseline?: StationBundle, g
   return {summary:{verdict,pass,fail,incomplete,connections:cross.size,sameFloor:sameFloor.length},tolerance,rows,sameFloor};
 }
 
-async function stationInput(dir:string) {
+export async function stationInput(dir:string) {
   const [manifest,graph,pois]=await Promise.all(['station.json','graph.json','pois.json'].map(name=>readFileJson(join(dir,name),name)));
   const result=parseStationFiles(manifest.value,graph.value,pois.value);
   if (!result.ok) throw new Error('Invalid station files: '+result.issues.filter(i=>i.level==='error')
@@ -151,24 +151,25 @@ async function stationInput(dir:string) {
     sources:sources.map(({id,attribution,license,rights})=>({id,attribution,license,rights}))}};
 }
 
-async function modelInput(dir:string, {id,origin}:StationBundle['station']) {
+export async function verticalModel(dir:string, {id,origin}:StationBundle['station'], projection:'measured'|'horizontal') {
   const report=await readStationReport(dir);
-  if (report.id!==id || origin.crs!==report.frame.crs || report.navigation_use!=='NOT_FOR_ROUTING' ||
-    !isDeepStrictEqual(report.frame.origin,[origin.lat,origin.lon,origin.hM])) {
-    throw new Error('Model must use the same station and measured ENU frame');
+  const horizontal=projection==='horizontal' && origin.hM===null && origin.crs==='EPSG:6668' && origin.datum==='JGD2011';
+  if (report.id!==id || (!horizontal && origin.crs!==report.frame.crs) || report.navigation_use!=='NOT_FOR_ROUTING' ||
+    !isDeepStrictEqual(report.frame.origin,[origin.lat,origin.lon,horizontal ? 0 : origin.hM])) {
+    throw new Error('Model must use the same station and '+projection+' ENU frame');
   }
   const glb=await readFile(join(dir,'station.glb'));
   if (digest(glb)!==report.model.sha256) throw new Error('Model changed while reading station.glb');
   const {parts}=await readModel(glb);
-  return {ground:stationGround(parts),identity:{sha256:report.model.sha256,frame:report.frame,
+  return {parts,identity:{sha256:report.model.sha256,frame:report.frame,
     source:report.source,credit:report.credit,license:report.license}};
 }
 
 export async function stationVertical(dir:string, reference?:string, model?:string) {
   const now=await stationInput(dir), before=reference===undefined ? null : await stationInput(reference);
-  const terrain=model===undefined ? null : await modelInput(model,now.bundle.station);
+  const terrain=model===undefined ? null : await verticalModel(model,now.bundle.station,'measured');
   const report={format:'station-vertical/1',...MARKERS,station:now.identity,reference:before?.identity ?? null,
-    model:terrain?.identity ?? null,...auditVertical(now.bundle,before?.bundle,terrain?.ground)};
+    model:terrain?.identity ?? null,...auditVertical(now.bundle,before?.bundle,terrain ? stationGround(terrain.parts) : undefined)};
   const store=ensurePrivateStore(), parent=join(store,'out','station-vertical');
   await mkdir(parent,{recursive:true});
   await assertPathWithinStore(store,parent);
