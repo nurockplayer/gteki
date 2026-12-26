@@ -437,7 +437,24 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
   const n = low ? 14 : 44, aisles = p.rows.filter(z => z > p.box[2] + 2 && z < p.box[3] - 2);
   for (let i = 0; i < n && aisles.length; i++) { const z = aisles[i % aisles.length]!; let a = 0, b = 0; for (let x = p.box[0]; x < p.box[1]; x += 0.5) if (p.nav.clear(x, z, 0) && inside(p.ring, x, z)) { let e = x; while (inside(p.ring, e, z) && p.nav.clear(e, z, 0)) e += 0.5; if (e - x > b - a) { a = x; b = e; } x = e; } a += 1; b -= 1; if (b - a < 8) continue; const side = 0.55 + (i % 3) * 0.3; crowd.push({ x: a, y: 0, z, ry: 0, pose: POSE.walk, speed: 0.55 + r() * 0.5, path: route([{ x: a, y: 0, z }, { x: b, y: 0, z }, { x: b, y: 0, z: z + 0.01 }, { x: a, y: 0, z: z + 0.01 }]), s: r() * 2 * (b - a), side }); }
   if (!aisles.length) { const m = 1.5, loop = [[cx - 5.4 - m, cz - RUN - m], [cx + 2.3 + m, cz - RUN - m], [cx + 2.3 + m, cz + RUN + m], [cx - 5.4 - m, cz + RUN + m]].map(([x, z]) => ({ x: x!, y: 0, z: z! })).filter(q => inside(p.ring, q.x, q.z) && p.nav.clear(q.x, q.z, 0, 0.5)); if (loop.length === 4) for (let i = 0; i < (low ? 3 : 7); i++) { const way = route([...loop, loop[0]!]); crowd.push({ ...loop[0]!, ry: 0, pose: POSE.walk, speed: 0.6 + r() * 0.3, path: way, s: r() * way.total, side: (i % 3) * 0.35 }); } }
-  settle(); root.add(k.build()); root.add(movingSteps(0.55));
+  settle();
+  // Step just inside the exit prompt's radius to look along the first aisle.
+  const door = spawn.door;
+  if (p.row.level === "1F") {
+    if (id === "isetan-shinjuku-main") {
+      door.x -= 2.25;
+      door.face = 0.1;
+    } else if (id === "keio-shinjuku" || id === "odakyu-shinjuku") {
+      door.z += 2.2;
+      door.face = Math.PI / 2;
+    } else if (id === "lumine-1-shinjuku") door.face = Math.PI / 2;
+  } else if (id === "keio-shinjuku" && p.row.level === "B1") {
+    // The deeper food stalls leave a diagonal approach around the end wall.
+    door.x += 0.5;
+    door.z += 2.3;
+    door.face = 1.82;
+  }
+  root.add(k.build()); root.add(movingSteps(0.55));
   const people = new People(crowd, low, index + 3); root.add(people.group);
   return { group: root, plan: p, people, spawn, lift: [cx - 5.4, cz], update: dt => people.update(dt) };
 }
