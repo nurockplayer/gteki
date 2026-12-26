@@ -40,10 +40,18 @@ assert(file && (!flag || flag==='--frn') && args.length===1+Number(check)+(frn?2
 const xml = select(readFileSync(file))
 const origin = {lat:35.711,lon:139.7735,hM:0}
 const project = stationEnuProjector(origin)
-// Optional provenance check in double precision, isolated from the walk mesh.
+// Recorded independently of the walk. Optional --frn remeasures both gaps.
+const entranceEvidence={
+  feature:'frn_4dae63bc-9964-4a57-b697-91db4f894117',
+  member:'udx/frn/53394651_frn_6697_op.gml',
+  original:'a737850099a7fa26e3954fa037986f9ab6950557c68d10e3a8411359a2326b59',
+  selected:'141e1e9581b298a2903cbd8921ae6d9ea0925598ddb64c6f50dcf6dbd160d897',
+  nearestFloorVertexGapM:{6:0.000181458,7:0.168137187},
+  scope:'Station identification only. Distinct vertices. Excluded from walk mesh.'
+}
 function checkEntrance(input:Buffer){
-  const feature='frn_4dae63bc-9964-4a57-b697-91db4f894117'
-  if(hash(input)==='a737850099a7fa26e3954fa037986f9ab6950557c68d10e3a8411359a2326b59'){
+  const {feature,original,selected,nearestFloorVertexGapM}=entranceEvidence
+  if(hash(input)===original){
     const s=input.toString('utf8'), start=s.indexOf('gml:id="'+feature+'"')
     assert(start>0)
     input=Buffer.from(s.slice(0,s.indexOf('</gml:boundedBy>')+'</gml:boundedBy>'.length)
@@ -51,7 +59,7 @@ function checkEntrance(input:Buffer){
         s.indexOf('</core:cityObjectMember>',start)+'</core:cityObjectMember>'.length)
       +'\n</core:CityModel>')
   }
-  assert.equal(hash(input),'141e1e9581b298a2903cbd8921ae6d9ea0925598ddb64c6f50dcf6dbd160d897')
+  assert.equal(hash(input),selected)
   function vertices(text:string){
     return [...text.matchAll(/<gml:posList>([^<]+)</g)].flatMap(([,list])=>{
       const v=list.trim().split(/\s+/).map(Number)
@@ -59,7 +67,7 @@ function checkEntrance(input:Buffer){
     })
   }
   const sign=vertices(input.toString('utf8'))
-  for(const room of [6,7]){
+  for(const room of [6,7] as const){
     const block=xml.split('<bldg:interiorRoom>')[rooms.indexOf(room)+1]
     const floor=vertices(block.match(/<bldg:FloorSurface\b.*?<\/bldg:FloorSurface>/gs)!.join(''))
     let gap=Infinity, nearest
@@ -68,6 +76,7 @@ function checkEntrance(input:Buffer){
       if(d<gap){gap=d;nearest={floor:p,frn:q}}
     }
     assert(gap>0 && Number.isFinite(gap))
+    assert.equal(Number(gap.toFixed(9)),nearestFloorVertexGapM[room],`FRN gap for room ${room}`)
     console.log(feature,room,gap,nearest)
   }
 }
@@ -351,7 +360,8 @@ const receipt={
     interiorRings:0,ground:ground.stats},
   scope:'Model only. No external crossing, gate, access or eastern ascent verified.',
   body:{radius,height:body,grade:.25},
-  entrance:{room:7,entryFloors,doorFaces:[3464,3466,3611,3621],width:distance(left,right),
+  frn:entranceEvidence,
+  entrance:{room:7,side:'inside the upper door',entryFloors,doorFaces:[3464,3466,3611,3621],width:distance(left,right),
     distanceToDoor:pointGap(entry,left,right)},
   route,legs,planM:legs.reduce((v,l)=>v+l.m,0),outbound,inbound,
   stair:{joins,owner:stair[0].owner,rawFlights:flights.map(f=>f.treads.length),rawRejected:raw.rejected,
@@ -365,7 +375,9 @@ const receipt={
     separateProbe:{probe,setback:pointGap(probe,edge[0],edge[1]),seamBothWays:true,moveToRiserBlocked:true}},
   evidence:Object.fromEntries(evidence.map(i=>[i,[faces[i].room,faces[i].kind,faces[i].id]]))
 }
-const compact=(value:unknown)=>JSON.stringify(value,(_,v)=>typeof v==='number'?+v.toFixed(6):v)
+const compact=(value:unknown)=>value===entranceEvidence
+  ? JSON.stringify(entranceEvidence)
+  : JSON.stringify(value,(_,v)=>typeof v==='number'?+v.toFixed(6):v)
 const json='{\n'+Object.entries(receipt).map(([k,v])=>'  "'+k+'": '+compact(v)).join(',\n')+'\n}\n'
 
 // North-up plan. Limit the drawing to the approach, keeping the full mesh for replay.

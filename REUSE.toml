@@ -622,5 +622,5 @@ SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
 [[annotations]]
 path = ["stations/ueno/destinations.json"]
 precedence = "override"
-SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス); compiled by GTEki contributors"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス, 東京都産業労働局); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
