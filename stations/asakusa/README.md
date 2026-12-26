@@ -45,6 +45,29 @@ tools/gis/node_modules/.bin/tsx stations/asakusa/survey.mts --check \
   "$DIR/bldg.gml" "$DIR/ubld.gml"
 ```
 
+## 3D プレビューをオフラインで見る
+
+上の手順に続けて、同じ端末で実行する。既存のファイルは上書きできないため、
+再度作成する場合は出力名を変える。
+
+```sh
+tools/gis/node_modules/.bin/tsx stations/asakusa/survey.mts \
+  --preview "$DIR/asakusa.html" "$DIR/bldg.gml" "$DIR/ubld.gml"
+printf '%s\n' "$DIR/asakusa.html"
+```
+
+表示されたパスの HTML をブラウザで開く。持ち出す場合はこの 1 ファイルだけを
+保存する。閲覧にサーバーや通信は不要。WebGL 2 が使えない場合は計測図が開く。
+
+- 初期位置は B（1F 階段上）。「歩く」で B1 へ下り、「停止」で一時停止する。
+  E（南端手前）では「戻る」で折り返す。途中でも ⇄ で向きを変えられる。
+- A〜E またはスライダーで移動し、ドラッグで見回す。照準で正面に戻り、
+  重なった面のボタンで俯瞰表示に切り替える。
+- 「目的地」で「7番出口」「改札」「松屋」などを検索すると、松屋浅草 B1 の
+  店舗を含む名称や出典を読める。位置と接続は未確認で、検索しても視点は移動しない。
+- 照明、手すり、仕上げ、範囲端の波模様は演出。実際の通行可否は現地で確認する。
+  左上の「浅草」から操作方法と出典を開ける。
+
 ## [計測記録](receipt.json) の読み方
 
 - rooms と floors は 1F、階段、B1 の順。FloorSurface の ID 数を数える。
