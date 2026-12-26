@@ -45,7 +45,16 @@ export function matchesTenant(t: Tenant, s: string) {
 
 type ShopHit = { id: string; index: number; tenant: Tenant };
 
-export function searchStores(s: string) {
+type BuildingHit = { id: string };
+
+export function searchStores(s: string): (ShopHit | BuildingHit)[] {
+  const buildingQuery = s.replaceAll("髙", "高");
+  const buildings: BuildingHit[] = [], containing: BuildingHit[] = [];
+  for (const id of storeIds) {
+    const name = THEMES[id]!.ja.toLowerCase().replaceAll("髙", "高");
+    if (name === buildingQuery) buildings.push({ id });
+    else if (name.includes(buildingQuery)) containing.push({ id });
+  }
   const exact: ShopHit[] = [], english: ShopHit[] = [], partial: ShopHit[] = [];
   for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
     for (const tenant of floor.tenants) {
@@ -54,7 +63,7 @@ export function searchStores(s: string) {
       tier.push({ id, index, tenant });
     }
   });
-  return [...exact, ...english, ...partial].slice(0, 40);
+  return [...buildings, ...exact, ...english, ...containing, ...partial].slice(0, 40);
 }
 
 /** The guide's label, kept short; a generic label falls back to the floor's leading trade. */

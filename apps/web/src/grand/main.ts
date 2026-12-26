@@ -207,13 +207,16 @@ async function showPanel(t: Tab = tab) {
     el("h3", "", "出口與改札", list); for (const p of spots.slice(0, 6)) row(list, p.zh, "", jump(p.id)); el("h3", "", "月台", list); for (const t of [...TRACKS].sort((a, b) => a.no - b.no)) row(list, LINES[t.line].ja, `${t.ja}${t.dest ? "・可搭乘" : ""}`, jump(`track-${t.no}`), badge(t));
   } else if (tab === "stores") {
     const m = await import("./store.ts"), find = el("input", "find", "", list); find.placeholder = "找店名，例如 紀伊國屋"; find.setAttribute("aria-label", "搜尋店名"); const out = el("div", "", "", list);
-    const all = () => { out.innerHTML = ""; for (const id of m.storeIds) { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${new Set(f.flatMap(r => r.tenants.map(t => t.ja))).size} 個店名${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true, d.face)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); } };
+    const building = (id: string) => { const f = m.floorsOf(id), d = spots.find(s => s.id === `door-${id}`)!; row(out, storeName(id), `${f[0]!.level}–${f[f.length - 1]!.level}・${new Set(f.flatMap(r => r.tenants.map(t => t.ja))).size} 個店名${entranceNote(id)}`, [...(here ? [["帶路", () => guide(d.at, true, d.face)] as [string, () => void]] : []), ["進店", () => void goStore(id, f.some(r => r.level === "1F") ? "1F" : 0, "door"), true]]); };
+    const all = () => { out.innerHTML = ""; m.storeIds.forEach(building); };
     find.oninput = () => {
       const s = find.value.trim().toLowerCase();
       if (!s) return all();
       out.innerHTML = "";
       const hits = m.searchStores(s);
-      for (const { id, index: i, tenant: t } of hits) {
+      for (const hit of hits) {
+        if (!("tenant" in hit)) { building(hit.id); continue; }
+        const { id, index: i, tenant: t } = hit;
         row(out, t.ja, `${storeName(id)} ${m.floorsOf(id)[i]!.level}${entranceNote(id)}`, [["前往", () => void goStore(id, i, "lift").then(() => { const b = inside?.plan.booths.find(b => b.names.includes(t)); if (b) guide({ x: b.stand.x, y: 0, z: b.stand.z }, true, b.stand.face); })]]);
       }
       if (!hits.length) el("p", "note", "找不到這個店名。", out);

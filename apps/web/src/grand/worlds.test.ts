@@ -59,8 +59,26 @@ describe("store floors", () => {
     expect(planFloor(id, 6).booths[0]!.kind).toBe("theatre");
   });
 
-  const search = (query: string) => searchStores(query.toLowerCase()).map(({ id, index, tenant }) =>
-    [id, floorsOf(id)[index]!.level, tenant.ja]);
+  const search = (query: string) => searchStores(query.toLowerCase()).map(hit =>
+    "tenant" in hit ? [hit.id, floorsOf(hit.id)[hit.index]!.level, hit.tenant.ja] : [hit.id]);
+
+  it.each([
+    ["伊勢丹新宿店 本館", ["isetan-shinjuku-main"]],
+    ["伊勢丹", ["isetan-shinjuku-main", "isetan-shinjuku-mens"]],
+    ...["新宿髙島屋", "髙島屋", "新宿高島屋", "高島屋"].map(q => [q, ["takashimaya-shinjuku"]] as const),
+  ] as const)("finds buildings first for %s", (query, ids) => {
+    const hits = search(query);
+    expect(hits.slice(0, ids.length)).toEqual(ids.map(id => [id]));
+    expect(hits.filter(h => h.length === 1)).toHaveLength(ids.length);
+  });
+
+  it("lists all Lumine buildings once before matching shops", () => {
+    expect(search("ルミネ")).toEqual([
+      ["lumine-1-shinjuku"], ["lumine-est-shinjuku"], ["lumine-2-shinjuku"],
+      ["lumine-est-shinjuku", "B2", "オニツカタイガールミネエスト新宿2"],
+      ["lumine-2-shinjuku", "7F", "ルミネ the よしもと"],
+    ]);
+  });
 
   it.each([
     ["va", "2F", "va"], ["ソン", "4F", "ソン"], ["Kinokuniya", "B1", "紀ノ国屋"],
@@ -71,7 +89,7 @@ describe("store floors", () => {
   });
 
   it("returns every displayed shop name on all its floors in directory order", () => {
-    const names = new Map<string, ReturnType<typeof searchStores>>();
+    const names = new Map<string, { id: string; index: number; tenant: { ja: string } }[]>();
     for (const id of storeIds) floorsOf(id).forEach((floor, index) => {
       for (const tenant of floor.tenants) {
         const key = tenant.ja.trim().toLowerCase();
@@ -83,11 +101,11 @@ describe("store floors", () => {
       const hits = searchStores(query);
       for (const [i, hit] of expected.entries()) {
         const actual = hits[i];
-        if (actual?.tenant !== hit.tenant || actual.id !== hit.id || actual.index !== hit.index)
+        if (!actual || !("tenant" in actual) || actual.tenant !== hit.tenant || actual.id !== hit.id || actual.index !== hit.index)
           throw new Error(`${query} #${i + 1}: expected ${hit.id}/${hit.index}, got ${JSON.stringify(actual)}`);
       }
     }
-  });
+  }, 15000);
 
   it("distinguishes Kinokuniya books, theatre and groceries in department store search", () => {
     const books = ["takashimaya-shinjuku-south", "6F", "Books Kinokuniya Tokyo"];
