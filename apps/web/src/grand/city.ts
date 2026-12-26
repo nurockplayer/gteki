@@ -167,7 +167,7 @@ const STORE_LOOK: Record<string, Look> = {
 };
 const code = (id: string) => id.slice(5, 13);
 
-export interface City { group: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D; fromRoof(id: string): THREE.Group }
+export interface City { group: THREE.Group; passageDoors: THREE.Group; update(dt: number): void; blocks: Block[]; screen: THREE.Object3D; fromRoof(id: string): THREE.Group }
 export function cityBlocks(): Block[] {
   return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
 }
@@ -304,9 +304,11 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       }
     });
   }
-  // Doors.
-  for (const d of doors) {
-    const t = THEMES[d.id]; if (!t) continue;
+  // The street disappears underground. Keep both passage shopfronts with the B1 hall.
+  const passageDoors = new Kit("passage-doors", undefined, 70);
+  for (const d of doors) entrance(d, d.y < 0 ? passageDoors : kit);
+  function entrance(d: Door, kit: Kit) {
+    const t = THEMES[d.id]; if (!t) return;
     kit.in(d.x - d.in[0] * 0.12, d.y, d.z - d.in[1] * 0.12, Math.atan2(-d.in[0], -d.in[1]), () => {
       const b1 = d.y < 0, W = b1 ? 5.4 : 7.2, H = b1 ? 2.9 : 3.5;
       kit.box(M.marble, t.stone, 0, H / 2 + 0.3, 0.05, W + 1.4, H + 0.6, 0.3); kit.box(M.paint, 0x8a7a66, 0, H / 2, 0.21, W - 0.3, H - 0.15, 0.02); kit.sign(0, H / 2, 0.235, W - 0.35, H - 0.2, 0, `lobby-${d.id}-${d.level}`, lobby(t, d.level), { density: 84, lit: 0.9 });
@@ -411,7 +413,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
     view.position.y = -top - 0.04;
     return view;
   }
-  return { group: root, update, blocks, screen, fromRoof };
+  return { group: root, passageDoors: passageDoors.build(), update, blocks, screen, fromRoof };
 }
 
 /** A view down the arcade behind the glazed entrance. The hall carries the
