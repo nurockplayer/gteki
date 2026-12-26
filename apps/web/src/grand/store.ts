@@ -180,6 +180,49 @@ const listing = (names: Tenant[], head: string, bg: string, ink: string): Draw =
 /** Which of twelve posters hangs here, so neighbours rarely match. */
 const art = (x: number, z: number) => hash(`${Math.round(x * 2)}/${Math.round(z)}`) % 12;
 
+// Keio's guide names B1 食品街 (https://www.keionet.com/info/shinjuku/floor/).
+// The marker and the produce are original scenery, independent of any shop's branding.
+function foodHallEnd(k: Kit, d: number) {
+  const brass = 0xb49a6b;
+  k.box(M.wood, 0x84634b, d / 2, 0.43, 0.006, d, 0.86, 0.018);
+  k.box(M.steel, 0x5a5147, d / 2, 0.05, 0.017, d, 0.1, 0.012);
+  k.box(M.steel, brass, d / 2, 0.865, 0.016, d, 0.012, 0.014);
+  // The narrow end by the door is all a visitor holding a phone can see.
+  k.box(M.steel, brass, 0.32, 2, 0.013, 0.56, 0.8, 0.035);
+  k.sign(0.32, 2, 0.032, 0.542, 0.782, 0, "keio-food-hall", (g, w, h) => {
+    g.fillStyle = "#183c37"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#c2a572"; g.fillRect(86, h * 0.46, w - 172, 10);
+    const centered = { align: "center", weight: 700, max: w - 138 } as const;
+    text(g, "B1", w / 2, h * 0.245, 462, "#f3dbab", centered);
+    text(g, "食品街", w / 2, h * 0.642, 275, "#fff8e9", centered);
+    text(g, "FOOD HALL", w / 2, h * 0.862, 152, "#fff8e9", centered);
+  }, { density: 420 });
+  k.box(M.steel, brass, 1.29, 2, 0.013, 1.33, 0.8, 0.035);
+  k.sign(1.29, 2, 0.032, 1.31, 0.78, 0, "keio-market", (g, w, h) => {
+    const oval = (x: number, y: number, a: number, b: number, angle: number, fill: string) => {
+      g.beginPath(); g.ellipse(x, y, a, b, angle, 0, Math.PI * 2); g.fillStyle = fill; g.fill();
+    };
+    g.fillStyle = "#ebdfc1"; g.fillRect(0, 0, w, h);
+    g.fillStyle = "#aab8a2"; g.fillRect(0, 390, w, h - 390);
+    oval(501, 451, 408, 54, 0, "#728774");
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
+      oval(510 + s * (143 + 44 * i), 159 + i * i * 15, 127, 37, s * (-1.12 + i * 0.36), i % 2 ? "#45654d" : "#71905e");
+    }
+    for (const [x, y, radius] of [[341, 294, 111], [535, 232, 115], [705, 306, 106], [477, 381, 126]] as const) {
+      oval(x, y, radius, radius * 0.88, 0, "#b85632");
+      oval(x - 12, y - 13, radius * 0.86, radius * 0.75, 0, "#db803e");
+      oval(x - 55, y - 42, 21, 10, -0.78, "#edbb71");
+      oval(x + 11, y - radius * 0.75, 23, 9, 0.14, "#4c6846");
+      oval(x + 44, y - radius * 0.94, 48, 16, -0.47, "#315a47");
+    }
+    g.fillStyle = "#784b35"; g.beginPath(); g.moveTo(185, 364); g.lineTo(815, 364);
+    g.quadraticCurveTo(745, 539, 500, 536); g.quadraticCurveTo(255, 539, 185, 364); g.fill();
+    g.fillStyle = "#d1a668"; g.fillRect(177, 362, 646, 17);
+    for (let r = 0; r < 5; r++) for (let x = 234 + r * 27; x < 752 - r * 27; x += 42)
+      g.fillRect(x + r % 2 * 9, 392 + r * 22, 35, 12);
+  }, { density: 224, lit: 0.72 });
+}
+
 /** How far a shop's side walls come forward from its back. */
 const finOf = (b: Booth) => b.kind === "dining" || b.kind === "salon" || b.kind === "service" ? b.d : b.kind === "cosmetics" || b.kind === "food" || b.kind === "sweets" ? 0 : b.d * 0.62;
 /** One tenant's space; the origin is the middle of its front line, the shop runs toward -z. */
@@ -419,6 +462,14 @@ export function buildFloor(id: string, index: number, low: boolean): Interior {
   for (const z of p.rows) for (let x = p.box[0] + 1.6; x < p.box[1]; x += 3.2) { if (!inside(p.ring, x + 1.2, z + 0.3) || !inside(p.ring, x - 1.2, z - 0.3) || (x > cx - 3.6 && x < cx + 0.6 && Math.abs(z - cz) < RUN)) continue; k.box(L, 0xfff4e2, x, C - 0.015, z, 1.7, 0.03, 0.34); k.box(M.steel, 0xd9d6cc, x, C - 0.005, z, 1.82, 0.02, 0.46); }
   if (!p.rows.length) for (let x = p.box[0] + 1.6; x < p.box[1]; x += 3.4) for (let z = p.box[2] + 1.8; z < p.box[3]; z += 3.6) if ([[-1, -0.3], [1, 0.3], [1, -0.3], [-1, 0.3]].every(([a, b]) => inside(p.ring, x + a!, z + b!)) && !(x > cx - 7 && x < cx + 3.4 && Math.abs(z - cz) < RUN + 0.4) && !p.booths.some(b => Math.hypot(b.x - Math.sin(b.a) * b.d * 0.5 - x, b.z - Math.cos(b.a) * b.d * 0.5 - z) < 2.6)) { k.box(L, 0xfff4e2, x, C - 0.015, z, 1.7, 0.03, 0.34); k.box(M.steel, 0xd9d6cc, x, C - 0.005, z, 1.82, 0.02, 0.46); }
   p.booths.forEach((b, i) => k.in(b.x, 0, b.z, b.a, () => fit(k, p.nav, b, i, theme, crowd, label(p.row))));
+  // Right-hand end of the perimeter stall immediately beside this entrance, in the stall's own frame.
+  const hallEnd = id === "keio-shinjuku" && p.row.level === "B1" && p.booths.find(b => {
+    if (!b.wall) return false;
+    const [x, z] = new Frame(b.x, b.z, b.a).from(p.exit!.x, p.exit!.z);
+    return x > b.w / 2 && x < b.w / 2 + 4 && z < 0 && z > -b.d;
+  });
+  if (hallEnd) k.in(hallEnd.x, 0, hallEnd.z, hallEnd.a, () =>
+    k.in(hallEnd.w / 2, 0, 0, Math.PI / 2, () => foodHallEnd(k, hallEnd.d)));
   // A back with no neighbour faces an aisle: panel it.
   p.booths.forEach((b, i) => { const spine = (q: Booth) => q.z - Math.cos(q.a) * q.d; if (b.wall || p.booths.some(q => q.a !== b.a && Math.abs(spine(q) - spine(b)) < 0.4 && Math.min(q.x + q.w / 2, b.x + b.w / 2) - Math.max(q.x - q.w / 2, b.x - b.w / 2) > b.w * 0.5)) return;
     k.in(b.x, 0, spine(b), b.a + Math.PI, () => { k.box(M.wood, theme.wood, 0, C / 2, 0.02, b.w, C, 0.08); k.box(M.marble, theme.stone, 0, 0.12, 0.08, b.w, 0.24, 0.06); k.box(warm, 0xffe9c8, 0, C - 0.2, 0.12, b.w - 0.4, 0.04, 0.06); const n = Math.max(1, Math.floor(b.w / 2.4)); for (let q = 0; q < n; q++) { const x = -b.w / 2 + (b.w * (q + 0.5)) / n; k.box(M.steel, theme.metal, x, 1.72, 0.08, 1.52, 2.12, 0.06); k.sign(x, 1.72, 0.115, 1.4, 2, 0, `back-${art(b.x + q * 3, b.z)}`, poster(art(b.x + q * 3, b.z))); } }); });
