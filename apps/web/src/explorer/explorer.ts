@@ -2833,7 +2833,7 @@ export class Explorer {
   }
 
   /** Start free walking at a station ENU point (nearest walkable ground below/above it). */
-  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0, source?: "railArrival"): boolean {
+  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0, framing: "identity" | "platform" = "identity"): boolean {
     const p = R(enu.x, enu.y, enu.z);
     const ground = this.groundAt(p.x, p.y + 1.5, p.z, 4);
     if (ground === null) return false;
@@ -2854,7 +2854,7 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
-    if (source === "railArrival" && this.camera.aspect < 1 && this.catAvatar) {
+    if (framing === "platform") {
       // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
       this.identityPlaced = true;
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
@@ -2867,7 +2867,10 @@ export class Explorer {
     const n = bundle.nodes.find((x) => x.id === nodeId);
     if (!n) return false;
     const z = nodeDisplayZ(n, bundle.floors.find((f) => f.id === n.floorId)).z;
-    return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg, source);
+    if (source === "railArrival" && this.camera.aspect < 1 && this.catAvatar) {
+      return this.walkFrom({ ...n.position, z }, headingDeg, "platform");
+    }
+    return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
   /** Warm the programs first exposed by the Exit 1 descent after the opening view has rendered. */
@@ -3839,8 +3842,8 @@ export class Explorer {
       this.declutterControl = control;
     }
     // Only the open phone planner with a visible directory has the paired entry row.
-    const root = this.host.parentElement;
-    const store = this.mode === "overview" && vw <= 720 && root?.dataset?.panel === "open"
+    const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
+    const store = root?.dataset?.panel === "open"
       ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
     const entries = store?.width
       ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
