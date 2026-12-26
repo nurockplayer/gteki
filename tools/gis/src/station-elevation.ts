@@ -118,7 +118,7 @@ export function registerElevations(station:Station, links:Link[], csv?:Buffer,
     if (from.operatorId!==to.operatorId || from.ordinal===null || to.ordinal===null || from.ordinal===to.ordinal) {
       return skip('unresolved','unknown-order');
     }
-    if (rise.low<=0 && rise.high>=0) return skip('unresolved','uncertain-sign');
+    if (common([rise,range(0)])) return skip('unresolved','uncertain-sign');
     if ((to.ordinal-from.ordinal)*mid(rise)<0) return skip('conflict','floor-order');
     const basis=!aligned?'relative':states.includes('model')?'model':states.includes('registered')?'registered':'survey';
     return {...link,basis,reason:null,candidateRiseM:mid(rise),errorM:basis==='model'?null:radius(rise)};

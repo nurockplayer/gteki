@@ -75,6 +75,16 @@ describe('station elevation registration',()=>{
     expect(registerElevations(station,[other],rows(absolute('a',21),absolute('b',25))).connections[0].candidateRiseM).toBeNull();
   });
 
+  it('does not infer a direction when decimal error bounds touch zero in either direction',()=>{
+    const both=[edges[0],{...edges[0],id:'down',from:b,to:a}];
+    const rises=(h:number)=>registerElevations(station,both,
+      rows(reading('a',10,'EPSG:6697',1.2),reading('b',h,'EPSG:6697',1.2))).connections;
+    for (const link of rises(12.4)) {
+      expect(link).toMatchObject({basis:'unresolved',reason:'uncertain-sign',candidateRiseM:null});
+    }
+    expect(rises(12.401).map(e=>e.basis)).toEqual(['survey','survey']);
+  });
+
   it('never uses illustrative geometry as a control or a registered rise',()=>{
     const known={...station,origin:{...origin,hM:0,crs:'EPSG:6697'}};
     const link={...edges[0],from:{...a,z:3.4},to:{...b,z:9.2},riseM:5.8,verification:'geometry_only'};
