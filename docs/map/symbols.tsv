@@ -1179,6 +1179,7 @@ buildSubmission	function	apps/web/src/merchant/submission.ts
 emptyDraft	function	apps/web/src/merchant/submission.ts
 validateDraft	function	apps/web/src/merchant/submission.ts
 nextRequested	const	apps/web/src/next.ts
+walkParams	function	apps/web/src/next.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts

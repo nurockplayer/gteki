@@ -16,7 +16,8 @@ import { decodeRecipe } from "../explorer/cutRecipe.ts";
 import { stairwellWells, wellsSha256 } from "../explorer/stairwellCut.ts";
 import { publicBundle } from "../publicBundle.ts";
 import { resolveStationLook } from "../explorer/station-look.ts";
-import { nextRequested } from "../next.ts";
+import { catGait } from "../explorer/avatarSelection.ts";
+import { nextRequested, walkParams } from "../next.ts";
 import { strings } from "../i18n.ts";
 
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
@@ -31,9 +32,15 @@ function opens(search: string) {
   const card: Record<string, string> = {};
   const documentElement = { dataset: {}, lang: "", style: { setProperty(key: string, value: string) { card[key] = value; } } };
   new Function("location", "document", boot)({ search }, { documentElement });
-  const params = new URLSearchParams(search);
-  return { next: nextRequested(params), look: resolveStationLook(params), card };
+  const params = walkParams(search);
+  return { next: nextRequested(params), gait: catGait(params), look: resolveStationLook(params), card };
 }
+
+it.each(["a", "b"])("keeps gait %s when the current walk URL is shared without next=1", gait => {
+  const query = `?station=shinjuku&catGait=${gait}`;
+  expect(opens(query).gait).toEqual(opens(query + "&next=1").gait);
+  expect(opens(query + "&next=0").gait).toEqual({ run: "a" });
+});
 
 it.each(["tokyo", "shibuya"])("%s matches a shared next=1 walk and boot card", station => {
   const query = `?station=${station}`;

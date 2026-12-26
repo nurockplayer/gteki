@@ -537,7 +537,7 @@ test("Shinjuku opens the real Explorer with the B1 gate 1 → Oedo guide @phone"
   expect(state.endpoints).toMatchObject({ from: "poi:gate:1", to: "poi:platform:oedo" });
   expectGateOne(state.endpoints.first);
   await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("aria-current", "page");
-  await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("href", /station=ikebukuro&next=1&jump=central&lang=/);
+  await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=/);
   await expect(page.locator("a.layer-preview")).toHaveAttribute("href", /station=shinjuku&next=0&lang=/);
   await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "1");
   expect(new URL(page.url()).searchParams.has("play")).toBe(false);
@@ -616,9 +616,9 @@ test("real Explorer: Ikebukuro Central landing, station switch and preview contr
   const preview = page.locator("a.layer-preview");
   await expect(preview).toHaveAttribute("data-on", "0");
   await expect(preview).toContainText("Preview");
-  await expect(preview).toHaveAttribute("href", /station=ikebukuro&next=1&jump=central&lang=en/);
+  await expect(preview).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=en/);
   await preview.click({ noWaitAfter: true });
-  await page.waitForURL(url => url.searchParams.get("next") === "1", { waitUntil: "commit", timeout: 120_000 });
+  await page.waitForURL(url => url.searchParams.get("station") === "ikebukuro" && !url.searchParams.has("next"), { waitUntil: "commit", timeout: 120_000 });
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
   await expect(preview).toHaveAttribute("data-on", "1");
   await expect(preview).toHaveAttribute("aria-label", /back to verified map/);
