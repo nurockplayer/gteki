@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
+import { Object3D } from "three";
 import { expect, it } from "vitest";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { cityBlocks } from "./city.ts";
 import { crowd } from "./crowd.ts";
 import { BODY, inside, Nav } from "./nav.ts";
+import { People } from "./people.ts";
 import { buildNav, places, S, storeDoors, Y } from "./plan.ts";
 
 const doors = storeDoors(rollout.stores), blocks = cityBlocks(), nav = new Nav();
@@ -20,6 +22,19 @@ for (const low of [false, true]) {
     }));
     const offsets = new Set(walkers.map(p => p.side!));
     const route = walkers[0]!.path!;
+    if (id === "passage" && !low) it("keeps a normal stride across both ends of the B1 passage", () => {
+      const dt = 1 / 25, step = walkers[0]!.speed * dt;
+      const at = new Float32Array(16), body = { t: new Object3D() };
+      const strides = [route.total / 2, route.total].map(end => {
+        const walker = { ...walkers[0]!, s: end - step / 2 };
+        People.prototype["place"].call(body, [walker], at, 0, true);
+        const x = at[12]!, z = at[14]!;
+        People.prototype["place"].call(body, [walker], at, dt);
+        return Math.hypot(at[12]! - x, at[14]! - z);
+      });
+      expect(Math.max(...strides)).toBeLessThanOrEqual(step + 0.00005);
+    });
+
     for (const portrait of [false, true]) it(`${id} low=${low} portrait=${portrait} clears the start for a full lap`, () => {
       const camera = places(doors, portrait).find(p => p.id === id)!.at;
       expect(walkers).toHaveLength(west ? (low ? 4 : 9) : (low ? 21 : 60));
