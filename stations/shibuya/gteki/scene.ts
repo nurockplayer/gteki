@@ -19,8 +19,19 @@ const STORES = [
 
 /** Big street screens: moving colour only, no picture, text or brand. */
 const SCREEN = /* glsl */`varying vec2 vUv; uniform float uTime; uniform float uSeed;
-void main(){ vec2 p=vUv*vec2(1.6,1.); float t=uTime*.22+uSeed; float a=sin(p.x*3.+t*2.+sin(p.y*4.-t))*.5+.5, b=sin(p.y*5.-t*1.7+cos(p.x*3.+t))*.5+.5, k=sin(length(p-vec2(.8+.3*sin(t),.5))*9.-t*4.)*.5+.5;
-  vec3 c=mix(mix(vec3(.05,.12,.42),vec3(.95,.22,.45),a),mix(vec3(.10,.72,.78),vec3(1.,.78,.25),b),k); c*=.82+.18*step(.5,fract(vUv.y*90.)); vec2 e=smoothstep(vec2(0.),vec2(.012,.02),vUv)*smoothstep(vec2(0.),vec2(.012,.02),1.-vUv);
+void main(){
+  float t=uTime*.22+uSeed;
+  float warm=uSeed/9.;
+  float x=mix(vUv.x,1.-vUv.x,step(6.,uSeed))+.09*sin(t);
+  float y=vUv.y+.05*cos(t+uSeed);
+  vec3 sky=mix(vec3(.22,.74,.72),vec3(1.,.54,.32),warm);
+  vec3 paper=mix(vec3(.98,.84,.49),vec3(1.,.81,.64),warm);
+  vec3 mid=mix(vec3(.04,.36,.52),vec3(.58,.15,.26),warm);
+  float bend=x-.24-.45*warm;
+  vec3 c=mix(sky,paper,smoothstep(.69,.71,y+.65*bend*bend));
+  c=mix(c,mid,smoothstep(.09,.11,x*.54-y+.35+.08*sin(t+2.)));
+  c=mix(c,vec3(.035,.075,.19),smoothstep(.42,.44,.9*(x-.85)*(x-.85)+.58-y));
+  vec2 e=smoothstep(vec2(0.),vec2(.012,.02),vUv)*smoothstep(vec2(0.),vec2(.012,.02),1.-vUv);
   gl_FragColor=vec4(c*e.x*e.y,1.);
   #include <colorspace_fragment>
 }`;
