@@ -92,3 +92,43 @@ describe('cross-floor acceptance',()=>{
     expect(()=>auditVertical(sample(),other)).toThrow(/frame/i);
   });
 });
+
+describe('reference, service-day and winding flight comparisons',()=>{
+  it('leaves an otherwise identical row incomplete without access evidence in the reference',()=>{
+    const before=sample();
+    before.edges[1].accessEvidence=null;
+    const report=auditVertical(sample(),before);
+    expect(report.rows.find(r=>r.id==='L')).toMatchObject({verdict:'incomplete',failures:[],unknown:['access']});
+  });
+
+  it('interprets the same overnight close on the same service days but detects a one-minute loss',()=>{
+    const service=(close:string)=>{
+      const b=sample();
+      b.edges[1].hours={kind:'window',open:'22:00',close,days:['fri','sat'],evidence};
+      return b;
+    };
+    const lift=(close:string)=>auditVertical(service(close),service('26:00')).rows.find(r=>r.id==='L');
+    expect(lift('02:00')?.verdict).toBe('pass');
+    expect(lift('01:59')?.failures).toEqual(['hours']);
+  });
+
+  it('uses the intermediate points of a returning stair when its landings coincide in plan',()=>{
+    const b=sample();
+    const a=b.nodes[0].position, end=b.nodes[1].position;
+    end.x=a.x;
+    b.edges[0].geometry=[a,{x:1,y:3,z:1},end];
+    expect(auditVertical(b,b).rows.find(r=>r.id==='S')?.verdict).toBe('pass');
+    b.edges[0].geometry=[a,end];
+    expect(auditVertical(b,b).rows.find(r=>r.id==='S')?.failures).toEqual(['span']);
+  });
+
+  it('does not count a sub-tolerance endpoint offset as travel after snapping to the landings',()=>{
+    const before=sample();
+    const a=before.nodes[0].position, end=before.nodes[1].position;
+    end.x=a.x;
+    before.edges[0].geometry=[a,{x:a.x+3,y:a.y,z:1},end];
+    const now=structuredClone(before);
+    now.edges[0].geometry=[a,{...end,x:end.x+0.1}];
+    expect(auditVertical(now,before).rows.find(r=>r.id==='S')?.failures).toEqual(['span']);
+  });
+});

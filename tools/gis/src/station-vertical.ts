@@ -6,7 +6,7 @@
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
-import { parseStationFiles, type Edge, type Node, type StationBundle } from '../../../packages/schema/src/index.ts';
+import { parseHm, parseStationFiles, type Edge, type Node, type StationBundle } from '../../../packages/schema/src/index.ts';
 import { assertPathWithinStore, ensurePrivateStore, writeJson } from './common.js';
 import { digest } from './floor-ocr.js';
 import { MARKERS, readFileJson } from './floor-ocr-score.js';
@@ -63,14 +63,29 @@ function inventory(b: StationBundle, ground?: Ground) {
 
 type Connection = ReturnType<typeof inventory>['sameFloor'][number];
 
+function unknownAccess(c: Connection) {
+  return !c.accessEvidence || (c.verification!=='verified' && c.verification!=='synthetic')
+    || [c.paid,c.crossesFareBoundary,c.steps,c.wheelchair].includes(null);
+}
+
+// Compare validated windows on the service day, keeping the original notation in the report.
+function serviceWindow(hours: Connection['hours']) {
+  if (!hours || typeof hours==='string') return hours;
+  const open=parseHm(hours.open)!;
+  let close=parseHm(hours.close)!;
+  while (close<open) close+=1440;
+  return {open,close,days:hours.days};
+}
+
 function compare(current: Connection, reference: Connection, failures: string[], unknown: string[]) {
   const {from:a,to:b} = current, {from:c,to:d} = reference;
   const swapped = (a.id===d.id && b.id===c.id) || (a.floorId===d.floorId && b.floorId===c.floorId);
   const ends = swapped ? [d,c] : [c,d];
   if (current.direction!==reference.direction || (swapped && current.direction==='forward')) failures.push('direction');
-  for (const key of ['mode','paid','crossesFareBoundary','wheelchair','steps','closed','hours','verification'] as const) {
+  for (const key of ['mode','paid','crossesFareBoundary','wheelchair','steps','closed','verification'] as const) {
     if (!isDeepStrictEqual(current[key],reference[key])) failures.push(key);
   }
+  if (!isDeepStrictEqual(serviceWindow(current.hours),serviceWindow(reference.hours))) failures.push('hours');
   const offsets = [a,b].map((p,i)=>{
     const q=ends[i];
     if (p.floorId!==q.floorId || p.operatorId!==q.operatorId) failures.push('floor');
@@ -99,18 +114,21 @@ export function auditVertical(bundle: StationBundle, baseline?: StationBundle, g
     else if (!reference) failures.push('extra');
     const delta=current && reference ? compare(current,reference,failures,unknown) : null;
     if (current) {
-      const {from,to,riseM,mode,directions,accessEvidence,verification}=current;
+      const {from,to,riseM,mode,directions}=current;
       if (riseM===null) unknown.push('height');
       else if (!riseM || (from.operatorId===to.operatorId && from.ordinal!==null && to.ordinal!==null
         && (to.ordinal-from.ordinal)*riseM<0)) failures.push('rise');
-      if (mode!=='elevator' && !current.spanM) failures.push('span');
+      if (mode!=='elevator' && !current.spanM) {
+        // Navigation snaps both endpoints to the landings. Only interior points can add a turn.
+        const line=bundle.edges.find(e=>e.id===id)!.geometry;
+        if (!line?.slice(1,-1).some(p=>xy(p,from)>0)) failures.push('span');
+      }
       if (current.endpointM>tolerance.horizontalM) failures.push('endpointXY');
       if (from.supported===false || to.supported===false) failures.push('support');
       if (directions.some(d=>!d.entry)) failures.push('entry');
       if (directions.some(d=>!d.exit)) failures.push('exit');
       if (mode==='escalator' && current.direction==='both') unknown.push('runningDirection');
-      if (!accessEvidence || (verification!=='verified' && verification!=='synthetic')
-        || [current.paid,current.crossesFareBoundary,current.steps,current.wheelchair].includes(null)) unknown.push('access');
+      if (unknownAccess(current) || (reference && unknownAccess(reference))) unknown.push('access');
       if (current.hours===null) unknown.push('hours');
     }
     return {id,current,reference,delta,failures:[...new Set(failures)],unknown:[...new Set(unknown)],
