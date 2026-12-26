@@ -321,7 +321,7 @@ function walk(data,canvas,context) {
     const dt=previous ? Math.min((time-previous)/1000,.2) : 0
     previous=time
     if (turn) {
-      turn=Math.max(0,turn-dt/(end() ? 1.05 : .52))
+      turn=Math.max(0,turn-dt/(position===first ? 1.80 : position===last ? 1.05 : .52))
       const f=turn*turn*(3-2*turn)
       angle=-(sign>0?f:1-f)*Math.PI
     } else if (playing) {

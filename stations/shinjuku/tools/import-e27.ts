@@ -1452,17 +1452,37 @@ for (const raw of wp4Imported) {
   if (raw.names.length === 2 && !raw.evidence.sourceIds.some((id) => id.includes("-en-") && WP4_SOURCE_IDS.has(id))) throw new Error(`WP4 import: ${raw.id} English name requires a declared English source`);
   if (raw.aliases.some((a) => !raw.names[0]!.text.startsWith(a.text))) throw new Error(`WP4 import: ${raw.id} has an alias not printed in its name`);
   if (pois.some((p) => p.id === raw.id)) throw new Error(`WP4 import: duplicate id ${raw.id}`);
+  const aliases = [...raw.aliases];
+  let notes = raw.notes;
+  if (raw.category === "exit") {
+    // Search spellings use the entire printed code. The six E27 exit ids are unrelated to these signs.
+    const name = raw.names[0]!.text;
+    const code = name.replace(/番?出口$/, "");
+    aliases.push(
+      { lang: "ja", text: name.includes("番") ? code + "出口" : code + "番出口" },
+      { lang: "ja", text: "出口" + code },
+    );
+    const toei = raw.operatorId === "toei";
+    // Metro already matches the code plus the exit category. "Exit B10" as an alias would outrank both B1 exits for "exit B1".
+    if (toei) aliases.push({ lang: "en", text: "Exit " + code }, { lang: "en", text: code + " Exit" });
+    // The index folds 号 and 號 to 番 only after a digit. B12a and B12b end in a letter.
+    if (/[ab]$/.test(code)) aliases.push({ lang: "ja", text: code + "号出口" }, { lang: "zh-Hant", text: code + "號出口" });
+    notes = raw.notes?.map(note => {
+      const operator = note.lang === "en" ? (toei ? "Toei Subway" : "Tokyo Metro") : (toei ? "都営地下鉄" : "東京メトロ");
+      return { ...note, text: operator + " · " + note.text };
+    });
+  }
   pois.push({
     id: raw.id,
     category: raw.category as "exit" | "elevator" | "escalator",
     names: raw.names,
-    aliases: raw.aliases,
+    aliases,
     floorId: null,
     displayPosition: null,
     connectorNodeIds: [],
     paid: null,
     evidence: raw.evidence,
-    notes: raw.notes,
+    notes,
   });
 }
 
@@ -1483,7 +1503,7 @@ for (const raw of separate.pois) {
 // alias: the 34 WP4 Metro POIs (line "marunouchi") and the two S03 Metro gates, whose printed name starts
 // 丸の内線. Toei's nine station exits carry no line (the page does not split S01 from E27), so they get none.
 // JR East, Keio and Odakyu pages are corroboration only (OD-34), so their codes and English line names stay
-// GAPs; so does any Toei code or English name, because the Toei page cannot be read here.
+// GAPs, as do Toei line codes and English line names. Exit search spellings above use only the sign number.
 const LINE_ALIAS_SOURCE = "tokyometro-shinjuku-station-en-2026-10";
 sources.push({
   id: LINE_ALIAS_SOURCE,

@@ -312,9 +312,9 @@ describe("POI aliases", () => {
         else if (isSeparate(p)) {
           expect(["ja"], `${p.id} alias ${a.lang}`).toContain(a.lang);
         } else if (isWp4(p)) {
-          // #501: a Metro exit's alias is the printed code of a 番出口 name (A6 of A6番出口); the Marunouchi POIs
-          // also carry the printed M08 and "Marunouchi Line". The exact set is asserted in the WP4 block below.
-          expect(["ja", "en"], `${p.id} alias ${a.lang}`).toContain(a.lang);
+          // The two letter-suffixed exits also need a Traditional Chinese 號 spelling.
+          const suffix = /^B12[ab]番出口$/.test(p.names[0]!.text);
+          expect(suffix ? ["ja", "en", "zh-Hant"] : ["ja", "en"], p.id).toContain(a.lang);
         } else expect(allowedNorm.has(norm(`${a.lang}:${a.text}`)), `${p.id} alias ${a.lang}:${a.text}`).toBe(true);
       }
     }
@@ -505,12 +505,19 @@ describe("expected search results (docs/stations/shinjuku/search-expected.md)", 
     expect(strong(query).map((h) => h.poi.id)).toContain(id);
   });
 
-  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "3番出口", "Exit 3", "屋根なし"])(
+  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "屋根なし"])(
     "%s returns no Shinjuku POI claim",
     (query) => {
       expect(strong(query)).toEqual([]);
     },
   );
+
+  it.each(["3番出口", "Exit 3"])("%s means Toei exit 3, never the internal E27 id", (q) => {
+    const results = strong(q);
+    expect(results[0]).toMatchObject({ poi: { id: "poi:toei-exit:3", connectorNodeIds: [] }, score: 100, routable: false });
+    expect(results[0]!.poi.notes!.find(n => n.lang === "ja")!.text).toContain("都営地下鉄");
+    expect(results.map(h => h.poi.id)).not.toContain("poi:exit:3");
+  });
 
   // #411: other operators' names resolve only to the search-only S03 POIs, since #214 the facts-only merchant
   // listings (e.g. 小田急百貨店, or a shop whose printed name names an exit) and, since #501, the WP4 line
@@ -712,23 +719,53 @@ describe("WP4 line POIs (#501)", () => {
     for (const p of wp4) {
       expect(p.names.length, p.id).toBe(1);
       expect(p.names[0]!.lang, p.id).toBe("ja");
-      // #501 review: an exit keeps only the lettered code its printed name starts with (A6 of A6番出口, A1 of
-      // A1出口); the bare Toei 1–8 aliases were dropped because a lone number matches the whole station (#506),
-      // and no lift or escalator has an alias. A Marunouchi POI also carries the printed M08 and
-      // "Marunouchi Line"; the Toei exits carry no line and so no line alias. Asserted as an exact set, so an
-      // empty alias cannot pass.
-      const printed = p.names[0]!.text;
-      const code = p.category === "exit" ? /^(.*?)番?出?口$/.exec(printed)?.[1] : undefined;
+      // Keep #506: a number alone would match unrelated places. Only a lettered code stands alone.
       const metro = p.evidence.sourceIds.includes("tokyometro-shinjuku-station-en-2026-10");
-      expect(p.aliases.map((a) => a.text), p.id).toEqual([
-        ...(code && /[a-z]/i.test(code) ? [code] : []),
-        ...(metro ? ["M08", "Marunouchi Line"] : []),
-      ]);
+      const expected: string[] = [];
+      if (p.category === "exit") {
+        const code = p.names[0]!.text.replace(/番?出口$/, "");
+        if (/^[AB]/.test(code)) expected.push("ja:" + code);
+        expected.push("ja:" + code + (metro ? "出口" : "番出口"), "ja:出口" + code);
+        if (!metro) expected.push("en:Exit " + code, "en:" + code + " Exit");
+        if (code === "B12a" || code === "B12b") expected.push("ja:" + code + "号出口", "zh-Hant:" + code + "號出口");
+      }
+      if (metro) expected.push("en:M08", "en:Marunouchi Line");
+      expect(p.aliases.map(a => a.lang + ":" + a.text), p.id).toEqual(expected);
       const ja = p.notes?.find((n) => n.lang === "ja")?.text ?? "";
       const en = p.notes?.find((n) => n.lang === "en")?.text ?? "";
       expect(ja, `${p.id} ja`).toContain("位置・入口は未確認");
       expect(en, `${p.id} en`).toContain("Location and entrance not verified");
     }
+  });
+
+  const signedExits = wp4.filter(p => p.category === "exit");
+  it.each(signedExits)("finds $id first in either word order with its operator and any closure notice", (exit) => {
+    const code = exit.names[0]!.text.replace(/番?出口$/, "");
+    const queries = [code, code + "出口", code + "番出口", "出口" + code, code + "号出口", code + "號出口",
+      "Exit " + code, code + " Exit", "新宿駅 " + code + "出口"];
+    for (const q of queries) {
+      const hit = index.search(q, { limit: 8 })[0];
+      expect(hit?.poi.id, q).toBe(exit.id);
+      expect(hit?.routable, q).toBe(false);
+    }
+    const result = index.search("Exit " + code)[0]!.poi;
+    const ja = result.notes!.find(n => n.lang === "ja")!.text;
+    const en = result.notes!.find(n => n.lang === "en")!.text;
+    expect(ja).toContain(isToei(exit) ? "都営地下鉄" : "東京メトロ");
+    expect(en).toContain(isToei(exit) ? "Toei Subway" : "Tokyo Metro");
+    if (["1", "2", "A10", "A11", "A13", "A14", "A15", "A18", "B9"].includes(code)) {
+      expect(ja).toContain("閉鎖中");
+      expect(en).toMatch(/closed/i);
+    }
+  });
+
+  it("keeps 6 ahead of A6 and B6 with the operator visible for each result", () => {
+    const results = index.search("6番出口", { limit: 8 });
+    expect(results.map(h => h.poi.id)).toEqual(["poi:toei-exit:6", "poi:tokyometro-exit:a6", "poi:tokyometro-exit:b6"]);
+    expect(results.map(h => h.poi.notes!.find(n => n.lang === "ja")!.text)).toEqual([
+      expect.stringContaining("都営地下鉄"), expect.stringContaining("東京メトロ"), expect.stringContaining("東京メトロ"),
+    ]);
+    expect(results.every(h => !h.routable)).toBe(true);
   });
 
   it("keeps Toei exits 1 and 2 printed as closed, with no route", () => {
@@ -792,7 +829,10 @@ describe("line-code and English line-name aliases (M08 / Marunouchi Line)", () =
   it("gives the Toei exits, JR, Keio and Odakyu no line code or English line name", () => {
     for (const id of ["poi:toei-exit:a1", "poi:toei-exit:1", "poi:jreast-gate:1", "poi:jreast-platform:14", "poi:keio-gate:1", "poi:odakyu-gate:1", "poi:odakyu-platform:2"]) {
       const p = pois.find((x) => x.id === id)!;
-      expect(p.aliases.some((a) => a.lang === "en"), id).toBe(false);
+      const code = p.names[0]!.text.replace(/出口$/, "");
+      expect(p.aliases.filter(a => a.lang === "en").map(a => a.text), id).toEqual(
+        id.startsWith("poi:toei-exit:") ? ["Exit " + code, code + " Exit"] : [],
+      );
     }
   });
 });
