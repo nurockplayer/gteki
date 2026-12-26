@@ -19,6 +19,7 @@ Read this first, then open the note for your area, then open exactly the files a
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
 - Stairs, lifts and escalators across station floors, checked against another graph and optional 3D landings (2026-12-26 JST) · `tools/gis/src/station-vertical.ts` · [[gis]]
+- Street landing, floor coverage and missing height candidates (2026-12-26 JST) · `tools/gis/src/station-landings.ts` · [[gis]]
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 - Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
 - Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
@@ -115,6 +116,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Route clip audit: `packages/godot/src/route-clip-audit.ts` · headless check of a private build's added edges against the real station scene (floor within ±0.3 m, no wall crossing); `--route <from> <to>` audits one route
 - Geometry scan (2026-12-24 JST): `tools/qa/geometry-scan.ts` (`pnpm scan:geometry <shinjuku|ikebukuro>`) · lists suspected coplanar overlaps and detached parts in the headless live scene, ranked by apparent size from the routes; diagnostic only, without the `?next=1` layer. Detector: `packages/godot/src/geometry-defects.ts` · [[pkg-godot]]
 - Stair scan (2026-12-25 JST): `tools/qa/stair-scan.ts` (`pnpm scan:stairs <shinjuku|ikebukuro>`) · walks every stair and escalator with the visitor's body and lists what blocks it, missing floor and openings to the void, with a clearance table; diagnostic only, without the `?next=1` layer. Detector: `packages/godot/src/stair-defects.ts` · [[pkg-godot]]
+- Entrance-to-platform replay (2026-12-26 JST) · `pnpm replay:trip <station>` from `tools/qa/station-trip.ts`. Independent journeys in both directions, plus controller traces for Shinjuku E27. See `docs/qa/station-trip.md`.
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
 - Before/after frames (2026-12-24 JST): `tools/qa/capture-compare.mjs` · the same golden cameras or inspector links on two or more commits, with a manifest and one contact sheet per view; how-to and list format in `docs/qa/capture-compare.md`, test `tools/qa/capture-compare.test.mjs`

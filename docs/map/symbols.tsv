@@ -1666,6 +1666,7 @@ gteki:measure:gpu-fps	script	package.json
 gteki:plan:build	script	package.json
 gteki:plan:check	script	package.json
 gteki:prepush	script	package.json
+gteki:replay:trip	script	package.json
 gteki:scan:geometry	script	package.json
 gteki:scan:stairs	script	package.json
 gteki:test	script	package.json
@@ -4258,11 +4259,14 @@ stationEnuProjector	function	tools/gis/src/station-enu.ts
 stationHorizontal	function	tools/gis/src/station-enu.ts
 stationLocal	function	tools/gis/src/station-enu.ts
 stationOriginSha256	function	tools/gis/src/station-enu.ts
+LANDING_LIMITS	const	tools/gis/src/station-ground.ts
 Part	type	tools/gis/src/station-ground.ts
 Vec	type	tools/gis/src/station-ground.ts
 stationGround	function	tools/gis/src/station-ground.ts
 stairImpact	function	tools/gis/src/station-impact.ts
 stationImpact	function	tools/gis/src/station-impact.ts
+landingSurvey	function	tools/gis/src/station-landings.ts
+stationLandings	function	tools/gis/src/station-landings.ts
 Link	type	tools/gis/src/station-links.ts
 stationLinks	function	tools/gis/src/station-links.ts
 stationMesh	function	tools/gis/src/station-mesh.ts
@@ -4289,7 +4293,9 @@ Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
 auditVertical	function	tools/gis/src/station-vertical.ts
+stationInput	function	tools/gis/src/station-vertical.ts
 stationVertical	function	tools/gis/src/station-vertical.ts
+verticalModel	function	tools/gis/src/station-vertical.ts
 stationWalk	function	tools/gis/src/station-walk.ts
 Triangulation	interface	tools/gis/src/triangulate.ts
 triangulate	function	tools/gis/src/triangulate.ts
@@ -4387,3 +4393,5 @@ parseList	function	tools/qa/perf-replay.mjs
 resultRows	function	tools/qa/perf-replay.mjs
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
 loadStairs	function	tools/qa/stair-scan.ts
+replayTrips	function	tools/qa/station-trip.ts
+walkGuide	function	tools/qa/station-trip.ts
