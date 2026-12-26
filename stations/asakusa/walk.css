@@ -95,6 +95,6 @@
 @media(max-height:480px) {
   #asakusa .dock { padding:4px 10px; width:min(540px,80%) }
   #asakusa #places button { min-height:28px }
-  #asakusa .views { top:var(--top); right:50%; transform:translateX(50%); display:flex }
+  #asakusa .views { bottom:auto; top:calc(var(--top) + 62px); display:flex }
   #asakusa #seek { height:20px }
 }
