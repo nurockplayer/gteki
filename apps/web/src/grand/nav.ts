@@ -145,8 +145,12 @@ export class Nav {
       return top.n;
     };
     const h = (u: number, w: number, y: number) => 1.6 * (Math.hypot(u - tu, w - tw) * G + Math.abs(y - to.y) * 2);
+    // An open train can leave before the walker reaches the platform. Allow
+    // its temporary floor only when the trip starts or ends on that floor.
+    const startFloor = this.at(from.x, from.z, from.y)?.floor, endFloor = this.at(to.x, to.z, to.y)?.floor;
     const stand = (u: number, w: number, y: number) => {
       const [x, z] = f.to(u * G, w * G), g = this.at(x, z, y);
+      if (g?.floor.on && g.floor !== startFloor && g.floor !== endFloor) return null;
       return g && this.clear(x, z, g.y) ? g : null;
     };
     let first: N | null = null;
