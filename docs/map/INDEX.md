@@ -1,13 +1,13 @@
 ---
 area: index
 owner: gteki-fa
-updated: 2026-11-03 JST
+updated: 2026-12-26 JST
 ---
 # GT-Eki project map
 
 Read this first, then open the note for your area, then open exactly the files and line ranges it names. Don't scan the repo.
 
-- Symbols: `docs/map/symbols.tsv` lists every exported function, class, type, interface, enum and const, plus every package.json script, as `symbol, kind, path`, with no line numbers, so moving code does not make it stale. Look a name up with grep, e.g. `grep -P '^createRouter\t' docs/map/symbols.tsv`. Regenerate it with `pnpm map:gen`. This includes new, non-ignored source files before staging. Keep local experiments under the ignored `.qa/` directory, and stage the intended sources and their map together. CI (root-test, `tools/map/map.test.ts`) fails when it's stale, and also when a backtick path or a double-bracket wikilink in `docs/map/` doesn't exist.
+- Symbols: `docs/map/symbols.tsv` lists every exported function, class, type, interface, enum and const, plus every package.json script, as `symbol, kind, path`, with no line numbers, so moving code does not make it stale. Look a name up with grep, e.g. `grep -P '^createRouter\t' docs/map/symbols.tsv`. Regenerate it with `pnpm map:gen`. This includes new, non-ignored source files before staging. Keep local experiments under the ignored `.qa` directory, and stage the intended sources and their map together. CI (root-test, `tools/map/map.test.ts`) fails when it's stale, and also when a backtick path or a double-bracket wikilink in `docs/map/` doesn't exist.
 - Rule: a PR that moves files or changes the architecture updates the map in the same PR: the note, this index, and `pnpm map:gen`.
 - Obsidian: open `docs/map/` as a vault. Its .obsidian folder is git-ignored.
 
@@ -108,6 +108,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 ### Tools (`tools/`)
 - Field-run ingest: recorder JSON validation, dry run and station importer dispatch · `tools/field-ingest/ingest.ts` · [[data-stations]]
 - Store data age: public store/mall hours, tenant and verified entrance read dates, oldest first; Markdown or JSON (`pnpm data:age`) · `tools/data-age/report.ts` · this index
+- Destination audit (2026-12-26 JST) · `pnpm coverage:destinations` checks the top eight name results and two-way graph routes in four public bundles. See `tools/coverage-matrix/destinations.ts` and the [handoff](../HANDOFF.md#destination-audit).
 - Coverage matrix: hand-kept public row ownership, derived POI/tenant counts, router reachability and report-only Markdown drift (`pnpm coverage:matrix --check`) · `tools/coverage-matrix/rows.ts`, `tools/coverage-matrix/report.ts` · this index. The journey report (2026-12-16 JST) compares two-way public graph reachability with continuous 3D guides via the closest eligible gate. Run `tachi-run -- pnpm exec tsx tools/coverage-matrix/journeys.ts`.
 - GIS: its own pnpm workspace. Source acquisition, CRS conversion, offline station models (station-build), S03 nav graph, publish path into the stations · `tools/gis/` · [[gis]]
 - Map generator: `tools/map/gen-symbols.mjs` and its test `tools/map/map.test.ts` · this index
@@ -145,7 +146,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Licensing: `REUSE.toml`, `LICENSES/`, `NOTICE`
 
 ## Common commands
-- Full root CI locally: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`
-- GIS CI: in `tools/gis/`, `pnpm typecheck` and `pnpm test`
+- Root types and default tests (the private-overlay test imports the separate GIS package) · `tachi-run --heavy -- sh -ec "pnpm --dir tools/gis install --frozen-lockfile && pnpm typecheck && pnpm vitest run --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000"`. The station checks and data pipeline steps in `.github/workflows/root-test.yml` are separate.
+- GIS on Node 26 · from the root with Node 26 on PATH, `tachi-run --heavy --host --cpu -- sh -ec "cd tools/gis && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test"`
 - Dev server: `pnpm dev`. Build: `pnpm build`
 - Regenerate symbols: `pnpm map:gen`

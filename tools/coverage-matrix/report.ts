@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { StationBundle } from "../../packages/schema/src/index.ts";
@@ -29,12 +29,16 @@ export interface CoverageRow {
 const kinds = { ticket_gate: "gates", platform: "platforms", exit: "exits", elevator: "lifts",
   escalator: "escalators", shop: "shop POIs", toilet: "toilets", transfer: "transfers" } as const;
 
-export function loadPublicBundles(): StationBundle[] {
-  const dir = new URL("../../stations/ikebukuro/gteki/", import.meta.url);
-  const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, dir), "utf8"));
-  const parsed = parseStationFiles(read("station"), read("graph"), read("pois"), read("tenants"));
-  if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
-  return [parsed.bundle, loadShinjukuBundle().bundle];
+export function loadPublicBundles(stations: ("ikebukuro" | "shinjuku" | "tokyo" | "shibuya")[] = ["ikebukuro", "shinjuku"]): StationBundle[] {
+  return stations.map(station => {
+    if (station === "shinjuku") return loadShinjukuBundle().bundle;
+    const dir = new URL(`../../stations/${station}/gteki/`, import.meta.url);
+    const read = (name: string) => JSON.parse(readFileSync(new URL(`${name}.json`, dir), "utf8"));
+    const tenants = station === "shibuya" && !existsSync(new URL("tenants.json", dir)) ? undefined : read("tenants");
+    const parsed = parseStationFiles(read("station"), read("graph"), read("pois"), tenants);
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+    return parsed.bundle;
+  });
 }
 
 export function coverageRows(bundles: StationBundle[], specs: RowSpec[] = rowMap): CoverageRow[] {
@@ -222,12 +226,13 @@ function gapMarkdown(rows: CoverageRow[]): string {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const started = performance.now();
   const rows = coverageRows(loadPublicBundles());
-  console.log(markdown(rows));
-  console.log("\n" + gapMarkdown(rows));
-  console.log(`\nCoverage generated in ${((performance.now() - started) / 1000).toFixed(2)} s.`);
   if (process.argv.includes("--check")) {
     const mismatches = checkMatrix(readFileSync(new URL("../../docs/research/coverage-matrix.md", import.meta.url), "utf8"), rows);
-    console.log("\n" + (mismatches.length ? mismatches.map((line) => `- ${line}`).join("\n") : "No coverage-matrix drift."));
-    // Drift is informational in CI, never an exit-status gate.
+    // Keep drift visible above the table in the CI summary. The full report lists every blocked pair.
+    console.log(mismatches.length ? [`Coverage-matrix drift (${mismatches.length})`, "", ...mismatches.map(line => `- ${line}`)].join("\n") : "No coverage-matrix drift.");
+    console.log("\nRun `pnpm coverage:matrix` for individual blocked pairs.\n");
   }
+  console.log(markdown(rows));
+  if (!process.argv.includes("--check")) console.log("\n" + gapMarkdown(rows));
+  console.log(`\nCoverage generated in ${((performance.now() - started) / 1000).toFixed(2)} s.`);
 }
