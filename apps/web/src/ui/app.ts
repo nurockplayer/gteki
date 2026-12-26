@@ -2396,7 +2396,7 @@ export class App {
           // Arrive at the ride's own node where the station's data has it, otherwise at its first spawn. Never at an invented coordinate.
           const { bundle } = this.s.loaded, node = bundle.nodes.some(n => n.id === link.arrivalNode) ? link.arrivalNode : bundle.spawnNodeIds?.[0];
           if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
-            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []))) return false;
+            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []), "railArrival")) return false;
           this.panelFold.fold();
           return true;
         },

@@ -73,7 +73,7 @@ const manifest: StationManifestFile = {
     origin: { lat: 35.6585, lon: 139.7013, hM: 0, datum: "JGD2011", crs: "EPSG:6697" }, frame: "ENU", datasetVersion: "shibuya-2026-12-25", generatedAt: TODAY, synthetic: false,
   },
   sources: [
-    { id: BLDG, title: "PLATEAU 2025 建築物モデル (bldg) 53393586・53393596 — 渋谷駅周辺", ...PLATEAU, sha256: Object.fromEntries(config.tiles.map(t => [t.file.split("/").pop()!, t.sha256])), notes: "Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki." },
+    { id: BLDG, title: `PLATEAU 2025 建築物モデル (bldg) ${config.tiles.map(t => t.file.split("/").pop()!.split("-")[0]).sort().join("・")} — 渋谷駅周辺`, ...PLATEAU, retrievedAt: "2026-12-26T08:40:12+09:00", sha256: Object.fromEntries(config.tiles.map(t => [t.file.split("/").pop()!, t.sha256])), notes: "Eastern tiles collected on 2026-12-24 JST, western tiles on 2026-12-26 JST. Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki." },
     { id: UBLD, title: "PLATEAU 渋谷区 2025 地下街モデル (ubld) — 渋谷駅周辺", ...PLATEAU, sha256: { "station.glb (GTEki conversion of the ubld file)": config.underground.sha256 }, notes: "Underground passages. Shopfronts drawn on its walls are illustrative." },
     k.source(JR, "渋谷駅 山手線ホームの同一ホーム化（報道）", "乗りものニュース", "https://trafficnews.jp/post/123688", "2026-12-25T05:00:00+09:00", DECISION, "One island for both loops since January 2023, read as a search listing of press coverage on 2026-12-25 JST. Track numbers and platform width were not confirmed and are not shown."),
     k.notes,

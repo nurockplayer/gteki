@@ -45,7 +45,7 @@ import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPEN
 import { OverviewLook } from "./overviewLook.ts";
 import { OverviewCompass, stopOrbitGlide } from "./overviewCompass.ts";
 import { LevelSection, hideSectionFixtures, restoreSectionFixtures, sectionFixtures } from "./stationSection.ts";
-import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
+import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, overviewPoints, pointsBounds, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameBehind, identityNameCentre, identityNameCorners, identityNameSamples, identityRegionRect, intersectsRect, protectIdentityChip, withinObject, type IdentityBoard, type ScreenRect } from "./identityBoards.ts";
 import { IDENTITY_RANGE_M, LOOK_PITCH, identityFraming, type FramingRig } from "./identityFraming.ts";
@@ -638,14 +638,15 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterControl?: DOMRect;
+  private declutterEntries = "";
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
   private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
-  /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
+  /** The default overview's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
-  /** The routable network's points (the bounds' source), for the overviewFrame QA hook. */
+  /** The default overview's points (the bounds' source), for the overviewFrame QA hook. */
   private routablePts: THREE.Vector3[] = [];
   /** What the overview is framed on, so a resize can refit; cleared by the user's own orbit/zoom/pan. */
   private framed: THREE.Box3 | null = null;
@@ -1912,7 +1913,7 @@ export class Explorer {
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
+    this.routablePts = overviewPoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
@@ -2379,7 +2380,7 @@ export class Explorer {
   }
 
   /**
-   * Frame a box (default: the routable slice, else the station scene without the street surfaces it
+   * Frame a box (default: the routable slice or preview paths, else the station scene without the street surfaces it
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
@@ -2832,7 +2833,7 @@ export class Explorer {
   }
 
   /** Start free walking at a station ENU point (nearest walkable ground below/above it). */
-  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0): boolean {
+  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0, framing: "identity" | "platform" = "identity"): boolean {
     const p = R(enu.x, enu.y, enu.z);
     const ground = this.groundAt(p.x, p.y + 1.5, p.z, 4);
     if (ground === null) return false;
@@ -2853,14 +2854,22 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
-    this.frameInitialIdentity();
+    if (framing === "platform") {
+      // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
+      this.identityPlaced = true;
+      this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
+      if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
+    } else this.frameInitialIdentity();
     return true;
   }
 
-  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number): boolean {
+  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number, source?: "railArrival"): boolean {
     const n = bundle.nodes.find((x) => x.id === nodeId);
     if (!n) return false;
     const z = nodeDisplayZ(n, bundle.floors.find((f) => f.id === n.floorId)).z;
+    if (source === "railArrival" && this.camera.aspect < 1 && this.catAvatar) {
+      return this.walkFrom({ ...n.position, z }, headingDeg, "platform");
+    }
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
@@ -3832,6 +3841,20 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
+    // Only the open phone planner with a visible directory has the paired entry row.
+    const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
+    const store = root?.dataset?.panel === "open"
+      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
+    const entries = store?.width
+      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
+    // The tighter station framing can put an exit behind the ride button below the map.
+    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
+    if (ride?.width) entries.push(ride);
+    const entryBounds = entries.map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    if (this.declutterEntries !== entryBounds) {
+      this.declutterEntries = entryBounds;
+      this.declutterDirty = true;
+    }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
@@ -3848,8 +3871,13 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
+    // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
+    const shopBayRegions: ScreenRect[] = [];
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
+      for (const q of entries) {
+        shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
+      }
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3861,7 +3889,6 @@ export class Explorer {
       if (compass) blocked.push(compass);
     }
     const p = new THREE.Vector3();
-    const shopBayRegions: ScreenRect[] = [];
     if (this.previewNext && this.stationScene?.shopBays) {
       const eye = new THREE.Vector3().setFromMatrixPosition(view);
       const inverse = new THREE.Matrix4();
@@ -4383,7 +4410,7 @@ export class Explorer {
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
-        this.astraState.applyStreet(this.street.group);
+        this.astraState.applyStreet(this.street.group, station === "tokyo" || station === "shibuya");
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
