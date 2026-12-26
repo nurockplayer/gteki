@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" lang="ja" width="1160" height="1000" viewBox="0 0 1160 1000">
-<title>京成上野駅　改札手前で終了。東京メトロの改札・出入口、ベーカリーを含む店舗には到達しません。</title>
+<title>京成上野駅　改札には到達しません（位置は未確認）。東京メトロの改札・出入口、ベーカリーを含む店舗には到達しません。</title>
 <defs><clipPath id="plan"><rect x="32" y="132" width="1096" height="538"/></clipPath></defs>
 <rect width="1160" height="1000" fill="#faf8f1"/>
 <rect width="1160" height="123" fill="#142f44"/>
 <g font-family="Noto Sans CJK JP, Yu Gothic, sans-serif">
 <text x="40" y="33" font-size="16" fill="#ffcc62" font-weight="700">GTEki   /   UENO   01     +     歩行計測</text>
 <text x="38" y="79" font-size="31" fill="white" font-weight="700">京成上野駅　南西の扉から地下の分岐へ</text>
-<text x="41" y="109" font-size="16" fill="#ffcc62" font-weight="700">改札の手前で終了。東京メトロ上野駅の改札・出入口や、ベーカリーを含む各店舗には到達しません。</text>
+<text x="41" y="109" font-size="16" fill="#ffcc62" font-weight="700">改札には到達しません（位置は未確認）。東京メトロ上野駅の改札・出入口や、ベーカリーを含む各店舗には到達しません。</text>
 <text x="792" y="43" font-size="21" fill="white" font-weight="700">片道  57.20 m　｜　下り  17 段</text>
 <text x="792" y="76" font-size="16" fill="#c1e7e3" font-weight="400">往復同じ線をたどる　・　北が上</text>
 <g clip-path="url(#plan)">

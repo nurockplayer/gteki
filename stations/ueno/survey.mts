@@ -383,7 +383,7 @@ const json='{\n'+Object.entries(receipt).map(([k,v])=>'  "'+k+'": '+compact(v)).
 // North-up plan. Limit the drawing to the approach, keeping the full mesh for replay.
 const ink='#142f44', teal='#006964', rust='#b33c1d', gold='#ffcc62', muted='#476275'
 const svg=[`<svg xmlns="http://www.w3.org/2000/svg" lang="ja" width="1160" height="1000" viewBox="0 0 1160 1000">
-<title>京成上野駅　改札手前で終了。東京メトロの改札・出入口、ベーカリーを含む店舗には到達しません。</title>
+<title>京成上野駅　改札には到達しません（位置は未確認）。東京メトロの改札・出入口、ベーカリーを含む店舗には到達しません。</title>
 <defs><clipPath id="plan"><rect x="32" y="132" width="1096" height="538"/></clipPath></defs>
 <rect width="1160" height="1000" fill="#faf8f1"/>
 <rect width="1160" height="123" fill="${ink}"/>
@@ -402,7 +402,7 @@ function dot([x,y]:number[],r:number,color:string){
 }
 label(40,33,'GTEki   /   UENO   01     +     歩行計測',16,gold,true)
 label(38,79,'京成上野駅　南西の扉から地下の分岐へ',31,'white',true)
-label(41,109,'改札の手前で終了。東京メトロ上野駅の改札・出入口や、ベーカリーを含む各店舗には到達しません。',16,gold,true)
+label(41,109,'改札には到達しません（位置は未確認）。東京メトロ上野駅の改札・出入口や、ベーカリーを含む各店舗には到達しません。',16,gold,true)
 label(792,43,'片道  57.20 m　｜　下り  17 段',21,'white',true)
 label(792,76,'往復同じ線をたどる　・　北が上',16,'#c1e7e3')
 svg.push('<g clip-path="url(#plan)">')
