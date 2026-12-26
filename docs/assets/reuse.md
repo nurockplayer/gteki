@@ -9,6 +9,8 @@ Owner decision, 2026-12-26 JST. Apply this sequence to every player-visible asse
 
 ## Family index
 
+Start with the [station inventory](station-inventory.md) for runtime references, Blender IDs, material samples and placement tiers. Track duplicate implementations in [#2524](https://github.com/nurockplayer/gteki/issues/2524).
+
 Add a row for a missing family. Include category, searchable aliases, canonical source or candidate, variants, example locations, constraints and review evidence. Keep unverified candidates labeled.
 
 | Family and aliases | Source and variants | Example and limits |
