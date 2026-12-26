@@ -3756,6 +3756,7 @@ BboxLocal	type	tools/gis/src/filters.ts
 assertBboxLocal	function	tools/gis/src/filters.ts
 parseBboxLocal	function	tools/gis/src/filters.ts
 floorEntrancesScore	function	tools/gis/src/floor-entrances-score.ts
+readEntranceTruth	function	tools/gis/src/floor-entrances-score.ts
 scoreOpenings	function	tools/gis/src/floor-entrances-score.ts
 entranceCandidates	function	tools/gis/src/floor-entrances.ts
 floorEntrances	function	tools/gis/src/floor-entrances.ts
@@ -3807,6 +3808,7 @@ classifyRegions	function	tools/gis/src/floor-regions-classify.ts
 floorRegionsClassify	function	tools/gis/src/floor-regions-classify.ts
 floorRegionsScore	function	tools/gis/src/floor-regions-score.ts
 measure	function	tools/gis/src/floor-regions-score.ts
+readRegionTruth	function	tools/gis/src/floor-regions-score.ts
 Ring	type	tools/gis/src/floor-regions-shapes.ts
 Shape	interface	tools/gis/src/floor-regions-shapes.ts
 findShapes	function	tools/gis/src/floor-regions-shapes.ts
@@ -3818,6 +3820,20 @@ floorRegister	function	tools/gis/src/floor-register.ts
 hullOf	function	tools/gis/src/floor-register.ts
 place	const	tools/gis/src/floor-register.ts
 readRegistration	function	tools/gis/src/floor-register.ts
+floorShopsBatch	function	tools/gis/src/floor-shops-batch.ts
+floorShopsDiff	function	tools/gis/src/floor-shops-batch.ts
+compareFloors	function	tools/gis/src/floor-shops-diff.ts
+compareOpening	function	tools/gis/src/floor-shops-metrics.ts
+compareShop	function	tools/gis/src/floor-shops-metrics.ts
+crossings	function	tools/gis/src/floor-shops-metrics.ts
+openingFace	function	tools/gis/src/floor-shops-metrics.ts
+readMesh	function	tools/gis/src/floor-shops-metrics.ts
+wallEdges	function	tools/gis/src/floor-shops-metrics.ts
+ShopScore	type	tools/gis/src/floor-shops-score.ts
+evaluateShopFloor	function	tools/gis/src/floor-shops-score.ts
+floorShopsScore	function	tools/gis/src/floor-shops-score.ts
+writeShopScore	function	tools/gis/src/floor-shops-score.ts
+buildShops	function	tools/gis/src/floor-shops.ts
 floorShops	function	tools/gis/src/floor-shops.ts
 GAP_STATION_IDS	const	tools/gis/src/gaps.ts
 gapPacket	function	tools/gis/src/gaps.ts
@@ -4253,6 +4269,7 @@ Graph	type	tools/gis/src/station-reach.ts
 stationReach	function	tools/gis/src/station-reach.ts
 readStation	function	tools/gis/src/station-reader.ts
 loadStation	function	tools/gis/src/station-replay.ts
+readModel	function	tools/gis/src/station-replay.ts
 replayStation	function	tools/gis/src/station-replay.ts
 sectionsHtml	function	tools/gis/src/station-sections-html.ts
 Cut	interface	tools/gis/src/station-sections.ts
@@ -4270,6 +4287,8 @@ stationStairs	function	tools/gis/src/station-stairs.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
+auditVertical	function	tools/gis/src/station-vertical.ts
+stationVertical	function	tools/gis/src/station-vertical.ts
 stationWalk	function	tools/gis/src/station-walk.ts
 Triangulation	interface	tools/gis/src/triangulate.ts
 triangulate	function	tools/gis/src/triangulate.ts

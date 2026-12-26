@@ -96,9 +96,7 @@ export function measure(marks: Region[], regions: Region[], width: number, heigh
   return { scores, overlaps, classified: { retained:match(eligible(true)), shopsOnly:match(eligible(false)) } };
 }
 
-export async function floorRegionsScore(manifest: string, truthPath: string, reportPath: string, savedPath?: string) {
-  const inputs = await readInputs(manifest), {floorId, plan, manifestSha256} = inputs;
-  const {value, sha256:truthSha256} = await readFileJson(truthPath,'region-truth.json');
+export function readRegionTruth({floorId,plan,manifestSha256}: Awaited<ReturnType<typeof readInputs>>, value: unknown) {
   const truth = value as {edition:string; regions:Region[]; status:string};
   const same = (v: unknown): Rule => ['the expected binding or declaration', x => isDeepStrictEqual(x,v)];
   exact(value, {
@@ -108,6 +106,13 @@ export async function floorRegionsScore(manifest: string, truthPath: string, rep
     geometry_status:same(MARKERS.geometry_status), navigation_use:same(MARKERS.navigation_use), routable:same(false),
   }, 'region-truth.json');
   requireNoFolder([truth.edition,truth.regions,plan.source,plan.credit,plan.license], 'Truth or credits');
+  return truth;
+}
+
+export async function floorRegionsScore(manifest: string, truthPath: string, reportPath: string, savedPath?: string) {
+  const inputs = await readInputs(manifest), {floorId, plan, manifestSha256} = inputs;
+  const {value, sha256:truthSha256} = await readFileJson(truthPath,'region-truth.json');
+  const truth = readRegionTruth(inputs,value);
   const detected = await regionCandidates(inputs, reportPath);
   const saved = savedPath ? await readFileJson(savedPath,'region-candidates.json') : null;
   let classes: Classes | undefined;

@@ -38,6 +38,7 @@ const T = {
     circle: "円は位置の不確かさの範囲です。入口や通路の位置ではありません。北が上。",
     basis: "2020年3月時点の S03 データの形状から GTEki が求めた代表点です。現在とは異なる場合があります。",
     loading: "周辺の図を読み込み中…", none: "この範囲に表示できる周辺の図はありません。",
+    failed: "周辺の図を読み込めませんでした。図を閉じて開き直してください。解決しない場合はページを再読み込みしてください。",
   },
   en: {
     open: "Approx. area", openLong: "Approximate area figure", close: "Close",
@@ -45,6 +46,7 @@ const T = {
     circle: "The circle is the position uncertainty, not an entrance or a passage. North is up.",
     basis: "Representative point derived by GTEki from S03 shapes as of March 2020; it may have changed.",
     loading: "Loading surrounding outlines…", none: "No surrounding outlines to show for this area.",
+    failed: "Couldn’t load the map. Close and reopen it to try again. If that fails, refresh the page.",
   },
 } as const;
 
@@ -88,10 +90,16 @@ export function mountApproxArea(anchor: HTMLElement, a: ApproxArea, lang: Lang, 
   open.setAttribute("aria-controls", id);
   let fig: HTMLElement | null = null, ready: Promise<(Context & { draw: Draw }) | null> | null = null, disposed = false;
 
+  let loadDraw = () => import("./approxAreaDraw.ts");
   const load = () => ready ??= (async () => {
-    // The drawing code comes with the figure, not with the first page load.
-    const draw = await import("./approxAreaDraw.ts").catch(() => null);
-    if (!draw || disposed) return null;
+    const draw = await loadDraw().catch(() => null);
+    if (!draw) {
+      // Older WebKit remembers a failed module URL. Give the next open a distinct lazy entry.
+      loadDraw = import.meta.glob<Draw>("./approxAreaDraw.ts", { query: "?retry" })["./approxAreaDraw.ts"]!;
+      ready = null;
+      return null;
+    }
+    if (disposed) return null;
     const [geo, rail] = await Promise.all([
       Promise.resolve().then(() => city?.() ?? null).catch(() => null),
       draw.loadSurveyRailPlan("shinjuku", ac.signal),
@@ -139,7 +147,8 @@ export function mountApproxArea(anchor: HTMLElement, a: ApproxArea, lang: Lang, 
     f.scrollIntoView?.({ block: "start", inline: "nearest" });
     void load().then(c => {
       if (fig !== f || disposed) return;
-      if (!c || !c.roofs && !c.rail) { status.textContent = t.none; return; }
+      if (!c) { status.textContent = t.failed; return; }
+      if (!c.roofs && !c.rail) { status.textContent = t.none; return; }
       const { drawApproxArea, H, insetView, N02_CREDIT, W } = c.draw, canvas = el("canvas", "", map), dpr = Math.min(2, globalThis.devicePixelRatio || 1);
       canvas.width = W * dpr;
       canvas.height = H * dpr;

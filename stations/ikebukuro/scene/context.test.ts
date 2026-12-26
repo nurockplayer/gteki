@@ -128,6 +128,11 @@ describe("the context is not part of the collision world", () => {
       const { scene } = await load(uri);
       dressContext(scene, createContextMaterial(THREE));
       await cutContextStairOpenings(THREE, scene, bundle);
+      for (const along of [1, 4, 5.7]) {
+        ray.ray.origin.set(154 - 0.792 * along + 0.611 * 1.4, 33, -18.5 - 0.611 * along - 0.792 * 1.4);
+        const roads = ray.intersectObject(scene).map(hit => hit.object.name).filter(name => name.startsWith("ctx_road_"));
+        expect.soft(roads, `${uri} x35 at (${along}, 1.40)`).toEqual([]);
+      }
       // The authored landing continues past the graph threshold toward the canopy mouth. The x41 tread mesh is
       // wider than the graph flight, and the x35 escalators run beside the stair inside the canopy.
       for (const [px, pz] of [[x, z], [154.44, -18.16], [85.207, 40.681], [151.375, -16.735]] as const) {

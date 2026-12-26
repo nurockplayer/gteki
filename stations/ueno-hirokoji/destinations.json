@@ -1,0 +1,78 @@
+{
+  "checkedByLead": "2026-12-26 JST",
+  "review": "OD-34/35 facts only, recheck-at-C",
+  "status": "事業者未検証。現地の表示と営業状況を確認してください。通行・営業・バリアフリーの保証なし。街路、改札、店舗入口への実測経路なし。",
+  "rights": "各提供者に権利留保。公開非商用の事実整理のみ。サイト内容の商業再利用不可。",
+  "terms": {
+    "東京都交通局": "https://www.kotsu.metro.tokyo.jp/terms/",
+    "東京メトロ": "https://www.tokyometro.jp/terms/index.html",
+    "台東区": "https://www.culture.city.taito.lg.jp/ja/terms",
+    "松坂屋": "https://dmdepart.jp/siteinfo/",
+    "みはし（フッター）": "https://www.mihashi.co.jp/shop/",
+    "崎陽軒": "https://kiyoken.com/terms/",
+    "なだ万": "https://www.nadaman.co.jp/pages/terms",
+    "国土交通省": "https://www.mlit.go.jp/plateau/site-policy/"
+  },
+  "destinations": [
+    {
+      "name": "A4出入口", "station": "都営 E09 上野御徒町", "category": "出入口",
+      "handoff": "入口の表示で駅名と番号を照合。計測は階段途中の踊り場から。街路との接続は未確認。",
+      "sources": ["https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025"]
+    },
+    {
+      "name": "しのばずの池方面改札", "station": "都営 E09 上野御徒町", "category": "改札",
+      "handoff": "交通局の冊子（紙面95–96）ではA4と同じ側。エスカレーターの記載は一部のみ。現地で改札名を確認。",
+      "sources": ["https://www.kotsu.metro.tokyo.jp/pickup_information/news/subway/2026/sub_p_2026022512386_h.html", "https://www.kotsu.metro.tokyo.jp/initiatives/accessibility/subway/kanren/pdf/barrierfree_guide.pdf#page=50"]
+    },
+    {
+      "name": "JR御徒町駅方面改札", "station": "都営 E09 上野御徒町", "category": "改札",
+      "handoff": "都営の改札名。セブン銀行ATMを探す際の目印。",
+      "sources": ["https://www.kotsu.metro.tokyo.jp/other/kanren/stores/ueno-okachimachi.html"]
+    },
+    {
+      "name": "セブン銀行 ATM", "station": "都営 E09 上野御徒町", "category": "ATM", "floor": "B1",
+      "handoff": "JR御徒町駅方面改札の近く、改札外。",
+      "sources": ["https://www.kotsu.metro.tokyo.jp/other/kanren/stores/ueno-okachimachi.html"]
+    },
+    {
+      "name": "上野広小路交差点方面改札", "station": "東京メトロ G15 上野広小路", "category": "改札",
+      "handoff": "東京メトロの表示で「上野広小路交差点方面」を確認。",
+      "sources": ["https://www.tokyometro.jp/station/ueno-hirokoji/shop/index.html"]
+    },
+    {
+      "name": "松坂屋方面改札", "station": "東京メトロ G15 上野広小路", "category": "改札",
+      "handoff": "東京メトロの表示で「松坂屋方面」を確認。",
+      "sources": ["https://www.tokyometro.jp/news/images_h/metroNews240910_g31.pdf#page=3"]
+    },
+    {
+      "name": "お江戸上野広小路亭", "category": "演芸場",
+      "handoff": "台東区の案内ではA4から徒歩約1分。街路は未計測。",
+      "sources": ["https://www.culture.city.taito.lg.jp/ja/taito_geinoubunka/organizations/25709"]
+    },
+    {
+      "name": "松坂屋上野店", "category": "百貨店",
+      "handoff": "店舗案内では東京メトロ上野広小路駅 G15 直結。都営 E09 の計測区間からの接続は未確認。",
+      "sources": ["https://www.matsuzakaya.co.jp/ueno/access.html"]
+    },
+    {
+      "name": "あんみつ みはし", "category": "喫茶", "floor": "B1",
+      "handoff": "松坂屋上野店の地下1階で喫茶を確認。",
+      "sources": ["https://www.mihashi.co.jp/shop/"]
+    },
+    {
+      "name": "あんみつ みはし", "category": "売店", "floor": "1F",
+      "handoff": "松坂屋上野店の1階で売店を確認。",
+      "sources": ["https://www.mihashi.co.jp/shop/"]
+    },
+    {
+      "name": "崎陽軒", "category": "店舗", "floor": "B1",
+      "handoff": "松坂屋上野店の地下1階で店名を確認。",
+      "sources": ["https://kiyoken.com/shop/matsuzaka_ueno.html"]
+    },
+    {
+      "name": "なだ万 松坂屋上野店", "category": "店舗", "floor": "B1",
+      "handoff": "松坂屋上野店の地下1階で店名を確認。",
+      "sources": ["https://www.nadaman.co.jp/pages/chubo_matsuzakayaueno"]
+    }
+  ]
+}

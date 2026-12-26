@@ -4434,6 +4434,7 @@ export class Explorer {
   }
 
   private render(dt: number): void {
+    this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
       this.renderer.render(this.surveyScene, this.inspectCamera?.(dt) ?? this.camera);
       return;

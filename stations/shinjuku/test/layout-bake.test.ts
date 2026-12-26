@@ -30,7 +30,8 @@ describe("prepared layout bake (#1317, J2)", () => {
     expect(encoded).toBe(encodeLayoutSnapshot({ layout: fresh.layout, protection: fresh.protection }));
     const tables = JSON.parse(encoded);
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column: +14 references (3,220 -> 3,234).
-    expect(tables.references).toHaveLength(3234);
+    // 2026-12-26 JST: one lintel height per landing opening (#2378): -6 references (3,234 -> 3,228).
+    expect(tables.references).toHaveLength(3228);
     expect(tables.negativeZeros).toHaveLength(5);
     expect(tables.undefineds).toHaveLength(447);
     expect(tables.maps).toHaveLength(1);

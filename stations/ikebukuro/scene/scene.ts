@@ -995,6 +995,13 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
         x35(b, offset + 0.045, topB - 0.025), x35(a, offset + 0.045, topA - 0.025), lamp);
     }
   }
+  // Close the strip uncovered by the road cut. Tuck the inner edge under the treads
+  // and follow both flights and the intermediate landing out to the right wall.
+  const x35Apron = [[-0.035, 31.265], [4.28, 29.25], [4.6, 29.08], [5.35, 29.08], [10, 27], [10.4, 26.88]] as const;
+  for (let i = 1; i < x35Apron.length; i++) {
+    const [a, h] = x35Apron[i - 1]!, [b, k] = x35Apron[i]!;
+    panel(x35(a, 0.85, i === 1 ? h : h - 0.2), x35(b, 0.85, k - 0.2), x35(b, 1.7, k), x35(a, 1.7, h), slab);
+  }
   // Continue the sightline past the end of the x35 canopy into daylight.
   // The underside faces the stairs, leaving the street and overview open from above.
   const skyGeometry = new THREE.BufferGeometry().setFromPoints([
@@ -1309,7 +1316,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     // when the camera bands are merged into the solid shell.
     root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
   }
-  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25"];
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);

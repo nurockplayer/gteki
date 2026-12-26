@@ -107,7 +107,7 @@ describe("App approximate-area figure (#463)", () => {
     const a = app(true, city);
     pick(a, poi("poi:keio-gate:3"));
     document.querySelector<HTMLButtonElement>(".sp-open")!.click();
-    await new Promise(r => setTimeout(r, 0));
+    await vi.dynamicImportSettled();
     expect(city).toHaveBeenCalledTimes(1);
     // openStation drops the station first, then clears both notes.
     a.stationReady = false;
