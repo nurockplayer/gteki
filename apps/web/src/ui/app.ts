@@ -2435,7 +2435,7 @@ export class App {
     if (l) l.labelsFiltered = shown !== b;
     // A place zoomed to on the shown level is drawn as selected (declutter keeps it) only while it is in view.
     const place = l && shown !== b ? l.place ?? undefined : undefined;
-    this.explorer.showPois(shown, (p) => poiLabel(named, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined, place].filter(Boolean) as string[]);
+    this.explorer.showPois(shown, (p) => poiLabel(named, p, this.s.lang, this.t), [this.s.destination?.id, this.s.origin?.kind === "poi" ? this.s.origin.poi.id : undefined, place].filter(Boolean) as string[], this.s.destination?.id);
     // Rebuilt labels lose the directory's exit mark: put it back on the new ones.
     if (this.atlas) this.markAtlasExit(this.atlas, this.atlas.exitPoiId);
   }

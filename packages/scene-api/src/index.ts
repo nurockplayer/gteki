@@ -264,7 +264,10 @@ export interface SceneContext {
   previewNext?: boolean;
   look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
-  mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
+  mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers"> & {
+    /** Walkable and collider meshes for depato pill sightlines. */
+    labelOccluders?: readonly THREE.Object3D[];
+  }): void;
   /** `?next=1`: a piece near the walker is on its way. A loading card still up waits until it settles, within its own limit. */
   holdLift?(piece: Promise<unknown>): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */
