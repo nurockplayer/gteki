@@ -60,6 +60,11 @@ const SOURCES = [
     storePoiIds: ["shop-sjk-takashimaya"],
   },
   {
+    file: join(HERE, "../../../docs/research/merchants/shinjuku-takashimaya-kinokuniya.json"),
+    sourceId: "takashimaya-kinokuniya-2016-11",
+    storePoiIds: ["shop-sjk-takashimaya"],
+  },
+  {
     file: join(HERE, "../../../docs/research/merchants/shinjuku-keio-tenants.json"),
     sourceId: "keio-shinjuku-shopsearch-2026-11-10",
     storePoiIds: ["shop-sjk-keio"],

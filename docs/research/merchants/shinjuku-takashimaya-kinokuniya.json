@@ -1,0 +1,16 @@
+{
+  "schema": "gteki.research.tenants/0.1",
+  "sourceId": "takashimaya-kinokuniya-2016-11",
+  "storePoiId": "shop-sjk-takashimaya",
+  "retrievedAt": "2026-12-26T11:55:53Z",
+  "tenants": [
+    {
+      "id": "tenant-sjk-takashimaya-kinokuniya",
+      "name": "紀伊國屋書店",
+      "aliases": [],
+      "floorLabel": "南館 6F",
+      "category": null,
+      "aliasOf": "tenant-sjk-takashimaya-ts-s6f-001"
+    }
+  ]
+}
