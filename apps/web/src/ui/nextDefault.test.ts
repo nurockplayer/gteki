@@ -245,3 +245,33 @@ it.each(["ja", "en"] as const)("Ikebukuro offers the marked platform 6 trip from
   expect(app.s.origin.kind).toBe("node");
   check();
 });
+
+it.each(["ja", "en"] as const)("Ikebukuro: current position at Sunshine offers a marked return walk without adding a public link (%s)", async lang => {
+  const guide = await ikebukuroPreview(ikebukuro);
+  const { app, explorer, root, mark } = await open("ikebukuro", ikebukuro, guide, null, "exit-35", lang);
+  const stand = (id: string) => {
+    explorer.currentMode = "walk";
+    explorer.avatarEnu = guide.nodes.find(n => n.id === id)!.position;
+    App.prototype["renderSpawnChips"].call(app, app.s.loaded.bundle);
+    app.ui.spawnChips.querySelector("button.accent").click();
+  };
+  stand("sunshine-city-west-plaza");
+  expect(app.s.origin).toMatchObject({ kind: "poi", poi: { id: "landmark-sunshine-city" } });
+  // Both public ties are Exit 35. The only walk from the plaza is the visitor's explicit preview.
+  expect(app.s.origin.poi.connectorNodeIds).toEqual(["x35"]);
+  expect(app.s.destination.connectorNodeIds).toEqual(["x35"]);
+  expect(app.s.route).toMatchObject({ ok: false, reason: "start_equals_goal" });
+  expect(explorer.startGuide).not.toHaveBeenCalled();
+  const offer = root.querySelector(".preview-walk")!;
+  expect(offer.textContent).toContain(mark);
+  expect(offer.querySelector("button")!.textContent).toBe(strings(lang).previewWalk(app.poiName(app.s.destination)));
+  offer.querySelector("button")!.click();
+  const nodes = explorer.startGuide.mock.calls.at(-1)![4];
+  expect([nodes[0], nodes.at(-1)]).toEqual(["sunshine-city-west-plaza", "x35"]);
+  app.renderHud();
+  expect(app.ui.hud.textContent).toContain(mark);
+
+  stand("x35");
+  expect(app.s.origin).toMatchObject({ kind: "node", nodeId: "x35" });
+  expect(added(ikebukuro, app.s.route)).toEqual([]);
+});

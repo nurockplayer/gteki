@@ -2653,7 +2653,7 @@ export class App {
     const walk = this.onPreview ? null : this.offeredWalk();
     if (!walk) return null;
     const box = el("div", "actions preview-walk");
-    const start = el("button", undefined, this.t.previewWalk(this.poiName(walk.store)));
+    const start = el("button", undefined, this.t.previewWalk(this.poiName(walk.destination)));
     start.addEventListener("click", () => {
       this.previewPoi = walk.store.id;
       this.computeRoute();
@@ -3230,14 +3230,26 @@ export class App {
     // Preview geometry is not joined to the public record: starting on one of its nodes would find no route (#2255).
     const usable = new Set((this.s.loaded?.baseBundle ?? b).edges.filter((e) => this.s.router?.isTraversable(e, DEFAULT_PROFILE)).flatMap((e) => [e.from, e.to]));
     let best: { id: string; d: number } | null = null;
+    let place: { poi: Poi; d: number } | null = null;
     for (const n of b.nodes) {
-      if (!usable.has(n.id)) continue;
       const z = n.position.z ?? n.renderZ ?? b.floors.find((f) => f.id === n.floorId)?.renderElevationM ?? 0;
       if (Math.abs(z - a.z) > 2.5) continue;
       const d = Math.hypot(n.position.x - a.x, n.position.y - a.y);
-      if (d < 25 && (!best || d < best.d)) best = { id: n.id, d };
+      if (d >= 25) continue;
+      if (usable.has(n.id)) {
+        if (!best || d < best.d) best = { id: n.id, d };
+      } else if (this.preview && !best && (!place || d < place.d)) {
+        // At a preview entrance far from the station, pick the public POI. Only its marked walk uses this node.
+        const drawn = this.preview.bundle.pois.find(p => p.connectorNodeIds.includes(n.id));
+        const poi = drawn && b.pois.find(p => p.id === drawn.id && p.connectorNodeIds.some(id => usable.has(id)));
+        if (poi) place = { poi, d };
+      }
     }
     if (best) this.setOrigin({ kind: "node", nodeId: best.id, label: `${this.t.avatarHere} → ${this.nodeLabel(b, best.id)}` });
+    else if (place) {
+      this.previewPoi = null;
+      this.setOrigin({ kind: "poi", poi: place.poi });
+    }
   }
 
   private updateUrl(): void {
