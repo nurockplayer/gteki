@@ -41,7 +41,7 @@ void main() {
   if(cut && (k==2 || y>.55 || (room==0 && p.y>4.6))) discard;
   // Literal sRGB, identical to the HUD swatch. Bypass lighting and ACES.
   if(k==13) {
-    gl_FragColor=vec4(244.,49.,140.,255.)/255.;
+    gl_FragColor=vec4(161.,138.,200.,255.)/255.;
     return;
   }
   float warm=smoothstep(1.2,5.1,p.y);
@@ -131,21 +131,16 @@ void main() {
     c=vec3(.66,.665,.65)*(1.-.2*joint(s/1.2,.003)-.18*joint(x/1.2,.003));
     c*=1.-.36*contact;
     light+=vec3(.12);
-  } else if(k==3) {
-    // Closed metal leaves. Filter the recessed slat joints at a distance.
-    float slat=p.y/.115;
-    float bevel=sin(slat*6.283185)*max(0.,1.-fwidth(slat));
-    c=mix(vec3(.29,.355,.375),vec3(.33,.345,.34),warm);
-    c*=1.+.10*bevel-.58*joint(slat,.073)+.028*grain;
-    c*=.72+.28*smoothstep(.0,.25,y);
-    spec=.23;
-  } else if(k==6) {
+  } else if(k==3 || k==6 || k==14) {
     float high=smoothstep(-.12,.23,R.y);
     float glint=band(R.y,.39,.045)+.57*band(R.y,-.36,.065);
     vec3 env=mix(vec3(.07,.09,.10),vec3(.59,.65,.68),high)+glint*.88;
     env+=.25*band(R.y,.65,.1);
     c=env*(.84+.16*grain);
     spec=.64;
+    // Opaque blue-grey leaves and bright brushed hardware in the shaded hall.
+    if(k==3) c=vec3(.048,.102,.13)+env*(.16+.44*fres);
+    if(k==14) c=vec3(.43,.46,.48)+.62*c;
   } else if(k==7) {
     c=vec3(.043,.049,.05)+.022*grain;
     spec=.028;

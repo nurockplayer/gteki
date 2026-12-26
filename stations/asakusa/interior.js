@@ -6,7 +6,7 @@ import fragmentShader from './stone.glsl'
 const V = p => new T.Vector3(...p)
 const axis = new T.Vector3(0,1,0)
 const key = {floor:0, wall:1, ceiling:2, door:3, fitment:4,
-  tread:5, steel:6, charcoal:7, brass:8, lamp:9, line:10, closure:11, trim:12, limit:13}
+  tread:5, steel:6, charcoal:7, brass:8, lamp:9, line:10, closure:11, trim:12, limit:13, doorSteel:14}
 
 // A small two-channel contact mask from the measured sections. Keep stacked
 // levels independent, including where the concourse overlaps the B1 floor.
@@ -71,14 +71,14 @@ export function interior(data, scene) {
     batch(g,room===1 && kind==='fitment' ? key.tread : key[kind],room)
   }
   // The short dimension is vertical for horizontal strips. For vertical
-  // jambs and brackets the square/circular cross section is orientation free.
-  function bar(a,b,width,height,id,room=1,round=false) {
+  // members the optional reference aligns the cross section with the door.
+  function bar(a,b,width,height,id,room=1,round=false,reference=across) {
     const len = delta.subVectors(b,a).length()
     if (len<.0001) return
     const rotation = new T.Quaternion()
     if (round) rotation.setFromUnitVectors(axis,delta.normalize())
     else rotation.setFromRotationMatrix(new T.Matrix4().lookAt(a,b,
-      Math.abs(delta.y)>.999*len ? across : axis))
+      Math.abs(delta.y)>.999*len ? reference : axis))
     const scale = round ? new T.Vector3(width,len,width) : new T.Vector3(width,height,len)
     batch(round ? cylinder : box,id,room,new T.Matrix4().compose(point.lerpVectors(a,b,.5),rotation,scale))
   }
@@ -213,16 +213,24 @@ export function interior(data, scene) {
         bar(p,q,.037,.037,key.steel,room)
         return
       }
-      // The small door beside the B1 stairs is triangulated. Never put
-      // a frame on a diagonal shared by two triangles.
-      const vertical=Math.hypot(q.x-p.x,q.z-p.z)<.01
-      const header=Math.abs(p.y-high)<.01 && Math.abs(q.y-high)<.01
-      if (vertical || header) bar(p,q,.088,header ? .105 : .088,key.trim,room)
-      if (!header || pts.length!==4) return
-      const leaves=Math.ceil(length/1.05)
-      for (let j=1;j<leaves;j++) {
-        const v=p.clone().lerp(q,j/leaves)
-        bar(v,v.clone().setY(low),.047,.047,key.charcoal,room)
+      // One full header per opening, even on the triangulated B1 door.
+      // Ignore shared diagonals and the narrow returns of the hall fittings.
+      if (length<.75 || Math.abs(p.y-high)>.01 || Math.abs(q.y-high)>.01) return
+      const span=q.clone().sub(p).setY(0).normalize()
+      const front=axis.clone().cross(span)
+      const at=(t,y,depth=0)=>p.clone().lerp(q,t).setY(y).addScaledVector(front,depth)
+      const upright=(t,y0,y1,w,id,depth=0)=>
+        bar(at(t,y0,depth),at(t,y1,depth),w,w,id,room,false,span)
+      for (const t of [.032/length,1-.032/length]) upright(t,low,high,.064,key.doorSteel)
+      for (const y of [low+.044,high-.038]) {
+        bar(at(.064/length,y),at(1-.064/length,y),.068,.076,key.doorSteel,room)
+      }
+      upright(.5,low+.082,high-.076,.038,key.charcoal)
+      for (const t of [.45,.55]) {
+        upright(t,low+.83,low+1.27,.046,key.doorSteel,.078)
+        for (const y of [low+.84,low+1.26]) {
+          bar(at(t,y),at(t,y,.07),.07,.024,key.brass,room)
+        }
       }
     })
   }
