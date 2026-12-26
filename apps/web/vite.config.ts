@@ -48,6 +48,6 @@ export default defineConfig({
     target: "es2022",
     chunkSizeWarningLimit: 1500,
     // Separate entries keep the forms and sheets independent of the explorer.
-    rollupOptions: { input: { play: path.join(here, "play.html"), main: path.join(here, "index.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html"), commuterSheet: path.join(here, "commuter-sheet.html"), kitSheet: path.join(here, "kit-sheet.html") } },
+    rollupOptions: { input: { play: path.join(here, "play.html"), main: path.join(here, "index.html"), grand: path.join(here, "grand.html"), merchant: path.join(here, "merchant.html"), field: path.join(here, "field.html"), commuterSheet: path.join(here, "commuter-sheet.html"), kitSheet: path.join(here, "kit-sheet.html") } },
   },
 });

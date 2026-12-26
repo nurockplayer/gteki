@@ -27,7 +27,7 @@ def frame(x,G,amp=1.,extra=None):
     for s in "LR": D["ear_"+s]=D["head"]@rx(A("ear"))
     tl=np.eye(3); 
     for i in range(6): tl=rot(Y,(G["tail_y"](x-.07*i) if "tail_y" in G else 0)*amp)@rx((G["tail"][i](x) if callable(G["tail"][i]) else G["tail"][i])*amp)@tl; D[f"tail_0{i+1}"]=tl
-    M[0,:3,:3]=R0[0]; M[0,:3,3]=P[0]+[0,hp-P[idx["spine_01"]][1],A("surge")]; sl=np.zeros((2,3)); q=[]
+    M[0,:3,:3]=R0[0]; M[0,:3,3]=P[0]+[A("sway"),hp-P[idx["spine_01"]][1],A("surge")]; sl=np.zeros((2,3)); q=[]
     for i in order[1:]:
         n=names[i]; p=par[i]; 
         if n[:8] in("foreleg_","forepaw_","hindleg_","hindpaw_"): continue
