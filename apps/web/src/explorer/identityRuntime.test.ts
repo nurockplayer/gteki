@@ -5,7 +5,7 @@ import { InteractionController } from "./interaction.ts";
 import { collectIdentityBoards, identityNameCentre, intersectsRect } from "./identityBoards.ts";
 import { OcclusionSweep } from "./labelVisibility.ts";
 import { CameraCut } from "./cameraCut.ts";
-import { FOLLOW, followPose } from "./followCamera.ts";
+import { CAT_SCALE, FOLLOW, FOLLOW_CAT, followPose } from "./followCamera.ts";
 
 /** Exercise actual placement/occlusion methods on a CPU-only stand-in, never construct a renderer. */
 function runtime(boardZ = -10) {
@@ -202,6 +202,22 @@ describe("initial identity placement", () => {
       e.cameraTargets = [floor];
       return { e, root };
     };
+
+    it.each([false, true])("keeps the destination heading and walking pitch on portrait rail arrival (previewNext=%s)", (previewNext) => {
+      const { e, root } = cat();
+      e.previewNext = previewNext;
+      e.camDistance = previewNext ? CAT_SCALE.distance : FOLLOW_CAT.distance;
+      e.viewSize = { w: 9, h: 19.5 };
+      e.camera.aspect = e.viewSize.w / e.viewSize.h;
+      e.camera.updateProjectionMatrix();
+      root.updateMatrixWorld(true);
+      const node = { id: "arrival", position: { x: 0, y: 0, z: 0 } };
+      expect(e.walkFromNode({ nodes: [node], floors: [] }, node.id, 5, "railArrival")).toBe(true);
+      expect(e.pitch).toBe(previewNext ? CAT_SCALE.pitch : FOLLOW_CAT.pitch);
+      expect(e.camDistance).toBe(previewNext ? CAT_SCALE.distance : FOLLOW.defaultDistance);
+      expect(e.yaw).toBeCloseTo(-5 * Math.PI / 180);
+      expect(e.identityPlaced).toBe(true);
+    });
 
     it("frames a board the boom only reaches by rising over the floor", () => {
       const { e, root } = cat();
