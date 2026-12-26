@@ -627,3 +627,16 @@ path = ["stations/asakusa/destinations.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, EKIMISE, 北野エース, キャピタルコーヒー, 崎陽軒); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Ueno survey (2026-12-26 JST). Destination facts have no geometry.
+[[annotations]]
+path = ["stations/ueno/preview.svg", "stations/ueno/receipt.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
+[[annotations]]
+path = ["stations/ueno/destinations.json"]
+precedence = "override"
+SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス, 東京都産業労働局); compiled by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
