@@ -27,11 +27,13 @@ export default defineConfig({
   plugins: [
     gtekiStations(roots, { overlay }), fieldOffline(), fieldPrivate(overlay),
     {
-      name: "gteki-approx-area-retry",
+      name: "gteki-ui-retry",
       enforce: "pre",
-      // WebKit can cache a failed dependency too. Bundle the map's local drawing code into its retry entry.
+      // WebKit can cache a failed dependency too. Keep the retry independent of the original drawing code and picker styles.
       resolveId(source, importer) {
-        if (!importer?.endsWith("?retry") || !["./surveyRailPlan.ts", "./surveyRoofPlan.ts", "./roofLabels.ts"].includes(source)) return;
+        if (!importer?.endsWith("?retry")) return;
+        if (source === "./ridePicker.css?inline") return path.resolve(path.dirname(importer), source) + "&retry";
+        if (!["./surveyRailPlan.ts", "./surveyRoofPlan.ts", "./roofLabels.ts"].includes(source)) return;
         return path.resolve(path.dirname(importer), source) + "?retry";
       },
     },
