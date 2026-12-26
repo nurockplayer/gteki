@@ -4525,6 +4525,10 @@
     {
      "lang": "zh-Hant",
      "text": "5號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "5出口"
     }
    ],
    "floorId": null,
@@ -4570,6 +4574,10 @@
     {
      "lang": "zh-Hant",
      "text": "6a號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "6a号出口"
     }
    ],
    "floorId": null,
@@ -4615,6 +4623,10 @@
     {
      "lang": "zh-Hant",
      "text": "6b號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "6b号出口"
     }
    ],
    "floorId": null,
@@ -4660,6 +4672,10 @@
     {
      "lang": "zh-Hant",
      "text": "7號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "7出口"
     }
    ],
    "floorId": null,
@@ -4705,6 +4721,10 @@
     {
      "lang": "zh-Hant",
      "text": "8號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "8出口"
     }
    ],
    "floorId": null,
@@ -4750,6 +4770,10 @@
     {
      "lang": "zh-Hant",
      "text": "9號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "9出口"
     }
    ],
    "floorId": null,
@@ -12521,6 +12545,14 @@
     {
      "lang": "ja",
      "text": "1a"
+    },
+    {
+     "lang": "ja",
+     "text": "1a号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "1a號出口"
     }
    ],
    "floorId": null,
@@ -12559,6 +12591,26 @@
     {
      "lang": "ja",
      "text": "2a"
+    },
+    {
+     "lang": "ja",
+     "text": "2a出口"
+    },
+    {
+     "lang": "ja",
+     "text": "出口2a"
+    },
+    {
+     "lang": "en",
+     "text": "Exit 2a"
+    },
+    {
+     "lang": "ja",
+     "text": "2a号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "2a號出口"
     }
    ],
    "floorId": null,
@@ -12596,6 +12648,14 @@
     {
      "lang": "ja",
      "text": "1b"
+    },
+    {
+     "lang": "ja",
+     "text": "1b号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "1b號出口"
     }
    ],
    "floorId": null,
@@ -12633,6 +12693,14 @@
     {
      "lang": "ja",
      "text": "2b"
+    },
+    {
+     "lang": "ja",
+     "text": "2b号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "2b號出口"
     }
    ],
    "floorId": null,
@@ -12670,6 +12738,14 @@
     {
      "lang": "ja",
      "text": "3"
+    },
+    {
+     "lang": "ja",
+     "text": "3出口"
+    },
+    {
+     "lang": "ja",
+     "text": "出口3"
     }
    ],
    "floorId": null,
@@ -12744,6 +12820,14 @@
     {
      "lang": "ja",
      "text": "C1b"
+    },
+    {
+     "lang": "ja",
+     "text": "C1b号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "C1b號出口"
     }
    ],
    "floorId": null,
@@ -12781,6 +12865,18 @@
     {
      "lang": "ja",
      "text": "C2"
+    },
+    {
+     "lang": "ja",
+     "text": "C2出口"
+    },
+    {
+     "lang": "ja",
+     "text": "出口C2"
+    },
+    {
+     "lang": "en",
+     "text": "C2 Exit"
     }
    ],
    "floorId": null,
@@ -25971,6 +26067,10 @@
     {
      "lang": "zh-Hant",
      "text": "西口（北）"
+    },
+    {
+     "lang": "ja",
+     "text": "20a号出口"
     }
    ],
    "floorId": "street",
@@ -26028,6 +26128,14 @@
     {
      "lang": "ja",
      "text": "20b"
+    },
+    {
+     "lang": "ja",
+     "text": "20b号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "20b號出口"
     }
    ],
    "floorId": null,
@@ -26077,6 +26185,10 @@
     {
      "lang": "zh-Hant",
      "text": "20c號出口"
+    },
+    {
+     "lang": "ja",
+     "text": "20c号出口"
     }
    ],
    "floorId": "b1",
@@ -26117,6 +26229,14 @@
     {
      "lang": "ja",
      "text": "C1a"
+    },
+    {
+     "lang": "ja",
+     "text": "C1a号出口"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "C1a號出口"
     }
    ],
    "floorId": null,
