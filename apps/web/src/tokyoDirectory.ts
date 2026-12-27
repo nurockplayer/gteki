@@ -33,7 +33,12 @@ export function tokyoAccess(hit: SearchHit, origin: string, lang: Lang) {
     sign = "KITTE・JPタワー";
     advice = t("丸ノ内線東京駅から地下道で KITTE へ。JR の改札を通る必要はありません。",
       "Use the underground connection from Tokyo Metro to KITTE. Stay outside the JR gates.");
-  } else if (origin === "outside" || origin === "metro") {
+  } else if (origin === "metro") {
+    label = t("JR 改札外・B1", "Outside JR gates · B1");
+    sign = "北地下自由通路";
+    advice = t("B1の丸の内地下北口付近から北地下自由通路で八重洲側へ。いちばんプラザ前のH階段かエスカレーターで1Fへ。",
+      "On B1, follow 北地下自由通路 near 丸の内地下北口 toward Yaesu. Take stairs H or the escalator by いちばんプラザ up to 1F.");
+  } else if (origin === "outside") {
     label = t("JR 改札外の目印", "Stay outside JR gates");
     advice = west
       ? t("JR の改札を通らず、丸の内南口方面から KITTE 丸の内へ。",

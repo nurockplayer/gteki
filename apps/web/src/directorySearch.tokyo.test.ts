@@ -55,6 +55,10 @@ it("keeps Tokyo access advice with the right 1F tenant, origin and language", as
   change("outside");
   expect(guide().textContent).toContain("北自由通路");
   change("metro");
+  expect(at(east).textContent).toContain("北地下自由通路");
+  expect(guide().textContent).toContain("丸の内地下北口");
+  expect(guide().textContent).toContain("stairs H or the escalator");
+  expect(guide().textContent).not.toContain("北自由通路");
   at(west + " button").click();
   expect(guide().textContent).toContain("underground");
   at(".directory-lang").click();
@@ -69,4 +73,19 @@ it("keeps Tokyo access advice with the right 1F tenant, origin and language", as
     expect(guide().textContent).toBe("");
     expect(origin.closest("[hidden]")).not.toBeNull();
   }
+
+  Object.defineProperty(window, "innerWidth", { value: 390, configurable: true });
+  const sheet = at<HTMLDialogElement>(".directory-sheet");
+  const phrase = at<HTMLDialogElement>(".directory-phrase");
+  sheet.showModal = vi.fn();
+  phrase.showModal = vi.fn();
+  type("Starbucks Coffee 1F");
+  change("metro");
+  at(east + " button").click();
+  expect(sheet.showModal).toHaveBeenCalledOnce();
+  expect(sheet.textContent).toContain("北地下自由通路");
+  expect(sheet.textContent).toContain("H階段");
+  at(".directory-sheet .directory-ask").click();
+  expect(phrase.showModal).toHaveBeenCalledOnce();
+  expect(phrase.textContent).toContain("東京ギフトパレットのスターバックス");
 }, 20_000);
