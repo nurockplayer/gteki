@@ -406,6 +406,11 @@ function southApproach(k: Kit, open: boolean) {
   staffedWindow(k, -9.4, 7, 132);
   hang(k, -15.5, 9.8, 133.2, 9, 0.8, 0, "odakyu-south",
     jr([{ ja: "小田急線 南口改札", en: "Odakyu Line · South Gate", tag: "OH", color: "#007eb6" }]), 11.15);
+  // The recessed gate board is edge-on along the passage. Mark the opening from both approaches.
+  const odakyu = { ja: "小田急線 南口改札", en: "Odakyu South Gate", tag: "OH", color: "#007eb6" };
+  hang(k, -14.5, 9.95, 139.95, 5.8, 0.8, -Math.PI / 2, "odakyu-left",
+    jr([{ ...odakyu, arrow: "←" }, { ja: "JR南改札", en: "JR South Gate", tag: "JR", color: "#39883c", arrow: "↑" }]), 11.15,
+    { key: "odakyu-right", draw: jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }, { ...odakyu, arrow: "→" }]) });
   k.sign(-14.5, 8.6, 142.97, 5.4, 0.85, Math.PI, "south-turn",
     jr([{ ja: "JR線 南改札", en: "JR South Gate", arrow: "←", tag: "JR", color: "#39883c" }]));
 }
