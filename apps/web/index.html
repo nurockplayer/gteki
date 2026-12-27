@@ -48,6 +48,36 @@
         }
       }
     </script>
+    <script data-directory-boot>
+      // The text directory's own loading and failure screen. It stands alone: the page's bundles may never arrive.
+      if (document.documentElement.dataset.directory) {
+        const en = document.documentElement.lang === "en";
+        let failed = false;
+        const show = () => {
+          const app = document.getElementById("app");
+          if (!app || (!failed && app.hasChildNodes())) return;
+          const box = document.createElement("main");
+          box.className = "directory-boot";
+          const message = document.createElement("p");
+          message.setAttribute("role", failed ? "alert" : "status");
+          message.textContent = failed
+            ? en ? "The station directory could not be loaded." : "駅の施設・店舗検索を読み込めませんでした。"
+            : en ? "Loading…" : "読み込み中…";
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.textContent = en ? "Reload" : "再読み込み";
+          retry.addEventListener("click", () => location.reload());
+          box.append(message, retry);
+          app.replaceChildren(box);
+        };
+        window.directoryFailed = (error) => { console.error(error); failed = true; show(); };
+        // A bundle's script tag that fails to load reports here, and only in the capture phase.
+        addEventListener("error", (event) => {
+          if (event.target instanceof HTMLScriptElement) window.directoryFailed(`Failed to load ${event.target.src}`);
+        }, true);
+        document.addEventListener("DOMContentLoaded", show);
+      }
+    </script>
     <style>
       html[data-platform] { background: #08141c; color: #baf468; }
       html[data-platform] #app:empty::before { content: "GTEki"; display:grid; place-items:center; height:100dvh; font: 800 44px system-ui; }
@@ -69,6 +99,9 @@
         #cold-open-poster .boot-title { font-size: 32px; }
       }
       @media (prefers-reduced-motion: reduce) { #cold-open-poster, #cold-open-poster .boot-fill { transition: none; } }
+      .directory-boot { max-width: 640px; margin: 0 auto; padding: 24px 16px; color: #e8eef6; font: 16px/1.5 system-ui, sans-serif; }
+      .directory-boot button { min-height: 44px; padding: 8px 16px; font: inherit; }
+      html[data-directory] { background: #09141b; }
       /* The text directory's link stands while the page boots, even when the app's code never arrives, and on the
          startup error. Once the app is up, the search panel carries its own link. */
       #boot-directory { display: none; position: fixed; z-index: 101; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 13px 18px; border: 1px solid #5ef0ff; border-radius: 10px; background: #0b1018; color: #e8eef6; font: 14px/18px system-ui, sans-serif; white-space: nowrap; }
@@ -111,7 +144,7 @@
       }
     </script>
     <script type="module">
-      if (document.documentElement.dataset.directory) import("./src/directorySearch.ts").then((m) => m.startDirectory());
+      if (document.documentElement.dataset.directory) import("./src/directorySearch.ts").then((m) => m.startDirectory()).catch((error) => window.directoryFailed(error));
       else if (document.documentElement.dataset.platform) import("./src/yamanote/play.ts");
       else import("./src/main.ts");
     </script>

@@ -23,3 +23,9 @@ body { margin: 0; }
   display: grid; place-items: center; min-height: 48px; border-radius: 10px; background: #baf468; color: #0b151d;
   font-weight: 700; text-decoration: none;
 }
+.directory-credits { color: #a2b2bc; font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.directory-credits a { color: #baf468; }
+.directory-credits summary { min-height: 44px; display: list-item; align-content: center; font-size: 14px; cursor: pointer; }
+.directory-credits summary:focus-visible { outline: 3px solid #baf468; outline-offset: 2px; }
+.directory-credits ul { margin: 0; padding-left: 18px; }
+.directory-credits li { margin-bottom: 10px; }

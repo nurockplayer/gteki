@@ -4,6 +4,8 @@ import "./directorySearch.css";
 import type { Poi, StationBundle } from "@gteki/schema";
 import { createSearchIndex, type SearchHit, type SearchIndex } from "@gteki/search";
 import { floorDisplayName } from "@gteki/navigation";
+import { creditEntries, creditLineFor } from "./creditLine.ts";
+import { factsOnlyCredit, sourceCredit } from "./credits.ts";
 import { initialLang, strings, type Lang } from "./i18n.ts";
 import { nextRequested } from "./next.ts";
 import { listStations, type StationEntry } from "./registry.ts";
@@ -61,6 +63,35 @@ function resultRow(bundle: StationBundle, hit: SearchHit, lang: Lang): HTMLLIEle
   return row;
 }
 
+/** The station's attribution line, and every source behind its data with its link and licence. */
+function creditNodes(bundle: StationBundle, lang: Lang, open: boolean): HTMLElement[] {
+  const t = strings(lang);
+  const link = (text: string, href: string | null) => {
+    const node = el(href ? "a" : "span", "", text);
+    if (href) (node as HTMLAnchorElement).href = href;
+    return node;
+  };
+  const list = el("ul");
+  for (const { attribution, sources } of creditEntries(bundle.sources)) {
+    const item = el("li", "", attribution);
+    for (const source of sources) {
+      const credit = sourceCredit(source, lang);
+      const line = el("div");
+      line.append(link(credit.title, credit.href));
+      if (credit.license) line.append(" · ", link(credit.license.name, credit.license.href));
+      if (credit.modified) line.append(` · ${t.modified}`);
+      const facts = factsOnlyCredit(source, t);
+      if (facts) line.append(` · ${facts.text}`);
+      item.append(line);
+    }
+    list.append(item);
+  }
+  const details = el("details");
+  details.open = open;
+  details.append(el("summary", "", t.credits), list);
+  return [el("p", "", creditLineFor(bundle, lang)), details];
+}
+
 export async function startDirectory(root = document.getElementById("app")!): Promise<void> {
   const params = new URLSearchParams(location.search);
   let lang = initialLang();
@@ -96,11 +127,12 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
   const error = el("div", "directory-error");
   const results = el("ul", "directory-results");
   const note = el("p", "directory-note");
+  const credits = el("section", "directory-credits");
   const open3d = el("a", "directory-3d");
   const header = el("header");
   header.append(title, language);
   const main = el("main", "directory");
-  main.append(header, open3d, stationLabel, station, queryLabel, query, note, status, error, results);
+  main.append(header, open3d, stationLabel, station, queryLabel, query, note, status, error, results, credits);
 
   const render = () => {
     const t = TEXT[lang];
@@ -119,6 +151,11 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
       error.append(message, retry);
     }
   };
+  const renderCredits = () => {
+    const open = credits.querySelector("details")?.open ?? false;
+    credits.setAttribute("aria-label", strings(lang).creditsLabel);
+    credits.replaceChildren(...(loaded ? creditNodes(loaded.bundle, lang, open) : []));
+  };
   const renderText = () => {
     const t = TEXT[lang];
     document.documentElement.lang = lang;
@@ -133,6 +170,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
     open3d.textContent = t.open3d;
     open3d.href = stationHref(entry.key as SwitchStation, lang, nextRequested(params), location.hash);
     render();
+    renderCredits();
   };
   const remember = () => {
     params.set("station", entry.key);
@@ -146,6 +184,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
     loaded = null;
     failed = false;
     render();
+    renderCredits();
     try {
       const bundle = await entry.loadDirectory();
       if (current !== generation) return;
@@ -156,6 +195,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
       failed = true;
     }
     render();
+    renderCredits();
   };
 
   station.addEventListener("change", () => {

@@ -53,6 +53,13 @@ it("finds a shop, a gate and an exit without the scene, and survives a slow stat
   const row = at(".directory-results li").textContent;
   expect(row).toContain("Tobu Department Store, Ikebukuro");
   expect(row).toContain("B1F");
+  const credits = () => at(".directory-credits");
+  const source = (await import("../../../stations/ikebukuro/gteki/station.json")).default.sources[0]!;
+  expect([...credits().querySelectorAll("a")].map((a) => a.href)).toContain(source.url);
+  expect(credits().querySelector("summary")!.textContent).toBe("Credits");
+  at(".directory-lang").click();
+  expect(credits().querySelector("summary")!.textContent).toBe("出典");
+  at(".directory-lang").click();
   type("中央2改札");
   expect(results()).toContain("JR Central Gate 2");
   type("35番出口");
@@ -68,6 +75,7 @@ it("finds a shop, a gate and an exit without the scene, and survives a slow stat
   choose("shinjuku");
   await vi.waitFor(() => expect(root.querySelector("[role=alert]")).not.toBeNull());
   expect(results()).toBe("");
+  expect(credits().textContent).toBe("");
   expect(at<HTMLAnchorElement>(".directory-3d").search).toContain("station=shinjuku");
   expect(scene).not.toHaveBeenCalled();
   expect(asset).not.toHaveBeenCalled();
