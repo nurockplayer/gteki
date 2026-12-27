@@ -94,7 +94,11 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
   const transform = gtekiStations([]).transformIndexHtml as { handler(html: string, ctx: unknown): string };
   const script = transform.handler(head!, {
     filename: "index.html",
-    bundle: { layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] } },
+    bundle: {
+      layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] },
+      current: { type: "asset", fileName: "current.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-preview.woff2"] },
+      old: { type: "asset", fileName: "old.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-subset.woff2"] },
+    },
   });
   function preloads(station: string) {
     const links: string[] = [];
@@ -109,5 +113,11 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
     return links;
   }
   expect(preloads("shinjuku")).toContain("./layout.bin");
+  expect(preloads("shinjuku")).toContain("./current.woff2");
+  expect(preloads("shinjuku&next=0")).toContain("./old.woff2");
+  for (const station of ["tokyo", "shibuya"]) {
+    expect(preloads(station)).toEqual([]);
+    expect(preloads(station + "&next=1")).toEqual([]);
+  }
   expect(preloads("ikebukuro")).not.toContain("./layout.bin");
 });

@@ -1,5 +1,9 @@
 {
   "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "incremental": true,
+    "tsBuildInfoFile": "./node_modules/.cache/gteki.tsbuildinfo"
+  },
   "include": [
     "functions",
     "packages/*/src",
@@ -8,6 +12,7 @@
     "apps/*/qa",
     "stations/*/gteki",
     "stations/shared/reflection-probes*.ts",
+    "tools/coverage-matrix",
     "vitest.config.ts"
   ]
 }

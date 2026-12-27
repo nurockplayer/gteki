@@ -1,7 +1,7 @@
 import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
-import { createSearchIndex } from "@gteki/search";
+import { createSearchIndex, searchKey } from "@gteki/search";
 import type { SearchHit, SearchIndex } from "@gteki/search";
 import { Box3, Vector3 } from "three";
 import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
@@ -69,7 +69,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
-import { nextRequested } from "../next.ts";
+import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
@@ -188,6 +188,8 @@ const LEVELS_ENTRY = {
 } as const;
 
 /** The Ikebukuro landing's boot card: the station and the gate it opens at (`c_g2`, JR Central 2 Gate). */
+const isParcoMain = (q: string) => /^池袋(?:ぱるこ|parco)(?:本館)?$/.test(searchKey(q));
+
 const IKEBUKURO_BOOT = {
   ja: { title: "池袋", sub: "中央2改札" },
   en: { title: "Ikebukuro", sub: "Central 2 Gate" },
@@ -392,7 +394,7 @@ export class App {
   }
 
   async start(): Promise<void> {
-    const params = new URLSearchParams(location.search);
+    const params = walkParams(location.search);
     const previewNext = nextRequested(params);
     const inspecting = params.get("inspect") === "1";
     const inspectedView = inspecting && params.has("view");
@@ -915,7 +917,7 @@ export class App {
     ];
     const next = new URLSearchParams(location.search).get("next") !== "0";
     if (next) {
-      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
+      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&jump=sunshine"]);
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
@@ -1011,13 +1013,13 @@ export class App {
     const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
     if (!nav || !layer) return;
     const params = new URLSearchParams(location.search);
-    const preview = params.get("next") !== "0";
+    const preview = nextRequested(params);
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
     for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
       const key = link.dataset.station as SwitchStation;
-      link.href = stationHref(key, this.s.lang, preview ? nextRequested(params, key) : "0", hash);
+      link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
       if (key === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -1084,13 +1086,10 @@ export class App {
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
-    if (this.s.entry && this.s.entry.key !== entry.key) {
-      this.explorer.previewNext = nextRequested(new URLSearchParams(location.search), entry.key);
-      this.root.classList.toggle("next", this.explorer.previewNext);
-    }
     this.s.entry = entry;
     this.ui.topbar.querySelector(".grand-return")?.remove();
     const url = new URL(location.href);
+    canonicalizeWalk(url.searchParams);
     const back = grandReturn(url.searchParams, entry.key);
     if (back) {
       const row = el("div", "grand-return");
@@ -1101,8 +1100,8 @@ export class App {
       this.ui.topbar.append(row);
     } else if (url.searchParams.get("via") === "grand") {
       url.searchParams.delete("via");
-      history.replaceState(history.state, "", url);
     }
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     this.setGameLinks();
@@ -2793,9 +2792,18 @@ export class App {
       ? "現在の通行可否と利用時間は未確認です。" : " Current access and hours are unconfirmed.");
   }
 
+  private plannerNote(poi: Poi): string | null {
+    // The network's B3 stop lacks a matching station-map point. Never present it as a confirmed stop.
+    if (this.s.entry?.key === "shinjuku" && poi.id === "poi:elevator:2")
+      return this.s.lang === "ja"
+        ? "資料上のB3は経路図ではB4と表示されます。構内地図で停止を確認できません。現地の案内をご確認ください。"
+        : "Source level B3 appears as B4 on the route map. The station map does not confirm this stop. Check signs on site.";
+    return poiNoteText(poi, this.s.lang);
+  }
+
   private renderEndpointNote(box: HTMLParagraphElement, poi: Poi | null): void {
     const note = this.provisionalExit(poi) ? this.provisionalNote()
-      : poi && poi.connectorNodeIds.length === 0 ? poiNoteText(poi, this.s.lang)
+      : poi && (poi.connectorNodeIds.length === 0 || poi.category === "toilet" || poi.category === "elevator") ? this.plannerNote(poi)
       : this.exitLimit(poi, box === this.ui.fromNote ? "from" : "to");
     // An approximate point says so beside the note: its floor is unverified and the ± radius is not for directions (#463).
     const floor = poi?.approximatePosition ? this.floorLabel(poi) : null;
@@ -2875,6 +2883,13 @@ export class App {
     return this.s.loaded?.bundle.tenants?.find((t) => t.id === id) ?? null;
   }
 
+  // A building query must open the main store itself, never a tenant or the separate P’PARCO.
+  private directoryHits(key: string, search: SearchIndex, q: string, categories?: Poi["category"][]) {
+    const main = key === "ikebukuro" && isParcoMain(q);
+    return search.search(main ? "池袋パルコ" : q, { limit: Infinity, lang: this.s.lang, categories })
+      .filter(hit => main ? hit.poi.id === "shop-ikb-parco" : hit.tenant);
+  }
+
   private loadOtherDirectories(): void {
     for (const entry of this.s.entries) {
       if (entry.synthetic || entry.key === this.s.entry?.key || this.directories.has(entry.key)) continue;
@@ -2886,7 +2901,7 @@ export class App {
         if (this.s.filter === "barrier_free") return;
         const categories = this.s.filter ? [this.s.filter] : undefined;
         if (document.activeElement !== this.ui.toInput || !this.combo.to.open || !q || entry.key === this.s.entry?.key ||
-          !search.search(q, { limit: bundle.pois.length, lang: this.s.lang, categories }).some((hit) => hit.tenant)) return;
+          !this.directoryHits(entry.key, search, q, categories).length) return;
         const previous = this.ui.toResults.querySelectorAll<HTMLElement>('[role="option"]')[this.combo.to.active];
         const poiId = previous?.dataset.poi;
         const station = previous?.dataset.station ?? this.s.entry?.key;
@@ -2930,11 +2945,26 @@ export class App {
         : which === "from" ? this.t.suggestPopularFrom : this.t.suggestPopularTo);
       suggestionIndex += group.pois.length;
     }
+    const parcoMain = this.s.entry?.key === "ikebukuro" && isParcoMain(q);
     let hits: (SearchHit & { station?: StationEntry; directory?: StationBundle })[] = nearby ?? (pickedHit
       ? (category && category !== pickedHit.poi.category ? [] : [pickedHit]) : q
       // Open now filters after ranking, so it ranks every candidate: a closed shop must not use up the list (#724 review).
-      ? this.s.search.search(q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
+      ? this.s.search.search(parcoMain ? "池袋パルコ" : q, { limit: this.s.openNow ? this.s.loaded.bundle.pois.length : 8, lang: this.s.lang, categories })
       : (groups ?? []).flatMap((group) => group.pois.map((poi) => ({ poi, score: 0, matched: "", routable: true }))));
+    if (parcoMain && !pickedHit && !barrierFree) hits = hits.filter(h => h.poi.id === "shop-ikb-parco");
+    // Generic lift searches from a platform should not start with a lift on another level.
+    const origin = this.s.origin;
+    if (which === "to" && q && !barrierFree && !pickedHit && origin?.kind === "poi" && origin.poi.category === "platform"
+        && origin.poi.floorId && hits[0]?.poi.category === "elevator") {
+      const floor = origin.poi.floorId;
+      const nodes = this.s.loaded.bundle.nodes;
+      const serves = (h: SearchHit) => h.poi.category === "elevator" &&
+        h.poi.connectorNodeIds.some(id => nodes.some(n => n.id === id && n.floorId === floor));
+      // Prefer the platform stop only among equally ranked lifts. A specific stop name wins.
+      const first = hits[0]!;
+      const best = hits.findIndex(h => h.score === first.score && serves(h));
+      if (best > 0) hits.unshift(...hits.splice(best, 1));
+    }
     hits = hits.map(h => this.provisionalExit(h.poi) ? { ...h, routable: true } : h);
     const statuses = new Map<string, ReturnType<typeof openNow>>();
     const now = new Date();
@@ -2965,8 +2995,8 @@ export class App {
         if (!directory) continue;
         // Same Open now rule as the local rows: closed shops dropped, open before unknown, then the first three.
         const unknownLast = (hit: SearchHit) => Number(this.s.openNow && hit.poi.category === "shop" && openNow(hit.poi.hours, now) === "unknown");
-        const brands = directory.search.search(q, { limit: directory.bundle.pois.length, lang: this.s.lang, categories })
-          .filter((hit) => hit.tenant && notClosed(hit))
+        const brands = this.directoryHits(entry.key, directory.search, q, categories)
+          .filter(notClosed)
           .sort((x, y) => unknownLast(x) - unknownLast(y)).slice(0, 3);
         if (!brands.length) continue;
         groupHeaders.set(hits.length, this.t.otherStationHeader(entry.label));
@@ -3021,7 +3051,9 @@ export class App {
         !h.routable && h.poi.category === "ticket_gate" && h.poi.aliases?.some(a => a.text === "M25")
         ? h.poi.aliases.find(a => a.lang === "en" && /^Marunouchi Line Central Passage (East|Central|West) Gate$/.test(a.text))?.text
         : undefined;
-      const name = el("span", "result-name", m25 ? "M25 · " + m25 : this.poiName(h.poi));
+      const building = (parcoMain || h.station?.key === "ikebukuro") && h.poi.id === "shop-ikb-parco" && !h.tenant
+        ? (this.s.lang === "en" ? "Ikebukuro PARCO Main Building" : "池袋パルコ 本館") : null;
+      const name = el("span", "result-name", m25 ? "M25 · " + m25 : building ?? this.poiName(h.poi));
       const meta = el("span", "result-meta");
       const floor = this.floorLabel(h.poi);
       const searchOnly = isUnlocatedShop(h.poi) ? this.t.shopSearchOnly : this.t.searchOnly;
@@ -3055,7 +3087,7 @@ export class App {
       // A routable store whose route ends at a station gate says so, and carries its note too (#213).
       const arrival = h.routable ? arrivalPrecision(h.poi) : null;
       const note = this.provisionalExit(h.poi) ? this.provisionalNote()
-        : h.routable && !arrival ? this.exitLimit(h.poi, which) : poiNoteText(h.poi, this.s.lang);
+        : h.routable && !arrival && h.poi.category !== "toilet" && h.poi.category !== "elevator" ? this.exitLimit(h.poi, which) : this.plannerNote(h.poi);
       const tie = arrival ? this.t.merchant.precision[arrival]
         : !h.routable && h.poi.category === "shop" ? this.t.merchant.precision.unverified : null;
       if (tie) b.append(el("span", "result-note", tie));

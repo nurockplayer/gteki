@@ -217,6 +217,11 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        location text as one search-only shop POI, no position, floor,
        connector or route, with the change notice above.
 
+       docs/research/merchants/shinjuku-toei-facilities.json and the Shinjuku
+       station directory use four facility names and areas from the 新宿 CSV
+       (2026-09-04, https://www.opendata.metro.tokyo.lg.jp/kotsu/other/other_stores_shinjuku.csv).
+       GTEki が施設名と場所を抽出し、検索語・英訳・案内範囲を追加。
+
    4.7 Tokyo Bureau of Urban Development, S03 「新宿駅周辺の施設情報等」 - LicenseRef-S03
        Station data carries the plain gate and platform names imported from
        #411 and, for 25 gates and transfers, approximate representative points

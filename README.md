@@ -30,7 +30,7 @@ The accepted plan deliberately has **no clock-based deadline**; progress is trac
 
 ## Tests
 
-`pnpm prepush` runs the fast checks to pass before a push: project map, sign font and types.
+[Start a change](docs/HANDOFF.md#one-change-one-owner-one-reproducer) with a player action and a focused test. Run `pnpm prepush` for the project map, sign font and workspace types. Repeated root and GIS typechecks reuse TypeScript build information under each project’s own `node_modules/.cache`. A fresh installation works without a cache.
 `pnpm test` excludes `*.heavy.test.ts` files.
 Put long replay, matrix, and brute-force suites in `*.heavy.test.ts` files.
 Run them with `pnpm test:heavy` (single worker).

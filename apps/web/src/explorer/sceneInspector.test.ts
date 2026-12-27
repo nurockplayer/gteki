@@ -29,7 +29,7 @@ it.each<InspectorView>([
 
   expect(parseReproduction(url.searchParams)).toEqual({ view, selection });
   expect(url.pathname + url.hash).toBe("/app/");
-  expect([...url.searchParams.keys()].sort()).toEqual(["inspect", "look", "next", "pick", "station", "view"]);
+  expect([...url.searchParams.keys()].sort()).toEqual(["inspect", "look", "pick", "station", "view"]);
   expect(url.searchParams.get("station")).toBe("ikebukuro");
 });
 

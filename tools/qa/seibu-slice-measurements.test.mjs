@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { serializeMeasurements } from "./seibu-slice-measurements.mjs";
 
 test("rejects a capture with no visible Seibu B1 signs", () => {

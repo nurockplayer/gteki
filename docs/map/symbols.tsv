@@ -1178,7 +1178,9 @@ SubmissionProblem	interface	apps/web/src/merchant/submission.ts
 buildSubmission	function	apps/web/src/merchant/submission.ts
 emptyDraft	function	apps/web/src/merchant/submission.ts
 validateDraft	function	apps/web/src/merchant/submission.ts
+canonicalizeWalk	function	apps/web/src/next.ts
 nextRequested	const	apps/web/src/next.ts
+walkParams	function	apps/web/src/next.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
@@ -1658,6 +1660,7 @@ gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
 gteki:build:private	script	package.json
 gteki:check	script	package.json
+gteki:coverage:destinations	script	package.json
 gteki:coverage:matrix	script	package.json
 gteki:data:age	script	package.json
 gteki:deploy:private	script	package.json
@@ -3486,6 +3489,7 @@ needsFullRun	function	tools/ci-scope.mjs
 pickRun	const	tools/ci-scope.mjs
 runsStoreAtlas	function	tools/ci-scope.mjs
 verdict	function	tools/ci-scope.mjs
+destinations	function	tools/coverage-matrix/destinations.ts
 GuideCoverage	interface	tools/coverage-matrix/journeys.ts
 GuideGap	interface	tools/coverage-matrix/journeys.ts
 GuidePaths	interface	tools/coverage-matrix/journeys.ts
@@ -4366,6 +4370,7 @@ main	function	tools/merchant-intake/intake.ts
 recordsToPrune	function	tools/merchant-intake/intake.ts
 reserveAndWrite	function	tools/merchant-intake/intake.ts
 submissionShape	function	tools/merchant-intake/intake.ts
+criteriaProgress	function	tools/plan/build.mjs
 renderJourney	function	tools/plan/build.mjs
 validatePlan	function	tools/plan/build.mjs
 Additions	interface	tools/private-overlay/build-overlay.ts

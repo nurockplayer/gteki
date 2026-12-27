@@ -17,14 +17,16 @@ import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with {
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
+import { writeRecent } from "./emptySuggestions.ts";
 
 type Harness = {
   s: {
     lang: Lang; entries: StationEntry[]; entry: StationEntry; loaded: LoadedStation;
     search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>;
-    filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
+    origin?: { kind: "poi"; poi: StationBundle["pois"][number] };
+    filter: "shop" | "toilet" | "elevator" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
-  ui: { fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
+  ui: { toNote: HTMLElement; fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
@@ -136,6 +138,68 @@ describe("public brand search across stations", () => {
     a.s.lang = "en";
     type(a.ui.toInput, brands[0]!);
     expect(a.ui.toResults.querySelector('.result-group')?.textContent).toBe(`Also at ${other.label}`);
+  });
+
+  it("ranks the lift serving the origin platform first for a generic elevator search", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    for (const query of ["エレベーター", "電梯", "elevator", "新宿 エレベーター", "erebeta", "Shinjuku Station lift"]) {
+      type(a.ui.toInput, query);
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:3");
+    }
+  });
+
+  it("shows gate side and the lift level discrepancy in results and picked fields", () => {
+    const { a } = mounted("shinjuku");
+    for (const [query, note] of [["トイレ", "改札内"], ["B7 エレベーター", "経路図ではB2"]] as const) {
+      type(a.ui.toInput, query);
+      const row = options(a.ui.toResults)[0]!;
+      expect(row.textContent).toContain(note);
+      row.click();
+      expect(a.ui.toNote.textContent).toContain(note);
+    }
+  });
+
+  it("does not offer unverified source floor numbers as confirmed elevator stops", () => {
+    const { a } = mounted("shinjuku");
+    type(a.ui.toInput, "エレベーター");
+    const row = options(a.ui.toResults).find(r => r.dataset.poi === "poi:elevator:2")!;
+    expect(row.textContent).toContain("構内地図で停止を確認できません");
+    row.click();
+    expect(a.ui.toNote.textContent).toContain("経路図ではB4");
+  });
+
+  it("preserves recent lift suggestions when the destination query is empty", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    a.s.filter = "elevator";
+    writeRecent(localStorage, "shinjuku", ["poi:elevator:1"]);
+    try {
+      a.ui.toInput.focus();
+      type(a.ui.toInput, "");
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:1");
+    } finally {
+      writeRecent(localStorage, "shinjuku", []);
+    }
+  });
+
+  it("also resolves the main building after switching to Ikebukuro", () => {
+    const { a } = mounted("ikebukuro");
+    type(a.ui.toInput, "池袋パルコ 本館");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-parco");
+    type(a.ui.toInput, "P’PARCO");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-pparco");
+  });
+
+  it.each(["池袋パルコ 本館", "池袋 PARCO", "池袋PARCO本館"])("opens the main building for %s from Shinjuku", async (query) => {
+    const { a } = mounted("shinjuku");
+    const open = vi.spyOn(a, "openStation").mockResolvedValue(undefined);
+    a.ui.toInput.focus();
+    type(a.ui.toInput, query);
+    const rows = () => options(a.ui.toResults).filter(row => row.dataset.station === "ikebukuro");
+    await vi.waitFor(() => expect(rows().map(row => row.dataset.poi)).toEqual(["shop-ikb-parco"]));
+    rows()[0]!.click();
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "ikebukuro" }), null, "shop-ikb-parco");
   });
 
   it("keeps the second local keyboard choice when a matching directory arrives", async () => {

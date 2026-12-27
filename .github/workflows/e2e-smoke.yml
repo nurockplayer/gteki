@@ -66,7 +66,20 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [smoke, cold-open-desktop, cold-open-desktop-2, cold-open-phone, cold-open-phone-2, walk-hud, boot-card, ikebukuro-overview, ikebukuro-central-desktop-2, ikebukuro-central-desktop-3, ikebukuro-central-phone, ikebukuro-central-phone-2]
+        # Keep one WebGL worker per runner. Check this table with tools/qa/check-shards.mjs.
+        include:
+          - { group: smoke }
+          - { group: cold-open-desktop, project: desktop-chromium, cold: 1/2 }
+          - { group: cold-open-desktop-2, project: desktop-chromium, cold: 2/2 }
+          - { group: cold-open-phone, project: phone-chromium, cold: 1/2 }
+          - { group: cold-open-phone-2, project: phone-chromium, cold: 2/2 }
+          - { group: walk-hud }
+          - { group: boot-card }
+          - { group: ikebukuro-overview, project: desktop-chromium, central: 1/3 }
+          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: one way }
+          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, round: the other way, search: 1/2 }
+          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, round: one way }
+          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, face: 6, round: the other way, search: 2/2 }
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -112,13 +125,13 @@ jobs:
       # Divide this single spec by test, keeping one WebGL worker per runner.
       # Without --fully-parallel Playwright assigns the whole file to one shard.
       - name: Cold open (${{ matrix.group }})
-        if: startsWith(matrix.group, 'cold-open-')
+        if: matrix.cold
         timeout-minutes: 48
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          COLD_OPEN_PROJECT: ${{ startsWith(matrix.group, 'cold-open-desktop') && 'desktop-chromium' || 'phone-chromium' }}
-          COLD_OPEN_SHARD: ${{ endsWith(matrix.group, '-2') && '2/2' || '1/2' }}
+          COLD_OPEN_PROJECT: ${{ matrix.project }}
+          COLD_OPEN_SHARD: ${{ matrix.cold }}
         run: pnpm exec playwright test specs/31-cold-open.spec.ts --project="$COLD_OPEN_PROJECT" --fully-parallel --shard="$COLD_OPEN_SHARD" --trace=off
 
       - name: Walk HUD (desktop + phone)
@@ -171,56 +184,54 @@ jobs:
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off
-
-      - name: Search & route from the walk view, and the ticket gate notice (desktop + phone)
-        if: matrix.group == 'ikebukuro-overview' && !cancelled()
-        timeout-minutes: 25  # 12.6 min on one runner; another hit 15 with every finished test passing (#2389)
-        working-directory: tests/e2e
-        env:
-          GTEKI_ROOT: ${{ github.workspace }}
-        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --trace=off
+        run: pnpm exec playwright test specs/11-overview.spec.ts --project=desktop-chromium --project=phone-chromium --grep 'ikebukuro:' --trace=off --output=artifacts/test-results/overview
 
       # Four round trips exceeded 12 min on one runner after #2286.
       # Split by test like cold open, retaining one WebGL worker per runner.
       # The original overview runner still covers both overview viewports.
       - name: Ikebukuro Central 2 round trip
-        if: matrix.group == 'ikebukuro-overview' || startsWith(matrix.group, 'ikebukuro-central-')
+        if: matrix.central
         timeout-minutes: 12
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          CENTRAL_PROJECT: ${{ startsWith(matrix.group, 'ikebukuro-central-phone') && 'phone-chromium' || 'desktop-chromium' }}
-          # Four desktop walks can still overrun the step on two shards.
-          CENTRAL_SHARD: >-
-            ${{ matrix.group == 'ikebukuro-central-phone' && '1/2' ||
-                matrix.group == 'ikebukuro-central-phone-2' && '2/2' ||
-                matrix.group == 'ikebukuro-central-desktop-2' && '2/3' ||
-                matrix.group == 'ikebukuro-central-desktop-3' && '3/3' || '1/3' }}
-        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off
+          CENTRAL_PROJECT: ${{ matrix.project }}
+          CENTRAL_SHARD: ${{ matrix.central }}
+        run: pnpm exec playwright test specs/42-ikebukuro-central.spec.ts --project="$CENTRAL_PROJECT" --fully-parallel --shard="$CENTRAL_SHARD" --trace=off --output=artifacts/test-results/central
 
       # Continue past the boarding prompt. Exercise each leg on its own runner.
       - name: Board JR at Central 2 and walk on in Shinjuku
-        if: matrix.group == 'ikebukuro-central-desktop-3' || matrix.group == 'ikebukuro-central-phone-2'
+        if: matrix.face
         timeout-minutes: 7
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
-          RIDE_PROJECT: ${{ matrix.group == 'ikebukuro-central-phone-2' && 'phone-chromium' || 'desktop-chromium' }}
-          RIDE_FACE: ${{ matrix.group == 'ikebukuro-central-phone-2' && '6' || '1' }}
-        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off
+          RIDE_PROJECT: ${{ matrix.project }}
+          RIDE_FACE: ${{ matrix.face }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off --output=artifacts/test-results/ride
 
-      # Eight of the twelve rides, split one direction per Ikebukuro runner so each stays well within timeout.
+      # Split the four-station rounds by direction across four Central runners (#2566).
       - name: Ride around the four stations
-        if: startsWith(matrix.group, 'ikebukuro-central-') && !cancelled()
+        if: matrix.round && !cancelled()
         timeout-minutes: 12
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
           GTEKI_GUIDE_FLOW_ONLY: "1"
-          RIDE_PROJECT: ${{ startsWith(matrix.group, 'ikebukuro-central-phone') && 'phone-chromium' || 'desktop-chromium' }}
-          RIDE_DIRECTION: ${{ (matrix.group == 'ikebukuro-central-desktop-2' || matrix.group == 'ikebukuro-central-phone') && 'one way' || 'the other way' }}
-        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations, $RIDE_DIRECTION" --trace=off
+          RIDE_PROJECT: ${{ matrix.project }}
+          RIDE_DIRECTION: ${{ matrix.round }}
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations, $RIDE_DIRECTION" --trace=off --output=artifacts/test-results/round
+
+      # Search and gate notice used to dominate the overview runner. Both projects participate in each
+      # shard selection, independently of the platform journey's project. Keep earlier failure files.
+      - name: Search & route and ticket gate notice (shard ${{ matrix.search }})
+        if: matrix.search && !cancelled()
+        timeout-minutes: 25
+        working-directory: tests/e2e
+        env:
+          GTEKI_ROOT: ${{ github.workspace }}
+          SEARCH_SHARD: ${{ matrix.search }}
+        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --fully-parallel --shard="$SEARCH_SHARD" --trace=off --output=artifacts/test-results/search
 
       - name: Upload Ikebukuro evidence
         if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
@@ -489,6 +500,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 5
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
