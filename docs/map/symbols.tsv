@@ -1083,6 +1083,8 @@ S	const	apps/web/src/grand/plan.ts
 SERIES	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
+SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
+SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 Series	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
@@ -1102,6 +1104,8 @@ inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
+southFlight	function	apps/web/src/grand/plan.ts
+southTransfer	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
@@ -1400,6 +1404,7 @@ frameRideCamera	function	apps/web/src/ui/railRideScene.ts
 rideMotion	function	apps/web/src/ui/railRideScene.ts
 railDemoLink	function	apps/web/src/ui/railRoutes.ts
 railRides	function	apps/web/src/ui/railRoutes.ts
+southPlatformRide	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
 RailDemoLink	interface	apps/web/src/ui/railTravel.ts

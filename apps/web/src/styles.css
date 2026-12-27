@@ -612,6 +612,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
   backdrop-filter: blur(12px);
 }
 .rail-launch:hover { background: #114858; }
+.south-options { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.south-options button, .south-board { flex: 1 1 auto; min-height: 44px; font-size: 14px; }
 .rail-ride {
   position: absolute; inset: 0; z-index: 20;
   overflow: hidden; color: #f5f9ff; background: #08111b;

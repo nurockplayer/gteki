@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
-import { HALL, S, SOUTH_APPROACH, Y, southApproach } from "./plan.ts";
+import { HALL, S, SOUTH_APPROACH, SOUTH_TRACKS, STAIR, Y, southApproach, southFlight, southTransfer } from "./plan.ts";
 import { buildSouthHall } from "./station.ts";
 
 /** Local to this rehearsal. No new edges in the public station graph. */
@@ -13,7 +13,8 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
   const nav = new Nav();
   southApproach(nav, true, ESCALATOR_MPS);
   nav.slab("south-hall", "south", S, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
-  for (const w of [HALL.w0, 152]) nav.line(S, HALL.u0, w, HALL.u1, w, Y.south, 11);
+  southTransfer(nav, ESCALATOR_MPS);
+  nav.line(S, HALL.u0, 152, HALL.u1, 152, Y.south, 11);
   for (const [u,a,b] of [[8,119,137],[8,143,152],[42,119,152]] as const)
     nav.line(S, u, a, u, b, Y.south, 11);
 
@@ -26,14 +27,18 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
   };
   transform.setPosition(new THREE.Vector3(gate.x,gate.z,-gate.y).sub(point(-93,139,Y.b1)));
   const inverse = transform.clone().invert();
-  const points: PolylinePoint[] = [], instructions: Instruction[] = [];
-  function leg(u: number, w: number, y: number, text: string) {
-    const p = point(u,w,y), last = points.at(-1) ?? gate;
-    const floorId = "preview:south";
-    points.push({ x:p.x, y:-p.z, z:p.y, floorId, zKnown:false, stepIndex:index });
-    instructions.push({ kind:"walk", stepIndexes:[index++], text, toFloorId:floorId,
-      vertical:null, distanceM: Math.hypot(p.x-last.x, p.z+last.y, p.y-last.z) });
+  function section(start: PolylinePoint, step: number) {
+    const points: PolylinePoint[] = [], instructions: Instruction[] = [];
+    function leg(u: number, w: number, y: number, text: string) {
+      const p = point(u,w,y), last = points.at(-1) ?? start;
+      const floorId = "preview:south";
+      points.push({ x:p.x, y:-p.z, z:p.y, floorId, zKnown:false, stepIndex:step });
+      instructions.push({ kind:"walk", stepIndexes:[step++], text, toFloorId:floorId,
+        vertical:null, distanceM: Math.hypot(p.x-last.x, p.z+last.y, p.y-last.z) });
+    }
+    return { points, instructions, leg };
   }
+  const { points, instructions, leg } = section(gate, index);
   const labels = ja
     ? ["ここからはイメージです。JR線 南改札方面へ直進", "最初のエスカレーターを上る", "踊り場を直進", "もう一度エスカレーターを上る", "短い階段へ直進", "階段を下りる", "小田急改札を左に見て直進"]
     : ["Illustrative section · Go straight towards JR South Gate", "Ride the first escalator up", "Cross the landing", "Ride the second escalator up", "Continue to the short stairs", "Walk down the stairs", "Pass the Odakyu gates on your left"];
@@ -42,6 +47,25 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
   leg(25,123,Y.south,ja ? "左へ曲がり、JR南改札の手前へ" : "Turn left towards JR South Gate");
   instructions.push({ kind:"arrive", stepIndexes:[], vertical:null, distanceM:0, toFloorId:"preview:south",
     text:ja ? "2F・JR南改札の改札外に到着（3Dイメージ）" : "Outside JR South Gate on 2F (3D preview)" });
+
+  const platforms = SOUTH_TRACKS.map(southFlight);
+  function platform(no: 14 | 15) {
+    const { t, island, flight, doors } = platforms.find(p => p.t.no === no)!;
+    const stair = island.u + (STAIR[0] + STAIR[1]) / 2;
+    const door = doors.findLast(w => w < flight.w0 - 1)!;
+    const path = section(points.at(-1)!, index + points.length);
+    path.leg(25,102,Y.south,ja ? "JR南改札を通って直進" : "Enter JR South Gate and follow the Yamanote signs");
+    path.leg(stair,102,Y.south,ja ? `左折して${no}番線へ（${t.ja}）` : `Turn left for platform ${no} · ${t.en}`);
+    path.leg(stair,flight.w1,flight.y1,ja ? "右折して階段へ" : "Turn right to the stairs");
+    path.leg(stair,flight.w0,flight.y0,ja ? "階段を下りてホームへ" : "Go down the stairs to the platform");
+    path.leg(stair,door,Y.platform,ja ? "階段を出て直進" : "Continue past the foot of the stairs");
+    path.leg(island.u + t.side*2.6,door,Y.platform,ja
+      ? `${t.side < 0 ? "左" : "右"}の${no}番線乗車口へ`
+      : `Turn ${t.side < 0 ? "left" : "right"} to the doors on platform ${no}`);
+    path.instructions.push({ kind:"arrive", stepIndexes:[], vertical:null, distanceM:0, toFloorId:"preview:south",
+      text:ja ? `山手線 ${no}番線 · ${t.ja}` : `Yamanote Line · Platform ${no} ${t.en}` });
+    return path;
+  }
 
   function build() {
     const group = buildSouthHall(ESCALATOR_MPS);
@@ -62,6 +86,17 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
     return {
       get inside() { return inside; },
       group, camera: [barrier],
+      boarding(pos: THREE.Vector3): 14 | 15 | null {
+        if (!inside) return null;
+        const p = pos.clone().applyMatrix4(inverse);
+        if (Math.abs(p.y-Y.platform) > .15) return null;
+        const [u,w] = S.from(p.x,p.z);
+        for (const { no, t, island, doors } of platforms) {
+          const across = (u-island.u)*t.side;
+          if (across >= 2.3 && across < 3.95 && doors.some(d => Math.abs(w-d) <= .65)) return no;
+        }
+        return null;
+      },
       update(pos: THREE.Vector3, dt: number, guideInside: boolean | undefined) {
         clock.value += dt;
         const p = pos.clone().applyMatrix4(inverse);
@@ -91,11 +126,13 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
       dispose() {
         group.removeFromParent();
         dispose(group);
-        (group.getObjectByName("escalator-steps") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose();
+        group.traverse(o => {
+          if (o instanceof THREE.Mesh && (o.name === "escalator-steps" || o.geometry.hasAttribute("aSlide"))) o.material.dispose();
+        });
         walls.dispose();
         barrier.material.dispose();
       },
     };
   }
-  return { points, instructions, build };
+  return { points, instructions, platform, build };
 }
