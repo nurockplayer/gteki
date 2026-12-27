@@ -213,3 +213,15 @@ shape keys; the character exporter then restores the two POSITION targets from s
 blink deltas, matching split vertices by bind position and rejecting ambiguous matches.
 Rigify baking and mobile decimation remain `TODO(E1)`.
 Build into two fresh directories and compare each tier with `cmp` to verify reproducibility.
+
+### Optional half-height platform gate
+
+The platform_screen_door generator also makes a generic metal cabinet with sliding leaves. The [platform extension](catalog/platform_half.json) uses synthetic dimensions and the same linear sockets as the glass screen. It is visual only. Keep station-owned edge collision, and do not infer operations or access from this model. Rebuild from the repository root with Blender 5.3.1.
+
+```sh
+for tier in full mobile; do
+  PROFILE="$tier" CATALOG="$PWD/tools/blender/catalog/platform_half.json" OUT="$PWD/assets/library/platform-half/$tier" tools/blender/build.sh
+done
+```
+
+The extension is separate from the default kit. Compare its GLB size and triangles to the replaced asset on each tier. The default catalog's aggregate limits do not run for this optional catalog.

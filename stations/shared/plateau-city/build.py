@@ -67,6 +67,11 @@ def checked(name, sha):
 
 
 # ---- buildings
+exterior = cfg.get("mode") == "exterior-only"
+if exterior:
+    east, north = cfg["excludeHalfExtentsM"]
+    exclusion = box(-east, -north, east, north)
+    excluded = 0
 buildings = []
 for tile in cfg["tiles"]:
     checked(tile["file"], tile["sha256"])
@@ -74,9 +79,14 @@ for tile in cfg["tiles"]:
         if not el.tag.endswith("}Building"):
             continue
         surfaces = {"Roof": [], "Wall": [], "Ground": []}
+        if exterior:
+            surfaces["Solid"] = []
         for s in el.iter():
             kind = s.tag.rsplit("}", 1)[-1].removesuffix("Surface")
-            if kind not in surfaces or not s.tag.endswith("Surface"):
+            if exterior:
+                if kind != "lod1Solid":
+                    continue
+            elif kind not in surfaces or not s.tag.endswith("Surface"):
                 continue
             for poly in s.iter(GML + "Polygon"):
                 rings = []
@@ -84,10 +94,24 @@ for tile in cfg["tiles"]:
                     p = np.array(pos.text.split(), float).reshape(-1, 3)
                     rings.append(enu(p[:, 0], p[:, 1], p[:, 2])[:-1])
                 if rings and len(rings[0]) >= 3:
-                    surfaces[kind].append(rings)
+                    surfaces["Solid" if exterior else kind].append(rings)
+        if exterior:
+            # LOD1 prisms lack semantic surfaces. Ignore the separate zero-height LOD0 outline.
+            faces = surfaces.pop("Solid")
+            base = min(face[0][:, 2].min() for face in faces)
+            for face in faces:
+                for ring in face:
+                    ring[:, 2] -= base
+                h = face[0][:, 2]
+                kind = "Wall" if np.ptp(h) else "Ground" if h[0] == 0 else "Roof"
+                surfaces[kind].append(face)
         if surfaces["Ground"]:
-            foot = unary_union([Polygon(g[0][:, :2]).buffer(0) for g in surfaces["Ground"]])
+            foot = unary_union([Polygon(g[0][:, :2], [r[:, :2] for r in g[1:]] if exterior else None).buffer(0) for g in surfaces["Ground"]])
             if not foot.is_empty and foot.distance(Point(0, 0)) < R:
+                if exterior and foot.relate_pattern(exclusion, "T********"):
+                    excluded += 1
+                    el.clear()
+                    continue
                 gid = el.get(GML + "id").removeprefix("bldg_")[:8]
                 name = next((n.text for n in el.iter(GML + "name") if n.text), None)
                 buildings.append({"id": gid, "name": name, "s": surfaces, "foot": foot,
@@ -97,7 +121,7 @@ for tile in cfg["tiles"]:
 buildings.sort(key=lambda b: b["id"])
 canopies, brick, drop = set(cfg.get("canopies", [])), set(cfg.get("brick", [])), set(cfg.get("drop", []))
 known = {b["id"] for b in buildings}
-missing = (canopies | brick | drop | set(cfg["stores"].values())) - known
+missing = (canopies | brick | drop | (set() if exterior else set(cfg["stores"].values()))) - known
 # Low shells where the station itself is authored: dropped when half of the footprint lies inside a ring.
 for zone in cfg.get("dropIn", []):
     ring = Polygon(zone["ring"])
@@ -160,6 +184,81 @@ for b in buildings:
     if kind != "canopies":
         for w in b["s"]["Wall"]:
             polygon(meshes["brick_walls" if kind else "walls"], w, color, b["base"])
+
+
+# ---- write
+def write_glb(path, parts, extras):
+    g = {"asset": {"version": "2.0", "generator": "GTEki stations/shared/plateau-city/build.py", "copyright": cfg["credit"]},
+         "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": [], "buffers": [{}]}
+    blob = bytearray()
+
+    def view(a, kind, comp, target, norm=False, bounds=False):
+        while len(blob) % 4:
+            blob.append(0)
+        g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": a.nbytes, "target": target})
+        blob.extend(a.tobytes())
+        x = {"bufferView": len(g["bufferViews"]) - 1, "componentType": comp, "count": len(a) if a.ndim > 1 else a.size, "type": kind}
+        if norm:
+            x["normalized"] = True
+        if bounds:
+            x["min"], x["max"] = [float(v) for v in a.min(0)], [float(v) for v in a.max(0)]
+        g["accessors"].append(x)
+        return len(g["accessors"]) - 1
+    for name, (p, uv, color, i, role) in parts.items():
+        q = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1).astype("<f4")
+        at = {"POSITION": view(q, "VEC3", 5126, 34962, bounds=True)}
+        if uv is not None:
+            at["TEXCOORD_0"] = view(uv.astype("<f4"), "VEC2", 5126, 34962)
+        if color is not None:
+            at["COLOR_0"] = view(np.column_stack([color, np.full(len(color), 255)]).astype(np.uint8), "VEC4", 5121, 34962, norm=True)
+        g["meshes"].append({"name": name, "primitives": [{"attributes": at, "indices": view(i.astype("<u4").ravel(), "SCALAR", 5125, 34963)}]})
+        node = {"name": name, "mesh": len(g["meshes"]) - 1}
+        if role:
+            node["extras"] = {"gteki_role": role}
+        g["scenes"][0]["nodes"].append(len(g["nodes"])); g["nodes"].append(node)
+        print(f"  {path.name}:{name} {len(i)} triangles")
+    while len(blob) % 4:
+        blob.append(0)
+    g["buffers"][0]["byteLength"] = len(blob)
+    if extras:
+        g["asset"]["extras"] = extras
+    j = json.dumps(g, ensure_ascii=False, separators=(",", ":")).encode()
+    j += b" " * (-len(j) % 4)
+    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(blob), 0x004E4942) + blob)
+
+
+def welded(p, uv, i, color=None):
+    key = np.round(np.column_stack([p, uv]) if uv is not None else p, 3)
+    if color is not None:
+        key = np.column_stack([key, color])
+    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+    i = inv.ravel()[i]
+    i = i[(i[:, 0] != i[:, 1]) & (i[:, 1] != i[:, 2]) & (i[:, 0] != i[:, 2])]
+    return p[first], None if uv is None else uv[first], None if color is None else color[first], i
+
+
+def cat(m):
+    p, uv, color, i = welded(np.concatenate(m.p), np.concatenate(m.uv), np.concatenate(m.i), np.concatenate(m.c))
+    return p, uv, color, i
+
+
+if exterior:
+    out = station / "gteki/assets"
+    out.mkdir(parents=True, exist_ok=True)
+    city = {k: (*cat(meshes[k]), None) for k in ("walls", "roofs")}
+    path = out / "city.glb"
+    write_glb(path, city, None)
+    receipt = {
+        **cfg,
+        "derivation": "Visual backdrop only. LOD1 solid minimum height subtracted per building (base y=0); original height retained. No terrain or underground.",
+        "buildings": len(buildings), "excluded": excluded,
+        "triangles": {k: len(part[3]) for k, part in city.items()},
+        "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+    }
+    (station / "data").mkdir(exist_ok=True)
+    (station / "data/city.json").write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + "\n")
+    print(len(buildings), "buildings", excluded, "excluded", receipt["sha256"])
+    sys.exit(0)
 
 
 # ---- underground, already triangulated by tools/gis
@@ -372,62 +471,6 @@ for name, bid in cfg["stores"].items():
         sys.exit(f"no open street edge for {name}")
     _, m, n, length = best
     doors[name] = [round(float(m[0]), 2), round(float(m[1]), 2), round(float(terrain((m + n * 1.5)[None], pins)[0]), 2), round(math.degrees(math.atan2(n[0], -n[1])), 1), round(float(length), 1)]
-
-
-# ---- write
-def write_glb(path, parts, extras):
-    g = {"asset": {"version": "2.0", "generator": "GTEki stations/shared/plateau-city/build.py", "copyright": cfg["credit"]},
-         "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": [], "buffers": [{}]}
-    blob = bytearray()
-
-    def view(a, kind, comp, target, norm=False, bounds=False):
-        while len(blob) % 4:
-            blob.append(0)
-        g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": a.nbytes, "target": target})
-        blob.extend(a.tobytes())
-        x = {"bufferView": len(g["bufferViews"]) - 1, "componentType": comp, "count": len(a) if a.ndim > 1 else a.size, "type": kind}
-        if norm:
-            x["normalized"] = True
-        if bounds:
-            x["min"], x["max"] = [float(v) for v in a.min(0)], [float(v) for v in a.max(0)]
-        g["accessors"].append(x)
-        return len(g["accessors"]) - 1
-    for name, (p, uv, color, i, role) in parts.items():
-        q = np.stack([p[:, 0], p[:, 2], -p[:, 1]], 1).astype("<f4")
-        at = {"POSITION": view(q, "VEC3", 5126, 34962, bounds=True)}
-        if uv is not None:
-            at["TEXCOORD_0"] = view(uv.astype("<f4"), "VEC2", 5126, 34962)
-        if color is not None:
-            at["COLOR_0"] = view(np.column_stack([color, np.full(len(color), 255)]).astype(np.uint8), "VEC4", 5121, 34962, norm=True)
-        g["meshes"].append({"name": name, "primitives": [{"attributes": at, "indices": view(i.astype("<u4").ravel(), "SCALAR", 5125, 34963)}]})
-        node = {"name": name, "mesh": len(g["meshes"]) - 1}
-        if role:
-            node["extras"] = {"gteki_role": role}
-        g["scenes"][0]["nodes"].append(len(g["nodes"])); g["nodes"].append(node)
-        print(f"  {path.name}:{name} {len(i)} triangles")
-    while len(blob) % 4:
-        blob.append(0)
-    g["buffers"][0]["byteLength"] = len(blob)
-    if extras:
-        g["asset"]["extras"] = extras
-    j = json.dumps(g, ensure_ascii=False, separators=(",", ":")).encode()
-    j += b" " * (-len(j) % 4)
-    path.write_bytes(struct.pack("<III", 0x46546C67, 2, 28 + len(j) + len(blob)) + struct.pack("<II", len(j), 0x4E4F534A) + j + struct.pack("<II", len(blob), 0x004E4942) + blob)
-
-
-def welded(p, uv, i, color=None):
-    key = np.round(np.column_stack([p, uv]) if uv is not None else p, 3)
-    if color is not None:
-        key = np.column_stack([key, color])
-    _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
-    i = inv.ravel()[i]
-    i = i[(i[:, 0] != i[:, 1]) & (i[:, 1] != i[:, 2]) & (i[:, 0] != i[:, 2])]
-    return p[first], None if uv is None else uv[first], None if color is None else color[first], i
-
-
-def cat(m):
-    p, uv, color, i = welded(np.concatenate(m.p), np.concatenate(m.uv), np.concatenate(m.i), np.concatenate(m.c))
-    return p, uv, color, i
 
 
 out = station / "gteki/assets"

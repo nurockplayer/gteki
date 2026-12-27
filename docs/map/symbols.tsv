@@ -2650,6 +2650,9 @@ HeroCatProfile	interface	stations/shared/cat-roster.ts
 getStationCameoCats	function	stations/shared/cat-roster.ts
 persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
+catalogPart	function	stations/shared/catalog-placement.ts
+disposePlacement	function	stations/shared/catalog-placement.ts
+placeCatalogPart	function	stations/shared/catalog-placement.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
 FilmGradeProfile	interface	stations/shared/film-grade.ts
@@ -2669,6 +2672,7 @@ shopChunks	function	stations/shared/plateau-city/chunks.ts
 CityOptions	interface	stations/shared/plateau-city/city.ts
 StationFrame	type	stations/shared/plateau-city/city.ts
 loadCity	function	stations/shared/plateau-city/city.ts
+loadCityBackdrop	function	stations/shared/plateau-city/city.ts
 stationFrame	function	stations/shared/plateau-city/city.ts
 PLATEAU	const	stations/shared/plateau-city/contract.ts
 contract	function	stations/shared/plateau-city/contract.ts
@@ -4405,6 +4409,7 @@ slug	const	tools/qa/commit-run.mjs
 stopGroups	function	tools/qa/commit-run.mjs
 withBrowser	function	tools/qa/commit-run.mjs
 withWork	function	tools/qa/commit-run.mjs
+replayWalk	function	tools/qa/explorer-walk.mjs
 buildScannedScene	function	tools/qa/geometry-scan.ts
 compare	function	tools/qa/perf-replay.mjs
 parseList	function	tools/qa/perf-replay.mjs

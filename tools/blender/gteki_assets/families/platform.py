@@ -26,7 +26,7 @@ dimensioned copy. Every other size is a typical kit value in the catalog params
 No logos, text, digits or pictograms.
 """
 
-from .. import contract
+from .. import contract, materials
 from ..asset import Asset
 from .signage import ALU, K, _choice, finish
 from .vertical import YELLOW
@@ -210,6 +210,7 @@ def platform_screen_door(asset_id, params, tex_res):
         raise ValueError("open_mm must be from 0 to the width of the fixed zone")
     xf, xa, xb = x0 + 0.02, x0 + 0.06, x0 + 0.095  # fixed glass plane, then the two leaf planes
     thin = 0.03
+    half = p.get("skin") == "half_gate"
     a = _asset(asset_id, "platform", asset_id.replace("gteki_platform_", ""), p, tex_res, contract.SYNTHETIC,
                "Visual-only screen-door module along the run (y), track-side face at x = inset_mm, standing on the platform floor. "
                "open_mm slides the leaves apart (0 = closed); they travel on the platform side of the fixed panels. For a platform_edge "
@@ -224,6 +225,29 @@ def platform_screen_door(asset_id, params, tex_res):
     base.box((x0, 0, 0), (x0 + D, lo, BASE_H), FRAME, skip=("-z",))
     base.box((x0, hi, 0), (x0 + D, L, BASE_H), FRAME, skip=("-z",))
     base.box((x0, lo, 0), (x0 + D, hi, 0.012), SILL, skip=("-z",))
+    if half:
+        # Waist-high cabinets, inset service panels, cap extrusion and two overlapping leaves.
+        # Same sill, travel, sockets and framing convention as the glass assembly.
+        accent = "gteki_platform_leaf_red"
+        materials.register(accent, color=(0.68, 0.018, 0.042), rough=0.37, metal=0.27)
+        shell = K(a, "cabinet", bevel=0.008, bevel_segments=2)
+        for start, end in ((0, lo), (hi, L)):
+            shell.box((x0, start, BASE_H), (x0 + D - 0.015, end, H - 0.045), FRAME)
+            for i in range(n_fixed):
+                y = start + i * side / n_fixed
+                frame.box((x0 + D - 0.015, y + 0.004, BASE_H + 0.01),
+                          (x0 + D, y + side / n_fixed - 0.004, H - 0.05), SILL)
+                for bolt in (y + 0.05, y + side / n_fixed - 0.05):
+                    frame.box((x0 + D, bolt - 0.009, H - 0.116), (x0 + D + 0.004, bolt + 0.009, H - 0.098), CAP)
+            cap.box((x0 - 0.005, start, H - 0.045), (x0 + D + 0.005, end, H), ALU)
+        op = _mm(p["open_mm"])
+        for x, start, end in ((xa, lo - op, lo + leaf_w - op), (xb, hi - leaf_w + op, hi + op)):
+            shell.box((x, start, 0.055), (x + thin, end, H - 0.13), accent)
+            frame.box((x - 0.003, start, H - 0.13), (x + thin + 0.003, end, H - 0.112), CAP)
+            frame.box((x + thin, start + 0.17, 0.12), (x + thin + 0.004, end - 0.17, H - 0.19), BODY)
+        for name, y, angle in (("start", 0, 180.0), ("end", L, 0.0)):
+            a.socket(name, (0, y, 0), angle, width=round(x0 + D + 0.005, 4), height=H)
+        return finish(a)
     # posts at the ends, beside the opening and between fixed panels
     pw = (side - 2 * POST) / n_fixed
     for z0, z1 in ((0.0, side), (L - side, L)):
