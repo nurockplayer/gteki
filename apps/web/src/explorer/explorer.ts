@@ -3962,13 +3962,15 @@ export class Explorer {
     // Reserve the displaced chip's original anchor too, so a nearby exit cannot claim it.
     const pins = overview ? items.filter(i => i.klass === LABEL_CLASS.endpoint) : [];
     const origins = pins.map(({ id }) => ({ x: byId.get(id)!.anchorX, y: byId.get(id)!.anchorY }));
+    const covers: ScreenRect[] = [];
     if (pins.length) {
       const host = this.host.getBoundingClientRect();
       const local = (r: DOMRect) => ({ x0: r.left - host.left, x1: r.right - host.left, y0: r.top - host.top, y1: r.bottom - host.top });
       blocked.push(...toolbar.map(local));
-      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)], planner?.width ? [local(planner)] : []);
+      if (planner?.width) covers.push(local(planner));
+      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)], covers);
     }
-    this.separateEndpointLabels(items, vw, vh, blocked);
+    this.separateEndpointLabels(items, vw, vh, blocked, covers);
     const available = hold ? items.filter(item => {
       const { x, y, w, h, id } = item;
       if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
@@ -4027,12 +4029,12 @@ export class Explorer {
     }
   }
 
-  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[]): void {
+  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[], covers: readonly ScreenRect[]): void {
     const [first, second] = items.filter((item) => item.klass === LABEL_CLASS.endpoint);
     if (!first || !second) return;
     const rect = ({ x, y, w, h }: DeclutterItem): ScreenRect => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
     if (!intersectsRect(rect(first), rect(second))) return;
-    const obstacles = [...blocked, ...this.identityRegions];
+    const obstacles = [...blocked, ...covers, ...this.identityRegions];
     // Keep one chip at its anchor and try the other above, below, or beside it.
     for (const [fixed, moving] of [[first, second], [second, first]] as const) {
       const box = rect(fixed);
