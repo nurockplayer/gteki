@@ -5979,6 +5979,7 @@ export class Explorer {
       const fov = lens();
       const guide = this.mode === "guide" && !pinned && this.guide;
       const trail = 0.78;
+      let anchorTrail = trail;
       const blend = 0.85;
       let closeWeight = 0;
       let stairRise: number | null = null;
@@ -5994,12 +5995,20 @@ export class Explorer {
             }
             continue;
           }
+          // On Ikebukuro’s short B1 descent the risers consume much of the close
+          // trail. Keep the normal follow distance so the lower hall stays in view.
+          if (this.station?.key === "ikebukuro") {
+            const step = guide.steps[end.segment + 1]!;
+            if (guide.routeNodes?.[step] === "e_hall_stair_top" && guide.routeNodes[step + 1] === "e_hall_stair_foot") {
+              anchorTrail = CAT_SCALE.distance;
+            }
+          }
           // Stay over the guide centerline until the trailing lens has crossed the landing.
           closeWeight = Math.max(closeWeight, THREE.MathUtils.smoothstep(guide.s, fromS - blend, fromS)
             * (1 - THREE.MathUtils.smoothstep(guide.s, toS + trail, toS + trail + blend)));
         }
         if (closeWeight > 0) {
-          const behind = samplePolyline(guide.pts, guide.cum, guide.s - trail);
+          const behind = samplePolyline(guide.pts, guide.cum, guide.s - anchorTrail);
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }
