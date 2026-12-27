@@ -220,7 +220,9 @@ test("directory searches without loading 3D @phone", async ({ page }) => {
   await expect(results).toContainText(/Kinokuniya/i);
   await expect(page.getByRole("link", { name: "Open the 3D station" })).toHaveAttribute("href", /station=shinjuku/);
   expect(await page.locator("html").getAttribute("data-tried-webgl")).toBeNull();
-  expect(assets).toEqual([]);
+  // Vite names both the tiny HTML entry and the separate Explorer chunk main-*.js.
+  const entry = await page.locator('script[type="module"][src]').evaluate((script) => new URL((script as HTMLScriptElement).src).pathname);
+  expect(assets.filter((path) => path !== entry)).toEqual([]);
 });
 
 test("no WebGL (J14) @phone", async ({ page }, info) => {
