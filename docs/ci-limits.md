@@ -1,6 +1,6 @@
 # CI and review limits
 
-What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Review-bot limits last checked 2026-10-22; browser jobs updated 2026-12-24 JST; required checks and merge rules read from GitHub 2026-12-25 JST.
+What limits the GitHub checks and the review bots put on a PR, and how to work within them. The review policy itself lives on Issue #6; this page records the hard limits behind it. Review-bot limits last checked 2026-10-22; browser jobs updated 2026-12-27 JST; required checks and merge rules read from GitHub 2026-12-25 JST.
 
 ## Rules for every PR
 
@@ -54,7 +54,7 @@ The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12
 - **Store floors (`35-store-atlas.spec.ts`, phone)** is a step of `e2e-smoke (walk-hud)`. It runs daily and by hand. In the full set of a PR to `main` it runs only when the PR changes that spec or the store directory code (`apps/web/src/explorer/storeAtlas*`, `apps/web/src/ui/storeAtlasPanel*`, without unit tests), or when the file list is incomplete. With any other base it always runs in the full set.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
-**When changing browser groups**, keep one WebGL worker per runner. The smoke matrix names each shard explicitly. Run the [collection check](map/e2e.md#tests-ci-runs) before pushing. For the Ikebukuro groups, keep each Playwright invocation under a separate subdirectory of `artifacts/test-results/` so a later invocation cannot clear an earlier failure. Search and ticket gate screenshots are in the two platform runners' evidence directories.
+**When changing browser groups**, keep one WebGL worker per runner. The smoke matrix names each shard explicitly. Run the [collection check](map/e2e.md#tests-ci-runs) before pushing. For groups that run several specs, keep each Playwright invocation under a separate subdirectory of `artifacts/test-results/` so a later invocation cannot clear an earlier failure. Search and ticket gate screenshots are in the evidence of the four rows with `search`. Put new specs on the row with the least work: the slowest row holds up every merge.
 
 **`e2e-full` says whether the full set this commit needs has passed.** It is a commit status on every PR head:
 
