@@ -80,6 +80,41 @@ it.each([
   expect(y + parseFloat(style.translate.split(" ")[1]!)).toBeCloseTo(expected);
 });
 
+it("removes a covered Terrace target until the planner folds (#2645)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: () => null };
+  e.panelEl = { getBoundingClientRect: () => ({ left: 16, top: 92, right: 359, bottom: 358.8, width: 343 }) };
+  const terrace = {
+    poiId: "shop-tyo-marunouchi-terrace", klass: 4, identityOffsetY: 0, size: { w: 104, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(157, 667 - 331, -1), element: { style: {} } },
+  };
+  e.poiLabels = [terrace];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(true);
+  e.host.parentElement.dataset.panel = "folded";
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+});
+
+it("keeps Oazo clear while Levels still has the initial CSS position (#2645)", () => {
+  const e = runtime(390, 844);
+  e.camera = new THREE.OrthographicCamera(0, 390, 844, 0, 0, 10);
+  e.identityRegions = [];
+  const levels = { getBoundingClientRect: () => ({ left: 288, top: 308, right: 378, bottom: 348, width: 90, height: 40 }) };
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  e.panelEl = { getBoundingClientRect: () => ({ left: 16, top: 92, right: 374, bottom: 429.6, width: 358 }) };
+  const style = { translate: "" };
+  e.poiLabels = [{
+    poiId: "shop-tyo-marunouchi-oazo", klass: 4, identityOffsetY: 0, size: { w: 145, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(241, 844 - 481, -1), element: { style } },
+  }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(481 + parseFloat(style.translate.split(" ")[1]!) - 14).toBeGreaterThanOrEqual(478);
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();
