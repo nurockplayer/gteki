@@ -1282,6 +1282,8 @@ farePassThroughView	function	apps/web/src/ui/farePassThroughText.ts
 buildFeedbackPayload	function	apps/web/src/ui/feedback.ts
 openFeedback	function	apps/web/src/ui/feedback.ts
 feedbackUrl	function	apps/web/src/ui/feedbackUrl.ts
+FirstDirection	interface	apps/web/src/ui/firstDirection.ts
+firstDirection	function	apps/web/src/ui/firstDirection.ts
 DEMO_PAIRS	const	apps/web/src/ui/firstRun.ts
 FIRST_RUN_KEY	const	apps/web/src/ui/firstRun.ts
 coldOpenPair	function	apps/web/src/ui/firstRun.ts
