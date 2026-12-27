@@ -87,6 +87,22 @@ describe("search-only brand aliases on public directories", () => {
     expect(ikebukuro.search("紀ノ国屋")[0]?.tenant).toMatchObject({ name: "紀ノ国屋", floorLabel: "B2F" });
   });
 
+  it("finds both first-floor Starbucks branches by the full name", () => {
+    for (const query of ["Starbucks Coffee 1F", "Starbucks 1F"]) {
+      expect(tokyo.search(query).map((hit) => hit.poi.id).sort()).toEqual([
+        "shop-tyo-kitte-marunouchi", "shop-tyo-tokyo-ichibangai",
+      ]);
+    }
+  });
+
+  it("matches floors within the printed Nitori range and keeps the original label", () => {
+    for (const query of ["Nitori 1F", "Nitori 3F", "ニトリ5階"]) {
+      expect(shinjuku.search(query)[0]?.tenant).toMatchObject({ name: "ニトリ", floorLabel: "南館 1F～5F" });
+    }
+    expect(shinjuku.search("Nitori 6F")).toEqual([]);
+    expect(shinjuku.search("Nitori B1F")).toEqual([]);
+  });
+
   it("finds the Daimaru coffee shop separately from the Tokyo Torch branch", () => {
     expect(tokyo.search("Tully’s 4F")[0]).toMatchObject({
       poi: { id: "shop-tyo-daimaru-tokyo" }, tenant: { name: "タリーズコーヒー", floorLabel: "4F" },

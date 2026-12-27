@@ -9,6 +9,12 @@ Reproducible, parametric generators for a **generic, reusable station kit** (pas
 - pnpm for the Three.js viewer / load test (`brew install pnpm`) — never npm/npx/yarn
 - No pip packages: generators use Blender's bundled numpy; `validate_glb.py` is stdlib only.
 
+## Rally ticket machines
+
+[Rebuild the two Rally kiosk profiles](sculta/README.md) with native Sculta
+and the existing Blender generator. The Web client loads the committed GLBs.
+The standard kit and Web build do not require Sculta.
+
 ## Commands
 
 ```bash

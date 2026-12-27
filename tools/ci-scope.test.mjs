@@ -99,6 +99,10 @@ describe("which browser jobs run", () => {
   });
 
   it.each([
+    "apps/web/src/grand/southWalk.ts",
+    "apps/web/src/grand/station.ts",
+    "apps/web/src/grand/plan.ts",
+    "apps/web/src/grand/marui-men.json",
     "apps/web/src/ui/grandReturn.ts",
     "apps/web/src/ui/app.ts",
     "apps/web/src/styles.css",
@@ -122,11 +126,19 @@ describe("which browser jobs run", () => {
     }
   });
 
-  it("may do so because no other page imports the grand page", () => {
-    const src = path.resolve(import.meta.dirname, "../apps/web/src"), own = path.join(src, "grand") + path.sep;
-    const files = fs.readdirSync(src, { recursive: true }).map((file) => path.join(src, file)).filter((file) => /\.(ts|css)$/.test(file) && !file.startsWith(own));
+  it("never runs just the grand spec for a module another page imports, even indirectly", () => {
+    const root = path.resolve(import.meta.dirname, ".."), src = path.join(root, "apps/web/src");
+    const files = fs.readdirSync(src, { recursive: true }).map((file) => path.join(src, file)).filter((file) => /\.(ts|css)$/.test(file));
     expect(files.length).toBeGreaterThan(100);
-    expect(files.filter((file) => /["'(][^"'()\n]*\/grand\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
+    // Check shared modules as importers too, so the boundary holds through every dependency.
+    for (const file of files) {
+      const name = path.relative(root, file);
+      if (name.startsWith("apps/web/src/grand/") && !pr([name]).full) continue;
+      for (const [, specifier] of fs.readFileSync(file, "utf8").matchAll(/["'`(](\.{1,2}\/[^"'`()\n?#]+)/g)) {
+        const target = path.relative(root, path.resolve(path.dirname(file), specifier));
+        if (target.startsWith("apps/web/src/grand/")) expect(pr([target]), name + " imports " + target).toEqual(EVERYTHING);
+      }
+    }
     for (const file of GRAND) expect(fs.existsSync(path.resolve(import.meta.dirname, "..", file)), file).toBe(true);
   });
 

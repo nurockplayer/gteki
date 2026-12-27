@@ -1082,6 +1082,7 @@ Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SERIES	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
+SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 Series	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
@@ -1100,6 +1101,7 @@ doorOffsets	const	apps/web/src/grand/plan.ts
 inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
+southApproach	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
@@ -1115,11 +1117,13 @@ Shell	interface	apps/web/src/grand/rolling.ts
 isLivery	const	apps/web/src/grand/rolling.ts
 loadShells	function	apps/web/src/grand/rolling.ts
 shell	function	apps/web/src/grand/rolling.ts
+southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
 Board	interface	apps/web/src/grand/station.ts
 Station	interface	apps/web/src/grand/station.ts
 bench	function	apps/web/src/grand/station.ts
+buildSouthHall	function	apps/web/src/grand/station.ts
 buildStation	function	apps/web/src/grand/station.ts
 flight	function	apps/web/src/grand/station.ts
 hang	function	apps/web/src/grand/station.ts
@@ -1673,6 +1677,7 @@ remoteRegion	function	apps/web/src/yamanote/remote.ts
 remoteRoute	function	apps/web/src/yamanote/remote.ts
 remoteStops	const	apps/web/src/yamanote/remote.ts
 square	const	apps/web/src/yamanote/remote.ts
+ticketBank	const	apps/web/src/yamanote/remote.ts
 transferSpot	const	apps/web/src/yamanote/remote.ts
 MetroPhase	type	apps/web/src/yamanote/service.ts
 MetroService	class	apps/web/src/yamanote/service.ts

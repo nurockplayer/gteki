@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WALKER_BODY, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { parseStationFiles } from "../../../packages/schema/src/index.ts";
 import { bodyBlock, hitNormal, type CastFn } from "../../../apps/web/src/explorer/bodyCollision.ts";
+import { OverviewLook } from "../../../apps/web/src/explorer/overviewLook.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
@@ -89,6 +90,38 @@ function e5Profile(model: THREE.Object3D) {
   return bill.x;
 }
 
+it("Tokyo phone prepares the two dome finishes once each for walking and overview, before they enter the frustum", async () => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene } = await load("tokyo");
+  const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  world.add(scene.root);
+  const shell = scene.root.getObjectByName("dome-hall") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  const floor = scene.root.getObjectByName("dome-floor") as THREE.Mesh;
+  const look = new OverviewLook();
+  const fog = world.fog = new THREE.Fog(0xffffff, 260, 900);
+  const views: [string, THREE.Side, boolean][] = [];
+  const compile = vi.fn((group: THREE.Object3D, lens: THREE.Camera, target: THREE.Scene) => {
+    expect(lens).toBe(camera);
+    expect(target).toBe(world);
+    if (group === scene.root) {
+      expect(group.getObjectByName("dome-hall")).toBe(shell);
+      expect(group.getObjectByName("dome-floor")).toBe(floor);
+    }
+    views.push([group.name, shell.material.side, target.fog === fog]);
+  });
+  try {
+    look.prepareStation({ compile } as unknown as THREE.WebGLRenderer, world, scene.root, camera);
+    expect(views).toEqual([
+      ["tokyo", THREE.FrontSide, false],
+      ["overview-metric-grid", THREE.FrontSide, false],
+      ["tokyo", THREE.DoubleSide, true],
+    ]);
+    expect(world.children).toEqual([scene.root]);
+    expect(world.fog).toBe(fog);
+    expect(look.isActive).toBe(false);
+  } finally { scene.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
+
 it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes LOD and releases the palette", async quality => {
   vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
   const { scene, loaded, assets } = await load("tokyo", quality);
@@ -137,6 +170,9 @@ it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes L
     expect(rear.rotation.y).toBe(0);
     for (const [i, { object }] of front.levels.entries()) {
       e5Profile(object);
+      for (const name of ["E5 pearl + trim", "Daylight • quartz", "Optics • clear polycarbonate", "E5 finish"]) {
+        expect(e5Mesh(object, name).material === e5Mesh(front.levels[0]!.object, name).material, name).toBe(true);
+      }
       const tail = rear.levels[i]!.object;
       expect(e5Mesh(object, "Daylight • quartz").material.emissive.g).toBeGreaterThan(0);
       const red = e5Mesh(tail, "E5 tail markers");

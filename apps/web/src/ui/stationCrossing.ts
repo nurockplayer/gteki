@@ -37,6 +37,7 @@ export function stationCrossing(key: string, bundle: StationBundle) {
   if (!(length > 2)) return null;
   const dx = (b.x - a.x) / length, dy = (b.y - a.y) / length;
   return {
+    node,
     position: { x: a.x + 1.6 * dx, y: a.y + 1.6 * dy, z },
     heading: Math.atan2(dx, dy) * 180 / Math.PI,
     near(p: Point) {

@@ -1,3 +1,4 @@
+import { ESCALATOR_MPS } from "@gteki/scene-api";
 import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
@@ -1149,6 +1150,7 @@ export class App {
     this.preview = null;
     this.previewPoi = null;
     this.onPreview = false;
+    this.southThrough = false;
     this.freePreview = jump === "sunshine";
     this.s.search = null;
     this.s.origin = null;
@@ -2415,7 +2417,7 @@ export class App {
   private recordArrival(): void {
     const { loaded, origin, destination, instructions } = this.s;
     const book = this.book;
-    if (!book || !loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
+    if (this.southThrough || !book || !loaded || !destination || this.endsOnConnector() || instructions.at(-1)?.modeledEnd || this.provisionalExit(destination)) return;
     book.arrive(loaded.key, origin?.kind === "poi" ? origin.poi.id : undefined, destination.id);
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
@@ -3530,7 +3532,14 @@ export class App {
     return firstDirection(entry?.key, o.poi.id, destination?.id, lang);
   }
 
-  private computeRoute(keepLevel = false): void {
+  private southThrough = false;
+
+  private southNotice() {
+    return this.s.lang === "ja" ? "JR南改札まで · B1改札から先はイメージ" : "JR South Gate · Illustrative beyond B1 gates";
+  }
+
+  private computeRoute(keepLevel = false, south?: typeof import("../grand/southWalk.ts").southWalk): void {
+    this.southThrough = false;
     this.endExitWalk();
     const { loaded } = this.s;
     const end = this.s.origin?.kind === "poi" ? this.s.origin.poi.id : null;
@@ -3563,7 +3572,10 @@ export class App {
     // The shop row is already below Exit 1. Join its platform route at the B1 junction south of the stairwell.
     const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
       : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
-    const routeDestination = destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
+    const crossing = south && stationCrossing(loaded.key, bundle);
+    const routeDestination = crossing
+      ? { ...bundle.pois.find(p => p.id === "poi:gate:1")!, connectorNodeIds: [crossing.node] }
+      : destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
     let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     // A landmark's public connector may be hundreds of metres from the avatar. Only the preview starts here.
     if (best.ok && !walk && origin.kind === "poi" && origin.atPreviewEntrance) {
@@ -3624,11 +3636,19 @@ export class App {
         const separator = this.s.lang === "ja" ? "。" : ". ";
         arrival.text = this.t.arrivedAt(this.poiName(destinationExit)) + separator + this.provisionalNote();
       }
+      const gateDistance = polylineLengthM(this.s.polyline);
+      const extension = south && crossing && south(this.s.polyline.at(-1)!, crossing.heading, best.steps.length, this.s.lang === "ja");
+      if (extension) {
+        this.southThrough = this.onPreview = true;
+        this.s.polyline.push(...extension.points);
+        this.s.instructions.splice(-1, 1, ...extension.instructions);
+      }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
       if (!keepLevel) this.releaseLevelForRoute();
       this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
-      this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
+      if (extension) this.explorer.mountSouthWalk(extension, gateDistance);
+      else this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
       if (!keepLevel && this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
         this.addSeibuPreview(loaded.bundle, best);
@@ -3641,7 +3661,7 @@ export class App {
       }
     }
     const direction = this.firstDirection();
-    this.ui.live.announce(direction ? joinLive([direction.title, direction.first, direction.next, direction.limit], this.t)
+    this.ui.live.announce(this.southThrough ? this.southNotice() : direction ? joinLive([direction.title, direction.first, direction.next, direction.limit], this.t)
       : routeLiveMessage(this.t, this.s.route, failureText ?? this.previewBeyondNote() ?? this.previewOriginNote()));
     this.renderSheet();
   }
@@ -3718,6 +3738,21 @@ export class App {
         card.append(el("p", "direction-limit", lang === "ja"
           ? "別の区間案内です。改札を出ます。京王新線口との対応は未確認です。"
           : "This separate walk exits the gates. Their match to the Keio New Line Gate is unconfirmed."), walk);
+        if (destination.id === "poi:jreast-gate:7" && !this.s.profile.stepFree && stationCrossing(this.s.loaded!.key, b)) {
+          const through = el("button", "primary south-through", lang === "ja"
+            ? "大江戸線ホームからJR南改札まで通しで歩く（3Dイメージ）"
+            : "Walk from the Oedo platform to JR South Gate (3D preview)");
+          through.addEventListener("click", async () => {
+            through.disabled = true;
+            const { southWalk } = await import("../grand/southWalk.ts");
+            if (!through.isConnected || origin !== this.s.origin || destination !== this.s.destination) return;
+            this.computeRoute(false, southWalk);
+            if (this.southThrough) this.startGuide();
+          });
+          card.append(el("p", "direction-limit", lang === "ja"
+            ? "B1改札から先は想定経路です。現地の道案内には使えません。"
+            : "The connection beyond the B1 gates is illustrative. Do not use it for navigation."), through);
+        }
       }
       const note = poiNoteText(this.s.destination, this.s.lang);
       if (note) card.append(el("p", "muted", note));
@@ -3776,7 +3811,7 @@ export class App {
     if (resume) {
       card.append(el("h2", "route-title", this.destinationLabel()), resume);
     }
-    if (this.onPreview) card.append(el("p", "guide-provisional-note", t.routePreview));
+    if (this.onPreview && !this.southThrough) card.append(el("p", "guide-provisional-note", t.routePreview));
     const destTenant = this.s.destinationTenant;
     // A tenant destination names the brand on the store's card; the route still ends at the store's entrances.
     if (destTenant) card.append(el("h2", "route-title", this.destinationLabel()));
@@ -3789,9 +3824,10 @@ export class App {
       el("span", undefined, t.meters(Math.round(r.totalLengthM))),
       el("span", undefined, t.floors(r.floorChanges)),
     );
-    card.append(head);
+    if (this.southThrough) card.append(el("h2", "route-title", this.southNotice()));
+    else card.append(head);
     // The time estimate's assumed pace, taken from the router's own constants (never a copy), and the guide is its own pace.
-    card.append(el("p", "muted pace-note", t.paceNote(ROUTE_PACE.walkMps, ROUTE_PACE.stairsMps)));
+    if (!this.southThrough) card.append(el("p", "muted pace-note", t.paceNote(ROUTE_PACE.walkMps, ROUTE_PACE.stairsMps)));
     // No station records an on-site check, so a real station's route is always said to be desk-checked only (synthetic data says so itself).
     if (!r.synthetic && !this.onPreview) card.append(el("p", "desk-check", t.deskChecked));
     // Store floors above ground are not modelled: the guide stops at the store, never at the brand's floor.
@@ -3994,7 +4030,7 @@ export class App {
       more.setAttribute("aria-expanded", "false");
       const menu = el("div", "arrival-menu");
       menu.hidden = true;
-      if (!this.endsOnConnector()) {
+      if (!this.southThrough && !this.endsOnConnector()) {
         const reverse = el("button", "reverse-route", t.reverseRoute);
         reverse.disabled = !this.originPoi() || !this.s.destination;
         reverse.addEventListener("click", () => this.reverseRoute());
@@ -4137,7 +4173,7 @@ export class App {
     const again = el("button", "ghost search-again", t.searchAgain);
     again.addEventListener("click", () => this.searchAgain());
     // Not offered where the destination was not reached (the arrival toast says so): there is nothing to reverse back from.
-    if (!this.endsOnConnector()) {
+    if (!this.southThrough && !this.endsOnConnector()) {
       const reverse = el("button", "reverse-route", t.reverseRoute);
       reverse.disabled = !this.originPoi() || !this.s.destination;
       reverse.addEventListener("click", () => this.reverseRoute());
@@ -4274,6 +4310,11 @@ export class App {
   private gateArrivalNotice(): string | null {
     const onward = this.arrived && this.beyondGate();
     if (!onward) return null;
+    // Reverse the landmarks in JR East's South Gate walk, not the escalator direction.
+    // https://media.jreast.co.jp/articles/5644 — the mapped gate has no confirmed operator name.
+    if (onward.id === "poi:jreast-gate:7") return this.s.lang === "ja"
+      ? "連続案内はここまで。「南口方面・JR線」の表示を確認してください。屋内で階段などを2回上り、短い階段を下りて小田急の改札を通り過ぎます。待ち合わせは2FのJR南改札の改札外です。新南改札とは別です。"
+      : "Continuous guidance ends here. Confirm 南口方面・JR線 signs first. Stay indoors, go up twice, descend the short flight and pass the Odakyu gates. Meet outside JR South Gate (南改札) on 2F, not New South Gate.";
     return this.s.lang === "ja"
       ? `案内はここまで。${this.poiName(onward)}までは現地の表示をご確認ください。`
       : `Guidance ends here. Check local signs for ${this.poiName(onward)}.`;
@@ -4288,7 +4329,7 @@ export class App {
     if (walk && this.book) box.append(walkMilestone(walk, lang, this.book, activeInstruction, instructions.length - 1, this.arrived, () => this.openJournal()));
     const exit = this.provisionalExit(this.s.destination);
     if (exit) box.append(el("p", "guide-provisional-note", this.provisionalNote()));
-    if (this.onPreview) box.append(el("p", "guide-provisional-note", this.t.routePreview));
+    if (this.onPreview) box.append(el("p", "guide-provisional-note", this.southThrough ? this.southNotice() : this.t.routePreview));
     if (this.escalatorSpan && !this.arrived) {
       let distance = 0;
       let start = this.s.polyline[0];
@@ -4300,7 +4341,7 @@ export class App {
         if (distance >= this.escalatorSpan.toS - 0.001) { end = b; break; }
       }
       const floor = floorDisplayName(this.s.loaded?.bundle.floors.find((f) => f.id === end?.floorId), this.s.lang).replace(/GL[–-]B1 landing/g, "B1");
-      const suffix = this.escalatorSpan.maxMps ? escalatorEtaSuffix(watchedDistance(this.guideS, this.escalatorSpan.toS, rideCuts(this.escalatorSpans)) / this.escalatorSpan.maxMps) : "";
+      const suffix = this.escalatorSpan.maxMps ? escalatorEtaSuffix(watchedDistance(this.guideS, this.escalatorSpan.toS, this.southThrough ? [] : rideCuts(this.escalatorSpans)) / this.escalatorSpan.maxMps) : "";
       box.append(el("div", "hud-instruction", `${escalatorArrow(start!.z, end!.z)} ${floor}${suffix}`));
       return box;
     }
@@ -4313,9 +4354,20 @@ export class App {
       }
     }
     const notice = this.gateArrivalNotice();
-    if (notice) box.append(el("p", "guide-provisional-note", notice));
+    if (notice) {
+      const note = el("p", "guide-provisional-note", notice);
+      if (this.beyondGate()?.id === "poi:jreast-gate:7") {
+        const link = el("a", undefined, lang === "ja"
+          ? "B1から小田急改札前を経て2FのJR南改札まで歩く（3Dイメージ・現地案内用ではありません）"
+          : "Walk from B1 past Odakyu to JR South Gate on 2F (3D preview only, not for navigation)");
+        link.href = "./grand.html?at=south-hall";
+        link.style.cssText = "display:block;padding:8px 0;color:var(--accent)";
+        note.append(link);
+      }
+      box.append(note);
+    }
     const gateArrival = this.atlasGateArrival();
-    const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
+    const stated: GuideCard = ins.modeledEnd || (this.arrived && (this.seibuGuide || this.southThrough)) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
       : guideCardText(ins, { arrived: this.arrived, connector: this.endsOnConnector(),
         name: walk ? walk.compactArrivalName?.[lang] ?? poiLabel(loaded!.bundle, destination!, lang, this.t) : gateArrival?.name ?? this.destinationLabel(),
@@ -4404,6 +4456,15 @@ export class App {
     const stops = guideStops(this.s.polyline, this.s.instructions);
     this.guideWaits = stops.map((x) => x.instruction);
     const spans = this.s.route?.ok ? guidePaceSpans(this.s.polyline, this.s.route.steps, this.s.instructions) : [];
+    if (this.southThrough) {
+      const lengths = cumulativeLengths(this.s.polyline);
+      this.s.polyline.forEach((p, i) => {
+        if (p.floorId !== "preview:south") return;
+        const rise = p.z - this.s.polyline[i-1]!.z;
+        if (rise) spans.push({ fromS: lengths[i-1]!, toS: lengths[i]!, maxMps: rise > 0 ? ESCALATOR_MPS : 0.9,
+          scales: false, mode: rise > 0 ? "escalator" : "stairs" });
+      });
+    }
     // The guide opens on the first move; "Start" carries no direction and would only flash.
     if (this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1) {
       this.s.activeInstruction = 1;
@@ -4542,7 +4603,7 @@ export class App {
       if (changed) { this.explorer.setRouteQuiet(!!span); this.updateGuideHud(); }
       else if (span) {
         const card = this.ui.hud.querySelector<HTMLElement>(".hud-instruction");
-        const suffix = span.maxMps ? escalatorEtaSuffix(watchedDistance(p.s, span.toS, rideCuts(this.escalatorSpans)) / span.maxMps) : "";
+        const suffix = span.maxMps ? escalatorEtaSuffix(watchedDistance(p.s, span.toS, this.southThrough ? [] : rideCuts(this.escalatorSpans)) / span.maxMps) : "";
         if (card) card.textContent = (card.textContent ?? "").replace(/(?: · ~\d+ s)?$/, suffix);
       }
     }

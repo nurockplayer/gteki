@@ -2175,6 +2175,13 @@ export class Explorer {
       });
       // After the cut: shadows read the materials as they will be drawn. Frustum fit runs in the next step().
       this.attachShadows(this.stationScene.root);
+      // Signs now have their camera-cut shaders. Link the phone programs in
+      // parallel with occluder setup, before the E5 approach exposes the dome.
+      if (station.key === "tokyo" && this.quality === "low") {
+        lap("signsShadows");
+        this.overviewLook.prepareStation(this.renderer, this.scene, this.stationScene.root, this.camera);
+        lap("stationPrograms");
+      }
     }
     this.buildOccluders(this.stationScene?.root ?? this.graph.root);
     // Baked aoMaps (kit GLBs and stations' own): per-tier intensity, once per attach (idempotent per material).
@@ -2861,6 +2868,7 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
+    if (this.southWalk) this.updateSouthWalk(0);
     if (framing === "platform") {
       // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
       this.identityPlaced = true;
@@ -3396,7 +3404,40 @@ export class Explorer {
   }
 
   /** Removing the route also ends any guidance along it: a recomputed or failed route never keeps the old guide. */
+  private southWalk?: {
+    leg: ReturnType<ReturnType<typeof import("../grand/southWalk.ts").southWalk>["build"]>;
+    entry: number;
+    stationCamera: THREE.Object3D[];
+  };
+
+  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
+    const leg = walk.build();
+    this.scene.add(leg.group);
+    this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+  }
+
+  // A restart or seek can hand control to the walker before the next animation frame.
+  private updateSouthWalk(dt: number) {
+    if (this.southWalk) {
+      const { leg, entry, stationCamera } = this.southWalk;
+      const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
+      const inHall = leg.update(this.pos, dt, active);
+      if (this.mode === "overview") leg.group.visible = false;
+      this.world.visible = !inHall;
+      if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";
+      this.cameraTargets = inHall ? leg.camera : stationCamera;
+    }
+  }
+
   clearRoute(): void {
+    if (this.southWalk) {
+      if (this.southWalk.leg.inside) this.setMode("overview");
+      this.world.visible = true;
+      if (this.minimapEl) this.minimapEl.style.visibility = "";
+      this.cameraTargets = this.southWalk.stationCamera;
+      this.southWalk.leg.dispose();
+      this.southWalk = undefined;
+    }
     this.stopGuide();
     if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
@@ -3625,7 +3666,7 @@ export class Explorer {
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
+      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
@@ -3848,21 +3889,18 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
-    // Only the open phone planner with a visible directory has the paired entry row.
     const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
-    const store = root?.dataset?.panel === "open"
-      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
-    const entries = store?.width
-      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
-    // The tighter station framing can put an exit behind the ride button below the map.
-    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
-    if (ride?.width) entries.push(ride);
+    const open = root?.dataset?.panel === "open" ? root : undefined;
+    // Levels and Ride can remain visible on short phones without Store floors.
+    const entries = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"]
+      .map(selector => open.querySelector(selector)?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r?.width) : [];
     // The compact toolbar remains visible after the route planner collapses.
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
       .filter((r): r is DOMRect => !!r?.width) : [];
     // The open planner covers the chips under it: a route chip must not be moved there.
-    const planner = root?.dataset?.panel === "open" ? this.panelEl?.getBoundingClientRect() : undefined;
+    const planner = open ? this.panelEl?.getBoundingClientRect() : undefined;
     const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
@@ -3886,11 +3924,13 @@ export class Explorer {
     let blocked: ScreenRect[] = [];
     // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
     const shopBayRegions: ScreenRect[] = [];
+    let plannerRegion: ScreenRect | undefined;
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
       for (const q of entries) {
         shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
       }
+      if (planner?.width) plannerRegion = { x0: planner.left - host.left, y0: planner.top - host.top, x1: planner.right - host.left, y1: planner.bottom - host.top };
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3922,7 +3962,7 @@ export class Explorer {
       // The chip is drawn nudged off identity boards, so declutter must use where it actually lands.
       const anchorX = (p.x * 0.5 + 0.5) * vw, anchorY = (-p.y * 0.5 + 0.5) * vh;
       const y = anchorY + l.identityOffsetY;
-      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, blocked });
+      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, planner: plannerRegion, blocked });
       if (placement.hidden) { l.decluttered = true; continue; }
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
@@ -4167,7 +4207,7 @@ export class Explorer {
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: rideCuts(paceSpans), routeNodes, modeledEndDestination };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: this.southWalk ? [] : rideCuts(paceSpans), routeNodes, modeledEndDestination };
     // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -4185,6 +4225,7 @@ export class Explorer {
     this.lastAvatarPos.copy(this.pos);
     this.bodyYaw = this.yaw;
     this.setMode("guide");
+    this.updateSouthWalk(0);
     this.arrivalState = "waiting";
     this.arrivalRearm = false;
     this.arrivalDestination = destination;
@@ -4209,7 +4250,8 @@ export class Explorer {
     }
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
-    this.stationScene?.carryWalker?.(this.pos, 0, true);
+    this.updateSouthWalk(0);
+    if (!this.southWalk?.leg.inside) this.stationScene?.carryWalker?.(this.pos, 0, true);
     this.teleported = true;
     if (p.tx || p.tz) this.yaw = Math.atan2(-p.tx, -p.tz);
     this.guideYawRate = 0;
@@ -4692,6 +4734,7 @@ export class Explorer {
       if (this.mode === "walk") this.stepWalk(dt);
       else this.stepGuide(dt);
     }
+    this.updateSouthWalk(dt);
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateLiftPrompt();
     this.updateLiftRouteClip();
@@ -5076,7 +5119,7 @@ export class Explorer {
       this.moving = false;
       return;
     }
-    if (this.stationScene?.carryWalker?.(this.pos, dt)) return;
+    if (!this.southWalk?.leg.inside && this.stationScene?.carryWalker?.(this.pos, dt)) return;
     const look = this.input.consumeLook();
     const mv = this.input.move();
     if (this.openingState === "active" && (look.dx || look.dy || look.zoom || mv.x || mv.y)) {
@@ -5090,7 +5133,10 @@ export class Explorer {
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
     this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving, mode: this.mode }));
-    if (!moving) return;
+    if (!moving) {
+      this.southWalk?.leg.move(this.pos, 0, 0, dt);
+      return;
+    }
     const speed = mv.run ? RUN : WALK;
     // Camera-relative: forward = -Z rotated by yaw.
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -5098,6 +5144,7 @@ export class Explorer {
     const step = speed * dt;
     const nx = this.pos.x + (fx * mv.y + rx * mv.x) * step;
     const nz = this.pos.z + (fz * mv.y + rz * mv.x) * step;
+    if (this.southWalk?.leg.move(this.pos, nx - this.pos.x, nz - this.pos.z, dt)) return;
     const pushed = resolveWalls(nx, nz, RADIUS, this.pos.y, WALKER_BODY.bodyTopM, this.walls);
     let target = new THREE.Vector3(pushed.x, this.pos.y, pushed.z);
     const block = this.blockedByColliders(this.pos, target);
@@ -5316,7 +5363,7 @@ export class Explorer {
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
-    this.stationScene?.carryWalker?.(this.pos, dt, true);
+    if (!this.southWalk || g.s < this.southWalk.entry) this.stationScene?.carryWalker?.(this.pos, dt, true);
     // During the hold the look follows the framed board instead of the route; the rest of the frame steers as usual.
     const holdDt = Math.min(dt, this.guideIdentityHoldS);
     const steeringDt = holdDt > 0 && this.trackGuideIdentity(p, holdDt) ? dt - holdDt : dt;
