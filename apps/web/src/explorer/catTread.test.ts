@@ -6,6 +6,7 @@ import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.j
 import { landingStairs } from "../../../../stations/shared/catalog-placement.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { fitCatToTreads } from "./avatarMotion.ts";
+import { placePawShadows } from "./contactShadow.ts";
 
 async function catOnStairs() {
   const bytes = readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url));
@@ -50,6 +51,21 @@ it("keeps the animated cat clear of the step edge in both directions and when st
   expect(worst).toBeGreaterThan(-0.002);
   expect(gap).toBeLessThan(0.045);
   expect(jump).toBeLessThan(0.06);
+});
+
+it("keeps four contact shadows when a stop on a flight outlasts the automatic sit timer", async () => {
+  const { rig, p, body, flight } = await catOnStairs();
+  const shadows = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  body.rotation.y = Math.PI;
+  p.set(-9, -1.6, 33.8);
+  const stair = flight(p)!;
+  for (let i = 0; i < 36; i++) {
+    rig.update(1 / 6, 0);
+    fitCatToTreads(rig.root, stair, p, Math.PI);
+  }
+  placePawShadows(shadows, rig.root, body, p.y, stair.height);
+  expect(Math.min(...shadows.map(s => s.material.opacity))).toBeGreaterThan(0.25);
+  rig.dispose();
 });
 
 it("plants each sole when stopped facing up or down, then restores the flat-floor pose", async () => {

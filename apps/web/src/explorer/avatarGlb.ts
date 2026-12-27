@@ -240,14 +240,14 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         if (disposed) return;
         const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
         // The mixer writes over last frame's overlay, so restore the clip's own pose first.
-        if (skin) restoreTreadPose(root);
+        const onSteps = !!skin && restoreTreadPose(root);
         if (overlaid) {
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
           normalized.rotation.x = 0;
           normalized.position.copy(standingOffset);
           overlaid = false;
         }
-        animate(speedMps, step);
+        animate(speedMps, step, onSteps);
         mixer!.update(step);
         lift += (targetLift - lift) * (1 - Math.exp(-step / 0.2));
         if (lift < 0.001 && targetLift < 0.001) lift = 0;
@@ -434,7 +434,7 @@ export function catClips(
   turnLead: () => number = () => 0,
   variants?: Record<string, { calib_mps: number }>,
   variant?: CatGaitChoice,
-): (speed: number, dt: number) => void {
+): (speed: number, dt: number, onSteps?: boolean) => void {
   const action = (name: string): THREE.AnimationAction | undefined => {
     const clip = clips.find((candidate) => candidate.name.toLowerCase() === name);
     return clip ? mixer.clipAction(clip) : undefined;
@@ -459,7 +459,7 @@ export function catClips(
   let restSeconds = 0;
   let moving = false;
   let turning = false;
-  return (speed, dt) => {
+  return (speed, dt, onSteps) => {
     const wasMoving = moving;
     moving = speed > 0.05;
     const lead = turnLead();
@@ -469,7 +469,8 @@ export function catClips(
     if (forced) {
       next = forced === "sit" ? sit ?? idle : idle;
     } else if (!(speed > 0.05)) {
-      restSeconds += Number.isFinite(dt) ? Math.max(0, dt) : 0;
+      // The automatic sit folds the hind legs onto the same plane as the forepaws.
+      restSeconds = onSteps ? 0 : restSeconds + (Number.isFinite(dt) ? Math.max(0, dt) : 0);
       next = restSeconds >= 4 ? sit ?? idle : idle;
     } else {
       restSeconds = 0;

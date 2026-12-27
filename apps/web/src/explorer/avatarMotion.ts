@@ -73,12 +73,15 @@ const worldRotation = new THREE.Quaternion();
 /** An idle mixer can omit an unchanged track. Undo IK even on the first frame off the stairs. */
 export function restoreTreadPose(root: THREE.Object3D) {
   const state = supports.get(root);
-  if (!state?.fitted) return;
+  if (!state?.fitted) return false;
   for (const leg of state.legs) for (const { bone, rotation } of leg.saved) bone.quaternion.copy(rotation);
   root.position.z = 0;
   state.fitted = false;
+  return true;
 }
 const point = new THREE.Vector3();
+const bind = new THREE.Vector3(), part = new THREE.Vector3();
+const skinMatrices = new WeakMap<THREE.SkinnedMesh, THREE.Matrix4[]>();
 
 /** Fit the animated underside, not the centre of the collision capsule. The rig
  * faces -Z. Its support must still work sideways, at rest and across landings. */
@@ -140,9 +143,23 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   root.updateMatrixWorld(true);
   // The head and belly can approach the next step when crouching. Check the entire skin.
   let lift = 0, approach = 0;
-  const count = skin.geometry.getAttribute("position").count;
-  for (let i = 0; i < count; i++) {
-    skin.getVertexPosition(i, point).applyMatrix4(skin.matrixWorld);
+  // The attached cat's bindMatrixInverse cancels matrixWorld. Compose once per bone
+  // instead of up to four times per vertex, retaining Three's morph target evaluation.
+  const { bones, boneInverses } = skin.skeleton;
+  let matrices = skinMatrices.get(skin);
+  if (!matrices) {
+    matrices = bones.map(() => new THREE.Matrix4());
+    skinMatrices.set(skin, matrices);
+  }
+  for (let i = 0; i < bones.length; i++) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
+  const index = skin.geometry.getAttribute("skinIndex"), weight = skin.geometry.getAttribute("skinWeight");
+  for (let i = 0; i < index.count; i++) {
+    THREE.Mesh.prototype.getVertexPosition.call(skin, i, bind).applyMatrix4(skin.bindMatrix);
+    point.set(0, 0, 0);
+    for (let j = 0; j < 4; j++) {
+      const w = weight.getComponent(i, j);
+      if (w) point.addScaledVector(part.copy(bind).applyMatrix4(matrices[index.getComponent(i, j)]!), w);
+    }
     lift = Math.max(lift, stair.height(point.x, point.z) - point.y);
     if (!climbing) approach = Math.max(approach, stair.height(point.x, point.z, true) - point.y);
   }
