@@ -2737,6 +2737,8 @@ platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts
 island	function	stations/shared/plateau-city/platforms.ts
+slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
+slitLeaves	function	stations/shared/plateau-city/slit-gate.ts
 CityData	interface	stations/shared/plateau-city/station.ts
 StationKit	type	stations/shared/plateau-city/station.ts
 Store	interface	stations/shared/plateau-city/station.ts
