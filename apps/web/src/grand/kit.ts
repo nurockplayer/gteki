@@ -225,7 +225,7 @@ export function dispose(root: THREE.Object3D) {
   const shared = new Set<THREE.BufferGeometry>(Object.values(unit));
   root.traverse(o => {
     if (!(o instanceof THREE.Mesh)) return;
-    if (!shared.has(o.geometry)) o.geometry.dispose();
+    if (!shared.has(o.geometry) && !o.geometry.userData.shared) o.geometry.dispose();
     if (o instanceof THREE.InstancedMesh) o.dispose();
     for (const m of [o.material].flat() as THREE.MeshStandardMaterial[]) if (o.name.startsWith("signs-")) { m.map?.dispose(); m.dispose(); }
   });

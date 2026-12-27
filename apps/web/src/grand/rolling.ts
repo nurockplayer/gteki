@@ -33,7 +33,7 @@ const skin = {
 };
 let pane: THREE.MeshPhysicalMaterial | undefined;
 /** Tinted from outside only, so a rider looking out still sees the scenery clearly. */
-const glazing = () => (pane ??= new THREE.MeshPhysicalMaterial({ roughness: 0.05, metalness: 0, transparent: true, opacity: 0.5, depthWrite: false, envMapIntensity: 1.6, vertexColors: true }));
+const glazing = () => (pane ??= new THREE.MeshPhysicalMaterial({ roughness: 0.05, metalness: 0, transparent: true, opacity: 0.74, depthWrite: false, envMapIntensity: 1.6, vertexColors: true }));
 
 function read(scene: THREE.Object3D): Model {
   scene.updateMatrixWorld(true);
@@ -77,6 +77,8 @@ function dressed(series: Series, kind: Kind, id: LiveryId) {
     groups.set(p.bucket, [...(groups.get(p.bucket) ?? []), g]);
   }
   const out = new Map([...groups].map(([bucket, list]) => [bucket, mergeGeometries(list)!] as const));
+  // Every train of this livery draws these, so leaving a ride must not free them (kit.ts dispose).
+  for (const g of out.values()) g.userData.shared = true;
   merged.set(key, out);
   return out;
 }
