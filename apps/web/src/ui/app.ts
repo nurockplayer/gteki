@@ -511,7 +511,8 @@ export class App {
       this.ui.mascot.setMotion(reduce, this.explorer.qualityLevel === "low");
     });
     this.exposeTestHooks();
-    this.s.entries = await listStations();
+    const stations = await listStations();
+    this.s.entries = stations.filter((e) => !e.trial);
     this.setBootStage("stations");
     this.renderStationSelect();
     if (typeof matchMedia === "function") {
@@ -519,7 +520,7 @@ export class App {
       matchMedia("(max-width: 720px)").addEventListener("change", () => this.positionSearchFilters());
     }
     const wanted = params.get("station") ?? this.coldStation;
-    const entry = this.s.entries.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
+    const entry = stations.find((e) => e.key === wanted) ?? this.s.entries.find((e) => !e.synthetic) ?? this.s.entries[0]!;
     const from = params.get("from");
     const to = params.get("to");
     const jump = params.get("jump");
@@ -862,6 +863,7 @@ export class App {
     const book = this.book;
     if (book) this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
     this.ui.greyboxLegend.textContent = t.greyboxLegend;
+    this.trialNote.textContent = t.trialNote;
     this.root.querySelector<HTMLElement>(".tagline")!.textContent = t.tagline;
     const boot = this.root.querySelector<HTMLElement>(".boot-card");
     if (boot) {
@@ -1041,7 +1043,8 @@ export class App {
     const selected = this.ui.stationSelect.value;
     const isPhone = typeof matchMedia === "function" && matchMedia("(max-width: 600px)").matches;
     this.ui.stationSelect.innerHTML = "";
-    for (const e of this.s.entries) {
+    // A link-only trial is named here only while it is the open station.
+    for (const e of this.s.entry?.trial ? [this.s.entry, ...this.s.entries] : this.s.entries) {
       const fullLabel = e.synthetic ? `⚠ ${e.label}` : e.label;
       const [ja, en] = e.label.split(" · ");
       const localizedLabel = this.s.lang === "en" ? en ?? e.label : ja!;
@@ -1060,6 +1063,8 @@ export class App {
   private crossing: ReturnType<typeof stationCrossing> = null;
   private gateNotice: ReturnType<typeof createGateNotice> | null = null;
   private readonly toRally = el("a", "jy-crossing");
+  /** Kept in the top bar, in every mode, for as long as a link-only trial station is open. */
+  private readonly trialNote = el("p", "trial-note");
 
   private updateCrossingLink(): void {
     const key = this.s.entry?.key;
@@ -1088,7 +1093,12 @@ export class App {
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
+    const trialShown = this.s.entry?.trial || entry.trial;
     this.s.entry = entry;
+    if (trialShown) this.renderStationSelect();
+    this.trialNote.textContent = this.t.trialNote;
+    if (entry.trial) this.ui.topbar.append(this.trialNote);
+    else this.trialNote.remove();
     this.ui.topbar.querySelector(".grand-return")?.remove();
     const url = new URL(location.href);
     canonicalizeWalk(url.searchParams);

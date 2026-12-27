@@ -683,7 +683,10 @@ button.on { border-color: var(--accent); color: var(--accent); }
 /* One flex row: brand, switch and layer from the left, utilities pushed right. Only the brand's tagline and the
    layer label shrink, so the switch's intrinsic width can never push the utilities off screen. */
 .topbar { display: flex; flex-wrap: nowrap; align-items: center; column-gap: 10px; row-gap: 0; }
-.topbar:has(.grand-return) { flex-wrap: wrap; }
+.topbar:has(.grand-return, .trial-note) { flex-wrap: wrap; }
+/* Beside the minimap, which hangs at the right edge under the bar. */
+.trial-note { order: 6; flex: none; max-width: calc(100% - 210px); margin: 6px auto 0 0; padding: 4px 10px; border: 1px solid #ffb547; border-radius: 8px; background: #08121ce6; color: #ffcf80; font-size: 12px; line-height: 1.4; pointer-events: none; }
+.topbar:has(.trial-note)::after { content: ""; order: 5; flex: 0 0 100%; height: 0; }
 .topbar > .grand-return { order: 5; flex: 0 0 100%; margin-top: 6px; pointer-events: none; }
 .grand-return a { display: inline-block; pointer-events: auto; padding: 10px 14px; border-radius: 12px; background: var(--accent); color: #14181b; font-weight: 700; text-decoration: none; }
 .app[data-mode="guide"] .grand-return { display: none; }
@@ -774,6 +777,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .topbar { flex-wrap: wrap; }
   .top-actions { order: 1; }
   .topbar::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
+  .topbar:has(.trial-note)::after { order: 2; }
+  .trial-note { flex: 0 0 100%; max-width: none; box-sizing: border-box; font-size: 11px; }
   .station-switch { order: 3; margin-top: 6px; }
   .layer-preview { order: 4; margin-top: 6px; }
   .app[data-mode="guide"] .topbar::after { display: none; }
@@ -916,6 +921,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .boot-card, .boot-fill { transition: none; } }
 
 .app[data-mode="guide"] .topbar { height: 28px; box-sizing: border-box; padding: 0 16px; background: transparent; text-shadow: 0 1px 4px #000; }
+.app[data-mode="guide"] .topbar:has(.trial-note) { height: auto; }
 .app[data-mode="guide"] .topbar .tagline, .app[data-mode="guide"] .topbar .station-select { display: none; }
 .app[data-mode="guide"] .top-actions { margin-left: auto; align-items: center; }
 .app[data-mode="guide"] .top-actions > button, .app[data-mode="guide"] .top-more-button { padding: 2px 6px; font-size: 12px; }

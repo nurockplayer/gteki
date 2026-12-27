@@ -1,0 +1,230 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "shin-koenji",
+ "pois": [
+  {
+   "id": "poi-exit1",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "出口 1"
+    },
+    {
+     "lang": "en",
+     "text": "Exit 1"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -9,
+    "y": -43,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "exit1"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-gate1",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "梅里方面改札"
+    },
+    {
+     "lang": "en",
+     "text": "Umezato Gate"
+    }
+   ],
+   "aliases": [],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": -9,
+    "y": -21,
+    "z": -4
+   },
+   "connectorNodeIds": [
+    "gate1"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-platform1",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "1番線 荻窪方面"
+    },
+    {
+     "lang": "en",
+     "text": "Platform 1 · Ogikubo"
+    }
+   ],
+   "aliases": [],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": -9,
+    "y": -10,
+    "z": -4
+   },
+   "connectorNodeIds": [
+    "platform1"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-underpass",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ホーム連絡通路"
+    },
+    {
+     "lang": "en",
+     "text": "Platform underpass"
+    }
+   ],
+   "aliases": [],
+   "floorId": "link",
+   "displayPosition": {
+    "x": 0,
+    "y": 0,
+    "z": -8
+   },
+   "connectorNodeIds": [
+    "underpass"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-platform2",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "2番線 新宿・池袋方面"
+    },
+    {
+     "lang": "en",
+     "text": "Platform 2 · Shinjuku / Ikebukuro"
+    }
+   ],
+   "aliases": [],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": 9,
+    "y": 10,
+    "z": -4
+   },
+   "connectorNodeIds": [
+    "platform2"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-gate2",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "高円寺南方面改札"
+    },
+    {
+     "lang": "en",
+     "text": "Koenji-minami Gate"
+    }
+   ],
+   "aliases": [],
+   "floorId": "b1",
+   "displayPosition": {
+    "x": 9,
+    "y": 21,
+    "z": -4
+   },
+   "connectorNodeIds": [
+    "gate2"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-exit2",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "出口 2"
+    },
+    {
+     "lang": "en",
+     "text": "Exit 2"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 9,
+    "y": 43,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "exit2"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-m03"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  }
+ ]
+}

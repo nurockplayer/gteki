@@ -584,6 +584,9 @@ path = [
   "stations/shibuya/gteki/assets/**",
   "stations/tokyo/data/city.json",
   "stations/shibuya/data/city.json",
+  "pilots/shin-koenji/gteki/assets/city.glb",
+  "pilots/shin-koenji/data/city.json",
+  "pilots/shin-koenji/gteki/station.json",
 ]
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"

@@ -3,6 +3,8 @@
 declare module "virtual:gteki-stations" {
   export interface DiscoveredStationModule {
     dir: string;
+    /** Link-only: opens from its exact address, never listed or searched. */
+    trial?: true;
     /** The manifest's list fields only (station names, synthetic, identity names), or null/absent: then list from `manifest()`. */
     label?: unknown;
     manifest: () => Promise<unknown>;
