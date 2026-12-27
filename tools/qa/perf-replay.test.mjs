@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { describe, expect, it } from "vitest";
-import { compare, exitCode, parseList, checkRenderer, resultRows } from "./perf-replay.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { compare, comparison, exitCode, parseList, checkRenderer, parts, recorder, resultRows } from "./perf-replay.mjs";
 
 const list = { commits: ["main", "HEAD"], devices: ["desktop"], repeats: 3 };
 const runs = (commit, scenario, values) => values.map((p95, i) => ({
@@ -12,6 +12,48 @@ describe("perf-replay", () => {
   it("refuses an unknown scenario by name", () => {
     expect(() => parseList({ ...list, scenarios: ["movement", "teleport"] })).toThrow(/unknown scenario "teleport"/);
     expect(parseList({ ...list, scenarios: ["movement"] }).scenarios).toEqual(["movement"]);
+  });
+
+  it("takes the Ikebukuro walk and a list with one commit, and gives its numbers without a verdict", () => {
+    const report = (commits) => {
+      const plan = parseList({ ...list, commits, scenarios: ["movement-ikebukuro"] });
+      const rows = resultRows(plan, commits.flatMap((c) => runs(c, "movement-ikebukuro", [18, 19, 20])));
+      expect(rows.map((r) => r.status)).toEqual(commits.map(() => "ok"));
+      return comparison(plan, rows, {});
+    };
+    expect(report(["main"])).toContain("| | main |\n|---|---:|\n| frame p95, ms | 19 (18–20) |\n");
+    expect(report(["main", "HEAD"])).toContain("| | main | HEAD | against main |\n|---|---:|---:|---|\n| frame p95, ms | 19 (18–20) | 19 (18–20) | no clear difference |\n");
+    expect(() => parseList({ ...list, commits: [] })).toThrow(/one or more commits/);
+  });
+
+  it.for(["recorder first", "game first"])("counts the first stair frame gap in the climb despite a late poll (%s)", async (order, { onTestFinished }) => {
+    onTestFinished(() => vi.unstubAllGlobals());
+    const queue = [];
+    let distance;
+    const guide = { steps: [0, 1, 1], pts: [{ y: 27 }, { y: 27 }, { y: 31 }], cum: [0, 10, 20], spans: [], routeNodes: ["c_g2", "x35"] };
+    vi.stubGlobal("location", { protocol: "http:", search: "?qaTimeBand=morning" });
+    vi.stubGlobal("document", { addEventListener() {} });
+    vi.stubGlobal("window", { __gteki: { scanProbe: () => ({ explorer: { guide } }), guideControls: () => ({ speed: 2 }) } });
+    vi.stubGlobal("PerformanceObserver", { supportedEntryTypes: [] });
+    vi.stubGlobal("requestAnimationFrame", (cb) => queue.push(cb));
+    const game = () => { guide.s = distance; requestAnimationFrame(game); };
+    if (order === "game first") requestAnimationFrame(game);
+    recorder();
+    if (order === "recorder first") requestAnimationFrame(game);
+    const page = { evaluate: (f, arg) => f(arg), waitForFunction: async (f, arg) => expect(f(arg)).toBe(true) };
+    const walk = parts({ page, cdp: { send: async () => ({ usedSize: 0 }) }, size: { stepMs: 1000 } }, true);
+    const frame = (t, s) => { distance = s; for (const callback of queue.splice(0)) callback(t); };
+    frame(952, 5);
+    await walk.begin("B1");
+    window.__replay.guide();
+    frame(968, 6); frame(984, 8); frame(1000, 9.9);
+    frame(1280, 10); frame(1296, 10.1);
+    await walk.begin("stairs", window.__replay.guide().climbFrom);
+    frame(1312, 10.2); frame(1328, 10.3); frame(1344, 10.4);
+    await walk.begin("end");
+    const [b1, stairs] = await walk.segments();
+    expect([b1.metrics.max, stairs.metrics.max]).toEqual([16, 280]);
+    expect(stairs.raw.frames[0][0]).toBe(280);
   });
 
   it("refuses a software renderer without --trial", () => {
