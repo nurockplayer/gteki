@@ -223,6 +223,27 @@
    "notes": "56 listings."
   },
   {
+   "id": "gteki-e5",
+   "title": "GTEki E5 Game — E514 end car",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki contributors, CC BY 4.0. E5 Blender master and optimized E5 Game levels",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-27",
+   "notes": "GTEki Blender refinement of Claude 3D v3, optimized using meshoptimizer. Approximate markings. No JR artwork imported.",
+   "sha256": {
+    "E5-near.glb": "3f5ede565d2196bb7f178e737fc1ab397a051aa82fc06b3f4223894639ca72a8",
+    "E5-mid.glb": "3f1e7d32ff3bedf27d9c939ce6cd2c9e8aad58f296d0961b6e0136502153c155",
+    "E5-far.glb": "ab22a3198a4b603695563313ff10c17c0981f414e0c37c6edf9c93fb6e7af495"
+   }
+  },
+  {
    "id": "gteki-tokyo-notes",
    "title": "GTEki drawing notes",
    "publisher": "GTEki",
@@ -581,6 +602,33 @@
   "b1-ichibangai": 197
  },
  "assets": [
+  {
+   "id": "tokyo-e5",
+   "uri": "assets/E5-near.glb",
+   "uriMobile": "assets/E5-mid.glb",
+   "files": [
+    "assets/E5-far.glb"
+   ],
+   "format": "glb",
+   "floorIds": [
+    "platform"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "gteki-e5"
+   ],
+   "derivation": "E5-Blender/E5.py, E5-Game/build.mjs (meshoptimizer and embedded palettes). End cars and shared running gear assembled in scene/e5.ts.",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "東北新幹線 E5系（イメージ）"
+    },
+    {
+     "lang": "en",
+     "text": "Illustrative ten-car E5 Shinkansen"
+    }
+   ]
+  },
   {
    "id": "tokyo-city",
    "uri": "assets/city.glb",

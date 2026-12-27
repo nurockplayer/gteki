@@ -344,6 +344,26 @@ describe("public brand search across stations", () => {
       expect(/京王新線・都営新宿線.*B4.*京王新線口.*B1/.test(step())).toBe(viaKeio);
     });
 
+    it.each(["poi:jreast-gate:7", "poi:jreast-platform:14", "toei-sjk-atm-exit4", "poi:tokyometro-exit:b12b"])("offers a separate walk only to the B1 gate for %s", id => {
+      const a = swapped();
+      a.setDestination(poi(id));
+      const button = card(a)?.querySelector("button");
+      expect(button?.textContent).toContain("北西側");
+      button!.click();
+      expect(a.s.destination?.id).toBe("poi:gate:1");
+      const route = a.s as unknown as { route: { ok: boolean; nodeIds: string[] }; polyline: unknown[] };
+      expect(route.route.ok).toBe(true);
+      expect(poi("poi:gate:1").connectorNodeIds).toContain(route.route.nodeIds.at(-1));
+      expect(route.polyline.length).toBeGreaterThan(1);
+      const back = a.ui.sheet.querySelector<HTMLButtonElement>(".route .resume-directions");
+      expect(back?.textContent).toContain(poi(id).names[0]!.text);
+      back!.click();
+      expect(a.s.destination?.id).toBe(id);
+      expect(card(a)).not.toBeNull();
+      a.setDestination(poi("toei-sjk-locker-a1"));
+      expect(card(a)?.querySelector("button")).toBeNull();
+    });
+
     it.each(["before", "after"])("shows the fare conflict, not JR directions, when outside gates only is set %s picking", (when) => {
       const a = swapped();
       const announce = vi.spyOn(a.ui.live, "announce");

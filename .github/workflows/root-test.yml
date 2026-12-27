@@ -31,7 +31,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           # The navmesh ratchet compares a PR merge commit with its base parent.
           fetch-depth: 2

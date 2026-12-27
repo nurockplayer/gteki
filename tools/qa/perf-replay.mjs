@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-// The same walk and the same station changes on two or more commits, timed as a player gets them.
+// The same walks and the same station changes on one or more commits, timed as a player gets them.
 // How to use it and what the numbers mean: docs/qa/perf-replay.md.
 // usage: node tools/qa/perf-replay.mjs <list.json> <out dir> [--trial]
 // exit: 0 every scenario ran on every commit, 1 something is missing, 2 refused before any work.
@@ -10,9 +10,9 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, checkRenderer, exitCode, jst, log, openPage, parseCommits, parseDevices, prepare, release, serve, settle, sleep, stopGroups, TRIAL, withBrowser, withWork } from "./commit-run.mjs";
 
-export { checkRenderer, exitCode };
+export { checkRenderer, exitCode, parts, recorder };
 
-const SCENARIOS = { movement, "station-menu": (run) => stations(run, "menu"), "station-link": (run) => stations(run, "link") };
+const SCENARIOS = { movement, "movement-ikebukuro": movementIkebukuro, "station-menu": (run) => stations(run, "menu"), "station-link": (run) => stations(run, "link") };
 /** A trial only shows that every step works, and a software frame takes seconds: a few steps, few pixels, the low tier. */
 const FULL = { standMs: 5000, walkM: 10, stopMs: 3000, guideM: 60, stepMs: 60_000, loadMs: 120_000 };
 const SHORT = { standMs: 3000, walkM: 0.3, stopMs: 2000, guideM: 0.5, stepMs: 150_000, loadMs: 240_000 };
@@ -24,7 +24,7 @@ const UNAVAILABLE = "unavailable";
 // ---- the list ------------------------------------------------------------------------
 
 export function parseList(list) {
-  const commits = parseCommits(list), devices = parseDevices(list.devices ?? ["desktop"]);
+  const commits = parseCommits(list, 1), devices = parseDevices(list.devices ?? ["desktop"]);
   const scenarios = list.scenarios ?? Object.keys(SCENARIOS), repeats = list.repeats ?? 5;
   for (const s of scenarios) if (!Object.hasOwn(SCENARIOS, s)) throw new Error(`unknown scenario "${s}"; known: ${Object.keys(SCENARIOS).join(", ")}`);
   if (!scenarios.length) throw new Error("the list has no scenarios");
@@ -86,12 +86,12 @@ const NAMES = {
 const nameOf = (key) => NAMES[key] ?? key.replace(/^app\./, "app phase ") + ", ms";
 const show = (m) => m === UNAVAILABLE ? m : `${m.mid} (${m.min}–${m.max})`;
 
-/** The first commit of the list against each other one, as Markdown. */
-function comparison(plan, rows, info) {
+/** The first commit of the list against each other one, as Markdown. One commit alone: its numbers without a verdict. */
+export function comparison(plan, rows, info) {
   const text = [
     `# Performance replay${info.trial ? ` (${TRIAL})` : ""}`, "",
     `${info.finished}. ${info.browser}, ${info.renderer}. ${plan.repeats} run(s) each, on ${info.machine}.`,
-    "Middle value (lowest–highest). Lower is better everywhere. A change inside the spread reads as no clear difference.",
+    `Middle value (lowest–highest). Lower is better everywhere.${plan.commits.length > 1 ? " A change inside the spread reads as no clear difference." : ""}`,
   ];
   const [base, ...others] = plan.commits;
   for (const scenario of plan.scenarios) for (const device of plan.devices) {
@@ -127,7 +127,7 @@ function recorder() {
     history.replaceState(history.state, "", `?${query}${location.hash}`);
   }
   const WIDTH = 5, rows = new Float64Array(100_000 * WIDTH), tasks = [], phases = [], origin = performance.timeOrigin;
-  let used = 0, info = null, hidden = false;
+  let used = 0, info = null, hidden = false, climb = null;
   const frame = (t) => {
     const g = window.__gteki;
     if (g && !info) {
@@ -152,6 +152,8 @@ function recorder() {
   document.addEventListener("click", chose, true);
   window.__replay = {
     now: () => origin + performance.now(),
+    /** When the frame on the screen began. */
+    frame: () => rows[(used - 1) * WIDTH],
     chosen: () => Number(sessionStorage.getItem("perf-replay.chosen")),
     walker: () => { const { x, y } = window.__gteki.avatar(); return [x, y]; },
     walked: ([x, y], metres) => { const at = window.__gteki.avatar(); return Math.hypot(at.x - x, at.y - y) >= metres; },
@@ -166,6 +168,36 @@ function recorder() {
       const inside = (t) => t > from && t <= to, frames = [];
       for (let i = 0; i < used; i++) if (inside(rows[i * WIDTH])) frames.push(Array.from(rows.subarray(i * WIDTH, (i + 1) * WIDTH)));
       return { frames, longTasks: timed ? tasks.filter(([t]) => inside(t)) : null, phases: phases.filter(([, t]) => inside(t)) };
+    },
+    /** The path the guide follows, or null when it follows none. Ikebukuro's walk to Exit 35 is not in `__gteki.route()`. */
+    guide() {
+      const g = window.__gteki.scanProbe().explorer.guide;
+      if (!g) return null;
+      const speed = window.__gteki.guideControls().speed, last = g.steps.at(-1), first = g.steps.indexOf(last);
+      if (!climb) {
+        // The last step includes a level approach. Watch the live guide from the foot of its climb.
+        const foot = Math.min(...g.pts.slice(first).map((p) => p.y));
+        const footAt = g.cum[g.pts.findLastIndex((p, i) => i >= first && p.y < foot + 0.05)];
+        // The init-script recorder can run before the game. Register this observer once the guide
+        // is running so it reads the updated position, with the same frame timestamp as the recorder.
+        climb = { from: null };
+        let previous = rows[(used - 1) * WIDTH];
+        const afterGame = (t) => {
+          if (g.s >= footAt) { climb.from = previous; return; }
+          previous = origin + t;
+          requestAnimationFrame(afterGame);
+        };
+        requestAnimationFrame(afterGame);
+      }
+      let seconds = 0;
+      for (let i = 1; i < g.cum.length; i++) {
+        const middle = (g.cum[i - 1] + g.cum[i]) / 2;
+        seconds += (g.cum[i] - g.cum[i - 1]) / Math.min(speed, ...g.spans.filter((s) => s.fromS <= middle && middle < s.toS).map((s) => s.maxMps));
+      }
+      return {
+        at: g.s, metres: g.cum.at(-1), seconds, nodes: g.routeNodes.join(" "),
+        climbFrom: climb.from,
+      };
     },
     /** A point of the bare 3D view at this fraction of the width. */
     bare(fraction) {
@@ -228,21 +260,21 @@ function hands(page, cdp, touch) {
 
 const rounded = ({ frames, ...rest }, from) => ({ ...rest, frames: frames.map(([t, calls, triangles, x, y]) => [round(t - from), calls, triangles, round(x, 0.01), round(y, 0.01)]) });
 
-/** The frames of one part of the run. `chosen`: the wait for the first frame counts too. */
-async function segment(run, name, from, to, heapBytes, chosen = false) {
+/** The frames of one part of the run. `chosen`: the wait for the first frame counts too. `joined`: `from` is a frame, the last one of the part before. */
+async function segment(run, name, from, to, heapBytes, chosen = false, joined = false) {
   const cut = await run.page.evaluate(([a, b]) => window.__replay.cut(a, b), [from, to]);
   const times = cut.frames.map((f) => f[0]);
   if (times.length < 2) throw new Error(`${name}: the browser drew no frames`);
   // Most frames of a station change show a loading page, so its draw counters are those of the frame the visitor moves in.
   const drawn = chosen ? cut.frames.slice(-1) : cut.frames;
-  const metrics = metricsOf({ times: chosen ? [from, ...times] : times, calls: drawn.map((f) => f[1]), triangles: drawn.map((f) => f[2]), longTasks: cut.longTasks, heapBytes });
+  const metrics = metricsOf({ times: chosen || joined ? [from, ...times] : times, calls: drawn.map((f) => f[1]), triangles: drawn.map((f) => f[2]), longTasks: cut.longTasks, heapBytes });
   return { name, ms: round(to - from), metrics, raw: rounded(cut, from) };
 }
 
 const now = (run) => run.page.evaluate(() => window.__replay.now());
 const walker = (run) => run.page.evaluate(() => window.__replay.walker());
 const heap = (run) => run.cdp.send("Runtime.getHeapUsage").then((h) => h.usedSize, () => null);
-const until = (run, what, check, arg, timeout = run.size.stepMs) => run.page.waitForFunction(check, arg, { timeout, polling: 50 }).catch((e) => { throw new Error(e.name === "TimeoutError" ? `${what}: not within ${timeout / 1000} s` : e.message); });
+const until = (run, what, check, arg, timeout = run.size.stepMs) => run.page.waitForFunction(check, arg, { timeout, polling: 50 }).catch((e) => { throw new Error(e.name === "TimeoutError" ? `${what}: not within ${round(timeout / 1000)} s` : e.message); });
 const walked = (run, from, metres) => until(run, `the walker gets ${metres} m away`, ([p, m]) => window.__replay.walked(p, m), [from, metres]).catch(async (e) => {
   const at = await walker(run);
   throw new Error(`${e.message}; it got ${Math.hypot(at[0] - from[0], at[1] - from[1]).toFixed(2)} m`);
@@ -252,41 +284,95 @@ const landing = (run, key) => until(run, `the ${key} landing opens`, (k) => {
   return card && !card.hidden && window.__gteki?.phase?.() === "ready";
 }, key, run.size.loadMs);
 
-/** Opens gate 1 in Shinjuku and waits until nothing loads any more, so that every run starts from the same place and state. */
-async function openShinjuku(run) {
-  await run.page.goto(`${run.base}/?station=shinjuku&lang=en&qaTimeBand=morning`);
-  await landing(run, "shinjuku");
+/** Opens a station's landing and waits until nothing loads any more, so that every run starts from the same place and state. */
+async function openStation(run, key) {
+  await run.page.goto(`${run.base}/?station=${key}&lang=en&qaTimeBand=morning`);
+  await landing(run, key);
   await settle(run.page, run.inflight, run.trial);
 }
 
-async function movement(run) {
-  const { page, hand, size } = run, marks = [];
-  await openShinjuku(run);
-  const mark = async (name) => {
-    // A frame time needs two frames; only a very slow part has fewer by now.
-    if (marks.length) await until(run, `three frames of "${marks.at(-1).name}"`, (from) => window.__replay.drawn(from) >= 3, marks.at(-1).from);
-    marks.push({ name, from: await now(run), heapBytes: await heap(run) });
+/**
+ * The parts of a walk: each lasts until the next one begins. `joined`: a part begins at the last frame of the one before,
+ * so a freeze across the two counts in the later one. Without it that one gap is in neither, as in all Shinjuku results.
+ */
+function parts(run, joined = false) {
+  const marks = [];
+  return {
+    async begin(name, from) {
+      // A frame time needs two frames; only a very slow part has fewer by now.
+      if (marks.length) await until(run, `three frames of "${marks.at(-1).name}"`, (from) => window.__replay.drawn(from) >= 3, marks.at(-1).from);
+      marks.push({ name, from: from ?? (joined ? await run.page.evaluate(() => window.__replay.frame()) : await now(run)), heapBytes: await heap(run) });
+    },
+    async segments() {
+      const segments = [];
+      for (const [i, { name, from }] of marks.slice(0, -1).entries()) segments.push(await segment(run, name, from, marks[i + 1].from, marks[i + 1].heapBytes, false, joined));
+      return segments;
+    },
   };
-  const start = await walker(run);
-  const route = await page.evaluate(() => { const r = window.__gteki.route(); return r?.ok ? r.steps.map((s) => s.edgeId).join(" ") : null; });
-  if (!route) throw new Error("the landing has no route to guide");
-  await mark("stand");
+}
+
+/** Stand, walk by hand, turn, stop. Returns where the walk by hand began and ended. */
+async function byHand(run, part) {
+  const { hand, size } = run, start = await walker(run);
+  await part.begin("stand");
   await sleep(size.standMs);
-  await mark("walk by hand");
+  await part.begin("walk by hand");
   await hand.walk(true);
   try { await walked(run, start, size.walkM); } finally { await hand.walk(false); }
   const end = await walker(run);
-  await mark("turn");
+  await part.begin("turn");
   await hand.turn();
-  await mark("stop");
+  await part.begin("stop");
   await sleep(size.stopMs);
-  await mark("guided walk");
+  return { start, end };
+}
+
+async function movement(run) {
+  const { page, size } = run, part = parts(run);
+  await openStation(run, "shinjuku");
+  const route = await page.evaluate(() => { const r = window.__gteki.route(); return r?.ok ? r.steps.map((s) => s.edgeId).join(" ") : null; });
+  if (!route) throw new Error("the landing has no route to guide");
+  const way = await byHand(run, part);
+  await part.begin("guided walk");
   await page.locator(".cold-open .primary").click();
   await until(run, `the guide gets ${size.guideM} m along the route`, (m) => window.__gteki.mode() === "guide" && window.__gteki.guideControls().distanceM >= m, size.guideM, size.stepMs * 2);
-  await mark("end");
-  const segments = [];
-  for (const [i, { name, from }] of marks.slice(0, -1).entries()) segments.push(await segment(run, name, from, marks[i + 1].from, marks[i + 1].heapBytes));
-  return { segments, path: { start, end, route } };
+  await part.begin("end");
+  return { segments: await part.segments(), path: { ...way, route } };
+}
+
+/** The guide's clock gains at most 0.05 s a frame (Explorer.frame): below 20 frames a second it falls behind. This leaves room for 5. */
+const GUIDE_SLACK = 4;
+
+/** JR Central 2 Gate to Exit 35. The first step by hand replaces the landing with the card of this walk, whose button then starts the guide. */
+async function movementIkebukuro(run) {
+  const { page, size, trial } = run, part = parts(run, true);
+  await openStation(run, "ikebukuro");
+  const way = await byHand(run, part);
+  await part.begin(trial ? "guided walk, first steps only" : "guided walk, B1 passage");
+  await page.locator(".exit35-action").click();
+  await until(run, "the guide starts", () => window.__gteki.mode() === "guide" && window.__replay.guide() !== null);
+  const guide = () => page.evaluate(() => window.__replay.guide());
+  const { metres, seconds, nodes } = await guide();
+  if (nodes.split(" ").at(-1) !== "x35") throw new Error(`the guide does not lead to Exit 35 but along ${nodes}`);
+  const deadline = Date.now() + seconds * 1000 * GUIDE_SLACK, left = () => Math.max(1, deadline - Date.now());
+  const reach = async (what, check, arg, ms) => {
+    try { await until(run, what, check, arg, ms); } catch (e) {
+      const g = await guide();
+      throw new Error(`Exit 35 not reached: ${e.message}; ${g ? `the guide got ${round(g.at)} of ${round(metres)} m` : "the guide stopped"}, the walker is at ${(await walker(run)).map((v) => round(v)).join(", ")}`);
+    }
+  };
+  const along = (m) => window.__replay.guide()?.at >= m;
+  if (trial) await reach(`the guide gets ${size.guideM} m along the route`, along, size.guideM, size.stepMs * 2);
+  else {
+    await reach("the guide gets to the stairs", () => window.__replay.guide()?.climbFrom != null, null, left());
+    await part.begin("guided walk, stairs to the street", (await guide()).climbFrom);
+    // The card offers the next destination only while the walker stands at the end of its path.
+    await reach("the walk arrives", () => document.querySelector(".exit35-more")?.hidden === false, null, left());
+    const arrived = await now(run);
+    await until(run, "three frames at Exit 35", (from) => window.__replay.drawn(from) >= 3, arrived);
+  }
+  await part.begin("end");
+  return { segments: await part.segments(), path: { ...way, route: nodes, ...(!trial && { arrived: await walker(run) }), guideM: round(metres), guideS: round(seconds) } };
 }
 
 const LABEL = { shinjuku: "Shinjuku", ikebukuro: "Ikebukuro" };
@@ -324,7 +410,7 @@ async function changeStation(run, control, key, visit) {
 
 /** There and back twice. Shinjuku was open before the first change, so only the first Ikebukuro is new to the page. */
 async function stations(run, control) {
-  await openShinjuku(run);
+  await openStation(run, "shinjuku");
   const segments = [];
   for (const visit of ["first", "repeat"]) for (const key of ["ikebukuro", "shinjuku"]) segments.push(await changeStation(run, control, key, visit));
   return { segments, path: { stood: segments.map((s) => s.stood) } };
@@ -368,7 +454,7 @@ async function main(args) {
     out = await prepare(plan, outDir, trial, true);
   } catch (e) { console.error(e.message); return 2; }
 
-  const runs = [], started = jst(), cache = "a new browser for every run: HTTP and shader caches of the browser are empty when Shinjuku opens; a repeat visit finds what the first one left";
+  const runs = [], started = jst(), cache = "a new browser for every run: HTTP and shader caches of the browser are empty when the first station opens; a repeat visit finds what the first one left";
   const save = () => {
     const rows = resultRows(plan, runs), seen = runs.find((r) => r.environment)?.environment;
     const info = { use: trial ? TRIAL : "gpu", trial, started, finished: jst(), machine: `${os.cpus()[0]?.model ?? "unknown"}, ${os.platform()} ${os.release()}`, browser: seen?.browser ?? UNAVAILABLE, renderer: seen?.renderer ?? UNAVAILABLE, cache, repeats: plan.repeats };

@@ -14,14 +14,14 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
+| `test` | `gis-test.yml` | every PR; push to `main` (paths) | 15 min | yes | GIS tools tests, Node 26 |
 | `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest with four workers on an Arm runner (`*.heavy.test.ts` excluded) |
-| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
+| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 12–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
-| `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
+| `reuse` | `reuse.yml` | PRs; push | 15 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
 
-- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 5`. A new workflow needs both.
+- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 10`. A new workflow needs both.
 - **Heavy suites never run in CI.** `*.heavy.test.ts` (Shinjuku fare replay, Ikebukuro walker replay, ray BVH) run locally in an OrbStack box via `pnpm test:heavy:box`.
 - **A PR opened before a workflow existed has no run of it.** Push or merge `main` into the branch to trigger it; a required check that never reports blocks the merge.
 - **`e2e-smoke` runs WebGL on SwiftShader (software GL, about 7 fps).**
@@ -32,7 +32,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 
 ## Which browser jobs run
 
-The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12 smoke groups, two golden runners, four journeys, WebKit and the optional grand page). So `e2e-smoke.yml` runs the full set only when it is needed (since 2026-12-24 JST). `tools/ci-scope.mjs` decides, and `tools/ci-scope.test.mjs` tests it.
+The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12 smoke groups, two golden runners, two journeys, WebKit and the optional grand page). So `e2e-smoke.yml` runs the full set only when it is needed (since 2026-12-24 JST). `tools/ci-scope.mjs` decides, and `tools/ci-scope.test.mjs` tests it.
 
 | When | What runs |
 | --- | --- |
@@ -52,6 +52,7 @@ The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12
 - **Not on the list:** `REUSE.toml` (read by the site build) and, although under `docs/`, `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
 - An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
 - **Store floors (`35-store-atlas.spec.ts`, phone)** is a step of `e2e-smoke (walk-hud)`. It runs daily and by hand. In the full set of a PR to `main` it runs only when the PR changes that spec or the store directory code (`apps/web/src/explorer/storeAtlas*`, `apps/web/src/ui/storeAtlasPanel*`, without unit tests), or when the file list is incomplete. With any other base it always runs in the full set.
+- **The old Shinjuku walk (`next=0`)** has its two journeys in the daily and by-hand runs only, never on a PR (Owner, 2026-12-27 JST). A PR that changes that walk should run the workflow by hand on its branch.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
 **When changing browser groups**, keep one WebGL worker per runner. The smoke matrix names each shard explicitly. Run the [collection check](map/e2e.md#tests-ci-runs) before pushing. For groups that run several specs, keep each Playwright invocation under a separate subdirectory of `artifacts/test-results/` so a later invocation cannot clear an earlier failure. Search and ticket gate screenshots are in the evidence of the four rows with `search`. Put new specs on the row with the least work: the slowest row holds up every merge.
