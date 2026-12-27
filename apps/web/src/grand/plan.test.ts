@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { GUIDE_REACH, Nav, type Spot } from "./nav.ts";
-import { S, TRACKS, buildNav, places, storeDoors, trackNo } from "./plan.ts";
+import { CAR, LINES, S, TRACKS, Y, buildNav, cabDepth, places, storeDoors, trackNo } from "./plan.ts";
 import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
@@ -55,6 +55,21 @@ describe("grand Shinjuku plan", () => {
     t.state.open = true;
     try { expect(walkForward()).toBe(`train-${no}`); }
     finally { t.state.open = false; }
+  });
+
+  it.each(TRACKS.filter(t => t.dest && cabDepth(t.line)).map(t => t.no))("keeps a passenger of the train at track %i out of both cabs", no => {
+    const t = trackNo(no), half = (LINES[t.line].cars * CAR) / 2, cab = cabDepth(t.line);
+    t.state.open = true;
+    try {
+      for (const e of [-1, 1]) {
+        // Start in the aisle 2 m inside the cab wall and walk 4 m toward the end of the train.
+        const wall = t.wc + e * (half - 0.25 - cab), [x, z] = S.to(t.u, wall - e * 2), p = { x, y: Y.train, z };
+        expect(nav.at(p.x, p.z, p.y)?.floor.zone).toBe(`train-${no}`);
+        const [tx, tz] = S.to(t.u, wall + e * 2), k = 0.1 / Math.hypot(tx - x, tz - z);
+        for (let i = 0; i < 40; i++) nav.move(p, (tx - x) * k, (tz - z) * k);
+        expect((S.from(p.x, p.z)[1] - wall) * e, `end ${e}`).toBeLessThan(0);
+      }
+    } finally { t.state.open = false; }
   });
 
   it("rounds the edge of the south deck on the walk to and from Lumine 2", () => {

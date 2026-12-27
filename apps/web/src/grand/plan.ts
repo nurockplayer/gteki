@@ -164,6 +164,9 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     const n = LINES[t.line].cars, w0 = t.wc - (n * CAR) / 2, w1 = t.wc + (n * CAR) / 2, a = Math.min(edge, far), b = Math.max(edge, far);
     nav.slab(`train-${t.no}`, `train-${t.no}`, S, a, b, w0, w1, Y.train, { on: () => t.state.open });
     nav.line(S, far, w0, far, w1, Y.platform, 3); nav.line(S, a, w0, b, w0, Y.platform, 3); nav.line(S, a, w1, b, w1, Y.platform, 3);
+    // The wall behind each cab of a series car (trains.ts builds it 0.25 m in from the car end plus the cab's depth).
+    const cab = cabDepth(t.line);
+    if (cab) for (const w of [w0 + 0.25 + cab, w1 - 0.25 - cab]) nav.line(S, a, w, b, w, Y.platform, 3);
   }
   // B1: paid concourse, free passage, gates.
   const wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1).map(flightHole);
