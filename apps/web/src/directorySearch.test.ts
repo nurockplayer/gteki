@@ -1,11 +1,17 @@
-// @vitest-environment jsdom
-import { afterEach, expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+import { builtinEnvironments } from "vitest/runtime";
 
 const { scene, asset, shinjuku } = vi.hoisted(() => {
   let reject!: (reason: Error) => void;
   const promise = new Promise<unknown>((_resolve, fail) => { reject = fail; });
   return { scene: vi.fn(), asset: vi.fn(), shinjuku: { promise, reject } };
 });
+
+// Set up here, not with `@vitest-environment jsdom`: that one cannot resolve the registry's virtual module, even mocked.
+const dom = await builtinEnvironments.jsdom!.setup(globalThis, {
+  jsdom: { url: "https://gteki.test/?directory=1&station=shinjuku&lang=en" },
+});
+afterAll(() => dom.teardown(globalThis));
 
 // Real Ikebukuro data. Shinjuku's manifest is held back so its load can finish late, with a failure.
 vi.mock("virtual:gteki-stations", () => ({
@@ -28,10 +34,7 @@ vi.mock("virtual:gteki-stations", () => ({
 
 const { startDirectory } = await import("./directorySearch.ts");
 
-afterEach(() => document.body.replaceChildren());
-
 it("finds a shop, a gate and an exit without the scene, and survives a slow station that fails", async () => {
-  history.replaceState(null, "", "/?directory=1&station=shinjuku&lang=en");
   const root = document.body.appendChild(document.createElement("div"));
   await startDirectory(root);
   const at = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
