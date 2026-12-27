@@ -252,3 +252,36 @@ it("separates two endpoints beside Levels without moving one under the open plan
   const [a, b] = centres as [{ x: number; y: number }, { x: number; y: number }];
   expect(Math.abs(a.x - b.x) >= 82 || Math.abs(a.y - b.y) >= 28).toBe(true);
 });
+
+it.each([[375, 667], [390, 844]])("keeps 20a clear when Search reopens before a pan at %i×%i (#2583)", (w, h) => {
+  const e = runtime(w, h);
+  e.camera = new THREE.OrthographicCamera(0, w, h, 0, 0, 10);
+  e.identityRegions = [];
+  e.framed = new THREE.Box3();
+  const panel = { left: 16, top: 58, right: w - 16, bottom: 256, width: w - 32, height: 198 };
+  e.panelEl = { getClientRects: () => [{}], getBoundingClientRect: () => panel };
+  e.host.parentElement = { dataset: { panel: "folded" }, querySelector: () => null };
+  const chip = (poiId: string, x: number, y: number) => ({
+    poiId, klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, h - y, -1), element: { style: { translate: "" } } },
+  });
+  const exit = chip("exit-20a", 218, 182);
+  e.poiLabels = [chip("jr-central-gate-2", 110, 430), exit];
+  const centre = () => {
+    e.updateDeclutter(0);
+    const [dx, dy] = exit.obj.element.style.translate.split(" ").map(parseFloat);
+    return [218 + dx!, 182 + dy!];
+  };
+  expect(centre()).toEqual([218, 182]);
+  e.host.parentElement.dataset.panel = "open";
+  const [x, y] = centre();
+  expect(y! - 14).toBeGreaterThanOrEqual(panel.bottom);
+  expect(x! - 41).toBeGreaterThanOrEqual(0);
+  expect(x! + 41).toBeLessThanOrEqual(w);
+  expect(e.poiLabels.every((l: { decluttered: boolean }) => !l.decluttered)).toBe(true);
+  e.host.parentElement.dataset.panel = "folded";
+  expect(centre()).toEqual([218, 182]);
+  e.framed = null; // The user panned the map. Keep the chip anchored under the panel.
+  e.host.parentElement.dataset.panel = "open";
+  expect(centre()).toEqual([218, 182]);
+});
