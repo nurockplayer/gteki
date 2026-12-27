@@ -90,6 +90,26 @@ function e5Profile(model: THREE.Object3D) {
   return bill.x;
 }
 
+it("Tokyo starts exactly the mobile fleet while the city is pending and propagates load errors", async () => {
+  const pending = new Promise<never>(() => {});
+  const requests: string[] = [];
+  const failed = new Error("city unavailable");
+  const building = tokyo({
+    THREE, quality: "low",
+    loadTexture: () => pending,
+    loadGlb: (uri: string) => {
+      requests.push(uri);
+      return uri === "assets/city.glb" ? Promise.reject(failed) : pending;
+    },
+  } as unknown as SceneContext);
+  await expect(building).rejects.toBe(failed);
+  expect(requests.filter(uri => /-(near|mid|far)\.glb$/.test(uri)).sort()).toEqual([
+    "assets/E5-far.glb", "assets/E5-mid.glb",
+    "kit/express/E7-far.glb", "kit/express/E7-mid.glb",
+    "kit/express/N700S-far.glb", "kit/express/N700S-mid.glb",
+  ]);
+});
+
 it.each([false, true])("Tokyo warms shared phone resources and restores the previous cube face on render failure=%s", async fail => {
   vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
   const previous = new THREE.WebGLCubeRenderTarget(16);

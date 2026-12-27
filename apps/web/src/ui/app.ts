@@ -8,6 +8,7 @@ import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk,
 import { westStops } from "./centralWest.ts";
 import type { Exit35Walk } from "./exit35Walk.ts";
 import { Explorer } from "../explorer/explorer.ts";
+import { loadSignFont } from "../signFont.ts";
 import { grandReturn } from "./grandReturn.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
@@ -1180,6 +1181,8 @@ export class App {
     const names = this.identityView.showCard(entry.identity, entry.label, this.s.lang);
     this.ui.live.announce(`${names.ja} ${names.kana} ${names.en} · ${this.t.loading}`);
     try {
+      // Explorer awaits this same promise before painting the station atlases.
+      if (entry.key === "tokyo") void loadSignFont(this.explorer.previewNext);
       // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
       // Ikebukuro so its buttons are synchronous as soon as the station is ready.
       const [loaded, guide] = await Promise.all([

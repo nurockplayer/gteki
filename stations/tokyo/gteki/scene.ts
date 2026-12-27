@@ -25,7 +25,7 @@ export const openingPose: OpeningPose = {
 };
 
 export const buildScene: BuildScene = async ctx => {
-  const s = await startStation(ctx, "tokyo", { axisDeg: AXIS_DEG }, f => {
+  const station = startStation(ctx, "tokyo", { axisDeg: AXIS_DEG }, f => {
     // Stone floors: every hall, the station square, the avenue to the palace and the Yaesu forecourt.
     const plaza = (x0: number, z0: number, x1: number, z1: number) => { const [x, z] = f.world((x0 + x1) / 2, (z0 + z1) / 2); return [x, z, (x1 - x0) / 2, (z1 - z0) / 2, f.yaw] as const; };
     const cut = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => [...plaza(x0, z0, x1, z1), y0, y1] as const;
@@ -45,6 +45,13 @@ export const buildScene: BuildScene = async ctx => {
       ],
     };
   });
+  // Fetch each selected tier once, alongside the city. Keep assembly ordered
+  // so network completion order cannot change the scene or the rail batches.
+  const tiers = ctx.quality === "low" ? ["mid", "far"] : ["near", "mid", "far"];
+  const train = (base: string) => Promise.all(tiers.map(async tier => (await ctx.loadGlb(`${base}-${tier}.glb`)).scene));
+  const [s, e5Models, e7Models, n700sModels] = await Promise.all([
+    station, train("assets/E5"), train("kit/express/E7"), train("kit/express/N700S"),
+  ]);
   const { T, low, g, b, over, signs, extras, slab, cameraBlockers } = s;
 
   // ---- ground-floor halls
@@ -171,7 +178,9 @@ export const buildScene: BuildScene = async ctx => {
   // ---- street doors of the buildings, each with a facts-only floor guide
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
-  const [cars] = await Promise.all([addE5(s), addExpress(s, "E7", e7), addExpress(s, "N700S", n700s)]);
+  const cars = addE5(s, e5Models);
+  addExpress(s, "E7", e7, e7Models);
+  addExpress(s, "N700S", n700s, n700sModels);
   const scene = s.finish(150);
   try {
     if (ctx.renderer instanceof T.WebGLRenderer) uploadStation(ctx, scene.root, cars);

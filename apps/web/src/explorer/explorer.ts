@@ -3503,7 +3503,13 @@ export class Explorer {
       if (!mesh.isMesh || seen.has(mesh) || !mesh.geometry?.getAttribute("position") || deforming(mesh)) return;
       seen.add(mesh);
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      cacheBvh(mesh.geometry);
+      // Tokyo's train LODs have spatially grouped faces. Keep every tier
+      // queryable from frame one, reusing any existing collision tree.
+      let train = false;
+      if (this.station?.key === "tokyo" && this.quality === "low") {
+        mesh.traverseAncestors(parent => { if (parent instanceof THREE.LOD) train = true; });
+      }
+      cacheBvh(mesh.geometry, train ? TriangleBvh.buildOrdered : TriangleBvh.build);
       this.occluders.push({
         mesh, geometry: mesh.geometry,
         box: new THREE.Box3(), localBox: new THREE.Box3(), instanceBoxes: null,

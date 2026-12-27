@@ -283,9 +283,7 @@ function pantograph(T: Three, metal: Part, raised: boolean, far: boolean) {
   return mesh;
 }
 
-export async function addE5({ T, low, ctx, g, b }: StationKit) {
-  const tiers = low ? ["mid", "far"] : ["near", "mid", "far"];
-  const models = await Promise.all(tiers.map(t => ctx.loadGlb(`assets/E5-${t}.glb`)));
+export function addE5({ T, g, b }: StationKit, models: THREE.Group[]) {
   const fleet = new T.Group();
   fleet.name = "E5";
   g.add(fleet);
@@ -303,12 +301,12 @@ export async function addE5({ T, low, ctx, g, b }: StationKit) {
   });
   // Every export embeds the same four finishes and three palette textures.
   // Reuse the far car's resident materials when the closer meshes first appear.
-  const palette = (models.at(-1)!.scene.children[0]!.children as Part[]).map(part => part.material);
-  for (const [i, { scene }] of models.entries()) {
+  const palette = (models.at(-1)!.children[0]!.children as Part[]).map(part => part.material);
+  for (const [i, scene] of models.entries()) {
     const parts = scene.children[0]!.children as [Part, Part, Part, Part];
     parts.forEach((part, slot) => { part.material = palette[slot]!; });
     const [metal, light, , paint] = parts;
-    const far = tiers[i] === "far";
+    const far = i === models.length - 1;
     const ordinary = coach(T, metal, paint, false, far);
     const green = coach(T, metal, paint, true, far);
     for (const [j, car] of cars.entries()) {
