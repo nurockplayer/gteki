@@ -384,7 +384,9 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop-chromium, phone-chromium]
-        mode: [default, next]
+        # `next` is the walk visitors get. `default` is the old walk behind next=0: daily and by hand only,
+        # to free two of the 20 job slots on every PR (Owner, 2026-12-27 JST).
+        mode: ${{ fromJSON(github.event_name == 'pull_request' && '["next"]' || '["default", "next"]') }}
     env:
       RUN_STATION: ${{ needs.changes.outputs.shinjuku }}
     steps:
