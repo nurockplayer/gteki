@@ -600,6 +600,7 @@ export class App {
       // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
       this.relabelLevels();
       this.refreshAll(true);
+      if (this.s.onward) this.announceOnward();
       this.renderHud();
       const atlas = this.atlas;
       atlas?.panel?.setLang(this.s.lang);
