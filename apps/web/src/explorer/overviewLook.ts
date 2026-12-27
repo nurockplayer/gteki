@@ -143,6 +143,21 @@ export class OverviewLook {
     return this.active;
   }
 
+  /** Link both station variants before the first walk. The overview drops fog
+   * and changes sidedness, so the walking programs alone cannot cover it. */
+  prepareStation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, station: THREE.Object3D, camera: THREE.Camera): void {
+    // At attach the host has already restored the walking look. Queue the
+    // links together, without drawing, waiting on the GPU or warming the UI.
+    this.set(scene, station, true);
+    try {
+      renderer.compile(station, camera, scene);
+      renderer.compile(this.grid, camera, scene);
+    } finally {
+      this.set(scene, station, false);
+    }
+    renderer.compile(station, camera, scene);
+  }
+
   set(scene: THREE.Scene, root: THREE.Object3D, on: boolean): void {
     if (on === this.active) return;
     this.active = on;
