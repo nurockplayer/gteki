@@ -145,6 +145,7 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
   const sources = new Map<keyof typeof assets, ReturnType<typeof catalogPart>>();
   const rib = new T.BoxGeometry(0.032, 0.008, 0.282), stud = new T.CylinderGeometry(0.013, 0.019, 0.009, quality === "low" ? 5 : 7);
   stud.setDrawRange(0, stud.groups[2]!.start); // The bottom cap is buried in the strip.
+  const strips: InstanceType<typeof T.InstancedMesh>[] = [];
   const yellow = new T.MeshStandardMaterial({ color: 0xffdb14, emissive: 0xbd9300 });
   await Promise.all([...placements].map(async ([part, matrices]) => {
     const group = new T.Group();
@@ -167,23 +168,35 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     // Both GLB palettes bake their tactile pattern flat. Follow the strip transforms, including turns.
     if (key === "bars" || key === "dots" || key === "edge") {
       const bars = key === "bars", edge = key === "edge";
-      const rows = bars ? 10 : edge ? 80 : 40;
-      const relief = new T.InstancedMesh(bars ? rib : stud, yellow, matrices.length * rows * 4);
-      let index = 0;
       for (const m of matrices) {
         const turn = key === "dots" && new T.Vector3().setFromMatrixScale(m).z < 0.2;
-        for (let i = 0; i < (turn ? 4 : rows); i++) for (let j = 0; j < 4; j++) {
+        const rows = bars ? 10 : edge ? 80 : turn ? 4 : 40;
+        const relief = new T.InstancedMesh(bars ? rib : stud, yellow, rows * 4);
+        relief.name = "tactile relief";
+        relief.visible = false;
+        let index = 0;
+        for (let i = 0; i < rows; i++) for (let j = 0; j < 4; j++) {
           const offset = new T.Matrix4().makeTranslation((edge ? 0.35 : 0) + (j - 1.5) * 0.071,
             edge ? 0.015 : 0.008, -(i + 0.5) * (bars ? 0.3 : turn ? 0.75 : 0.075));
           if (turn) offset.scale(new T.Vector3(1, 1, 10));
           relief.setMatrixAt(index++, offset.premultiply(m));
         }
+        relief.computeBoundingSphere();
+        strips.push(relief);
+        root.add(relief);
       }
-      relief.count = index;
-      group.add(relief);
     }
     // Visibility of artwork never controls the collision or walkable subtrees.
     for (const child of [...group.children]) if (child.userData.gteki_role) root.add(child);
   }));
-  return { root, parts };
+  // Cull only the raised detail. The complete GLB strips stay in their section groups.
+  function updateRelief(x: number, y: number, z: number) {
+    const floor = y < -4.3 ? -8 : y < -0.65 ? -4 : 0;
+    for (let i = 0; i < strips.length; i++) {
+      const strip = strips[i]!, centre = strip.boundingSphere!.center;
+      const dx = centre.x - x, dz = centre.z - z;
+      strip.visible = Math.abs(centre.y - floor) < 0.1 && dx * dx + dz * dz < 8 * 8;
+    }
+  }
+  return { root, parts, updateRelief };
 }

@@ -21,7 +21,7 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, bed = TRACK.railTop - 0.265, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const [{ root, parts }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  const [{ root, parts, updateRelief }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
   city.root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
@@ -710,6 +710,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       // Hide only what solid walls or floors already cover from this whole area. The limits sit clear of
       // each doorway because the camera still holds the previous frame's pose.
       const { x, y, z } = camera.position, along = Math.abs(z), high = y > 4;
+      updateRelief(x, y, z);
       const passage = y < -4.3 && along < 10.5;
       const enclosed = y < -3 && along < 15 && Math.abs(x) < 1.5;
       // Each stair mouth is a 10 m tunnel, so the street shows only inside the cone through both its ends,
