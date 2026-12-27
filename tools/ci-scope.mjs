@@ -14,8 +14,12 @@ export const WAITING = "Waiting for the browser jobs this commit needs";
 export const DRAFT = `Draft: only the golden cameras ran. Mark it ready or add ${FULL_LABEL}`;
 
 // Nothing here may be imported by the site, served by it, or read by the browser suite.
-const NO_BROWSER = ["docs/", ".claude/", "LICENSES/", "tools/gis/", "stations/shinjuku/test/", "stations/ikebukuro/test/"];
+const NO_BROWSER = ["docs/", ".claude/", "LICENSES/", "tools/gis/", "tools/map/", "tools/plan/", "tools/coverage-matrix/", "stations/shinjuku/test/", "stations/ikebukuro/test/"];
 const UNIT_TEST = /^(apps\/[^/]+\/src|packages\/[^/]+\/src|stations|tools|tests\/e2e\/lib)\/(.+\/)?[^/]+\.test\.(ts|mjs)$/;
+// Agent rules and the README at the root, and every workflow but the two that run the browser suite.
+const NO_BROWSER_FILE = /^((AGENTS|README)\.md|\.github\/workflows\/(?!e2e-)[^/]+\.yml)$/;
+// Local QA tools. The golden cameras job runs golden-diff.mjs, and check-shards.mjs guards the smoke matrix.
+const QA_TOOL = /^tools\/qa\/(?!golden-diff|check-shards)/;
 // Under docs/, but bundled into field.html (first two) or read by tests/e2e/specs/10-look-compare.spec.ts.
 const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/field/shinjuku-route.md", "docs/assets/img/"];
 
@@ -37,7 +41,7 @@ const GRAND_SHARED = [
 const STORE_ATLAS = ["tests/e2e/specs/35-store-atlas.spec.ts", "apps/web/src/explorer/storeAtlas", "apps/web/src/ui/storeAtlasPanel"];
 
 const under = (prefixes) => (file) => prefixes.some((prefix) => file.startsWith(prefix));
-const needsNoBrowser = (file) => (under(NO_BROWSER)(file) || UNIT_TEST.test(file)) && !under(BROWSER_DOCS)(file);
+const needsNoBrowser = (file) => (under(NO_BROWSER)(file) || UNIT_TEST.test(file) || NO_BROWSER_FILE.test(file) || QA_TOOL.test(file)) && !under(BROWSER_DOCS)(file);
 
 /** `files` as the pull request files API lists them, or null when it could not be read. */
 export function decideScope({ event, base, draft, fork, labels, files, changedFiles }) {

@@ -36,7 +36,8 @@ describe("which browser jobs run", () => {
 
   it("runs everything on a ready PR with app code or a workflow change", () => {
     expect(pr([APP])).toEqual(FULL);
-    expect(pr([".github/workflows/reuse.yml"])).toEqual(FULL);
+    expect(pr([".github/workflows/e2e-smoke.yml"])).toEqual(FULL);
+    expect(pr([".github/workflows/e2e-full-start.yml"])).toEqual(FULL);
   });
 
   it.each([
@@ -44,6 +45,10 @@ describe("which browser jobs run", () => {
     ["agent files and licence texts", [".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt"]],
     ["unit tests (#2014, #2054)", ["stations/shinjuku/test/tenant-dedupe.test.ts", "stations/shinjuku/test/escalator-foot.test.ts"]],
     ["GIS tools", ["tools/gis/src/station-build.ts"]],
+    ["map, plan and coverage tools", ["tools/map/build.mjs", "tools/plan/build.mjs", "tools/coverage-matrix/report.ts"]],
+    ["local QA tools", ["tools/qa/depato-capture.mjs"]],
+    ["agent rules and the README", ["AGENTS.md", "README.md"]],
+    ["another workflow", [".github/workflows/glb-report.yml", ".github/workflows/reuse.yml"]],
   ])("runs nothing on a ready PR with only %s", (_, files) => {
     expect(pr(files)).toEqual(NOTHING);
   });
@@ -75,6 +80,9 @@ describe("which browser jobs run", () => {
     "docs/research/field/ikebukuro-route.md",
     "docs/research/field/shinjuku-route.md",
     "docs/assets/img/hero.jpg",
+    "tools/qa/golden-diff.mjs",
+    "tools/qa/check-shards.mjs",
+    "tools/ci-scope.mjs",
   ])("runs everything for %s, which the site or the browser suite reads", (file) => {
     expect(pr([file])).toEqual(FULL);
   });
@@ -120,6 +128,14 @@ describe("which browser jobs run", () => {
     expect(files.length).toBeGreaterThan(100);
     expect(files.filter((file) => /["'(][^"'()\n]*\/grand\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
     for (const file of GRAND) expect(fs.existsSync(path.resolve(import.meta.dirname, "..", file)), file).toBe(true);
+  });
+
+  it("may skip the tool folders because the site and the browser suite import none of them", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    const files = fs.globSync("{apps/web,packages,stations,tests/e2e}/**/*.{ts,mjs,js,html,css}", { cwd: root, exclude: (file) => /(^|\/)(node_modules|dist|artifacts)$/.test(file) })
+      .map((file) => path.join(root, file)).filter((file) => !/\.test\.(ts|mjs)$/.test(file) && fs.statSync(file).isFile());
+    expect(files.length).toBeGreaterThan(300);
+    expect(files.filter((file) => /["'`(][^"'`()\n]*\/tools\/(qa|map|plan|coverage-matrix)\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
   });
 
   it("counts both names of a rename", () => {
