@@ -70,7 +70,7 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview`, `ikebukuro-central-desktop-2` and `ikebukuro-central-desktop-3`, phone on `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
 - 44-grand — board at Shinjuku, visit the Tokyo and Ikebukuro Explorer pages and ride back. Walk to Marui Men and Takashimaya South, enter Isetan and use its escalator and floor directory. CI runs one desktop-chromium worker with software WebGL, with 12 minutes for the spec step and 18 minutes for the `grand` job.
 - 43-search-route-walk and 44-gate-notice — four shards across both projects on `cold-open-phone-2`, `ikebukuro-central-desktop-2`, `walk-hud` and `ikebukuro-central-phone-2`. The runner name says nothing about the search project. Look in all four artifacts for search and gate evidence.
-- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs.
+- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs. PRs run the current walk (`next`); the old walk behind `next=0` runs daily and by hand.
 - walkscan — opt-in GPU route-wide player-view floor scan, with ray measurements and contact sheets (#1032).
 
 ## Pitfalls

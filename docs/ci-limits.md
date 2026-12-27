@@ -32,7 +32,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 
 ## Which browser jobs run
 
-The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12 smoke groups, two golden runners, four journeys, WebKit and the optional grand page). So `e2e-smoke.yml` runs the full set only when it is needed (since 2026-12-24 JST). `tools/ci-scope.mjs` decides, and `tools/ci-scope.test.mjs` tests it.
+The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12 smoke groups, two golden runners, two journeys, WebKit and the optional grand page). So `e2e-smoke.yml` runs the full set only when it is needed (since 2026-12-24 JST). `tools/ci-scope.mjs` decides, and `tools/ci-scope.test.mjs` tests it.
 
 | When | What runs |
 | --- | --- |
@@ -52,6 +52,7 @@ The account has 20 concurrent GitHub jobs. A full run can occupy all of them (12
 - **Not on the list:** `REUSE.toml` (read by the site build) and, although under `docs/`, `docs/research/field/ikebukuro-route.md` and `docs/research/field/shinjuku-route.md` (built into the field recorder page) and `docs/assets/img/` (read by the look-compare spec). If the site starts to import something else from the list, take it off the list in the same PR.
 - An unknown path, an empty or incomplete file list, or an API error runs everything. A rename counts under both names.
 - **Store floors (`35-store-atlas.spec.ts`, phone)** is a step of `e2e-smoke (walk-hud)`. It runs daily and by hand. In the full set of a PR to `main` it runs only when the PR changes that spec or the store directory code (`apps/web/src/explorer/storeAtlas*`, `apps/web/src/ui/storeAtlasPanel*`, without unit tests), or when the file list is incomplete. With any other base it always runs in the full set.
+- **The old Shinjuku walk (`next=0`)** has its two journeys in the daily and by-hand runs only, never on a PR (Owner, 2026-12-27 JST). A PR that changes that walk should run the workflow by hand on its branch.
 - **To test a draft in full,** add the label `full-ci`. Other labels do nothing. Removing `full-ci` takes effect at the next push.
 
 **When changing browser groups**, keep one WebGL worker per runner. The smoke matrix names each shard explicitly. Run the [collection check](map/e2e.md#tests-ci-runs) before pushing. For groups that run several specs, keep each Playwright invocation under a separate subdirectory of `artifacts/test-results/` so a later invocation cannot clear an earlier failure. Search and ticket gate screenshots are in the evidence of the four rows with `search`. Put new specs on the row with the least work: the slowest row holds up every merge.
