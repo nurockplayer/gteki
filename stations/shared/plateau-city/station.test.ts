@@ -137,6 +137,9 @@ it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes L
     expect(rear.rotation.y).toBe(0);
     for (const [i, { object }] of front.levels.entries()) {
       e5Profile(object);
+      for (const name of ["E5 pearl + trim", "Daylight • quartz", "Optics • clear polycarbonate", "E5 finish"]) {
+        expect(e5Mesh(object, name).material === e5Mesh(front.levels[0]!.object, name).material, name).toBe(true);
+      }
       const tail = rear.levels[i]!.object;
       expect(e5Mesh(object, "Daylight • quartz").material.emissive.g).toBeGreaterThan(0);
       const red = e5Mesh(tail, "E5 tail markers");

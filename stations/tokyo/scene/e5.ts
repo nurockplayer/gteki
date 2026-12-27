@@ -301,9 +301,13 @@ export async function addE5({ T, low, ctx, g, b }: StationKit) {
     fleet.add(lod);
     return lod;
   });
+  // Every export embeds the same four finishes and three palette textures.
+  // Reuse the far car's resident materials when the closer meshes first appear.
+  const palette = (models.at(-1)!.scene.children[0]!.children as Part[]).map(part => part.material);
   for (const [i, { scene }] of models.entries()) {
-    // Four ordered GLB primitives: pearl/metal, light, clear optic, paint.
-    const [metal, light, , paint] = scene.children[0]!.children as [Part, Part, Part, Part];
+    const parts = scene.children[0]!.children as [Part, Part, Part, Part];
+    parts.forEach((part, slot) => { part.material = palette[slot]!; });
+    const [metal, light, , paint] = parts;
     const far = tiers[i] === "far";
     const ordinary = coach(T, metal, paint, false, far);
     const green = coach(T, metal, paint, true, far);
@@ -320,6 +324,36 @@ export async function addE5({ T, low, ctx, g, b }: StationKit) {
       }
       model.visible = i === 0;
       car.addLevel(model, i === 0 ? 0 : far ? 48 : 22, .1);
+    }
+  }
+
+  // Three uploads vertex and index buffers on the first draw, not at shader
+  // compile time. Touch one triangle per distinct closer mesh while loading.
+  const renderer = ctx.renderer;
+  if (renderer instanceof T.WebGLRenderer) {
+    const upload = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
+    const material = new T.MeshBasicMaterial();
+    const ranges = new Map<THREE.BufferGeometry, { start: number; count: number }>();
+    const previous = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+    try {
+      for (const car of cars) for (const { object } of car.levels.slice(0, -1)) {
+        object.traverse(o => {
+          const geometry = (o as Part).geometry;
+          if (!geometry || ranges.has(geometry)) return;
+          ranges.set(geometry, { ...geometry.drawRange });
+          geometry.setDrawRange(0, 3);
+          const mesh = new T.Mesh(geometry, material);
+          mesh.frustumCulled = false;
+          upload.add(mesh);
+        });
+      }
+      renderer.setRenderTarget(target);
+      renderer.render(upload, new T.OrthographicCamera());
+    } finally {
+      for (const [geometry, range] of ranges) geometry.setDrawRange(range.start, range.count);
+      renderer.setRenderTarget(previous, face, mip);
+      material.dispose();
+      target.dispose();
     }
   }
 }
