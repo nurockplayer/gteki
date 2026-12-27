@@ -171,11 +171,18 @@ describe("first-screen HUD", () => {
       actor.avatarEnu = { ...start, x: start.x - i * .2 };
       walk.update();
     }
-    expect(action.textContent).toBe("Guide me back");
+    expect(actor.showRoute).not.toHaveBeenCalled();
+    expect($(root, ".exit35-cue").hidden).toBe(true);
+    expect($(root, ".exit35-meter").hidden).toBe(true);
+    expect(action.textContent).toBe("Guide to Exit 35 →");
     actor.previewWalkLeg.mockReturnValueOnce(null);
     action.click();
     expect(startGuide).not.toHaveBeenCalled();
+    expect(actor.showRoute).toHaveBeenCalledOnce();
+    expect($(root, ".exit35-meter").hidden).toBe(false);
+    expect($(root, ".exit35-cue").hidden).toBe(false);
     expect($(root, ".exit35-cue").textContent).toContain("Path unclear");
+    expect(action.textContent).toBe("Guide me back");
     action.click();
     const [out, , , , nodes] = startGuide.mock.calls[0]!;
     expect(out[0]).toMatchObject(actor.avatarEnu);

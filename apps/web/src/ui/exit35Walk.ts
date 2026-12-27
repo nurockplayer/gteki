@@ -71,6 +71,7 @@ export class Exit35Walk {
   private action = element("button", "exit35-action");
   private manual = element("button", "exit35-manual");
   private close = element("button", "exit35-close");
+  private selected = false;
   private back = false;
   private resumeAfterRide = false;
   private trail: Point[] = [];
@@ -134,6 +135,10 @@ export class Exit35Walk {
       else if (stop) pick(this.more);
     };
     this.action.onclick = () => {
+      if (!this.selected) {
+        this.selected = true;
+        if (!this.arrived) this.draw(this.leg);
+      }
       if (this.boarding) {
         // The car temporarily switches a guide into walk mode. A free walker
         // keeps control at the landing, including when boarding with E.
@@ -183,7 +188,10 @@ export class Exit35Walk {
   open(auto: boolean) {
     this.root.classList.add("on-exit35");
     this.root.append(this.card);
-    this.draw(this.leg);
+    // A first step or “Walk freely” leaves Exit 35 as an offer. A picked
+    // destination stays selected on manual takeover and after the floor guide.
+    this.selected ||= auto || !!this.stop;
+    if (this.selected) this.draw(this.leg);
     if (auto) this.follow();
     this.update();
   }
@@ -291,6 +299,19 @@ export class Exit35Walk {
       this.trail.pop();
     }
     const ja = this.lang() === "ja", paused = this.explorer.guidePaused;
+    // Keep the walked trail above so a later request can start at these feet.
+    if (!this.selected && !this.arrived) {
+      const key = "free-" + this.lang();
+      if (key === this.last) return;
+      this.last = key;
+      const { coldOpen } = strings(this.lang());
+      this.label.textContent = ja ? "自由に歩く" : "Walk freely";
+      this.action.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
+      this.close.setAttribute("aria-label", ja ? "閉じる" : "Close");
+      this.note.textContent = matchMedia("(pointer: coarse)").matches ? coldOpen.hintTouch : coldOpen.hintKeys;
+      this.cue.hidden = this.meter.hidden = this.manual.hidden = this.more.hidden = this.onward.hidden = true;
+      return;
+    }
     const step = route.steps[point.stepIndex];
     // Do not drop the prompt on manual takeover in the last 1.5 m.
     // A new detour still needs to cross the normal threshold to trigger it.
@@ -319,6 +340,7 @@ export class Exit35Walk {
     const key = [ja, walking, paused, mode, this.arrived, this.back, this.backwards, rejoining, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
+    this.cue.hidden = this.meter.hidden = false;
     const target = this.destination, dest = target.label[this.lang()];
     const ticket = route.profile.fare === "ticketed";
     const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
