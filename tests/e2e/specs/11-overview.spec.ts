@@ -266,7 +266,7 @@ for (const key of STATIONS) {
 
     // Exercise the patrol's English exit search even when decluttering hides no labels on Ikebukuro.
     // Run after the measurements above because searching changes the selection.
-    let reach: { label: string; shownAfterSelect: boolean | null; error?: string } | null = null;
+    let reach: { label: string; shownAfterSelect: boolean | null; extraFramesMs?: number; error?: string } | null = null;
     const hiddenExit = exitsHidden.find((b) => b.text && !b.searchOnly);
     const target = hiddenExit?.text ?? (key === "ikebukuro" ? "Exit 27" : null);
     if (target) {
@@ -278,10 +278,21 @@ for (const key of STATIONS) {
         await chooseBySearch(page, "to", searchName, new RegExp(`^${esc}$`), capture);
         reach = { label: target, shownAfterSelect: null };
         if (hiddenExit) {
+          const shown = async () => (await labelBoxes(page)).boxes.some((b) => b.text === target && b.selected && b.visible);
           await page.waitForTimeout(500);
           await settleLabels(page, 400, 4000);
-          const after = (await labelBoxes(page)).boxes;
-          reach.shownAfterSelect = after.some((b) => b.text === target && b.selected && b.visible);
+          reach.shownAfterSelect = await shown();
+          if (!reach.shownAfterSelect) {
+            // Two equal samples can also mean that no frame was drawn between them. Allow 30 drawn frames, not more
+            // time: about 0.5 s on a fast renderer, so a label that is really late still fails.
+            reach.extraFramesMs = await page.evaluate(() => new Promise<number>((done) => {
+              const t0 = performance.now();
+              let left = 30;
+              const tick = () => { if (--left) requestAnimationFrame(tick); else done(Math.round(performance.now() - t0)); };
+              requestAnimationFrame(tick);
+            }));
+            reach.shownAfterSelect = await shown();
+          }
         } else {
           await expect(page).toHaveURL((url) => url.searchParams.get("to") === "exit-27");
         }
