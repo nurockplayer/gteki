@@ -69,6 +69,19 @@
       ]
     },
     {
+      "id": "ike-x35-landing",
+      "station": "ikebukuro",
+      "kind": "node",
+      "node": "x35",
+      "headingDeg": 88,
+      "firstPerson": true,
+      "pitch": -0.68,
+      "expect": "The upper landing on the street side of the x35 stairwell is visible.",
+      "stairFeatures": [
+        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[156.257, 18.477, 31.265], [155.95, 18.68, 31.265], [155.72, 18.75, 31.265]] }
+      ]
+    },
+    {
       "id": "ike-x35-street",
       "station": "ikebukuro",
       "kind": "node",

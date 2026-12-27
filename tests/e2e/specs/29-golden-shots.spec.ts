@@ -68,13 +68,18 @@ async function probeStairView(page: Page, features: StairFeature[]) {
 
 /** The sign's front face: every corner and the centre must be drawn, in the frame and below the top bar. */
 async function probeSign(page: Page, id: string) {
-  const { signs } = JSON.parse(fs.readFileSync(new URL("../../../stations/ikebukuro/scene/signage.json", import.meta.url), "utf8")) as {
-    signs: { id: string; position: { x: number; y: number; z: number }; facing: { x: number; y: number } }[];
-  };
-  const spec = signs.find(s => s.id === id);
-  const face = (await hooks.signFaces(page)).find(f => f.id === id && f.side === "front");
-  if (!spec || !face) return { found: false, clear: 0, samples: [] };
-  const { position: p, facing } = spec;
+  // Both records come from the running app, which may be another checkout than this harness.
+  const sign = await page.evaluate((id) => {
+    let layout: any, face: any;
+    (window as any).__gteki.scanProbe().explorer.world.traverse(({ userData }: any) => {
+      if (userData.gteki_role !== "sign") return;
+      layout ??= userData.layouts?.find((l: any) => l.id === id);
+      face ??= userData.faces?.find((f: any) => f.id === id && f.side === "front");
+    });
+    return layout && face ? { position: layout.position, facing: layout.facing, face } : null;
+  }, id) as { position: { x: number; y: number; z: number }; facing: { x: number; y: number }; face: { widthM: number; heightM: number; scale: number } } | null;
+  if (!sign) return { found: false, clear: 0, samples: [] };
+  const { position: p, facing, face } = sign;
   const points = (inset: number) => [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]): [number, number, number] => {
     const halfW = face.widthM * face.scale / 2 - inset, halfH = face.heightM * face.scale / 2 - inset;
     return [p.x - facing.y * u! * halfW, p.y + facing.x * u! * halfW, p.z + v! * halfH];
