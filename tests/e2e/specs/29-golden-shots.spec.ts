@@ -160,7 +160,7 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
       phases.screenshotBefore = Date.now() - phaseStart;
       phaseStart = Date.now();
       const png = await screenshotGolden(page, path.join(out, `${camera.id}.png`), camera.kind === "node" ? nodeFloors.get(camera.node!)! : null,
-        camera.stairFeatures ? ".panel { visibility: hidden !important; }" : undefined);
+        camera.stairFeatures || camera.sign ? ".panel { visibility: hidden !important; }" : undefined);
       phases.screenshot = Date.now() - phaseStart;
       phaseStart = Date.now();
       diagnostics.screenshotAfter = await page.evaluate(() => (window as any).__gteki.goldenRenderState());
