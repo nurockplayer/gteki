@@ -3573,7 +3573,9 @@ export class App {
     const routeOrigin = shopRow ? { kind: "node" as const, nodeId: "n:e764ee9de7834a9aae179ce41bbf2e9a" }
       : originExit ? { kind: "poi" as const, poi: { ...originExit, connectorNodeIds: originExit.connectorNodeIds } } : origin;
     const crossing = south && stationCrossing(loaded.key, bundle);
-    const routeDestination = crossing ? { kind: "nodes" as const, nodeIds: [crossing.node] } : destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
+    const routeDestination = crossing
+      ? { ...bundle.pois.find(p => p.id === "poi:gate:1")!, connectorNodeIds: [crossing.node] }
+      : destinationExit ? { ...destination, connectorNodeIds: destinationExit.connectorNodeIds } : destination;
     let best: RouteResult | RouteFailure = routeBetween(router, routeOrigin, routeDestination, profile);
     // A landmark's public connector may be hundreds of metres from the avatar. Only the preview starts here.
     if (best.ok && !walk && origin.kind === "poi" && origin.atPreviewEntrance) {
