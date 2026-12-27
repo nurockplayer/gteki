@@ -44,10 +44,13 @@ export function containmentShift(start: number, size: number, viewport: number, 
   return Math.max(margin, Math.min(start, viewport - margin - size)) - start;
 }
 
+/** How far a chip behind the open planner may move to clear its lower edge; deeper chips stay covered. */
+const PLANNER_NUDGE_MAX_PX = 40;
+
 /** Place a chip inside the viewport and protect identity boards after moving it. */
 export function placeOverviewChip(
   chip: { x: number; y: number; w: number; h: number },
-  opts: { allowPartial: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number; shopBayRegions?: readonly ScreenRect[]; blocked?: readonly ScreenRect[] },
+  opts: { allowPartial: boolean; selected: boolean; vw: number; vh: number; identityRegions: readonly ScreenRect[]; anchorY?: number; shopBayRegions?: readonly ScreenRect[]; planner?: ScreenRect; blocked?: readonly ScreenRect[] },
 ): { hidden: true } | { hidden: false; dx: number; dy: number } {
   const { x, y, w, h } = chip;
   if (w > opts.vw || h > opts.vh) return { hidden: true };
@@ -62,11 +65,13 @@ export function placeOverviewChip(
     if (result.hidden) return { hidden: true };
     dy += result.offsetY;
   }
-  const bays = opts.shopBayRegions;
-  if (bays?.length) {
+  const bays = opts.shopBayRegions ?? [];
+  const planner = opts.planner;
+  if (bays.length || planner) {
     const placed = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
-    if (bays.some((region) => intersectsRect(placed, region))) {
-      const obstacles = [...bays, ...opts.identityRegions, ...(opts.blocked ?? [])]
+    const atPlannerEdge = planner && intersectsRect(placed, planner) && planner.y1 + 2 - placed.y0 <= PLANNER_NUDGE_MAX_PX;
+    if (atPlannerEdge || bays.some((region) => intersectsRect(placed, region))) {
+      const obstacles = [...bays, ...(planner ? [planner] : []), ...opts.identityRegions, ...(opts.blocked ?? [])]
         .filter((region) => placed.x0 < region.x1 && placed.x1 > region.x0);
       let best = Infinity;
       for (const region of obstacles) {
