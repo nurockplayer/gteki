@@ -1,0 +1,426 @@
+{
+ "schema": "gteki.station/0.1",
+ "station": {
+  "id": "shin-koenji",
+  "names": [
+   {
+    "lang": "ja",
+    "text": "新高円寺駅（模式図）"
+   },
+   {
+    "lang": "en",
+    "text": "Shin-koenji · illustrative"
+   }
+  ],
+  "identity": {
+   "names": [
+    {
+     "lang": "ja",
+     "text": "新高円寺"
+    },
+    {
+     "lang": "en",
+     "text": "Shin-koenji"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "しんこうえんじ"
+    }
+   ]
+  },
+  "codes": [
+   {
+    "operatorId": "tokyo-metro",
+    "code": "M03"
+   }
+  ],
+  "operators": [
+   {
+    "id": "tokyo-metro",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "東京メトロ"
+     },
+     {
+      "lang": "en",
+      "text": "Tokyo Metro"
+     }
+    ]
+   }
+  ],
+  "origin": {
+   "lat": 35.69786,
+   "lon": 139.64851,
+   "hM": 0,
+   "datum": "JGD2011",
+   "crs": "EPSG:6697"
+  },
+  "frame": "ENU",
+  "datasetVersion": "shin-koenji-2026-12-27",
+  "generatedAt": "2026-12-27",
+  "synthetic": false
+ },
+ "sources": [
+  {
+   "id": "gteki-m03",
+   "title": "GTEki drawing notes",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "GTEki-authored notes",
+    "url": "https://github.com/nurockplayer/gteki"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-27"
+  },
+  {
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "国土交通省 Project PLATEAU 東京都杉並区 3D都市モデル（加工）",
+   "modified": true,
+   "retrievedAt": "2026-12-27T04:52:00+09:00",
+   "datasetDate": "2025",
+   "id": "suginami-2025-bldg",
+   "title": "杉並区 2025 建築物モデル",
+   "sha256": {
+    "udx/bldg/53394531_bldg_6697_op.gml": "e3ffa6f16ae3c437ea90255e3032ff972cb7139d33d491b05cdc82884f514e9b",
+    "udx/bldg/53394532_bldg_6697_op.gml": "aa10c389c2cf4f82730793e09e7fc6b18ed673e72fc75a0e460b9c86fca483a9"
+   }
+  },
+  {
+   "id": "tokyo-2024-lidar",
+   "title": "東京都 2024 航空レーザ点群",
+   "publisher": "東京都",
+   "url": "https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024",
+   "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "東京都（航空レーザ点群、加工）",
+   "modified": true,
+   "retrievedAt": null,
+   "datasetDate": "2024"
+  }
+ ],
+ "floors": [
+  {
+   "id": "street",
+   "operatorId": "tokyo-metro",
+   "ordinal": 0,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 0,
+   "sourceLabels": [
+    {
+     "operatorId": "tokyo-metro",
+     "label": "地上",
+     "sourceId": "gteki-m03"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "地上"
+    },
+    {
+     "lang": "en",
+     "text": "Street"
+    }
+   ]
+  },
+  {
+   "id": "b1",
+   "operatorId": "tokyo-metro",
+   "ordinal": -1,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": -4,
+   "sourceLabels": [
+    {
+     "operatorId": "tokyo-metro",
+     "label": "ホーム・改札",
+     "sourceId": "gteki-m03"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "ホーム・改札"
+    },
+    {
+     "lang": "en",
+     "text": "Platforms and gates"
+    }
+   ]
+  },
+  {
+   "id": "link",
+   "operatorId": "tokyo-metro",
+   "ordinal": null,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": -8,
+   "sourceLabels": [
+    {
+     "operatorId": "tokyo-metro",
+     "label": "連絡通路",
+     "sourceId": "gteki-m03"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "連絡通路"
+    },
+    {
+     "lang": "en",
+     "text": "Underpass"
+    }
+   ]
+  },
+  {
+   "id": "upper",
+   "operatorId": "tokyo-metro",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": -2.08,
+   "sourceLabels": [
+    {
+     "operatorId": "tokyo-metro",
+     "label": "入口階段の踊り場",
+     "sourceId": "gteki-m03"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "入口階段の踊り場"
+    },
+    {
+     "lang": "en",
+     "text": "Entrance landing"
+    }
+   ]
+  },
+  {
+   "id": "lower",
+   "operatorId": "tokyo-metro",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": -6.08,
+   "sourceLabels": [
+    {
+     "operatorId": "tokyo-metro",
+     "label": "連絡階段の踊り場",
+     "sourceId": "gteki-m03"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "連絡階段の踊り場"
+    },
+    {
+     "lang": "en",
+     "text": "Underpass landing"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "summary": [
+   {
+    "lang": "ja",
+    "text": "駅構内・出入口は未測量の模式図です。実際の経路案内には使えません。"
+   },
+   {
+    "lang": "en",
+    "text": "Illustrative entrances and interior. No real-world guidance."
+   }
+  ],
+  "areas": [
+   {
+    "id": "street",
+    "floorId": "street",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "地上"
+     },
+     {
+      "lang": "en",
+      "text": "Street"
+     }
+    ],
+    "sourceIds": [
+     "gteki-m03"
+    ]
+   },
+   {
+    "id": "b1",
+    "floorId": "b1",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "ホーム・改札"
+     },
+     {
+      "lang": "en",
+      "text": "Platforms and gates"
+     }
+    ],
+    "sourceIds": [
+     "gteki-m03"
+    ]
+   },
+   {
+    "id": "link",
+    "floorId": "link",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "連絡通路"
+     },
+     {
+      "lang": "en",
+      "text": "Underpass"
+     }
+    ],
+    "sourceIds": [
+     "gteki-m03"
+    ]
+   },
+   {
+    "id": "upper",
+    "floorId": "upper",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "入口階段の踊り場"
+     },
+     {
+      "lang": "en",
+      "text": "Entrance landing"
+     }
+    ],
+    "sourceIds": [
+     "gteki-m03"
+    ]
+   },
+   {
+    "id": "lower",
+    "floorId": "lower",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "連絡階段の踊り場"
+     },
+     {
+      "lang": "en",
+      "text": "Underpass landing"
+     }
+    ],
+    "sourceIds": [
+     "gteki-m03"
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "id": "access",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "駅全体"
+     },
+     {
+      "lang": "en",
+      "text": "Entire station"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "寸法・通行条件・段差なし経路"
+     },
+     {
+      "lang": "en",
+      "text": "Dimensions, access and step-free routes"
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査と管理者確認"
+     },
+     {
+      "lang": "en",
+      "text": "Survey and operator verification"
+     }
+    ],
+    "sourceDate": "2026-12-27"
+   }
+  ],
+  "freshness": "2026-12-27"
+ },
+ "spawnNodeIds": [
+  "exit1",
+  "exit2",
+  "platform1",
+  "platform2"
+ ],
+ "spawnHeadings": {
+  "exit1": 0,
+  "exit2": 180,
+  "platform1": 0,
+  "platform2": 180
+ },
+ "assets": [
+  {
+   "id": "m03-context",
+   "uri": "assets/city.glb",
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "suginami-2025-bldg"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py, LOD1 shells with individual bases levelled. No interior or collision.",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "杉並区の建物外形を加工"
+    },
+    {
+     "lang": "en",
+     "text": "Processed Suginami building shells"
+    }
+   ]
+  }
+ ]
+}

@@ -21,6 +21,7 @@ const STRINGS = {
     interactionSimulated: "模擬店（実在の店舗ではありません）", interactionSimulatedVending: "模擬の自動販売機（実在の設備ではありません）",
     interactionInterrupted: "中断しました", interactionBag: "持ち物：紙袋",
     greyboxLegend: "概略表示・非実測",
+    trialNote: "試験公開・模式図です。実際の経路案内やバリアフリーの確認には使えません。",
     startupError: {
       title: "GTEki を起動できませんでした",
       hint: "ハードウェアアクセラレーションを有効にするか、別のブラウザーをお試しください。",
@@ -314,6 +315,7 @@ const STRINGS = {
     interactionSimulated: "Simulated shop (not a real store)", interactionSimulatedVending: "Simulated vending machine (not a real one)",
     interactionInterrupted: "Interrupted", interactionBag: "Held: paper bag",
     greyboxLegend: "Approximate, not surveyed",
+    trialNote: "Trial · Illustrative model. Not for real directions or step-free access.",
     startupError: {
       title: "GTEki failed to start",
       hint: "Enable hardware acceleration or try another browser.",

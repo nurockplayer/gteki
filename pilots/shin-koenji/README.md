@@ -1,8 +1,8 @@
-# 新高円寺駅 · M03 · opt-in Explorer pilot
+# 新高円寺駅 · M03 · link-only trial
 
-2026-12-27 JST · #2527 / #2324. This is an illustrative free walk. It provides no verified navigation, train service, lift ride or accessibility guarantee. The default station roster excludes pilots.
+2026-12-27 JST · #2527 / #2324. This is an illustrative free walk. It provides no verified navigation, train service, lift ride or accessibility guarantee. The public site opens it only from [its exact address](https://gteki.pages.dev/?station=shin-koenji), with a notice that stays on screen. No menu, search or other page lists or loads it. `apps/web/trials.ts` names this folder, and private builds leave it out.
 
-From the workspace root after pnpm install --frozen-lockfile, extract the two files pinned in pipeline/city.json under a local source directory, preserving udx/bldg. Use the [Suginami 2025 V5 CityGML archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025). Keep generated files local.
+The generated station files and building shells are committed, so an ordinary build or `pnpm dev` needs no preparation. To rebuild them, from the workspace root after pnpm install --frozen-lockfile, extract the two files pinned in pipeline/city.json under a local source directory, preserving udx/bldg. Use the [Suginami 2025 V5 CityGML archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025). Keep the source archive local and commit the regenerated files. The last line below lists the station in the local menu too.
 
 ```sh
 uv run stations/shared/plateau-city/build.py pilots/shin-koenji/pipeline/city.json "$SOURCE_DIR"
