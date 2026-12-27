@@ -27,6 +27,7 @@ import { listStations, PRIVATE_BUILD, StationLoadError, type LoadedStation, type
 import { farePassThroughView } from "./farePassThroughText.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
+import { firstDirection } from "./firstDirection.ts";
 import { unverifiedSources } from "./unverifiedSteps.ts";
 import { appendLevelChanges } from "./levelChanges.ts";
 import { categoriesIn } from "./categoryFilter.ts";
@@ -38,7 +39,7 @@ import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
 import { nodeLabel, poiLabel } from "./labels.ts";
 import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel, tenantResultTags } from "./tenantDisplay.ts";
-import { LiveRegion, freshnessReason, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
+import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
 import { hasRailRides, platformRide, type RailDemoLink } from "./railTravel.ts";
@@ -3337,6 +3338,13 @@ export class App {
     return exit && this.t.previewOriginAt(this.poiName(exit));
   }
 
+  /** Signs to start with when the picked pair has no route because the destination is search only. */
+  private firstDirection() {
+    const { origin: o, route: r, destination, entry, lang } = this.s;
+    if (!r || r.ok || r.reason !== "unknown_goal" || o?.kind !== "poi" || o.atPreviewEntrance) return null;
+    return firstDirection(entry?.key, o.poi.id, destination?.id, lang);
+  }
+
   private computeRoute(keepLevel = false): void {
     this.endExitWalk();
     const { loaded } = this.s;
@@ -3445,7 +3453,9 @@ export class App {
         if (level) this.startLevelInk(l, level, l.place !== null);
       }
     }
-    this.ui.live.announce(routeLiveMessage(this.t, this.s.route, failureText ?? this.previewBeyondNote() ?? this.previewOriginNote()));
+    const direction = this.firstDirection();
+    this.ui.live.announce(direction ? joinLive([direction.title, direction.first, direction.next, direction.limit], this.t)
+      : routeLiveMessage(this.t, this.s.route, failureText ?? this.previewBeyondNote() ?? this.previewOriginNote()));
     this.renderSheet();
   }
 
@@ -3504,6 +3514,16 @@ export class App {
   /** Fill the open route sheet; `renderSheet` owns the open class and the overview refit. */
   private fillSheet(sheet: HTMLElement, r: RouteResult | RouteFailure, b: StationBundle): void {
     const t = this.t;
+    const direction = this.firstDirection();
+    if (direction) {
+      const card = el("div", "card first-direction");
+      card.append(el("h2", undefined, direction.title), el("p", "direction-step", direction.first),
+        el("p", "direction-step", direction.next), el("p", "direction-limit", direction.limit));
+      const note = poiNoteText(this.s.destination, this.s.lang);
+      if (note) card.append(el("p", "muted", note));
+      sheet.append(card);
+      return;
+    }
     if (!r.ok) {
       const card = el("div", "card no-route");
       const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
