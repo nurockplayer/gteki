@@ -77,15 +77,17 @@ const assets = {
 };
 
 export async function stationKit({ THREE: T, quality }: SceneContext) {
-  const root = new T.Group(), above = new T.Group(), below = new T.Group();
-  root.add(above, below);
-  const placements = new Map<keyof typeof assets, InstanceType<typeof T.Matrix4>[]>();
+  const root = new T.Group(), parts = new Map<string, InstanceType<typeof T.Group>>();
+  const placements = new Map<string, InstanceType<typeof T.Matrix4>[]>();
   for (const yaw of [0, Math.PI]) {
     const frame = new T.Matrix4().makeRotationY(yaw);
     function put(key: keyof typeof assets, x: number, y: number, z: number, angle = 0, sx = 1, sz = 1) {
-      const list = placements.get(key) ?? [];
+      // Copies in separate places are rarely in view together, so each place can be left out on its own.
+      const part = key + (y > -1 ? yaw ? " north" : " south" : y < -6 ? " link"
+        : key === "drink" ? yaw ? " hall-north" : " hall-south" : "");
+      const list = placements.get(part) ?? [];
       list.push(frame.clone().multiply(new T.Matrix4().makeRotationY(angle).setPosition(x, y, z)).multiply(new T.Matrix4().makeScale(sx, 1, sz)));
-      placements.set(key, list);
+      placements.set(part, list);
     }
     put("stairs", -9, -4, 27, Math.PI);
     put("stairs", 0, -8, 5, Math.PI);
@@ -125,15 +127,15 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     put("bars", 0, -7.995, 4.5);
     put("bars", 0, -7.995, 1.5, 0, 1, 0.5);
   }
-  await Promise.all([...placements].map(async ([key, matrices]) => {
-    // Stair kits and mixed-elevation runs stay visible across both thresholds.
-    const group = ["shutter", "rail", "planter", "light"].includes(key) ? above
-      : ["doors", "column", "edge", "poster", "bench", "liftGate", "lift", "gate", "kiosk", "fence"].includes(key) ? below : root;
-    placeCatalogPart(group, await catalogPart(assets[key][quality]), matrices);
+  await Promise.all([...placements].map(async ([part, matrices]) => {
+    const group = new T.Group();
+    // The prefix matters: a group called just "stairs" would be read as a walkable role.
+    group.name = "kit " + part;
+    parts.set(part, group);
+    root.add(group);
+    placeCatalogPart(group, await catalogPart(assets[part.split(" ")[0] as keyof typeof assets][quality]), matrices);
+    // Visibility of artwork never controls the collision or walkable subtrees.
+    for (const child of [...group.children]) if (child.userData.gteki_role) root.add(child);
   }));
-  // Visibility of artwork never controls the collision or walkable subtrees.
-  for (const group of [above, below]) for (const child of [...group.children]) {
-    if (child.userData.gteki_role) root.add(child);
-  }
-  return { root, above, below };
+  return { root, parts };
 }

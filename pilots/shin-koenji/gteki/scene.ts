@@ -1,6 +1,6 @@
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
-import { Blocks, Signs, SignSheet, text, shopfront, tree, rng } from "../../../stations/shared/plateau-city/parts.ts";
+import { Blocks, Signs, SignSheet, text, shopfront, tree, rng, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
 import { stationKit } from "../scene/kit.ts";
 import { route } from "../scene/route.ts";
@@ -15,7 +15,7 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const [{ root, above, below }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  const [{ root, parts }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
   city.root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
@@ -41,7 +41,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       if (typeof document === "undefined") return;
       const faces = y > 0 || (y === -1.34 && !yellow) ? wayfinding : signs;
       faces.add([badge, ja, en, w, h].join("|"), w, h, 0, 0, 0.053, 0, 220, (g, W, H) => {
-        const white = ja.endsWith("改札 ↑") || ja.startsWith("新高円寺駅");
+        const white = ja.endsWith("改札 ↑");
         const fg = yellow || white ? "#172331" : "#ffffff";
         g.fillStyle = yellow ? "#ffda47" : white ? "#fafaf6" : "#142536"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#e83249"; g.fillRect(0, H * 0.936, W, H * 0.064);
@@ -54,6 +54,69 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       });
     });
   }
+
+  function panel(key: string, x: number, y: number, z: number, yaw: number, w: number, h: number, draw: Draw) {
+    b.at(x, y, z, yaw, () => {
+      box(0, 0, 0, w + 0.05, h + 0.05, 0.1, 0xb4babd, "metal");
+      if (typeof document !== "undefined") wayfinding.add(key, w, h, 0, 0, 0.053, 0, 220, draw);
+    });
+  }
+  // Plain lettering and shapes in the station's colours, never a traced logo.
+  function operatorTab(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+    g.fillStyle = "#14509a"; g.fillRect(x, y, w, h);
+    text(g, "東京メトロ", x + w / 2, y + h * 0.35, Math.min(h * 0.4, w * 0.18), "#fff", "center", w * 0.9);
+    text(g, "Tokyo Metro", x + w / 2, y + h * 0.75, Math.min(h * 0.27, w * 0.14), "#fff", "center", w * 0.9, 550);
+  }
+  function stationRing(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
+    g.strokeStyle = "#df233e"; g.lineWidth = r * 0.2;
+    g.beginPath(); g.arc(x, y, r * 0.9, 0, 2 * pi); g.stroke();
+    text(g, "M", x, y - r * 0.32, r * 0.66, "#172331", "center");
+    text(g, "03", x, y + r * 0.32, r * 0.66, "#172331", "center");
+  }
+  const namePlaque: Draw = (g, W, H) => {
+    g.fillStyle = "#fbfbf8"; g.fillRect(0, 0, W, H);
+    operatorTab(g, H * 0.08, H * 0.08, H * 0.92, H * 0.3);
+    stationRing(g, W - H * 0.29, H * 0.27, H * 0.21);
+    text(g, "新高円寺駅", W / 2, H * 0.61, H * 0.36, "#172331", "center", W * 0.92);
+    text(g, "Shin-koenji Sta.", W / 2, H * 0.88, H * 0.16, "#172331", "center", W * 0.8, 600);
+  };
+  const trainPictogram: Draw = (g, W, H) => {
+    g.fillStyle = "#1757a6"; g.fillRect(0, 0, W, H);
+    g.strokeStyle = "#fff"; g.lineWidth = W * 0.025; g.strokeRect(W * 0.05, H * 0.05, W * 0.9, H * 0.9);
+    g.fillStyle = "#fff";
+    g.beginPath(); g.roundRect(W * 0.28, H * 0.16, W * 0.44, H * 0.5, W * 0.09); g.fill();
+    g.lineWidth = W * 0.05;
+    for (const e of [-1, 1]) {
+      g.beginPath(); g.moveTo(W * (0.5 + e * 0.1), H * 0.68); g.lineTo(W * (0.5 + e * 0.2), H * 0.85); g.stroke();
+    }
+    g.fillRect(W * 0.36, H * 0.74, W * 0.28, H * 0.035);
+    g.fillStyle = "#1757a6";
+    g.fillRect(W * 0.34, H * 0.26, W * 0.32, H * 0.17);
+    for (const e of [-1, 1]) { g.beginPath(); g.arc(W * (0.5 + e * 0.13), H * 0.55, W * 0.035, 0, 2 * pi); g.fill(); }
+  };
+  const liftHeader: Draw = (g, W, H) => {
+    g.fillStyle = "#fbfbf8"; g.fillRect(0, 0, W, H);
+    operatorTab(g, 0, 0, H * 1.1, H);
+    stationRing(g, H * 1.53, H / 2, H * 0.36);
+    text(g, "新高円寺駅", H * 2, H * 0.38, H * 0.3, "#172331", "left", H * 1.55);
+    text(g, "Shin-koenji Sta.", H * 2, H * 0.76, H * 0.18, "#172331", "left", H * 1.55, 600);
+    text(g, "2", H * 3.87, H / 2, H * 0.72, "#172331", "center");
+    text(g, "番線 池袋方面", H * 4.14, H * 0.38, H * 0.3, "#172331", "left", W - H * 5.2);
+    text(g, "for Ikebukuro", H * 4.14, H * 0.76, H * 0.18, "#172331", "left", W - H * 5.2, 600);
+    // Lift car with up and down arrows, beside a wheelchair user.
+    const x = W - H, s = H;
+    g.fillStyle = "#1757a6"; g.fillRect(x, 0, s, H);
+    g.fillStyle = g.strokeStyle = "#fff"; g.lineWidth = s * 0.05;
+    g.strokeRect(x + s * 0.1, s * 0.12, s * 0.8, s * 0.76);
+    for (const [e, cy] of [[-1, 0.34], [1, 0.66]] as const) {
+      g.beginPath(); g.moveTo(x + s * 0.18, s * (cy - e * 0.07)); g.lineTo(x + s * 0.34, s * (cy - e * 0.07));
+      g.lineTo(x + s * 0.26, s * (cy + e * 0.08)); g.fill();
+    }
+    g.beginPath(); g.arc(x + s * 0.55, s * 0.27, s * 0.055, 0, 2 * pi); g.fill();
+    g.beginPath(); g.moveTo(x + s * 0.55, s * 0.36); g.lineTo(x + s * 0.55, s * 0.56); g.lineTo(x + s * 0.7, s * 0.56);
+    g.lineTo(x + s * 0.77, s * 0.75); g.stroke();
+    g.beginPath(); g.arc(x + s * 0.57, s * 0.62, s * 0.15, 0.1 * pi, 1.3 * pi); g.stroke();
+  };
 
   // Recessed grout, alternating stone and the falloff from the overhead strip lights.
   function floor(x: number, y: number, z: number, w: number, d: number) {
@@ -71,6 +134,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   function roof(x: number, y: number, z: number, w: number, d: number, finish = 0xd4d4ca) {
     volume("camera_blocker", x, y + 0.08, z, w, 0.16, d);
+    ceiling(x, y, z, w, d, finish);
+  }
+  function ceiling(x: number, y: number, z: number, w: number, d: number, finish = 0xd4d4ca) {
     box(x, y + 0.08, z, w, 0.16, d, finish);
     for (let i = -w / 2 + 0.2; i < w / 2; i += 0.4)
       box(x + i, y - 0.015, z, 0.02, 0.03, d, 0x838989);
@@ -97,13 +163,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     });
   }
 
-  function ceramic(x: number, y: number, z: number, yaw: number, w: number, h: number) {
+  function ceramic(x: number, y: number, z: number, yaw: number, w: number, h: number, pale = false) {
     // Small ceramic tiles. A single atlas face per bay keeps grout out of the mesh budget.
-    if (typeof document !== "undefined") signs.add("ceramic-" + w + "-" + h, w, h, x, y, z, yaw, 76, (g, W, H) => {
-      g.fillStyle = "#715d54"; g.fillRect(0, 0, W, H);
-      const cols = Math.round(w * 9), rows = Math.round(h * 9), dx = W / cols, dy = H / rows;
+    if (typeof document !== "undefined") signs.add("ceramic-" + w + "-" + h + pale, w, h, x, y, z, yaw, 76, (g, W, H) => {
+      g.fillStyle = pale ? "#a3a49f" : "#715d54"; g.fillRect(0, 0, W, H);
+      const density = pale ? 7 : 9, cols = Math.round(w * density), rows = Math.round(h * density), dx = W / cols, dy = H / rows;
       for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
-        g.fillStyle = ["#b78e7b", "#c29b89", "#bd9584"][(i * 17 + j * 7 + i * j) % 3]!;
+        g.fillStyle = (pale ? ["#e4e3dc", "#ecebe5", "#e0dfd8"] : ["#b78e7b", "#c29b89", "#bd9584"])[(i * 17 + j * 7 + i * j) % 3]!;
         g.fillRect(i * dx, j * dy, dx - 0.75, dy - 0.75);
       }
     });
@@ -154,7 +220,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       floor((edge + e * 1.45) / 2, -4, 12.9, Math.abs(edge) - 1.45, 5);
       wall(edge, -4, 12.9, 5, 3.5, pi / 2);
       wall(e * 28, -4, 7.2, 6.4, 3.5, pi / 2);
-      if (!south && e === 1) board(27.55, -1.17, 7.25, -pi / 2, 3.6, 0.56, "×", "地上行き専用改札・使用不可", "Street lift unavailable", true);
+      if (!south && e === 1) {
+        // Lift-only entrance: pale tiled surround and an illuminated header over the closed portal.
+        for (const dz of [-1.66, 1.66]) ceramic(27.88, -2.6, 7.25 + dz, -pi / 2, 1.48, 2.76, true);
+        panel("lift-header", 27.55, -1.02, 7.25, -pi / 2, 3.9, 0.54, liftHeader);
+        board(27.62, -1.51, 7.25, -pi / 2, 1.8, 0.28, "×", "地上行き専用改札・使用不可", "Street lift unavailable", true);
+      }
       else board(e * 27.82, -2.3, 7.25, -e * pi / 2, 2.2, 0.52, "×", "立入禁止", "Staff only", true);
       wall(e * 1.45, -8, 10.2, 10.4, 5.15, pi / 2);
       stairLining(e * 1.45, -5.46, 10.2, e, 5.04);
@@ -225,15 +296,26 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       box(-9 + e * 1.46, 2.18, 32.2, 0.08, 2.47, 10.4, 0x9cbed3, "glass");
       for (let i = 0; i <= 5; i++) box(-9 + e * 1.46, 2.18, 27 + i * 2.08, 0.14, 2.5, 0.14, ink, "metal");
       box(-9 + e * 1.46, 1, 32.2, 0.23, 0.1, 10.4, steel, "metal");
-      box(-9 + e * 1.51, 1.65, 37.39, 0.28, 3.3, 0.34, ink, "metal");
-      box(-9 + e * 1.51, 1.62, 37.58, 0.06, 2.76, 0.04, 0xfff1dc, "lit");
+      box(-9 + e * 1.51, 1.28, 37.39, 0.28, 2.56, 0.34, 0xdddcd4, "stone");
+      ceramic(-9 + e * 1.51, 1.28, 37.565, 0, 0.28, 2.54, true);
     }
     wall(-9, -0.5, 27, 3, 3.9);
-    roof(-9, 3.4, 32.8, 3.9, 11.8);
-    box(-9, 3.39, 32.8, 4.04, 0.32, 11.98, ink, "metal");
-    box(-9, 3.57, 32.8, 4.08, 0.09, 12, red);
-    board(-9, 2.91, 38.81, 0, 4.04, 0.85, "M03", "新高円寺駅　" + num, "Shin-koenji  /  丸ノ内線");
-    board(-9, 2.16, 37.43, 0, 2.79, 0.46, "!", "模式図・経路案内不可", "Illustration only", true);
+    board(-9, 1.25, 27.16, 0, 2.75, 0.5, num, num + "番線 " + dest + " ↓", "Platform " + num + " for " + en);
+    volume("camera_blocker", -9, 3.48, 32.8, 3.9, 0.16, 11.8);
+    ceiling(-9, 3.4, 32.05, 3.9, 10.3);
+    box(-9, 3.39, 32.05, 4.04, 0.32, 10.48, 0x777d80, "metal");
+    box(-9, 3.1, 37.42, 3.24, 0.72, 0.2, 0xa3a6a4);
+    // Flat canopy at 2.55 m. The plaque stands on it, close enough to the front edge to be read from below.
+    box(-9, 2.65, 38.3, 4.1, 0.2, 2.2, 0x8b9092, "metal");
+    box(-9, 2.52, 39.22, 2.4, 0.05, 0.07, 0xfff4dc, "lit");
+    for (const e of [-0.8, 0.8]) box(-9 + e, 2.79, 39.04, 0.06, 0.1, 0.06, steel, "metal");
+    panel("name-plaque", -9, 3.2, 39.04, 0, 2.3, 0.74, namePlaque);
+    // Side by side in one plane, so neither covers the other from an angle.
+    board(-9.91, 2.21, 37.43, 0, 0.94, 0.4, num, "出口 " + num, "Exit " + num, true);
+    board(-8.52, 2.21, 37.43, 0, 1.7, 0.4, "!", "模式図・経路案内不可", "Illustration only", true);
+    // The pole stands in the planter, whose collider already keeps walkers off it.
+    b.rod(-12.78, 1.6, 38.25, 0.045, 3.2, 0xb4babd);
+    panel("train", -12.35, 2.75, 38.25, 0, 0.7, 0.7, trainPictogram);
     floor(-9, 0, 42.2, 14, 9.6);
     for (const e of [-1, 1]) {
       const x = -9 + e * 5.75;
@@ -272,8 +354,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         for (let i = -6; i <= 6; i++) box(-9 + i * 0.94, y, 37.19, 0.07, 2.15, 0.12, steel);
         box(-9, y - 1.13, 37.26, 12, 0.19, 0.63, 0xdbd5c8, "stone");
       }
-      box(-9, 3.48, 38.23, 4.38, 0.24, 2.6, 0xddd9ce, "metal");
-      box(-9, 3.34, 39.15, 1.82, 0.06, 0.17, 0xfff4dc, "lit");
     } else {
       box(-9, 8.25, 32, 12, 9.5, 10, 0xd3cabb, "stone");
       for (const y of [5.35, 8.35, 11.35]) {
@@ -310,8 +390,49 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   street.box(0, -0.13, 0, 36, 0.2, 54, 0x666966);
   street.root.userData.gteki_street_surface = true;
-  root.add(street.build());
   root.add(b.build(), signs.build(), wayfinding.build());
+  // One station-wide mesh per finish can never leave the view, so each street gets its own.
+  const streets = ["south", "north"].map(name => {
+    const group = new T.Group();
+    group.name = "M03 " + name;
+    root.add(group);
+    return group;
+  });
+  const at = new T.Matrix4(), tint = new T.Color();
+  for (const mesh of [...b.root.children] as InstanceType<typeof T.InstancedMesh>[]) {
+    const members = new Map<InstanceType<typeof T.Group>, number[]>();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, at);
+      const [x, y, z] = at.elements.slice(12) as [number, number, number];
+      const stair = Math.abs(z) > 26.9 && Math.abs(z) < 39.5 && Math.abs(x + 9 * Math.sign(z)) < 2.2;
+      const group = y > -0.3 && !stair ? streets[z > 0 ? 0 : 1]! : b.root;
+      members.set(group, members.get(group) ?? []);
+      members.get(group)!.push(i);
+    }
+    for (const [group, list] of members) {
+      const part = new T.InstancedMesh(mesh.geometry, mesh.material, list.length);
+      part.name = mesh.name;
+      list.forEach((from, to) => {
+        mesh.getMatrixAt(from, at); part.setMatrixAt(to, at);
+        mesh.getColorAt(from, tint); part.setColorAt(to, tint);
+      });
+      group.add(part);
+    }
+    mesh.removeFromParent();
+    mesh.dispose();
+  }
+  root.add(street.build());
+  const some = (...names: string[]) => names.map(name => parts.get(name)!);
+  streets.forEach((group, i) => {
+    const place = i ? " north" : " south";
+    group.add(...some(...["light", "planter", "rail", "dots", "bars"].map(key => key + place)));
+  });
+  const [shutter, machines] = some("shutter south", "drink south");
+  const upperLevel = some("column", "poster", "fence", "gate", "doors", "stairs");
+  const sideRooms = some("lift", "dots", "kiosk");
+  const hallMachines = some("drink hall-south", "drink hall-north");
+  const platformEnds = some("bench", "liftGate"), link = some("stairs link", "bars link");
+  const facing = new T.Vector3();
   root.add(new T.HemisphereLight(0xf2f6ff, 0xe0c9bc, 1.68));
   const key = new T.DirectionalLight(0xfff0d8, 1.17);
   key.position.set(8, 14, 6);
@@ -330,10 +451,30 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
     update(_dt, _elapsed, camera) {
       if (!camera) return;
-      // Both kits remain visible on the approach and stairs. Only omit the far side of the solid slab.
-      const { y, z } = camera.position;
-      above.visible = city.root.visible = !(y < -0.65 && Math.abs(z) < 23);
-      below.visible = !(y > 0.35 && y < 4 && Math.abs(z) > 38);
+      // Hide only what solid walls or floors already cover from this whole area. The limits sit clear of
+      // each doorway because the camera still holds the previous frame's pose.
+      const { x, y, z } = camera.position, along = Math.abs(z), high = y > 4;
+      const passage = y < -4.3 && along < 10.5;
+      const enclosed = y < -3 && along < 15 && Math.abs(x) < 1.5;
+      // Each stair mouth is a 10 m tunnel, so the street shows only inside the cone through both its ends,
+      // and never with the mouth behind the camera.
+      camera.getWorldDirection(facing);
+      const [south, north] = [1, -1].map(side => {
+        const before = 27 - side * z, aside = side * x + 9;
+        return y > -0.65 || before < 1 || !enclosed && Math.abs(aside) < 1.8 + before * 0.28 && before < 20 * (-0.4 - y)
+          && side * (facing.z * before - facing.x * aside) > -0.5;
+      }) as [boolean, boolean];
+      streets[0]!.visible = south;
+      streets[1]!.visible = north;
+      street.root.visible = city.root.visible = south || north;
+      // Exit 1's shutter faces away from exit 2. Its machines stand outside the cone seen from beyond the gates.
+      shutter!.visible = south && (high || z > -20);
+      machines!.visible = south && (high || z > 20);
+      for (const part of upperLevel) part.visible = !passage;
+      for (const part of sideRooms) part.visible = high || !passage && along < 34;
+      hallMachines.forEach((part, i) => { part.visible = high || along < 34 && (i ? z < 27 : z > -27); });
+      for (const part of link) part.visible = high || along < 29;
+      for (const part of platformEnds) part.visible = high || !passage && along < 21.5;
     },
     dispose() { city.dispose(); disposePlacement(root); },
   };
