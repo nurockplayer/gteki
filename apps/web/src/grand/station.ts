@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
+import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, SOUTH_APPROACH, STAIR, WELL, Y, type Flight } from "./plan.ts";
 import { advert } from "./trains.ts";
 
 const A = S.angle;
@@ -139,7 +139,7 @@ export function movingSteps(speed = 0.62): THREE.InstancedMesh {
   mat.onBeforeCompile = s => {
     s.uniforms.uT = clock;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aStart;attribute vec3 aDir;attribute vec2 aPhase;uniform float uT;varying float vL;")
-      .replace("#include <project_vertex>", `float k=fract(aPhase.x+uT*aPhase.y);vL=position.x*1.;vec4 q=instanceMatrix*vec4(transformed,1.);q.xyz+=aStart+aDir*k;vec4 mvPosition=viewMatrix*q;gl_Position=projectionMatrix*mvPosition;`);
+      .replace("#include <project_vertex>", `float k=fract(aPhase.x+uT*aPhase.y);vL=position.x*1.;vec4 q=instanceMatrix*vec4(transformed,1.);q.xyz+=aStart+aDir*k;vec4 mvPosition=modelViewMatrix*q;gl_Position=projectionMatrix*mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vL;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb*=.55+.45*step(.35,fract(vL*42.));if(abs(vL)>.46)diffuseColor.rgb=vec3(.85,.62,.06);");
   };
   mesh.frustumCulled = false; mesh.userData.noAO = true; mesh.name = "escalator-steps";
@@ -241,15 +241,24 @@ export function shopfront(k: Kit, x: number, y: number, z: number, ry: number, w
   });
 }
 
-function gates(k: Kit) {
-  for (const g of GATES) {
-    for (let u = g.u0 + 0.5, i = 0; u < g.u1; u++, i++) k.in(u, g.y, g.w, 0, () => {
-      k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, 0x6fb23c, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, 0x6fb23c, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
+function gateMachines(k: Kit, start: number, end: number, y: number, w: number, stripe: number) {
+    for (let u = start + 0.5, i = 0; u < end; u++, i++) k.in(u, y, w, 0, () => {
+      k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, stripe, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, stripe, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
       for (const s of [-1, 1]) {
         k.sign(0, 1.03, s * 0.66, 0.19, 0.24, 0, "ic", (c, W, h) => { c.fillStyle = "#1b63b5"; c.fillRect(0, 0, W, h); text(c, "IC", W / 2, h * 0.45, 460, "#fff", { align: "center", weight: 800 }); text(c, "タッチ", W / 2, h * 0.8, 210, "#fff", { align: "center" }); }, { pitch: -Math.PI / 2 + s * 0.24, lit: 1.3 });
         k.box(lamp(2), i % 5 === 2 ? 0xff4030 : 0x35e07a, 0, 0.86, s * 0.905, 0.12, 0.1, 0.012); k.box(M.dark, 0x9fa9ad, s * 0.17, 0.62, s * 0.5, 0.14, 0.44, 0.03);
       }
     });
+}
+
+function staffedWindow(k: Kit, u: number, y: number, w: number) {
+    k.in(u, y, w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
+}
+
+function gates(k: Kit, southOnly = false) {
+  for (const g of GATES) {
+    if (southOnly && g.id !== "south") continue;
+    gateMachines(k, g.u0, g.u1, g.y, g.w, 0x6fb23c);
     const mid = (g.u0 + g.u1) / 2, out = g.out, ceil = g.id === "south" ? Y.southCeil : Y.b1Ceil;
     k.in(mid, g.y + 2.72, g.w + out * 1.4, out > 0 ? 0 : Math.PI, () => {
       k.box(M.dark, 0x1b2125, 0, 0, 0, g.u1 - g.u0, 0.78, 0.2);
@@ -258,7 +267,7 @@ function gates(k: Kit) {
       k.box(M.dark, 0x1b2125, 0, (ceil - g.y - 2.72 + 0.39) / 2, 0, g.u1 - g.u0, ceil - g.y - 2.72 - 0.39 > 0 ? ceil - g.y - 2.72 - 0.39 : 0.01, 0.12);
     });
     // Staffed window beside each line.
-    k.in(g.u1 + 1.6, g.y, g.w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
+    staffedWindow(k, g.u1 + 1.6, g.y, g.w);
   }
 }
 
@@ -342,7 +351,85 @@ export function mediaWall(): THREE.Mesh {
   return m;
 }
 
-function southHall(k: Kit) {
+/** An indoor rehearsal. Local +z runs east toward JR. */
+function southApproach(k: Kit, open: boolean) {
+  const turn = Math.PI / 2;
+  const world = (x: number, y: number, z: number) => {
+    const [wx, wz] = S.to(z, 140 - x);
+    return new THREE.Vector3(wx, y, wz);
+  };
+  k.in(0, 0, 140, turn, () => {
+    for (const { id, a, b, low, high } of SOUTH_APPROACH) {
+      // The Explorer landing overlaps an existing tiled floor. Keep the finish above it.
+      const z = (a + b) / 2, y = (low + high) / 2 + (open && id === "south-b1" ? 0.025 : 0);
+      const pitch = -Math.atan2(high - low, b - a), len = Math.hypot(b - a, high - low);
+      if (low === high) {
+        k.span(M.granite, 0xd1d0c7, -3, 3, y - 0.28, y, a, b);
+        k.span(M.tile, 0xeac245, -1.55, -1.25, y, y + 0.012, a, b);
+        for (const end of [a + 0.75, b - 0.75]) {
+          if (end < -86 || end > 7) continue;
+          for (let i = 0; i < 18; i++) k.box(M.tile, 0xf7c748, -2.55 + i * 0.3, y + 0.009, end, 0.29, 0.018, 0.55);
+        }
+      } else {
+        flight(k, 0, a, b, low, high, 1, world, A + turn, [-3, low < high ? 0 : 3],
+          low < high ? [{ at: [0.35, 1.65], dir: 1 }, { at: [1.75, 3], dir: -1 }] : []);
+      }
+      k.box(M.ceil, 0xe5e4df, 0, y + 4.25, z, 6.2, 0.18, len + 0.15, 0, pitch);
+      for (const side of [-1, 1]) {
+        const wall = (start: number, end: number) => {
+          const mid = (start + end) / 2, h = low + (high - low) * (mid - a) / (b - a);
+          k.box(M.wall, 0xe3e4df, side * 3.1, h + 2, mid, 0.2, 4.5 + Math.abs(high - low), end - start);
+          for (const [height, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
+            k.box(M.panel, color, side * 2.985, h + height, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+        };
+        if (id === "odakyu-front" && side === 1) { wall(a, -22); wall(-7, b); }
+        else wall(a, b);
+        for (let t = a + 1.5; t < b; t += 3) {
+          const h = low + (high - low) * (t - a) / (b - a);
+          k.box(L, 0xfffaef, side * 1.65, h + 4.1, t, 0.28, 0.05, 2.3, 0, pitch);
+        }
+      }
+    }
+    if (!open) k.box(M.panel, 0xd8dad7, 0, Y.b1 + 2, -87, 6, 4.5, 0.2);
+    for (const [z, y] of [[-78, Y.b1], [-57.5, 1.6], [-36, 8.65], [-24, 7], [5, 7]] as const) {
+      hang(k, 0, y + 3.05, z, 4.8, 0.68, 0, "transfer-west",
+        jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }]), y + 4.2,
+        { key: "transfer-east", draw: jr([{ ja: "JR線 南改札", en: "JR South Gate", tag: "JR", color: "#39883c", arrow: "↑" }]) });
+    }
+  });
+  k.span(M.granite, 0xd1d0c7, -22, -7, 6.7, 7, 129, 137);
+  k.span(M.ceil, 0xe5e4df, -22, -7, 11.15, 11.35, 129, 137);
+  lightPanels(k, -22, -7, 129, 137, 11.15, 4, 3);
+  for (const u of [-22, -7]) k.box(M.panel, 0xcaced1, u, 9.1, 133, 0.2, 4.2, 8);
+  k.box(M.wall, 0xaebdc7, -14.5, 9.1, 129, 15, 4.2, 0.2);
+  gateMachines(k, -21, -11, 7, 132, 0x008aca);
+  staffedWindow(k, -9.4, 7, 132);
+  hang(k, -15.5, 9.8, 133.2, 9, 0.8, 0, "odakyu-south",
+    jr([{ ja: "小田急線 南口改札", en: "Odakyu Line · South Gate", tag: "OH", color: "#007eb6" }]), 11.15);
+  // The recessed gate board is edge-on along the passage. Mark the opening from both approaches.
+  const odakyu = { ja: "小田急線 南口改札", en: "Odakyu South Gate", tag: "OH", color: "#007eb6" };
+  hang(k, -14.5, 9.95, 139.95, 5.8, 0.8, -Math.PI / 2, "odakyu-left",
+    jr([{ ...odakyu, arrow: "←" }, { ja: "JR南改札", en: "JR South Gate", tag: "JR", color: "#39883c", arrow: "↑" }]), 11.15,
+    { key: "odakyu-right", draw: jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }, { ...odakyu, arrow: "→" }]) });
+  k.sign(-14.5, 8.6, 142.97, 5.4, 0.85, Math.PI, "south-turn",
+    jr([{ ja: "JR線 南改札", en: "JR South Gate", arrow: "←", tag: "JR", color: "#39883c" }]));
+}
+
+/** Only the public approach and its backdrop are needed in the Explorer. */
+export function buildSouthHall(speed: number) {
+  const kit = new Kit("south-transfer");
+  kit.in(S.x, 0, S.z, A, () => {
+    southHall(kit, true);
+    gates(kit, true);
+    kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2);
+  });
+  const group = kit.build(false);
+  group.add(movingSteps(speed));
+  return group;
+}
+
+function southHall(k: Kit, open = false) {
+  southApproach(k, open);
   const y = Y.south, c = Y.southCeil, U = SOUTH, blocked = (u: number) => [0, 1, 2, 3, 4].some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2);
   k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, U.w1, HALL.w1);
   k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, U.w1, 153);
@@ -353,7 +440,8 @@ function southHall(k: Kit) {
   solid(U.u0, 10, U.w1);
   let at = 40; for (const i of [5, 6, 7]) { const u = ISLANDS[i]!.u; solid(at, u + WELL[0], U.w1); at = u + WELL[1]; } solid(at, U.u1, U.w1);
   for (const u of [U.u0, U.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, U.w0, U.w1);
-  for (const u of [HALL.u0, HALL.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, HALL.w0, 153);
+  for (const [u, start, end] of [[HALL.u0, HALL.w0, 137], [HALL.u0, 143, 153], [HALL.u1, HALL.w0, 153]] as const)
+    k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, start, end);
   for (let i = 0; i < 5; i++) shopfront(k, -36 + i * 9, y, U.w1 - 0.12, Math.PI, 8, 3.5, i + 4);
   for (let u = -36; u < 90; u += 14) k.box(M.panel, 0xd8d3c8, u, (y + c) / 2, 108, 0.9, c - y, 0.9);
   ISLANDS.forEach((s, i) => hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c));

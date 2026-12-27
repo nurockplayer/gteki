@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WALKER_BODY, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { parseStationFiles } from "../../../packages/schema/src/index.ts";
 import { bodyBlock, hitNormal, type CastFn } from "../../../apps/web/src/explorer/bodyCollision.ts";
+import { OverviewLook } from "../../../apps/web/src/explorer/overviewLook.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
@@ -45,18 +46,212 @@ const context = new Proxy({}, { get: () => () => ({ width: 0, addColorStop() {} 
 class Environment { fromScene() { return { texture: new THREE.Texture(), dispose() {} }; } dispose() {} }
 
 async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean) {
+  vi.stubGlobal("self", globalThis);
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close() {} }));
   const file = (f: string) => new URL(`../../${id}/gteki/${f}`, import.meta.url), json = (f: string): unknown => JSON.parse(fs.readFileSync(file(f), "utf8"));
   const bundle = parseStationFiles(json("station.json"), json("graph.json"), json("pois.json"), undefined).bundle!;
+  const loaded: string[] = [];
   const scene = await stations[id].build({
     THREE: { ...THREE, PMREMGenerator: Environment }, bundle,
     quality, previewNext, renderer: {}, assetUrl: () => null,
     enuToRenderer: p => [p.x, p.z, -p.y],
     loadTexture: () => Promise.resolve(new THREE.Texture()),
-    loadGlb: uri => { const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
+    loadGlb: uri => { loaded.push(uri); const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
   } as unknown as SceneContext);
   scene.root.updateMatrixWorld(true);
-  return { scene, edges: bundle.edges };
+  return { scene, edges: bundle.edges, loaded, assets: bundle.assets };
 }
+
+function e5Mesh(level: THREE.Object3D, name: string) {
+  let result: THREE.Mesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial> | undefined;
+  level.traverse(o => {
+    const m = o as NonNullable<typeof result>;
+    if (m.isMesh && m.material.name === name) result ??= m;
+  });
+  return result!;
+}
+
+// GLB vertices face +Z. Sample the skin around each section, including the turquoise crown.
+function e5Profile(model: THREE.Object3D) {
+  const points = ["E5 pearl + trim", "E5 finish"].map(name => e5Mesh(model, name).geometry.getAttribute("position"));
+  const section = (s: number) => {
+    const box = new THREE.Box3();
+    for (const p of points) for (let i = 0; i < p.count; i++) {
+      if (Math.abs(12.5 - p.getZ(i) - s) < .1) box.expandByPoint(new THREE.Vector3().fromBufferAttribute(p, i));
+    }
+    expect(box.isEmpty()).toBe(false);
+    return box.max;
+  };
+  expect(section(0).x).toBeLessThan(.6);
+  const bill = section(6);
+  expect(bill.x).toBeGreaterThan(1);
+  expect(bill.y).toBeLessThan(2.5);
+  expect(section(24.88).y).toBeCloseTo(3.6, 2);
+  return bill.x;
+}
+
+it("Tokyo phone prepares the two dome finishes once each for walking and overview, before they enter the frustum", async () => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene } = await load("tokyo");
+  const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  world.add(scene.root);
+  const shell = scene.root.getObjectByName("dome-hall") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  const floor = scene.root.getObjectByName("dome-floor") as THREE.Mesh;
+  const look = new OverviewLook();
+  const fog = world.fog = new THREE.Fog(0xffffff, 260, 900);
+  const views: [string, THREE.Side, boolean][] = [];
+  const compile = vi.fn((group: THREE.Object3D, lens: THREE.Camera, target: THREE.Scene) => {
+    expect(lens).toBe(camera);
+    expect(target).toBe(world);
+    if (group === scene.root) {
+      expect(group.getObjectByName("dome-hall")).toBe(shell);
+      expect(group.getObjectByName("dome-floor")).toBe(floor);
+    }
+    views.push([group.name, shell.material.side, target.fog === fog]);
+  });
+  try {
+    look.prepareStation({ compile } as unknown as THREE.WebGLRenderer, world, scene.root, camera);
+    expect(views).toEqual([
+      ["tokyo", THREE.FrontSide, false],
+      ["overview-metric-grid", THREE.FrontSide, false],
+      ["tokyo", THREE.DoubleSide, true],
+    ]);
+    expect(world.children).toEqual([scene.root]);
+    expect(world.fog).toBe(fog);
+    expect(look.isActive).toBe(false);
+  } finally { scene.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
+
+it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes LOD and releases the palette", async quality => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene, loaded, assets } = await load("tokyo", quality);
+  try {
+    const fleet = scene.root.getObjectByName("tokyo-station")!.getObjectByName("E5")!;
+    expect(fleet.children).toHaveLength(10);
+    const tiers = quality === "low" ? ["mid", "far"] : ["near", "mid", "far"];
+    expect(loaded.filter(uri => uri.includes("E5-"))).toEqual(tiers.map(t => `assets/E5-${t}.glb`));
+    const asset = assets!.find(a => a.id === "tokyo-e5")!;
+    expect([asset.uri, asset.uriMobile, ...asset.files!]).toEqual(["assets/E5-near.glb", "assets/E5-mid.glb", "assets/E5-far.glb"]);
+    const car = (n: number) => fleet.getObjectByName(`E5-${n}`) as THREE.LOD;
+    for (let n = 1; n <= 10; n++) {
+      const lod = car(n);
+      expect(lod.position.toArray()).toEqual([34.75, 8.2, 127.5 - 25 * (n - 1)]);
+      expect(lod.levels.map(l => l.distance)).toEqual(quality === "high" ? [0, 22, 48] : [0, 48]);
+      expect(lod.levels.every(l => l.hysteresis === .1)).toBe(true);
+      expect(lod.children.filter(o => o.visible)).toHaveLength(1);
+      if (n > 1 && n < 10) {
+        const level = lod.levels[0]!.object;
+        expect(!!level.getObjectByName("E5-pantograph")).toBe(n === 3 || n === 7);
+        const ink = level.getObjectByName(`E5-number-${n}`) as THREE.Mesh;
+        ink.geometry.computeBoundingBox();
+        expect(ink.geometry.boundingBox!.min.x).toBeLessThan(-1.4);
+        expect(ink.geometry.boundingBox!.max.x).toBeGreaterThan(1.4);
+        const paint = e5Mesh(level, "E5 finish").geometry;
+        const pos = paint.getAttribute("position"), uv = paint.getAttribute("uv");
+        const stripe = new THREE.Box3();
+        for (let i = 0; i < pos.count; i++) {
+          if (Math.floor(uv.getX(i) * 22) === 1) stripe.expandByPoint(new THREE.Vector3().fromBufferAttribute(pos, i));
+        }
+        expect(stripe.min.y).toBeCloseTo(1.749, 3);
+        expect(stripe.max.y).toBeCloseTo(1.937, 3);
+        expect(level.name).toBe(n === 9 ? "E5-Green" : "E5-ordinary");
+        const body = level.getObjectByName("E5-coach-body") as THREE.Mesh;
+        body.geometry.computeBoundingBox();
+        expect(body.geometry.boundingBox!.min.y).toBeCloseTo(0, 3);
+        expect(body.geometry.boundingBox!.max.y).toBeCloseTo(3.6, 2);
+        expect(body.geometry.boundingBox!.max.z).toBeCloseTo(12.5, 2);
+      }
+    }
+    const front = car(10), rear = car(1);
+    const ordinary = (n: number) => (car(n).children[0]!.getObjectByName("E5-coach-body") as THREE.Mesh).geometry;
+    expect(ordinary(2)).toBe(ordinary(8));
+    expect(ordinary(9)).not.toBe(ordinary(8));
+    expect(front.rotation.y).toBeCloseTo(Math.PI);
+    expect(rear.rotation.y).toBe(0);
+    for (const [i, { object }] of front.levels.entries()) {
+      e5Profile(object);
+      for (const name of ["E5 pearl + trim", "Daylight • quartz", "Optics • clear polycarbonate", "E5 finish"]) {
+        expect(e5Mesh(object, name).material === e5Mesh(front.levels[0]!.object, name).material, name).toBe(true);
+      }
+      const tail = rear.levels[i]!.object;
+      expect(e5Mesh(object, "Daylight • quartz").material.emissive.g).toBeGreaterThan(0);
+      const red = e5Mesh(tail, "E5 tail markers");
+      expect(red.material.emissive.r).toBeGreaterThan(0);
+      red.geometry.computeBoundingBox();
+      expect(red.geometry.boundingBox!.min.x).toBeLessThan(-.55);
+      expect(red.geometry.boundingBox!.max.x).toBeGreaterThan(.55);
+      const rearSkin = e5Mesh(tail, "E5 finish").geometry;
+      const position = rearSkin.getAttribute("position"), uv = rearSkin.getAttribute("uv");
+      const digit = new THREE.Box3();
+      for (let v = 0; v < position.count; v++) {
+        if (Math.floor(uv.getX(v) * 22) === 16 && position.getZ(v) < -3) digit.expandByPoint(new THREE.Vector3().fromBufferAttribute(position, v));
+      }
+      expect(digit.min.x).toBeLessThan(-1.4);
+      expect(digit.max.x).toBeGreaterThan(1.4);
+      expect(digit.max.z - digit.min.z).toBeLessThan(.09); // the master's 10 spans .164 m
+      expect(e5Mesh(tail, "Daylight • quartz")).toBeUndefined();
+      expect(e5Mesh(tail, "E5 pearl + trim").geometry).toBe(e5Mesh(object, "E5 pearl + trim").geometry);
+      expect(e5Mesh(object, "E5 finish").material.map!.magFilter).toBe(THREE.NearestFilter);
+    }
+    const camera = new THREE.PerspectiveCamera();
+    for (const [d, tier] of [[21, "near"], [22, "mid"], [20, "mid"], [19, "near"], [48, "far"], [44, "far"], [43, "mid"]] as const) {
+      camera.position.copy(front.getWorldPosition(new THREE.Vector3())).y += d;
+      camera.updateMatrixWorld();
+      front.update(camera);
+      expect(front.children.filter(o => o.visible)).toHaveLength(1);
+      expect(front.getCurrentLevel()).toBe(Math.max(0, tiers.indexOf(tier)));
+    }
+    const material = e5Mesh(front.children[0]!, "E5 pearl + trim").material;
+    const released = [material, material.map!, material.metalnessMap!, material.clearcoatMap!].map(o => vi.spyOn(o, "dispose"));
+    scene.dispose();
+    for (const dispose of released) expect(dispose).toHaveBeenCalledTimes(1);
+  } finally {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+}, 60_000);
+
+it.each(["low", "high"] as const)("Tokyo %s keeps complete E7 and N700S sets with shared parts", async quality => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene, loaded, assets } = await load("tokyo", quality);
+  try {
+    const station = scene.root.getObjectByName("tokyo-station")!;
+    for (const [series, count, sets, premium, collectors] of [
+      ["E7", 12, 1, [11], [3, 7]], ["N700S", 16, 3, [8, 9, 10], [5, 12]],
+    ] as const) {
+      const tiers = quality === "low" ? ["mid", "far"] : ["near", "mid", "far"];
+      expect(loaded.filter(uri => uri.includes(series))).toEqual(tiers.map(t => `kit/express/${series}-${t}.glb`));
+      expect(assets!.find(a => a.id === "tokyo-" + series.toLowerCase())?.uriMobile).toBe(`kit/express/${series}-mid.glb`);
+      const trains = station.children.filter(o => o.name === series);
+      expect(trains).toHaveLength(sets);
+      let shared: THREE.BufferGeometry | undefined;
+      for (const train of trains) {
+        expect(train.children).toHaveLength(count);
+        for (const [index, pivot] of train.children.entries()) {
+          const n = count - index, cab = n === 1 || n === count;
+          const lod = pivot as THREE.LOD;
+          expect(lod.name).toBe(`${series}-${n}`);
+          expect(lod.position.z).toBe((index - (count - 1) / 2) * 25);
+          expect(lod.levels.map(l => l.distance)).toEqual(quality === "high" ? [0, 22, 48] : [0, 48]);
+          for (const {object} of lod.levels) {
+            expect(object.getObjectByName(cab ? "cab" : premium.some(x => x === n) ? "green" : "coach")).toBeDefined();
+            expect(!!(object.getObjectByName("pantograph") || object.getObjectByName("pantograph_folded"))).toBe(collectors.some(x => x === n));
+            if (cab) {
+              const material = e5Mesh(object, n === count ? "headlamp" : "tail-marker").material;
+              expect(material.emissive.r).toBeGreaterThan(0);
+              if (n === 1) expect(material.emissive.g).toBeLessThan(.1);
+            }
+          }
+          if (n === 2 || n === 4) {
+            const body = e5Mesh(lod.levels[0]!.object, series + " finish");
+            shared ??= body.geometry;
+            expect(body.geometry).toBe(shared);
+          }
+        }
+      }
+    }
+  } finally { scene.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
 
 it.each([
   ["tokyo", false], ["tokyo", true], ["shibuya", false], ["shibuya", true],

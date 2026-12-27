@@ -14,6 +14,7 @@ import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
 import { arrival, rideOf, tokyoHref } from "./links.ts";
+import { isLivery, loadShells } from "./rolling.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
@@ -61,7 +62,11 @@ let station: Station, city: City, traffic: Traffic, nav: Nav, walkers: People, s
 async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
   const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
-  station = buildStation(); await progress(0.62); traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
+  station = buildStation(); await progress(0.62);
+  // `?train=classic` keeps the built-in trains; `?livery=keihin` dresses the Saikyō trains in another line's colours.
+  const livery = q.get("livery");
+  if (q.get("train") !== "classic") await loadShells(isLivery(livery) ? { saikyo: livery } : {}).catch((e: unknown) => console.warn("Car bodies did not load; using the built-in trains.", e));
+  traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
   station.b1.add(city.passageDoors);
   walkers = new People(crowd(low, nav, doors), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
   traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); if (t.dest) say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以上車`); } };
@@ -69,11 +74,11 @@ async function buildShinjuku() {
   let clockBoards = 0, inGate = false;
   shinjuku = {
     id: "shinjuku", root, nav, frame: S,
-    mood: f => f?.zone === "b1" ? (me.y > -1.2 ? "street" : "b1") : f?.zone === "south" ? "hall" : f?.zone === "platform" || f?.zone.startsWith("train") ? "platform" : "street",
-    name: f => { const z = f?.zone ?? ""; if (z.startsWith("train-")) { const t = trackNo(+z.slice(6)); return [`${t.no} 番線`, `${LINES[t.line].ja}　${t.ja}`, "車內・門關閉後發車"]; } if (z === "platform") { const i = islandHere(), [a, b] = ISLANDS[i]!.faces; return ["月台", `${b.no}・${a.no} 番線`, `${LINES[b.line].ja}／${LINES[a.line].ja}`]; } if (z === "b1") return ["B1", f!.id === "concourse" ? "改札內大廳" : "東西自由通路", f!.id === "concourse" ? "往 1–16 番線" : "東口、西口、ルミネエスト、京王"]; if (z === "south") return ["2F", "南口大廳", "南改札・甲州街道"]; return ["地上", me.x > 80 ? "東口側" : "西口側", nearestStore()]; },
+    mood: f => f?.zone === "transfer" ? "hall" : f?.zone === "b1" ? (me.y > -1.2 ? "street" : "b1") : f?.zone === "south" ? "hall" : f?.zone === "platform" || f?.zone.startsWith("train") ? "platform" : "street",
+    name: f => { const z = f?.zone ?? ""; if (z === "transfer") return [f!.id === "south-b1" ? "B1" : f!.id.startsWith("odakyu") ? "2F" : "↑↓", f!.id.startsWith("odakyu") ? "小田急改札前" : "南口連絡通路", "JR 南改札方面・3D 示意"]; if (z.startsWith("train-")) { const t = trackNo(+z.slice(6)); return [`${t.no} 番線`, `${LINES[t.line].ja}　${t.ja}`, "車內・門關閉後發車"]; } if (z === "platform") { const i = islandHere(), [a, b] = ISLANDS[i]!.faces; return ["月台", `${b.no}・${a.no} 番線`, `${LINES[b.line].ja}／${LINES[a.line].ja}`]; } if (z === "b1") return ["B1", f!.id === "concourse" ? "改札內大廳" : "東西自由通路", f!.id === "concourse" ? "往 1–16 番線" : "東口、西口、ルミネエスト、京王"]; if (z === "south") return ["2F", "南口大廳", "南改札・甲州街道"]; return ["地上", me.x > 80 ? "東口側" : "西口側", nearestStore()]; },
     tick(dt, f) {
       traffic.update(dt); city.update(dt); walkers.update(dt);
-      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under; station.b1.visible = me.y < 0.6;
+      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under && f?.zone !== "transfer"; station.b1.visible = me.y < 0.6;
       const gate = !!f?.id.startsWith("gate-"); if (gate && !inGate) tone(CHIME.gate); inGate = gate;
       const z = f?.zone ?? "", now = z.startsWith("train-") ? trackNo(+z.slice(6)) : null; if (now !== aboard && leaving < 0) { aboard = now; if (now) say(`已上車：${LINES[now.line].ja}　往${now.dest === "tokyo" ? "東京" : "池袋"}。車門關閉後發車。`); }
       if (leaving >= 0 && aboard) { leaving += dt; traffic.door(aboard, Math.max(0, 1 - leaving / 1.3)); aboard.state.open = true; if (leaving > 1.7) { const t = aboard; leaving = -1; aboard = null; void goRide(rideOf(t)).then(() => traffic.release(t)); } }
@@ -300,7 +305,12 @@ async function start() {
   const go = q.get("at"), store = q.get("store"), ride = q.get("ride"), tokyo = q.get("tokyo");
   if (tokyo && !store && !ride) return location.replace(tokyoHref);
   await buildShinjuku();
-  if (store) await goStore(store, q.get("floor") ?? "1F", "lift"); else if (ride) await goRide((ride === "ikebukuro" ? "yamanote-shinjuku" : ride) as RideId); else await goPlace(spots.some(s => s.id === go) ? go! : "east-plaza");
+  if (store) await goStore(store, q.get("floor") ?? "1F", "lift"); else if (ride) await goRide((ride === "ikebukuro" ? "yamanote-shinjuku" : ride) as RideId); else if (go === "south-hall") await goPlace("south-b1"); else await goPlace(spots.some(s => s.id === go) ? go! : "east-plaza");
+  if (!store && !ride && go === "south-hall") {
+    const meeting = spots.find(s => s.id === "south-meeting")!;
+    guide(meeting.at, true, meeting.face);
+    if (path.length) say("B1 → 小田急改札前 → 2F JR 南改札外・3D 示意，請勿用於現場導航", 6500);
+  }
   await progress(1); stage.renderer.setAnimationLoop(frame); boot.classList.add("off"); canvas.focus({ preventScroll: true });
 }
 start().catch(e => { console.error(e); boot.querySelector("p")!.textContent = "場景載入失敗，請重新整理。"; });

@@ -1,0 +1,23 @@
+{
+  "mode": "exterior-only",
+  "origin": [
+    35.705370199,
+    139.649876211
+  ],
+  "radiusM": 165,
+  "excludeHalfExtentsM": [
+    139,
+    34
+  ],
+  "credit": "国土交通省 Project PLATEAU 東京都杉並区 3D都市モデル（加工）",
+  "tiles": [
+    {
+      "file": "udx/bldg/53394541_bldg_6697_op.gml",
+      "sha256": "4fe94e3e4a7d6fe85724b0918b6061cb32d6e0359a8683827f1caf7fc7da485d"
+    },
+    {
+      "file": "udx/bldg/53394542_bldg_6697_op.gml",
+      "sha256": "7c2f23e86bb9370d1398626cb137e0d1537d724877afcd729e21c816ee2a1c5c"
+    }
+  ]
+}

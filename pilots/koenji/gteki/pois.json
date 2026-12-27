@@ -1,0 +1,198 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "koenji",
+ "pois": [
+  {
+   "id": "poi-south",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "南口"
+    },
+    {
+     "lang": "en",
+     "text": "South Exit"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 0,
+    "y": -29,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "south"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-north",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "北口"
+    },
+    {
+     "lang": "en",
+     "text": "North Exit"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": 0,
+    "y": 30,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "north"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-gate",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "改札"
+    },
+    {
+     "lang": "en",
+     "text": "Ticket gates"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -5,
+    "y": -1.85,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "gate"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-mezzanine",
+   "category": "other",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "中2階 連絡通路"
+    },
+    {
+     "lang": "en",
+     "text": "M2F transfer"
+    }
+   ],
+   "aliases": [],
+   "floorId": "m2",
+   "displayPosition": {
+    "x": -23.7,
+    "y": 0,
+    "z": 4
+   },
+   "connectorNodeIds": [
+    "mezzanine"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-local",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "1・2番線 中央・総武線各駅停車"
+    },
+    {
+     "lang": "en",
+     "text": "1–2 Chuo–Sobu Local"
+    }
+   ],
+   "aliases": [],
+   "floorId": "platforms",
+   "displayPosition": {
+    "x": -38,
+    "y": -7.5,
+    "z": 8
+   },
+   "connectorNodeIds": [
+    "local"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  },
+  {
+   "id": "poi-rapid",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "3・4番線 中央線快速"
+    },
+    {
+     "lang": "en",
+     "text": "3–4 Chuo Rapid"
+    }
+   ],
+   "aliases": [],
+   "floorId": "platforms",
+   "displayPosition": {
+    "x": -9.4,
+    "y": 7.5,
+    "z": 8
+   },
+   "connectorNodeIds": [
+    "rapid"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   }
+  }
+ ]
+}

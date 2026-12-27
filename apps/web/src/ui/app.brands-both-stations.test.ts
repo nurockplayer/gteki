@@ -30,7 +30,7 @@ type Harness = {
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
-  openStation(entry: StationEntry, fromId: null, toId: string): Promise<void>;
+  openStation(entry: StationEntry, fromId: string | null, toId: string): Promise<void>;
   explorer: unknown;
 };
 
@@ -342,6 +342,88 @@ describe("public brand search across stations", () => {
       a.renderSheet();
       for (const part of [...en, "No verified turn-by-turn route"]) expect(card(a)!.textContent).toContain(part);
       expect(/京王新線・都営新宿線.*B4.*京王新線口.*B1/.test(step())).toBe(viaKeio);
+    });
+
+    it.each(["poi:jreast-gate:7", "poi:jreast-platform:14", "toei-sjk-atm-exit4", "poi:tokyometro-exit:b12b"])("offers a separate walk only to the B1 gate for %s", id => {
+      const a = swapped();
+      a.setDestination(poi(id));
+      const button = card(a)?.querySelector("button");
+      expect(button?.textContent).toContain("北西側");
+      button!.click();
+      expect(a.s.destination?.id).toBe("poi:gate:1");
+      const route = a.s as unknown as { route: { ok: boolean; nodeIds: string[] }; polyline: unknown[] };
+      expect(route.route.ok).toBe(true);
+      expect(poi("poi:gate:1").connectorNodeIds).toContain(route.route.nodeIds.at(-1));
+      expect(route.polyline.length).toBeGreaterThan(1);
+      const back = a.ui.sheet.querySelector<HTMLButtonElement>(".route .resume-directions");
+      expect(back?.textContent).toContain(poi(id).names[0]!.text);
+      back!.click();
+      expect(a.s.destination?.id).toBe(id);
+      expect(card(a)).not.toBeNull();
+      a.setDestination(poi("toei-sjk-locker-a1"));
+      expect(card(a)?.querySelector("button")).toBeNull();
+    });
+
+    it("restores the onward destination from the B1 walk URL and clears it on return", async () => {
+      const a = swapped();
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector("button")!.click();
+      const params = new URLSearchParams(location.search);
+      const fresh = mounted("shinjuku").a as unknown as Planner;
+      Object.assign(fresh.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null });
+      await fresh.openStation(fresh.s.entry, params.get("from"), params.get("to")!);
+      const back = fresh.ui.sheet.querySelector<HTMLButtonElement>(".resume-directions");
+      expect(back?.textContent).toContain("JR南口");
+      back!.click();
+      expect(fresh.s.destination?.id).toBe("poi:jreast-gate:7");
+      expect(new URLSearchParams(location.search).has("beyondGate")).toBe(false);
+    });
+
+    it("keeps the Oedo walk through B1 and finishes outside JR South Gate in one preview", async () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      const startGuide = vi.fn((points: { z: number; floorId: string }[]) => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      Object.assign(a.explorer as object, { startGuide, setArrivalBeacon: vi.fn(), mountSouthWalk: vi.fn() });
+      const through = card(a)!.querySelector<HTMLButtonElement>(".south-through");
+      expect(through?.textContent).toContain("3D");
+      through!.click();
+      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      const line = startGuide.mock.calls[0]![0];
+      expect(line[0]!.floorId).toBe("toei-nwd-m6");
+      const gate = line.findLast(p => p.floorId === "toei-nwd-m1")!;
+      expect(line.at(-1)!.z - gate.z).toBeCloseTo(12.4);
+      a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/JR南改札.*改札外/);
+      expect(document.querySelector(".hud-line a")).toBeNull();
+    });
+
+    it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector("button")!.click();
+      Object.assign(a.explorer as object, { startGuide: () => Object.assign(a.explorer as object, { currentMode: "guide" }), setArrivalBeacon: vi.fn() });
+      a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
+      const link = document.querySelector<HTMLAnchorElement>(".hud-line a[href*='south-hall']");
+      expect(link?.getAttribute("href")).toBe("./grand.html?at=south-hall");
+      expect(link?.textContent).toContain("2F");
+      expect(announce).toHaveBeenCalledWith(expect.stringMatching(/小田急.*南改札.*改札外/));
+    });
+
+    it("starts the guide and announces the visible onward notice at the gate", () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-platform:14"));
+      card(a)!.querySelector("button")!.click();
+      const startGuide = vi.fn(() => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      Object.assign(a.explorer as object, { startGuide, setArrivalBeacon: vi.fn() });
+      a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      expect(startGuide).toHaveBeenCalledOnce();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
+      const notice = document.querySelector(".hud-line .guide-provisional-note")?.textContent;
+      expect(notice).toMatch(/案内はここまで。14.*現地の表示/);
+      expect(announce).toHaveBeenCalledWith(expect.stringContaining(notice!));
     });
 
     it.each(["before", "after"])("shows the fare conflict, not JR directions, when outside gates only is set %s picking", (when) => {

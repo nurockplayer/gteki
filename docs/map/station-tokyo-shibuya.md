@@ -35,3 +35,17 @@ Shop rows are facts only (OD-34). GRANSTA and Yaechika lists are private-only an
 ## Tests
 
 `stations/tokyo/test/`, `stations/shibuya/test/`, `stations/shared/plateau-city/{plan,station}.test.ts` (`station.test.ts` walks both built scenes with the Explorer's body: stairs, street entrances, walls beside them), `apps/web/src/ui/{railTravel,ridePicker}.test.ts`, `tests/e2e/specs/14-rail-ride.spec.ts`.
+
+## Tokyo E5
+
+`stations/tokyo/gteki/scene.ts` awaits `stations/tokyo/scene/e5.ts` before the station finishes. The E5 group is in station coordinates, at x 34.75 and y 8.2. Its ten car centres run from z −97.5 (E514 car 10, facing north) to 127.5 (E523 car 1, facing south). Each car is a Three.js LOD. High switches at 22 and 48 metres with 10% hysteresis. Low starts at mid detail and switches at 48 metres. The car number follows the E5- prefix. Check the red tail lamps, Green car 9, the raised collector on 3 and the folded collector on 7.
+
+The E5 game models were built from the E5-Blender master (E5.py and E5.glb, based on Claude-E5-v3.3mf). Its build.mjs uses meshoptimizer and embeds nearest-filter material palettes. The three unchanged outputs live in `stations/tokyo/gteki/assets/E5-near.glb`, `stations/tokyo/gteki/assets/E5-mid.glb` and `stations/tokyo/gteki/assets/E5-far.glb`. `stations/tokyo/pipeline/data.ts` declares their paths and hashes for station packaging. [JR East E5](https://www.jreast.co.jp/train/shinkan/e5.html) is the formation reference. The 25 m spacing and coach variations are illustrative.
+
+Retain the four ordered primitives and palette indices when replacing the master. The intermediate coaches extrude the rear ring and reuse its windows, vestibules, undercarriage and grilles. The reverse cab replaces the molded number, fleet inscription and active optics. Check the production GLBs in `stations/shared/plateau-city/station.test.ts` on both tiers after changes.
+
+## Tokyo E7 and N700S
+
+`stations/tokyo/scene/express.ts` assembles one [E7](https://www.jreast.co.jp/train/shinkan/e7.html) and three [N700S](https://jr-central.co.jp/news/release/_pdf/000030982.pdf) sets on the existing scenic tracks. E7 has twelve cars with Green car 11 and collectors on 3 and 7. N700S has sixteen cars with Green cars 8–10 and collectors on 5 and 12. The three Tokaido decks span 420 m. The 25 m pitch, door layouts, indicator graphics and roof equipment are illustrative. These are static trains.
+
+The original Blender models are exported to `stations/tokyo/gteki/kit/express/` as separate GLB parts libraries. Select named nodes, never the entire overlapping library. Keep vertex colours, separate headlamp and marker materials, and the blank navy plates for the runtime number atlas. The cab faces +Z before rotation. Only car 1 uses the red marker material. As for E5, low quality omits near assets but keeps every car. Run the shared station spec and inspect both ends and the coach joints in each tier after re-export.

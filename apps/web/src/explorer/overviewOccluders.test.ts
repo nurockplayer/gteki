@@ -49,6 +49,37 @@ it("keeps exits clear of the phone planner and ride buttons without moving the c
   expect(offsets()).toEqual([0, 0, 0]);
 });
 
+it.each([
+  { site: "Shibuya East exit without Store floors", w: 375, h: 667, id: "exit-east", x: 183, y: 586, width: 160, expected: 547 },
+  { site: "exit between the planner and Levels without Store floors", w: 375, h: 667, id: "exit-east", x: 337, y: 365, width: 60, expected: 423 },
+  { site: "Shibuya East exit panned onto Store floors", w: 390, h: 844, id: "exit-east", x: 117, y: 456, width: 160, expected: 494 },
+  { site: "Tokyo Central exit panned onto Store floors", w: 390, h: 844, id: "exit-marunouchi-central", x: 98, y: 456, width: 180, expected: 494 },
+  { site: "Tokyo iiyo!! on a short screen", w: 375, h: 667, id: "shop-tyo-iiyo-marunouchi", x: 212, y: 339, width: 61, expected: 375 },
+  { site: "Tokyo iiyo!! at the planner edge", w: 390, h: 844, id: "shop-tyo-iiyo-marunouchi", x: 226, y: 419, width: 61, expected: 446 },
+])("keeps $site tappable in the open phone overview (#2473)", ({ w, h, id, x, y, width, expected }) => {
+  const e = runtime(w, h);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  e.panelEl = box(16, 92, w - 16, h === 667 ? 359 : 430);
+  const controls = new Map([
+    [".store-atlas-entry", h === 667 ? box(0, 0, 0, 0) : box(12, 438, 142, 478)],
+    [".station-levels-entry", h === 667 ? box(323, 367, 363, 407) : box(288, 438, 378, 478)],
+    [".rail-launch", box(w / 4, h - 104, 3 * w / 4, h - 56)],
+  ]);
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (selector: string) => controls.get(selector) };
+  e.camera = new THREE.OrthographicCamera(0, w, h, 0, 0, 10);
+  e.identityRegions = [];
+  const style = { translate: "" };
+  e.poiLabels = [{
+    poiId: id, klass: id.startsWith("exit-") ? 2 : 4, identityOffsetY: 0, size: { w: width, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, h - y, -1), element: { style } },
+  }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(y + parseFloat(style.translate.split(" ")[1]!)).toBeCloseTo(expected);
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();
@@ -251,4 +282,37 @@ it("separates two endpoints beside Levels without moving one under the open plan
   }
   const [a, b] = centres as [{ x: number; y: number }, { x: number; y: number }];
   expect(Math.abs(a.x - b.x) >= 82 || Math.abs(a.y - b.y) >= 28).toBe(true);
+});
+
+it.each([[375, 667], [390, 844]])("keeps 20a clear when Search reopens before a pan at %i×%i (#2583)", (w, h) => {
+  const e = runtime(w, h);
+  e.camera = new THREE.OrthographicCamera(0, w, h, 0, 0, 10);
+  e.identityRegions = [];
+  e.framed = new THREE.Box3();
+  const panel = { left: 16, top: 58, right: w - 16, bottom: 256, width: w - 32, height: 198 };
+  e.panelEl = { getClientRects: () => [{}], getBoundingClientRect: () => panel };
+  e.host.parentElement = { dataset: { panel: "folded" }, querySelector: () => null };
+  const chip = (poiId: string, x: number, y: number) => ({
+    poiId, klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, h - y, -1), element: { style: { translate: "" } } },
+  });
+  const exit = chip("exit-20a", 218, 182);
+  e.poiLabels = [chip("jr-central-gate-2", 110, 430), exit];
+  const centre = () => {
+    e.updateDeclutter(0);
+    const [dx, dy] = exit.obj.element.style.translate.split(" ").map(parseFloat);
+    return [218 + dx!, 182 + dy!];
+  };
+  expect(centre()).toEqual([218, 182]);
+  e.host.parentElement.dataset.panel = "open";
+  const [x, y] = centre();
+  expect(y! - 14).toBeGreaterThanOrEqual(panel.bottom);
+  expect(x! - 41).toBeGreaterThanOrEqual(0);
+  expect(x! + 41).toBeLessThanOrEqual(w);
+  expect(e.poiLabels.every((l: { decluttered: boolean }) => !l.decluttered)).toBe(true);
+  e.host.parentElement.dataset.panel = "folded";
+  expect(centre()).toEqual([218, 182]);
+  e.framed = null; // The user panned the map. Keep the chip anchored under the panel.
+  e.host.parentElement.dataset.panel = "open";
+  expect(centre()).toEqual([218, 182]);
 });

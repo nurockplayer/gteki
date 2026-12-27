@@ -1,0 +1,430 @@
+{
+ "schema": "gteki.station/0.1",
+ "station": {
+  "id": "koenji",
+  "names": [
+   {
+    "lang": "ja",
+    "text": "高円寺駅（模式図）"
+   },
+   {
+    "lang": "en",
+    "text": "Koenji · illustrative"
+   }
+  ],
+  "identity": {
+   "names": [
+    {
+     "lang": "ja",
+     "text": "高円寺"
+    },
+    {
+     "lang": "en",
+     "text": "Koenji"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "こうえんじ"
+    }
+   ]
+  },
+  "codes": [
+   {
+    "operatorId": "jr-east",
+    "code": "JB06"
+   },
+   {
+    "operatorId": "jr-east",
+    "code": "JC07"
+   }
+  ],
+  "operators": [
+   {
+    "id": "jr-east",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "JR東日本"
+     },
+     {
+      "lang": "en",
+      "text": "JR East"
+     }
+    ]
+   }
+  ],
+  "origin": {
+   "lat": 35.705370199,
+   "lon": 139.649876211,
+   "hM": 0,
+   "datum": "JGD2011",
+   "crs": "EPSG:6697"
+  },
+  "frame": "ENU",
+  "datasetVersion": "koenji-2026-12-27",
+  "generatedAt": "2026-12-27",
+  "synthetic": false
+ },
+ "sources": [
+  {
+   "id": "gteki-koenji",
+   "title": "GTEki drawing notes",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "GTEki-authored notes",
+    "url": "https://github.com/nurockplayer/gteki"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-27"
+  },
+  {
+   "publisher": "国土交通省 Project PLATEAU",
+   "url": "https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025",
+   "license": {
+    "name": "PLATEAU Site Policy 「３．著作権について」に拠る",
+    "url": "https://www.mlit.go.jp/plateau/site-policy/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "国土交通省 Project PLATEAU 東京都杉並区 3D都市モデル（加工）",
+   "modified": true,
+   "retrievedAt": null,
+   "datasetDate": "2025",
+   "id": "suginami-2025-bldg",
+   "title": "杉並区 2025 建築物モデル",
+   "sha256": {
+    "udx/bldg/53394541_bldg_6697_op.gml": "4fe94e3e4a7d6fe85724b0918b6061cb32d6e0359a8683827f1caf7fc7da485d",
+    "udx/bldg/53394542_bldg_6697_op.gml": "7c2f23e86bb9370d1398626cb137e0d1537d724877afcd729e21c816ee2a1c5c"
+   }
+  },
+  {
+   "id": "tokyo-2024-lidar",
+   "title": "東京都 2024 航空レーザ点群",
+   "publisher": "東京都",
+   "url": "https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024",
+   "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "東京都（航空レーザ点群、加工）",
+   "modified": true,
+   "retrievedAt": null,
+   "datasetDate": "2024"
+  }
+ ],
+ "floors": [
+  {
+   "id": "street",
+   "operatorId": "jr-east",
+   "ordinal": 1,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 0,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "1F 改札",
+     "sourceId": "gteki-koenji"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "1F 改札"
+    },
+    {
+     "lang": "en",
+     "text": "1F Gates"
+    }
+   ]
+  },
+  {
+   "id": "m2",
+   "operatorId": "jr-east",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 4,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "中2階",
+     "sourceId": "gteki-koenji"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "中2階"
+    },
+    {
+     "lang": "en",
+     "text": "M2F"
+    }
+   ]
+  },
+  {
+   "id": "platforms",
+   "operatorId": "jr-east",
+   "ordinal": 2,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 8,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "2F ホーム",
+     "sourceId": "gteki-koenji"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "2F ホーム"
+    },
+    {
+     "lang": "en",
+     "text": "2F Islands"
+    }
+   ]
+  },
+  {
+   "id": "lower",
+   "operatorId": "jr-east",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 1.92,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "改札階段の踊り場",
+     "sourceId": "gteki-koenji"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "改札階段の踊り場"
+    },
+    {
+     "lang": "en",
+     "text": "Hall landing"
+    }
+   ]
+  },
+  {
+   "id": "upper",
+   "operatorId": "jr-east",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 5.92,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "ホーム階段の踊り場",
+     "sourceId": "gteki-koenji"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "ホーム階段の踊り場"
+    },
+    {
+     "lang": "en",
+     "text": "Island landing"
+    }
+   ]
+  }
+ ],
+ "coverage": {
+  "summary": [
+   {
+    "lang": "ja",
+    "text": "駅構内・出入口は未測量の模式図です。実際の経路案内には使えません。"
+   },
+   {
+    "lang": "en",
+    "text": "Illustrative entrances and interior. No real-world guidance."
+   }
+  ],
+  "areas": [
+   {
+    "id": "street",
+    "floorId": "street",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "1F 改札"
+     },
+     {
+      "lang": "en",
+      "text": "1F Gates"
+     }
+    ],
+    "sourceIds": [
+     "gteki-koenji"
+    ]
+   },
+   {
+    "id": "m2",
+    "floorId": "m2",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "中2階"
+     },
+     {
+      "lang": "en",
+      "text": "M2F"
+     }
+    ],
+    "sourceIds": [
+     "gteki-koenji"
+    ]
+   },
+   {
+    "id": "platforms",
+    "floorId": "platforms",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "2F ホーム"
+     },
+     {
+      "lang": "en",
+      "text": "2F Islands"
+     }
+    ],
+    "sourceIds": [
+     "gteki-koenji"
+    ]
+   },
+   {
+    "id": "lower",
+    "floorId": "lower",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "改札階段の踊り場"
+     },
+     {
+      "lang": "en",
+      "text": "Hall landing"
+     }
+    ],
+    "sourceIds": [
+     "gteki-koenji"
+    ]
+   },
+   {
+    "id": "upper",
+    "floorId": "upper",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "ホーム階段の踊り場"
+     },
+     {
+      "lang": "en",
+      "text": "Island landing"
+     }
+    ],
+    "sourceIds": [
+     "gteki-koenji"
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "id": "access",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "駅全体"
+     },
+     {
+      "lang": "en",
+      "text": "Entire station"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "寸法・通行条件・段差なし経路"
+     },
+     {
+      "lang": "en",
+      "text": "Dimensions, access and step-free routes"
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査と管理者確認"
+     },
+     {
+      "lang": "en",
+      "text": "Survey and operator verification"
+     }
+    ],
+    "sourceDate": "2026-12-27"
+   }
+  ],
+  "freshness": "2026-12-27"
+ },
+ "spawnNodeIds": [
+  "south",
+  "north",
+  "local",
+  "rapid"
+ ],
+ "spawnHeadings": {
+  "south": 0,
+  "north": 180,
+  "local": 270,
+  "rapid": 90
+ },
+ "assets": [
+  {
+   "id": "koenji-context",
+   "uri": "assets/city.glb",
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "suginami-2025-bldg"
+   ],
+   "derivation": "stations/shared/plateau-city/build.py, LOD1 shells with individual bases levelled. No interior or collision.",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "杉並区の建物外形を加工"
+    },
+    {
+     "lang": "en",
+     "text": "Processed Suginami building shells"
+    }
+   ]
+  }
+ ]
+}

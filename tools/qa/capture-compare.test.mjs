@@ -20,6 +20,11 @@ describe("capture-compare", () => {
     expect(parseList(list({ name: "ramp foot", link: posed }), golden).views[0].pose.position).toEqual([0, 90, 10]);
   });
 
+  it("refuses a list with one commit", () => {
+    const one = { ...list({ name: "x39", golden: "ike-x39" }), commits: ["main"] };
+    expect(() => parseList(one, golden)).toThrow("the list needs two or more commits");
+  });
+
   it.each(["..", ".", ""])("refuses %j as a commit label or view name", (bad) => {
     const view = { name: "x39", golden: "ike-x39" };
     expect(() => parseList({ commits: ["main", { ref: "HEAD", label: bad }], views: [view] }, golden)).toThrow(`commit "${bad}"`);

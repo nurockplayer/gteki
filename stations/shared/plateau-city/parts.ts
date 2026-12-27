@@ -9,7 +9,7 @@ import type * as THREE from "three";
 import { gateLayout } from "./plan.ts";
 
 type Three = typeof THREE;
-export type Finish = "paint" | "metal" | "lit" | "glass" | "stone" | "leaf";
+export type Finish = "paving" | "wallTiles" | "paint" | "metal" | "lit" | "glass" | "stone" | "leaf";
 type Item = { m: THREE.Matrix4; c: THREE.Color };
 
 export function rng(seed: number) {
@@ -84,6 +84,33 @@ export function neutral<M extends THREE.Material>(material: M, fill = 0.16): M {
 }
 
 function finishMaterial(T: Three, finish: Finish): THREE.Material {
+  if (finish === "paving" || finish === "wallTiles") {
+    // Integrate a 9 mm joint over the pixel footprint (as on the Exit 35 pavement).
+    // Full tiles meet edge to edge, so there is no second surface inside the joint.
+    const mat = neutral(new T.MeshStandardMaterial({ roughness: finish === "paving" ? 0.55 : 0.78 }));
+    const before = mat.onBeforeCompile;
+    const floor = finish === "paving";
+    mat.customProgramCacheKey = () => "tile-joint-" + finish;
+    mat.onBeforeCompile = (shader, renderer) => {
+      before.call(mat, shader, renderer);
+      shader.vertexShader = "varying vec4 vTile;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        vec2 tileSpan = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[${floor ? 2 : 1}].xyz));
+        vTile = vec4((position.${floor ? "xz" : "xy"} + .5) * tileSpan, ${floor ? "tileSpan" : "vec2(.6,.3)"});
+      `);
+      shader.fragmentShader = "varying vec4 vTile;\n" + shader.fragmentShader.replace("#include <color_fragment>", `
+        #include <color_fragment>
+        vec2 span = vTile.zw;
+        vec2 fw = max(fwidth(vTile.xy),vec2(.0004));
+        vec2 distToLine = abs(fract(vTile.xy/span+.5)-.5)*span;
+        vec2 joint = clamp((.0045+.5*fw-distToLine)/fw,vec2(0.),min(vec2(1.),.009/fw));
+        joint = mix(joint,.009/span,smoothstep(.3*span,.7*span,fw));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${floor ? "vec3(.086,.091,.095)" : "vec3(.407,.423,.392)"},
+          1.-(1.-joint.x)*(1.-joint.y));
+      `);
+    };
+    return mat;
+  }
   if (finish === "lit") return new T.MeshBasicMaterial({ toneMapped: true });
   if (finish === "glass") return new T.MeshStandardMaterial({ transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.1, depthWrite: false });
   const [roughness, metalness] = finish === "metal" ? [0.34, 0.75] : finish === "stone" ? [0.55, 0] : [0.78, 0];

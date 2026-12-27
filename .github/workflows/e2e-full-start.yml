@@ -35,7 +35,7 @@ jobs:
       statuses: write  # e2e-full
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           sparse-checkout: tools/ci-scope.mjs
           sparse-checkout-cone-mode: false

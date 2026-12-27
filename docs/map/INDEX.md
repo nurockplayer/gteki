@@ -14,8 +14,9 @@ Read this first, then open the note for your area, then open exactly the files a
 ## Areas
 
 - Grand Shinjuku, `grand.html` (2026-12-25 JST): walkable JR station, district, 13 department stores and rides to Ikebukuro and Tokyo; illustrative interiors · `apps/web/src/grand/main.ts` · [[web-grand]]
+- JR Koenji (JB06 / JC07), 2026-12-27 JST · illustrative elevated islands, M2F and public walk · `pilots/koenji/README.md`, `pilots/koenji/gteki/scene.ts`, `pilots/koenji/scene/route.ts` and shared JR slit doors `stations/shared/plateau-city/slit-gate.ts`
 - Shin-koenji (M03) link-only trial at `?station=shin-koenji`: illustrative free walk, 120 m platforms, no guidance and no rolling stock yet (2026-12-27 JST) · allowlist `apps/web/trials.ts`, scene `pilots/shin-koenji/gteki/scene.ts`, kit placements `pilots/shin-koenji/scene/kit.ts`, instanced ceiling bays, queue marks and gate readers `stations/shared/plateau-city/platform-finish.ts`, shared track values and the train hook `pilots/shin-koenji/scene/train.ts` · no note (see `pilots/shin-koenji/README.md`)
-- Tokyo and Shibuya stations, and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
+- Tokyo and Shibuya stations, Tokyo E5, E7 and N700S formations and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
 
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 
@@ -66,6 +67,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - UI shell: app frame, search combobox, minimap, identity/merchant cards, rail travel, live region · `apps/web/src/ui/` · [[web-ui]]
 - Field recorder: phone walk, offline notes, public/private receipt JSON and optional private-stop overlay · `apps/web/src/field/` · [[web-field]]
 - Merchant form: the merchant submission form and payload · `apps/web/src/merchant/` · [[web-merchant]]
+- Text directory, `?directory=1` (2026-12-27 JST): search shops, gates and exits without the 3D view or WebGL · `apps/web/src/directorySearch.ts` · [[web-ui]]
 - App root: entry `apps/web/src/main.ts`, station registry `apps/web/src/registry.ts`, hours/credits/i18n/no-path helpers · `apps/web/src/` · covered in [[web-explorer]] and [[web-ui]]
 
 ### Packages (`packages/`)
@@ -125,7 +127,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Navmesh floor splits: `packages/godot/src/navmesh-floors.ts` partitions bundle and physical scene inputs for `navmesh-bake.ts` / `navmesh-audit.ts`; `--split-plan` prints floor groups without baking · [[pkg-godot]]
 - Greybox stats: `packages/godot/src/greybox-stats.ts` · headless runtime passage statistics for public stations or local private overlays; JSON is printed to stdout.
 - Before/after frames (2026-12-24 JST): `tools/qa/capture-compare.mjs` · the same golden cameras or inspector links on two or more commits, with a manifest and one contact sheet per view; how-to and list format in `docs/qa/capture-compare.md`, test `tools/qa/capture-compare.test.mjs`
-- Performance replay (2026-12-25 JST): `tools/qa/perf-replay.mjs` · the same walk and station changes on two or more commits with natural frames; raw runs, one JSON and one comparison; how-to in `docs/qa/perf-replay.md`, test `tools/qa/perf-replay.test.mjs`. It shares worktrees, server, browser and clean-up with capture-compare through `tools/qa/commit-run.mjs`
+- Performance replay (2026-12-27 JST): `tools/qa/perf-replay.mjs` · the same walks (Shinjuku, and Ikebukuro Central 2 to Exit 35) and station changes on one or more commits with natural frames; raw runs, one JSON and one comparison; how-to in `docs/qa/perf-replay.md`, test `tools/qa/perf-replay.test.mjs`. It shares worktrees, server, browser and clean-up with capture-compare through `tools/qa/commit-run.mjs`
 - QA: L2 acceptance pack, avatar baseline, recognition and Shinjuku B checks · `tools/qa/` · no note yet (visual lead); the protocol is in `docs/qa/protocol.md`
 - Blender: asset build, GLB validation, texture budget, Godot import · `tools/blender/` · no note yet (visual lead); start at `tools/blender/README.md`
 - Fonts: the sign-font subset (`pnpm fonts:subset`) · `tools/fonts/` · no note yet

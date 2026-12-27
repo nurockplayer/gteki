@@ -14,6 +14,11 @@ export function stationHref(station: SwitchStation, lang: string, preview: boole
   return `?${new URLSearchParams({ station, ...(!preview && { next: "0" }), lang })}${hash}`;
 }
 
+/** The text directory (`directorySearch.ts`): search without the 3D view. */
+export function directoryHref(station: string, lang: string, next: boolean, hash = ""): string {
+  return `?${new URLSearchParams({ directory: "1", station, ...(!next && { next: "0" }), lang })}${hash}`;
+}
+
 export function isLandingStation(key: string | null | undefined): key is LandingStation {
   return (LANDING_STATIONS as readonly string[]).includes(key ?? "");
 }

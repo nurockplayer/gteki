@@ -68,6 +68,7 @@ describe("first-paint landing poster", () => {
     "?station=ikebukuro&jump=central&open=search", "?station=ikebukuro&open=search", "?station=ikebukuro&from=jr-central-gate-2",
     "?station=ikebukuro&jump=central&to=shop-ikb-lumine", "?open=search", "?station=shinjuku&from=poi:gate:1",
     "?play=ikebukuro", "?play=ikebukuro&station=ikebukuro", "?tour=1", "?station=demo",
+    "?directory=1", "?directory=1&station=shinjuku&lang=en",
   ])("%s keeps its own start without a poster", (search) => {
     expect(paint(search)).toMatchObject({ station: null, desktop: null, phone: null });
   });

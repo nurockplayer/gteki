@@ -5,7 +5,7 @@ import * as THREE from "three";
 import { Faces, outward, type Look } from "./city.ts";
 import { Kit, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { Frame, Nav } from "./nav.ts";
-import { LINES, Y, doorOffsets, type LineId } from "./plan.ts";
+import { LINES, Y, cabDepth, doorOffsets, type LineId } from "./plan.ts";
 import { POSE, People, type Person } from "./people.ts";
 import { bench, movingSteps, vending } from "./station.ts";
 import { buildTrain, lcd } from "./trains.ts";
@@ -51,7 +51,10 @@ export class Ride {
     const f = this.frame; this.nav.slab("car", "train", f, -1.4, 1.4, -29, 29, Y.train); this.nav.block(f, -1.4, 1.4, -29, 29, 0, 3);
     const crowd: Person[] = [], rnd = seeded(n * 31);
     for (const c of [-20, 0, 20]) {
-      const cuts = [-9.75, ...doorOffsets(r.line).flatMap(d => [d - 0.65, d + 0.65]), 9.75];
+      // The first and last cars lead: their doors differ and a cab takes the outer end.
+      const end = Math.sign(c) as -1 | 0 | 1, cab = end ? cabDepth(r.line) : 0, tip = c + end * 9.75;
+      const cuts = [-9.75 + (end < 0 ? cab : 0), ...doorOffsets(r.line, end).flatMap(d => [d - 0.65, d + 0.65]), 9.75 - (end > 0 ? cab : 0)];
+      if (cab) this.nav.block(f, -1.4, 1.4, Math.min(tip, tip - end * cab), Math.max(tip, tip - end * cab), 0, 3);
       for (let i = 0; i < cuts.length; i += 2) { const a = c + cuts[i]!, b = c + cuts[i + 1]!; if (b - a < 1.5) continue; for (const s of [-1, 1]) { this.nav.block(f, s > 0 ? 0.98 : -1.4, s > 0 ? 1.4 : -0.98, a + 0.1, b - 0.1, 0, 2.6); for (let z = a + 0.5; z < b - 0.3; z += 0.5) if (rnd() < (low ? 0.35 : 0.6)) crowd.push({ x: s * 1.12, y: Y.train, z, ry: (s * Math.PI) / 2, pose: POSE.sit, speed: 1 }); } }
       for (const e of [-1, 1]) for (const s of [-1, 1]) this.nav.line(f, s * 0.5, c + e * 9.75, s * 1.4, c + e * 9.75, 0, 3);
       for (let i = 0; i < (low ? 3 : 7); i++) { const x = (i % 2 ? 1 : -1) * 0.62, z = c - 7 + i * 2.35; if (Math.abs(z - 5.4) < 2.4) continue; crowd.push({ x, y: Y.train, z, ry: x > 0 ? -Math.PI / 2 : Math.PI / 2, pose: i % 3 ? POSE.phone : POSE.stand, speed: 1 }); }
