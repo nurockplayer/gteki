@@ -4455,6 +4455,10 @@ compare	function	tools/qa/perf-replay.mjs
 comparison	function	tools/qa/perf-replay.mjs
 parseList	function	tools/qa/perf-replay.mjs
 resultRows	function	tools/qa/perf-replay.mjs
+journeyProblems	function	tools/qa/scene-journey.mjs
+measureJourney	function	tools/qa/scene-journey.mjs
+changes	function	tools/qa/scene-patrol.mjs
+patrol	function	tools/qa/scene-patrol.mjs
 readRoute	function	tools/qa/scene-probes.mjs
 readSign	function	tools/qa/scene-probes.mjs
 report	function	tools/qa/scene-quality-report.mjs

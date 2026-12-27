@@ -5,6 +5,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { DEVICES, jst, openPage, settle, withBrowser } from "./commit-run.mjs";
 import { readSign, readRoute } from "./scene-probes.mjs";
+import { measureJourney, journeyProblems } from "./scene-journey.mjs";
 import { report } from "./scene-quality-report.mjs";
 
 export function signProblems(sign, controls) {
@@ -42,7 +43,10 @@ export function exitStatus(rows) {
 }
 
 const cases = [
-  { id: "shinjuku", title: "新宿 · 大江戶線改札", station: "shinjuku", sign: "identity:gate:poi:gate:1" },
+  { id: "exit35", title: "池袋 · 中央2改札 → 35 號出口 · 轉彎及抵達", station: "ikebukuro", journey: true },
+  { id: "escalator", title: "新宿 · 大江戶線月台 · 梯級同步", station: "shinjuku", journey: true },
+  { id: "store", title: "池袋 · 東武百貨 B1 · 入口與室內", station: "ikebukuro", journey: true },
+  { id: "shinjuku", title: "新宿 · 大江戶線改札", station: "shinjuku", sign: "gate-lintel:face" },
   { id: "ikebukuro", title: "池袋 · JR 中央2改札", station: "ikebukuro", sign: "sign-c_g2-g_jr_c2__c_g2-r" },
   { id: "20a", title: "池袋 · 中央2改札 → 20a", station: "ikebukuro", ids: ["jr-central-gate-2", "exit-20a"] },
   { id: "return", title: "池袋 · 20a → 中央2改札", station: "ikebukuro", ids: ["exit-20a", "jr-central-gate-2"] },
@@ -74,8 +78,12 @@ async function capture(browser, run, out, scene, device) {
         await settle(page, inflight, true);
         row.quality = await page.evaluate(() => window.__gteki.quality());
         if (row.quality !== options.quality) throw new Error("unexpected quality tier: " + row.quality);
-        if (scene.sign) {
+        if (scene.journey) {
+          row.data = await measureJourney(page, scene.id);
+          row.problems = journeyProblems(scene.id, row.data);
+        } else if (scene.sign) {
           row.data = await page.evaluate(readSign, scene.sign);
+          if (scene.id === "shinjuku") row.data.opening = await page.evaluate(() => window.__gteki.openingFrame());
           row.problems = signProblems(row.data.sign, row.data.controls);
         } else {
           row.data = await page.evaluate(readRoute, scene.ids);
@@ -97,8 +105,8 @@ async function capture(browser, run, out, scene, device) {
 async function main([out, filter, device]) {
   const scenes = cases.filter(c => !filter || filter === "all" || c.id === filter);
   if (!out || !scenes.length || (device && !["desktop", "phone-low"].includes(device)))
-    throw new Error("usage: node tools/qa/scene-quality.mjs NEW_DIR [all|shinjuku|ikebukuro|20a|return] [desktop|phone-low]");
-  if (device === "desktop" && scenes.every(c => c.ids)) throw new Error("route cases require phone-low");
+    throw new Error("usage: node tools/qa/scene-quality.mjs NEW_DIR [all|shinjuku|ikebukuro|20a|return|exit35|escalator|store] [desktop|phone-low]");
+  if (device === "desktop" && scenes.every(c => c.ids || c.journey)) throw new Error("route cases require phone-low");
   const url = process.env.GTEKI_BASE_URL || "https://gteki.pages.dev/";
   fs.mkdirSync(out);
   const run = { time: jst(), url, revision: "unknown", rows: [] };
@@ -115,7 +123,7 @@ async function main([out, filter, device]) {
       run.revision = await version();
       for (const scene of scenes) {
         for (const profile of device ? [device] : ["phone-low", "desktop"]) {
-          if (!scene.ids || profile === "phone-low") await capture(browser, run, out, scene, profile);
+          if ((!scene.ids && !scene.journey) || profile === "phone-low") await capture(browser, run, out, scene, profile);
         }
       }
       if (await version() !== run.revision) throw new Error("deployment changed during capture, discard this run");
