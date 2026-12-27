@@ -273,27 +273,25 @@ function worldTriangles(mesh: THREE.Mesh): Float32Array {
 
 /** Plan lookup over triangles: the height of the triangle under (x, z), or null. */
 function planIndex(tris: Float32Array[], cell = 4) {
-  // A triangle usually spans several cells. Share its reference and keep
-  // numeric grid coordinates through the first frame on the street.
-  type Triangle = [Float32Array, number];
-  const grid = new Map<number, Map<number, Triangle[]>>();
+  // The 2.4 km city backing is cut into long, thin triangles. Store their
+  // z ranges once per column instead of filling millions of mostly empty cells.
+  type Span = { t: Float32Array; i: number; z0: number; z1: number };
+  const columns = new Map<number, Span[]>();
   for (const t of tris) for (let i = 0; i + 8 < t.length; i += 9) {
     const ax = t[i]!, az = t[i + 2]!, bx = t[i + 3]!, bz = t[i + 5]!, cx = t[i + 6]!, cz = t[i + 8]!;
     const x0 = Math.floor(Math.min(ax, bx, cx) / cell), x1 = Math.floor(Math.max(ax, bx, cx) / cell);
     const z0 = Math.floor(Math.min(az, bz, cz) / cell), z1 = Math.floor(Math.max(az, bz, cz) / cell);
-    const triangle: Triangle = [t, i];
+    const span = { t, i, z0, z1 };
     for (let gx = x0; gx <= x1; gx++) {
-      let column = grid.get(gx);
-      if (!column) grid.set(gx, column = new Map());
-      for (let gz = z0; gz <= z1; gz++) {
-        let list = column.get(gz);
-        if (!list) column.set(gz, list = []);
-        list.push(triangle);
-      }
+      let list = columns.get(gx);
+      if (!list) columns.set(gx, list = []);
+      list.push(span);
     }
   }
   return (x: number, z: number): number | null => {
-    for (const [t, i] of grid.get(Math.floor(x / cell))?.get(Math.floor(z / cell)) ?? []) {
+    const gz = Math.floor(z / cell);
+    for (const { t, i, z0, z1 } of columns.get(Math.floor(x / cell)) ?? []) {
+      if (gz < z0 || gz > z1) continue;
       const ax = t[i]!, az = t[i + 2]!, bx = t[i + 3]!, bz = t[i + 5]!, cx = t[i + 6]!, cz = t[i + 8]!;
       const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(det) < 1e-9) continue;
