@@ -379,6 +379,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 
 .more { position: absolute; right: 8px; bottom: 6px; padding: 2px 10px; font-size: 14px; line-height: 1; }
 .more.hidden { display: none; }
+.directory-link { display: inline-block; padding: 8px 0 2px; color: var(--accent); font-size: 13px; }
 .panel.collapsed .chips { display: none; }
 .panel { padding-bottom: 14px; }
 

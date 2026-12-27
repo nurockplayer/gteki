@@ -65,6 +65,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - UI shell: app frame, search combobox, minimap, identity/merchant cards, rail travel, live region · `apps/web/src/ui/` · [[web-ui]]
 - Field recorder: phone walk, offline notes, public/private receipt JSON and optional private-stop overlay · `apps/web/src/field/` · [[web-field]]
 - Merchant form: the merchant submission form and payload · `apps/web/src/merchant/` · [[web-merchant]]
+- Text directory, `?directory=1` (2026-12-27 JST): search shops, gates and exits without the 3D view or WebGL · `apps/web/src/directorySearch.ts` · [[web-ui]]
 - App root: entry `apps/web/src/main.ts`, station registry `apps/web/src/registry.ts`, hours/credits/i18n/no-path helpers · `apps/web/src/` · covered in [[web-explorer]] and [[web-ui]]
 
 ### Packages (`packages/`)

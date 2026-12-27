@@ -14,6 +14,8 @@ West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the pub
 
 ## What it does
 
+- Text directory (2026-12-27 JST). `apps/web/index.html` sends `?directory=1` to `startDirectory` in `apps/web/src/directorySearch.ts` before the App is imported. It loads the chosen station with `loadDirectory` and searches it with `createSearchIndex`, so it must never import the App, three or a scene. `#boot-directory` in the same page links to it during boot and on the startup error; the search panel's `.directory-link` does so afterwards, including when a station fails to load.
+
 - Aquarium walk (2026-12-22 JST). `planAquarium` in `apps/web/src/ui/centralWalk.ts` joins the illustrative B1 and rooftop paths to the Mart's existing directed escalators and dedicated 1F lift. `exit35Walk.ts` stops the walking guide at the lift and continues from the destination landing. Only the preview minimap receives the two additional paths.
 
 - ALPA B1 (2026-12-22 JST). `planPassage` checks the illustrated entry and original plaza links in both directions. `exit35Walk.ts` continues from the west desk to the audience floor, then returns to the desk and underground passage. The rehearsal adds nothing to public search.
