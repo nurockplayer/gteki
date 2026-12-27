@@ -1763,6 +1763,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
       return !disposed && context ? surveyCity(context) : null;
     } } : {}),
+    daylightAt: onExit35Flight,
     approach: streetGate.approach,
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),

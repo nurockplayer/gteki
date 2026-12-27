@@ -5376,7 +5376,8 @@ export class Explorer {
       this.pos.y + EYE >= this.streetY! - STREET.maxBelowStreet &&
       this.stationScene?.labelFloorsAt?.(this.pos)?.has("jr-1f");
     if (this.streetY === null || (below && !well) || !this.skyTargets.length) {
-      p.daylight = false;
+      // A stair can frame the sky long before the walk reaches street height.
+      p.daylight = below && !!this.stationScene?.daylightAt?.(this.pos);
       p.outdoors = false;
       p.level = false;
       p.at.set(Infinity, 0, 0);

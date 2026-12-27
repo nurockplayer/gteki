@@ -11,6 +11,20 @@ describe("street backdrop", () => {
     expect(isOutdoors(31.3, null, false)).toBe(false); // no street floor
   });
 
+  it("shows sky through the stair mouth below street range without moving the walker outdoors", () => {
+    const stair = new THREE.Vector3(151.084, 29.486, -20.638); // Exit 35, at 191 m from Central 2
+    const probe = Object.assign(Object.create(Explorer.prototype), {
+      pos: stair.clone(), streetY: 32.5, skyTargets: [new THREE.Group()],
+      streetProbe: { at: new THREE.Vector3(), level: true, outdoors: true, wait: 0 },
+      stationScene: { daylightAt: (p: THREE.Vector3) => p.equals(stair) },
+    });
+    probe.updateStreetProbe(1 / 60);
+    expect(probe.streetProbe).toMatchObject({ daylight: true, outdoors: false, level: false });
+    probe.pos.set(145.126, 26.88, -25.082);
+    probe.updateStreetProbe(1 / 60);
+    expect(probe.streetProbe).toMatchObject({ daylight: false, outdoors: false, level: false });
+  });
+
   it("lights only the open JR well before the street threshold and never raises a pavement there", () => {
     const roof = new THREE.Mesh(new THREE.BoxGeometry(6, .1, 6));
     const pos = new THREE.Vector3(-55.15, 29.88, -89);

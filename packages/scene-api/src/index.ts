@@ -180,6 +180,8 @@ export interface StationScene {
   walls?: WallSegment[];
   /** Openings from the built station into preview extensions, in renderer coordinates. */
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
+  /** Sky visible from a deep stair, without outdoor acoustics or ground under the walker. */
+  daylightAt?(position: THREE.Vector3): boolean;
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
   /** Start optional presentation downloads after the host renders its first controllable walk frame. */
