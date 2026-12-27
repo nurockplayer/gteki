@@ -1228,6 +1228,14 @@ export class App {
     const to = pois.find((p) => p.id === toId);
     if (from) this.s.origin = { kind: "poi", poi: from };
     if (to) this.s.destination = to;
+    this.gateLeg = null;
+    if (from && this.s.origin && to?.id === "poi:gate:1") {
+      const id = new URLSearchParams(location.search).get("beyondGate");
+      const onward = pois.find(p => p.id === id);
+      if (onward && onward.id !== "toei-sjk-locker-a1" && firstDirection(entry.key, from.id, onward.id, this.s.lang)) {
+        this.gateLeg = { origin: this.s.origin, onward };
+      }
+    }
     const pair = this.coldOpen ? coldOpenPair(entry.key, pois) : null;
     if (pair) {
       const sample: Origin = { kind: "poi", poi: pair.from };
@@ -3482,6 +3490,8 @@ export class App {
     if (this.s.entry) p.set("station", this.s.entry.key);
     if (!this.coldOpen && this.s.origin?.kind === "poi" && !this.s.origin.atPreviewEntrance) p.set("from", this.s.origin.poi.id); else p.delete("from");
     if (!this.coldOpen && this.s.destination) p.set("to", this.s.destination.id); else p.delete("to");
+    const onward = this.beyondGate();
+    if (onward) p.set("beyondGate", onward.id); else p.delete("beyondGate");
     history.replaceState(null, "", `${location.pathname}?${p.toString()}${rallyFragment()}`);
   }
 
@@ -4257,7 +4267,16 @@ export class App {
     if (ins === this.spokenInstruction) return;
     this.spokenInstruction = ins;
     if (!ins) return;
-    this.ui.live.announce(ins.text);
+    const notice = this.gateArrivalNotice();
+    this.ui.live.announce(notice ? joinLive([ins.text, notice], this.t) : ins.text);
+  }
+
+  private gateArrivalNotice(): string | null {
+    const onward = this.arrived && this.beyondGate();
+    if (!onward) return null;
+    return this.s.lang === "ja"
+      ? `案内はここまで。${this.poiName(onward)}までは現地の表示をご確認ください。`
+      : `Guidance ends here. Check local signs for ${this.poiName(onward)}.`;
   }
 
   /** The guide's current step or arrival card. */
@@ -4293,10 +4312,8 @@ export class App {
         if (info) { box.append(info); return box; }
       }
     }
-    const onward = this.arrived && this.beyondGate();
-    if (onward) box.append(el("p", "guide-provisional-note", lang === "ja"
-      ? `案内はここまで。${this.poiName(onward)}までは現地の表示をご確認ください。`
-      : `Guidance ends here. Check local signs for ${this.poiName(onward)}.`));
+    const notice = this.gateArrivalNotice();
+    if (notice) box.append(el("p", "guide-provisional-note", notice));
     const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
