@@ -112,10 +112,12 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
       put("rail", x, 0, 46.9 - 3.14 * i, 0, 1, 3.14 / 3);
     for (let i = 0; i < 5; i++) put("rail", -15.9 + 2.76 * i, 0, 46.9, -Math.PI / 2, 1, 2.76 / 3);
     for (const x of [-16, -7.6]) for (let i = 0; i < 2; i++) put("rail", x + 2.8 * i, 0, 37.47, -Math.PI / 2, 1, 2.8 / 3);
-    for (const [x, w] of [[-14, 1.9], [-8.32, 3.32]] as const) put("fence", x, -4, 21, 0, w / 3.6);
+    for (const [x, w] of [[-14, 0.64], [-8.05, 3.05]] as const) put("fence", x, -4, 21, 0, w / 3.6);
     put("dots", -10.5, 0.006, 37.9, -Math.PI / 2);
     put("dots", -1.5, -3.994, 15.95, -Math.PI / 2);
-    put("gate", -10.23, -4, 21.95);
+    // The kit's ordinary aisles are 0.584 m between colliders, too tight for the 0.6 m wide walker.
+    // Widened across only, about the point that keeps the wide aisle on the tactile path at x = -9.
+    put("gate", -10.722, -4, 21.95, 0, 1.4);
     for (let i = 0; i < 10; i++) put("doors", -28 + i * 5.6, -4, 4, -Math.PI / 2);
     for (let i = -4; i <= 4; i++) put("edge", i * 6 - 3, -3.995, 4.68, -Math.PI / 2);
     for (const x of [-24, -18, 9, 15, 21]) put("bench", x, -4, 9.75, Math.PI);

@@ -265,7 +265,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     wall(-1, -4, 21, 8);
     wall(-12.2, -4, 27, 3.6);
     wall(-6.3, -4, 27, 2.6);
-    for (const [x, width] of [[-13.05, 1.9], [-6.66, 3.32]] as const) {
+    for (const [x, width] of [[-13.68, 0.64], [-6.525, 3.05]] as const) {
       barrier(x, -3.3, 21, width, 1.4, 0.24);
     }
     function hanging(x: number, z: number, w: number, yaw: number, badge: string, title: string, sub: string, exit = false) {
@@ -273,8 +273,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const e of [-1, 1]) box(x + e * w * 0.39 * Math.cos(yaw), -0.75,
         z - e * w * 0.39 * Math.sin(yaw), 0.035, 0.5, 0.035, ink, "metal");
     }
-    hanging(-10.23, 21.08, 4.8, 0, num, gate + " ↑", gateEn + "  ·  " + en);
-    hanging(-10.23, 20.92, 4.8, pi, num, "出口 " + num + " ↑　" + gate, "Exit " + num + "  ·  " + gateEn, true);
+    hanging(-10.72, 21.08, 4.8, 0, num, gate + " ↑", gateEn + "  ·  " + en);
+    hanging(-10.72, 20.92, 4.8, pi, num, "出口 " + num + " ↑　" + gate, "Exit " + num + "  ·  " + gateEn, true);
     hanging(-9, 14, 4.1, 0, num, dest + " ↑", en);
     hanging(-9, 13.84, 4.1, pi, num, "出口 " + num + " ↑", gateEn, true);
     hanging(-4, 13.8, 3.6, pi, other, "連絡階段 ↖", cross);
