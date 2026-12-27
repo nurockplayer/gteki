@@ -6,6 +6,7 @@ import type { CatGaitChoice } from "./avatarSelection.ts";
 import type { AvatarRig } from "./avatar.ts";
 import { ditherFade, patchAvatarDither, sanitizeAvatarFade } from "./avatarDither.ts";
 import { MEOW_SECONDS, meowPose, type CatPose } from "./catMeow.ts";
+import { reachPaw, restoreTreadPose } from "./avatarMotion.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 
 type AvatarAsset = Pick<GLTF, "scene" | "animations"> & Partial<Pick<GLTF, "scenes">>;
@@ -239,6 +240,7 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         if (disposed) return;
         const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
         // The mixer writes over last frame's overlay, so restore the clip's own pose first.
+        if (skin) restoreTreadPose(root);
         if (overlaid) {
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
           normalized.rotation.x = 0;
@@ -307,11 +309,11 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           }
         }
         if (pawTarget && upper && lower && paw) {
-          groomPaw(upper, lower, paw, pawTarget, pawWeight);
+          reachPaw(upper, lower, paw, pawTarget, pawWeight);
         } else if (groom > 0 && muzzle && upper && lower && paw) {
           const chin = muzzle.aperture.getWorldPosition(new THREE.Vector3());
           chin.y -= 0.025;
-          groomPaw(upper, lower, paw, chin, groom);
+          reachPaw(upper, lower, paw, chin, groom);
         }
       },
       setHold(pose) { hold = pose; },
@@ -367,30 +369,6 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     aperture.position.lerpVectors(closed, open, weight);
     aperture.scale.set(width, height * weight, depth);
   } };
-}
-
-/** Keep the shoulder planted and bend the two-joint foreleg toward the chin. */
-function groomPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, chin: THREE.Vector3, weight: number): void {
-  const shoulder = upper.getWorldPosition(new THREE.Vector3());
-  const elbow = lower.getWorldPosition(new THREE.Vector3());
-  const wrist = paw.getWorldPosition(new THREE.Vector3());
-  const upperLength = shoulder.distanceTo(elbow), lowerLength = elbow.distanceTo(wrist);
-  const reach = wrist.clone().lerp(chin, weight).sub(shoulder);
-  const length = Math.min(reach.length(), upperLength + lowerLength - 0.001);
-  const direction = reach.normalize();
-  const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
-  const bend = elbow.sub(shoulder);
-  bend.addScaledVector(direction, -bend.dot(direction)).normalize();
-  const elbowGoal = shoulder.clone().addScaledVector(direction, along)
-    .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
-  const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
-    const parent = bone.parent!;
-    const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
-    const to = parent.worldToLocal(goal).sub(bone.position).normalize();
-    bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
-  };
-  aim(upper, lower, elbowGoal);
-  aim(lower, paw, shoulder.addScaledVector(direction, length));
 }
 
 const TOON_FILL = 0.55;

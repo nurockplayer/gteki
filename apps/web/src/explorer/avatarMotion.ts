@@ -34,7 +34,50 @@ export function stepCatBodyPitch(prev: number, verticalSpeed: number, horizontal
   return prev + (target - prev) * (1 - Math.exp(-dt / CAT_BODY_PITCH.settle));
 }
 
-const soleSamples = new WeakMap<THREE.SkinnedMesh, number[]>();
+/** Two-link IK shared by grooming and stair placement. Keep bone lengths and the clip’s bend plane. */
+export function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number): void {
+  const shoulder = upper.getWorldPosition(new THREE.Vector3());
+  const elbow = lower.getWorldPosition(new THREE.Vector3());
+  const wrist = paw.getWorldPosition(new THREE.Vector3());
+  const upperLength = shoulder.distanceTo(elbow), lowerLength = elbow.distanceTo(wrist);
+  const reach = wrist.clone().lerp(goal, weight).sub(shoulder);
+  const length = Math.min(reach.length(), upperLength + lowerLength - 0.001);
+  const direction = reach.normalize();
+  const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
+  const bend = elbow.sub(shoulder);
+  bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+  const elbowGoal = shoulder.clone().addScaledVector(direction, along)
+    .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
+  const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
+    const parent = bone.parent!;
+    const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
+    const to = parent.worldToLocal(goal).sub(bone.position).normalize();
+    bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
+  };
+  aim(upper, lower, elbowGoal);
+  aim(lower, paw, shoulder.addScaledVector(direction, length));
+}
+
+function stairLegs(root: THREE.Object3D) {
+  return ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"].map(name => {
+    const paw = root.getObjectByName(name)!;
+    // The wrist and ankle retain their animated angle. Bend the shoulder/hip and elbow/knee.
+    const elbow = paw.parent!.parent!, shoulder = elbow.parent!;
+    return { paw, elbow, shoulder, front: name.startsWith("fore"), target: new THREE.Vector3(), orientation: new THREE.Quaternion(),
+      saved: [shoulder, elbow, paw].map(bone => ({ bone, rotation: new THREE.Quaternion() })) };
+  });
+}
+const supports = new WeakMap<THREE.Object3D, { legs: ReturnType<typeof stairLegs>; fitted: boolean }>();
+const worldRotation = new THREE.Quaternion();
+
+/** An idle mixer can omit an unchanged track. Undo IK even on the first frame off the stairs. */
+export function restoreTreadPose(root: THREE.Object3D) {
+  const state = supports.get(root);
+  if (!state?.fitted) return;
+  for (const leg of state.legs) for (const { bone, rotation } of leg.saved) bone.quaternion.copy(rotation);
+  root.position.z = 0;
+  state.fitted = false;
+}
 const point = new THREE.Vector3();
 
 /** Fit the animated underside, not the centre of the collision capsule. The rig
@@ -43,25 +86,65 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   position: THREE.Vector3, yaw: number) {
   const skin = root.getObjectByName("VIS_cat") as THREE.SkinnedMesh | undefined;
   if (!skin) return;
-  let indices = soleSamples.get(skin);
-  if (!indices) {
-    indices = [];
-    const pos = skin.geometry.getAttribute("position");
-    const bottom = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute).min.y;
-    for (let i = 0; i < pos.count; i++) if (pos.getY(i) < bottom + 0.205) indices.push(i);
-    soleSamples.set(skin, indices);
-  }
-  root.rotation.x = Math.atan(stair.grade(position.x, position.z, yaw));
-  // Lean into the rising side during a turn, sharing the load across the paws.
-  root.rotation.z = -0.72 * Math.atan(stair.grade(position.x, position.z, yaw - Math.PI / 2));
+  const grade = stair.grade(position.x, position.z, yaw);
+  const side = stair.grade(position.x, position.z, yaw - Math.PI / 2);
+  // A broadside turn or a level landing uses the existing whole-body support.
+  const climbing = Math.abs(grade) > Math.abs(side);
+  root.rotation.set(0, 0, -0.72 * Math.atan(side));
+  root.position.y = 0;
   root.parent?.updateWorldMatrix(true, false);
+  if (climbing) {
+    let state = supports.get(root);
+    if (!state) {
+      state = { legs: stairLegs(root), fitted: false };
+      supports.set(root, state);
+    }
+    root.updateMatrixWorld(true);
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw), uphill = Math.sign(grade);
+    for (const { paw, target, orientation, saved, front } of state.legs) {
+      for (const { bone, rotation } of saved) rotation.copy(bone.quaternion);
+      paw.getWorldPosition(target);
+      paw.getWorldQuaternion(orientation);
+      // Shorten the flat-floor stride about each ankle's neutral position on the 345 mm rig.
+      const stride = dx * (target.x - position.x) + dz * (target.z - position.z) - (front ? 0.093 : -0.10);
+      target.x -= dx * stride * 0.6;
+      target.z -= dz * stride * 0.6;
+      const swing = THREE.MathUtils.smoothstep(target.y - position.y, 0.014, 0.027);
+      // Test the leading toe or heel. Land across the lip if the paw would straddle two treads.
+      const edge = uphill > 0 ? 0.038 : front ? 0.005 : 0.020;
+      const reach = edge + (uphill > 0 ? 0.010 : 0.030);
+      const at = (distance: number, ahead = false) =>
+        stair.height(target.x + uphill * dx * distance, target.z + uphill * dz * distance, ahead);
+      let floor = Math.max(at(0), at(edge), at(reach));
+      if (floor - at(0) > 0.095) {
+        target.x += dx * uphill * (reach + 0.008);
+        target.z += dz * uphill * (reach + 0.008);
+        floor = Math.max(at(0), at(edge));
+      }
+      target.y += floor - position.y + swing * 0.6 * Math.max(0, at(edge, true) - floor);
+    }
+    state.fitted = true;
+    // Balance between the tread heights, pivoting at the chest rather than swinging about the feet.
+    const support = (d: number) => stair.height(position.x + dx * d, position.z + dz * d, true);
+    const front = support(0.10 - uphill * 0.01), rear = support(-0.10 - uphill * 0.01);
+    root.rotation.x = THREE.MathUtils.lerp(Math.atan2(front - rear, 0.23), Math.atan(grade), 0.7);
+    root.position.y = (front + rear) / 2 - position.y - 0.02;
+    root.position.z = -Math.sin(root.rotation.x) * 0.12;
+    for (const { shoulder, elbow, paw, target, orientation } of state.legs) {
+      reachPaw(shoulder, elbow, paw, target, 1);
+      paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+    }
+  } else {
+    root.rotation.x = Math.atan(grade);
+  }
   root.updateMatrixWorld(true);
+  // The head and belly can approach the next step when crouching. Check the entire skin.
   let lift = 0, approach = 0;
-  for (const i of indices) {
+  const count = skin.geometry.getAttribute("position").count;
+  for (let i = 0; i < count; i++) {
     skin.getVertexPosition(i, point).applyMatrix4(skin.matrixWorld);
     lift = Math.max(lift, stair.height(point.x, point.z) - point.y);
-    approach = Math.max(approach, stair.height(point.x, point.z, true) - point.y);
+    if (!climbing) approach = Math.max(approach, stair.height(point.x, point.z, true) - point.y);
   }
-  // Start a stride before the lip arrives, bounded by the actual supporting paw.
-  root.position.y = Math.min(approach, lift + 0.042);
+  root.position.y += climbing ? lift : Math.min(approach, lift + 0.042);
 }

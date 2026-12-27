@@ -7,7 +7,7 @@ import { landingStairs } from "../../../../stations/shared/catalog-placement.ts"
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { fitCatToTreads } from "./avatarMotion.ts";
 
-it("keeps the animated cat clear of the step edge in both directions and when stopped", async () => {
+async function catOnStairs() {
   const bytes = readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url));
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register(() => ({ name: "geometryOnly", loadTexture: async () => new THREE.Texture() }));
@@ -17,6 +17,11 @@ it("keeps the animated cat clear of the step edge in both directions and when st
   body.add(rig.root);
   const cat = rig.root.getObjectByName("VIS_cat") as THREE.SkinnedMesh;
   const flight = landingStairs([new THREE.Matrix4().makeRotationY(Math.PI).setPosition(-9, -4, 27)]);
+  return { rig, body, p, v, cat, flight };
+}
+
+it("keeps the animated cat clear of the step edge in both directions and when stopped", async () => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
   let worst = 1, gap = 0, jump = 0;
   for (const [yaw, speed] of [[0, 0], [0, 1.45], [Math.PI, 1.45], [Math.PI / 2, 0]] as const) {
     body.rotation.y = yaw;
@@ -45,4 +50,41 @@ it("keeps the animated cat clear of the step edge in both directions and when st
   expect(worst).toBeGreaterThan(-0.002);
   expect(gap).toBeLessThan(0.045);
   expect(jump).toBeLessThan(0.06);
+});
+
+it("plants each sole when stopped facing up or down, then restores the flat-floor pose", async () => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  const paws = ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"];
+  const index = cat.geometry.getAttribute("skinIndex"), weight = cat.geometry.getAttribute("skinWeight");
+  const soles = paws.map(name => {
+    const bone = cat.skeleton.bones.findIndex(b => b.name === name);
+    const vertices: number[] = [];
+    for (let i = 0; i < index.count; i++) for (let j = 0; j < 4; j++) {
+      if (index.getComponent(i, j) === bone && weight.getComponent(i, j) > 0.5) vertices.push(i);
+    }
+    return vertices;
+  });
+  for (const [d, yaw] of [[8.4, 0], [7.57, 0], [6.8, Math.PI], [7.78, Math.PI]] as const) {
+    body.rotation.y = yaw;
+    p.set(-9, -2.08 + (d - 5.9) * 0.16 / 0.3, 27 + d);
+    rig.update(0, 0);
+    const pose = cat.skeleton.bones.map(b => b.quaternion.toArray());
+    const stair = flight(p)!;
+    fitCatToTreads(rig.root, stair, p, yaw);
+    body.updateMatrixWorld(true);
+    for (const [foot, vertices] of soles.entries()) {
+      let gap = Infinity;
+      for (const i of vertices) {
+        cat.getVertexPosition(i, v).applyMatrix4(cat.matrixWorld);
+        gap = Math.min(gap, v.y - stair.height(v.x, v.z));
+      }
+      expect(gap, `${paws[foot]} at ${d}`).toBeLessThan(0.015);
+    }
+    rig.root.rotation.set(0, 0, 0);
+    rig.root.position.y = 0;
+    rig.update(0, 0);
+    expect(cat.skeleton.bones.map(b => b.quaternion.toArray())).toEqual(pose);
+    expect(rig.root.position.z).toBe(0);
+  }
+  rig.dispose();
 });
