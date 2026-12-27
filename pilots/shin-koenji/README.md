@@ -30,3 +30,11 @@ To put the 2000 series on the platform, once its model is delivered:
 
 ## Visual evidence
 Use the [shared reference workflow](../../docs/visual/station-references.md) and [M03 view library](references.json). The eleven first-person links use the local preview above. The archive contains no third-party media. The two gate banks and platform doors are shared game components. Half-height barriers and a separate non-operating lift gate are illustrative. See the remaining differences beside each camera.
+
+### Shared finish recipe · 2026-12-27 JST
+
+Use [platform-finish.ts](../../stations/shared/plateau-city/platform-finish.ts) with the PLATEAU city Blocks batch. Set the local X axis along the deck and centre each platformBay at the underside of its ceiling. M03 uses six 18 m bays with 6 m end sections. Turn the complete frame half a turn for the other side. Place paired queueMark decals off each existing door centre. Keep the track clearance, slab and walking surfaces in the station. All pitches and markings are illustrative.
+
+These are finish overlays. The catalog half gates and coping remain in place. The tactile bars and dots are flat in the library, so kit.ts instances relief on their transforms. The gate_array_4w1 supplies the cabinet and open flaps. Centre gateReader on each cabinet base, keeping the widened aisle layout. The existing wear kit supplies grilles and conduit runs, and the crowd kit supplies shop staff. Panel artwork is original. No photo texture is distributed.
+
+For each station visit load each catalog key once at the selected tier. Share its geometry and materials across the independent east, centre and west instance groups. Apply the same tint to all sections and dispose the root together. The focused shin-koenji-kit test checks resource identity and the number of supports on both tiers.

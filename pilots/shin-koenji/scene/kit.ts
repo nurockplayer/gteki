@@ -133,25 +133,55 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     else for (const z of [16.6, 21.9]) put("poster", -13.9, -4, z, Math.PI / 2);
     for (const x of [-52, -38, -24, -18, 9, 15, 21, 33, 48]) put("bench", x, -4, 9.75, Math.PI);
     for (const z of [23.2, 24, 24.8]) put("kiosk", -13.86, -4, z, Math.PI / 2);
-    for (const z of [26.6, 23.6, 20.6, 17.6, 14.6, 11.6]) put("bars", -9, -3.99, z);
-    for (let x = -60; x < 60; x += 3) if (x < -3 || x > 2) put("bars", x, -3.99, 8.6, -Math.PI / 2);
+    put("dots", -9.15, -3.985, 8.6, -Math.PI / 2, 1, 0.1);
+    for (const z of [26.6, 23.6, 20.6, 17.6, 14.6, 11.6]) put("bars", -9, -3.99, z, 0, 1, z === 11.6 ? 0.95 : 1);
+    for (let x = -60; x < 60; x += 3) if (x < -3 || x > 2)
+      put("bars", x === -9 ? -8.85 : x, -3.99, 8.6, -Math.PI / 2, 1, x === -12 || x === -9 ? 0.95 : 1);
     for (const z of [40.5, 43.5, 46.5]) put("bars", -9, 0.005, z);
     put("bars", 0, -7.995, 4.5);
     put("bars", 0, -7.995, 1.5, 0, 1, 0.5);
   }
+  // Share immutable source resources within this visit only. Sections keep their own instance buffers.
+  const sources = new Map<keyof typeof assets, ReturnType<typeof catalogPart>>();
+  const rib = new T.BoxGeometry(0.032, 0.008, 0.282), stud = new T.CylinderGeometry(0.013, 0.019, 0.009, quality === "low" ? 5 : 7);
+  stud.setDrawRange(0, stud.groups[2]!.start); // The bottom cap is buried in the strip.
+  const yellow = new T.MeshStandardMaterial({ color: 0xffdb14, emissive: 0xbd9300 });
   await Promise.all([...placements].map(async ([part, matrices]) => {
     const group = new T.Group();
     // The prefix matters: a group called just "stairs" would be read as a walkable role.
     group.name = "kit " + part;
     parts.set(part, group);
     root.add(group);
-    const source = await catalogPart(assets[part.split(" ")[0] as keyof typeof assets][quality]);
+    const key = part.split(" ")[0] as keyof typeof assets;
+    if (!sources.has(key)) sources.set(key, catalogPart(assets[key][quality]));
+    const source = await sources.get(key)!;
     // Fresh paving yellow. Only whole strips on the phone palette, whose platform edge shares one material.
     source.traverse(node => {
       if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return;
-      if (/tactile/.test(node.material.name) || /^(bars|dots)/.test(part)) node.material.color.setRGB(1.3, 1.08, 0.3);
+      if (/tactile/.test(node.material.name) || /^(bars|dots)/.test(part)) {
+        node.material.color.setRGB(1.5, 1.3, 0.1);
+        node.material.emissive.setHex(0xe2b000);
+      }
     });
     placeCatalogPart(group, source, matrices);
+    // Both GLB palettes bake their tactile pattern flat. Follow the strip transforms, including turns.
+    if (key === "bars" || key === "dots" || key === "edge") {
+      const bars = key === "bars", edge = key === "edge";
+      const rows = bars ? 10 : edge ? 80 : 40;
+      const relief = new T.InstancedMesh(bars ? rib : stud, yellow, matrices.length * rows * 4);
+      let index = 0;
+      for (const m of matrices) {
+        const turn = key === "dots" && new T.Vector3().setFromMatrixScale(m).z < 0.2;
+        for (let i = 0; i < (turn ? 4 : rows); i++) for (let j = 0; j < 4; j++) {
+          const offset = new T.Matrix4().makeTranslation((edge ? 0.35 : 0) + (j - 1.5) * 0.071,
+            edge ? 0.015 : 0.008, -(i + 0.5) * (bars ? 0.3 : turn ? 0.75 : 0.075));
+          if (turn) offset.scale(new T.Vector3(1, 1, 10));
+          relief.setMatrixAt(index++, offset.premultiply(m));
+        }
+      }
+      relief.count = index;
+      group.add(relief);
+    }
     // Visibility of artwork never controls the collision or walkable subtrees.
     for (const child of [...group.children]) if (child.userData.gteki_role) root.add(child);
   }));
