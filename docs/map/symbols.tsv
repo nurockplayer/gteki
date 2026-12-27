@@ -4419,6 +4419,7 @@ withWork	function	tools/qa/commit-run.mjs
 replayWalk	function	tools/qa/explorer-walk.mjs
 buildScannedScene	function	tools/qa/geometry-scan.ts
 compare	function	tools/qa/perf-replay.mjs
+comparison	function	tools/qa/perf-replay.mjs
 parseList	function	tools/qa/perf-replay.mjs
 resultRows	function	tools/qa/perf-replay.mjs
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
