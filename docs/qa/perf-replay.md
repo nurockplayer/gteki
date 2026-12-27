@@ -25,7 +25,7 @@ job-run --id perf-ike --artifact /private/tmp/gteki-perf-ike/main -- \
 - Fetch the commits first. Each one is built in a temporary worktree. One commit is served to one browser at a time, and servers, browsers and worktrees are gone afterwards.
 - When the Owner comes back, `tachi-run` stops the run and later starts it again. The second start is refused, because the directory already holds results of the first: start it by hand with a new directory. The worktrees of a stopped run are gone a few seconds after it.
 - Results go to a new directory under `/private/tmp/gteki-<issue or PR number>/`, never into the repository.
-- `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built.
+- `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built. Brave reports its own screen size, which gives the high tier and makes a desktop trial missing: point `GTEKI_BROWSER` at Playwright's Chromium for a trial.
 
 ## The list
 
@@ -34,7 +34,7 @@ job-run --id perf-ike --artifact /private/tmp/gteki-perf-ike/main -- \
 - **commits**: one or more, written as in [capture-compare.md](capture-compare.md). The first one is the baseline of the others. One commit alone gives its numbers without a verdict column.
 - **scenarios** (optional, default all, which includes `movement-ikebukuro` since 2026-12-27 JST):
   - `movement`: Shinjuku from ticket gate 1. Stand 5 s, walk 10 m by hand, turn, stop 3 s, then the first 60 m of the landing's guided walk.
-  - `movement-ikebukuro`: Ikebukuro from JR Central 2 Gate, at the default address. The same stand, walk, turn and stop, then the guide all the way to Exit 35 on the street. The first step by hand replaces the landing and its "Guide to Exit 35" button with the card of that walk, so the tool presses the card's button, as a visitor has to. The guide first goes back along the way walked by hand, so its path is longer than the 199.1 m of the route.
+  - `movement-ikebukuro`: Ikebukuro from JR Central 2 Gate, at the default address. The same stand, walk, turn and stop, then the guide all the way to Exit 35 on the street. The first step by hand replaces the landing and its "Guide to Exit 35" button with the card of that walk, so the tool presses the card's button, as a visitor has to. The guide first goes back along the way walked by hand, so it covers about 206 m (196 m without that detour; the route in the graph has 199.1 m).
   - `station-menu`: Shinjuku to Ikebukuro and back, twice, with the station list in the "…" menu. The page stays open. This is the change measured in #2165.
   - `station-link`: the same with the station names in the header. They load a new page.
 - **devices** (optional, default `desktop`): `desktop`, `phone` and `phone-low` of capture-compare, all at two pixels per point. `phone-low` uses touch, the low quality tier and a processor slowed down four times. It stands in for a phone and is not one.

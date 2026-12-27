@@ -260,7 +260,7 @@ async function segment(run, name, from, to, heapBytes, chosen = false, joined = 
 const now = (run) => run.page.evaluate(() => window.__replay.now());
 const walker = (run) => run.page.evaluate(() => window.__replay.walker());
 const heap = (run) => run.cdp.send("Runtime.getHeapUsage").then((h) => h.usedSize, () => null);
-const until = (run, what, check, arg, timeout = run.size.stepMs) => run.page.waitForFunction(check, arg, { timeout, polling: 50 }).catch((e) => { throw new Error(e.name === "TimeoutError" ? `${what}: not within ${timeout / 1000} s` : e.message); });
+const until = (run, what, check, arg, timeout = run.size.stepMs) => run.page.waitForFunction(check, arg, { timeout, polling: 50 }).catch((e) => { throw new Error(e.name === "TimeoutError" ? `${what}: not within ${round(timeout / 1000)} s` : e.message); });
 const walked = (run, from, metres) => until(run, `the walker gets ${metres} m away`, ([p, m]) => window.__replay.walked(p, m), [from, metres]).catch(async (e) => {
   const at = await walker(run);
   throw new Error(`${e.message}; it got ${Math.hypot(at[0] - from[0], at[1] - from[1]).toFixed(2)} m`);
