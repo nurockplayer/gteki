@@ -39,7 +39,9 @@
       "kind": "node",
       "node": "c_g2",
       "headingDeg": 0,
+      "firstPerson": true,
       "pitch": 0.16,
+      "sign": "sign-c_g2-g_jr_c2__c_g2-r",
       "expect": "Ikebukuro passage and station features at c_g2 are visible; the JR Central 2 Gate sign panel clears the top bar."
     },
     {
@@ -55,12 +57,14 @@
       "station": "ikebukuro",
       "kind": "node",
       "node": "x35",
-      "headingDeg": 88,
+      "headingDeg": 308,
       "firstPerson": true,
-      "pitch": -0.68,
-      "expect": "The upper landing and closed stairwell at x35 are visible.",
+      "pitch": -0.45,
+      "expect": "The closed stairwell at x35 is visible from its head down to the lower floor.",
       "stairFeatures": [
-        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[156.257, 18.477, 31.265], [155.95, 18.68, 31.265], [155.72, 18.75, 31.265]] }
+        { "name": "x35 near wall", "surface": "ikebukuro-exit-stair-enclosures", "points": [[153.77, 20.82, 30.72]] },
+        { "name": "x35 far wall", "surface": "ikebukuro-exit-stair-enclosures", "points": [[149.21, 22.38, 31.45]] },
+        { "name": "x35 lower floor", "surface": "floor", "points": [[138.95, 30.4, 26.88]] }
       ]
     },
     {

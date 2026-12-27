@@ -10,8 +10,8 @@ test.use({ trace: "off", video: "off", screenshot: "off" });
 const goldenQuery = "&qaCrowd=off&qaTimeBand=morning&qaEscalatorPhase=0";
 
 type Feature = { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number };
-type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" | "sunshine-city-walkable-street" };
-type Camera = { features?: Feature[]; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; firstPerson?: boolean; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
+type StairFeature = { name: string; points: [east: number, north: number, height: number][]; surface: "floor" | "stairs_ramps" | "handrail" | "ikebukuro-exit-stair-enclosures" | "sunshine-city-walkable-street" | "sign-faces" };
+type Camera = { features?: Feature[]; sign?: string; stairFeatures?: StairFeature[]; position?: { x: number; y: number; z: number }; id: string; station: StationKey; kind: string; knownIssue?: number; node?: string; headingDeg?: number; pitch?: number; firstPerson?: boolean; expect: string; thresholds?: Partial<Record<Metric, number>>; known?: Partial<Record<Metric, string>> };
 const config = JSON.parse(fs.readFileSync(new URL("../golden-cameras.json", import.meta.url), "utf8")) as {
   thresholds: Record<"voidRatio" | "flatRatio" | "nearBlack", number>;
   cameras: Camera[];
@@ -47,7 +47,7 @@ async function probeStairView(page: Page, features: StairFeature[]) {
           const { x, y, z } = point.clone().project(camera);
           const inFrame = Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1;
           const hit = inFrame ? pick(x, y, camera.position.distanceTo(point) + 0.07) : null;
-          let visible = hit?.object.name === surface && hit.point.distanceTo(point) < 0.07;
+          let visible = (surface === "sign-faces" ? /^sign-faces-\d+$/.test(hit?.object.name) : hit?.object.name === surface) && hit.point.distanceTo(point) < 0.07;
           if (surface === "handrail" && hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures") {
             // A grazing ray can hit the same rail well before the sample along its axis.
             const local = hit.object.worldToLocal(point.clone());
@@ -66,6 +66,28 @@ async function probeStairView(page: Page, features: StairFeature[]) {
   }, features);
 }
 
+/** The sign's front face: every corner and the centre must be drawn, in the frame and below the top bar. */
+async function probeSign(page: Page, id: string) {
+  const { signs } = JSON.parse(fs.readFileSync(new URL("../../../stations/ikebukuro/scene/signage.json", import.meta.url), "utf8")) as {
+    signs: { id: string; position: { x: number; y: number; z: number }; facing: { x: number; y: number } }[];
+  };
+  const spec = signs.find(s => s.id === id);
+  const face = (await hooks.signFaces(page)).find(f => f.id === id && f.side === "front");
+  if (!spec || !face) return { found: false, clear: 0, samples: [] };
+  const { position: p, facing } = spec;
+  // 4 cm inside the face, so the frame's rim does not hide a corner.
+  const halfW = face.widthM * face.scale / 2 - 0.04, halfH = face.heightM * face.scale / 2 - 0.04;
+  const points = [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]): [number, number, number] =>
+    [p.x - facing.y * u! * halfW, p.y + facing.x * u! * halfW, p.z + v! * halfH]);
+  const { samples } = (await probeStairView(page, [{ name: id, surface: "sign-faces", points }])).features[0]!;
+  const view = await page.evaluate(() => {
+    const canvas = document.querySelector("canvas.gteki-canvas")!.getBoundingClientRect();
+    return { top: canvas.top, height: canvas.height, bar: document.querySelector(".topbar")!.getBoundingClientRect().bottom };
+  });
+  const placed = samples.map(s => ({ ...s, cssY: view.top + (1 - s.y) / 2 * view.height }));
+  return { found: true, clear: placed.filter(s => s.visible && s.cssY > view.bar).length, bar: view.bar, samples: placed };
+}
+
 test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async ({ page: initialPage, context }, testInfo) => {
   test.setTimeout(700_000);
   let page = initialPage;
@@ -74,7 +96,7 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
   const cameraId = process.env.GTEKI_GOLDEN_CAMERA;
   const phone = testInfo.project.name !== "desktop-chromium";
   const cameras = config.cameras.filter(c => (!filter || c.station === filter) &&
-    (cameraId ? c.id === cameraId : !phone || c.stairFeatures || c.id === "ike-sw_h"));
+    (cameraId ? c.id === cameraId : !phone || c.stairFeatures || c.sign || c.id === "ike-sw_h"));
   if (!cameras.length) throw new Error(`No golden cameras match ${[filter, cameraId].filter(Boolean).join(" / ")}`);
   const out = path.join(ARTIFACTS, "golden", testInfo.project.name);
   fs.mkdirSync(out, { recursive: true });
@@ -171,6 +193,11 @@ test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async 
           checks.push(evaluateCheck(`feature:${feature.name}`, feature.samples.filter(p => p.visible).length, 1));
         }
         checks.push(evaluateCheck("feature:closed bottom", stair.bottom.filter(Boolean).length, stair.bottom.length));
+      }
+      if (camera.sign) {
+        const sign = await probeSign(page, camera.sign);
+        diagnostics.sign = sign;
+        checks.push(evaluateCheck(`feature:${camera.sign}`, sign.clear, 5));
       }
       const failedChecks = checks.filter(c => c.status === "fail");
       if (camera.knownIssue) {
