@@ -4,6 +4,8 @@ import { expect, it, vi } from "vitest";
 import { parseStationFiles, validateBundle } from "../../packages/schema/src/index.ts";
 import { createRouter } from "../../packages/navigation/src/index.ts";
 import { route } from "../../pilots/shin-koenji/scene/route.ts";
+import { DOORS, HEADWAY, PASS, TRACK, heardAt, passAt } from "../../pilots/shin-koenji/scene/train.ts";
+import { rumbleLevel, trainSoundCues } from "../../stations/shinjuku/gteki/train-sound.ts";
 import { manifest, graph, places } from "../../pilots/shin-koenji/pipeline/data.ts";
 
 it("keeps the entire illustrative walk outside real guidance", () => {
@@ -86,11 +88,24 @@ async function gateWalk(quality: "high" | "low") {
     });
     return { cabinets, aisles, drawn };
   }
-  return { hold, bank };
+  /** Bounds of every drawn instance, by mesh group name prefix. */
+  function drawnBoxes(prefix: string) {
+    const out: any[] = [], at = new THREE.Matrix4();
+    scene.root.traverse((mesh: any) => {
+      if (!mesh.isInstancedMesh || !(mesh.parent.name.startsWith(prefix) || mesh.name.startsWith(prefix))) return;
+      mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, at);
+        out.push(mesh.geometry.boundingBox.clone().applyMatrix4(at));
+      }
+    });
+    return out;
+  }
+  return { hold, bank, drawnBoxes, solids, THREE, scene };
 }
 
 it.each(["high", "low"] as const)("lets the player through every open gate aisle and nowhere else (%s)", async quality => {
-  const { hold, bank } = await gateWalk(quality);
+  const { hold, bank, drawnBoxes, solids, THREE, scene } = await gateWalk(quality);
   const near = 21.65, far = 20.35;
   for (const side of [1, -1]) {
     const { cabinets, aisles, drawn } = bank(side);
@@ -123,5 +138,70 @@ it.each(["high", "low"] as const)("lets the player through every open gate aisle
   }
   // Both closed lifts: beside gate 1, and behind its own gate at the end of platform 2.
   expect(hold(1, -6.6, 24, 1, 0, 3).x).toBeLessThan(-5.13);
-  expect(hold(-1, 23.5, 7.25, 1, 0, 6).x).toBeLessThan(27.84);
+  expect(hold(-1, 55.5, 7.25, 1, 0, 6).x).toBeLessThan(59.84);
+
+  // The deck is walkable past the last door on both sides, and shut along the whole edge and at both ends.
+  for (const side of [1, -1]) {
+    for (const dx of [-1, 1]) for (const x of [4, 16, 28, 40]) expect(Math.abs(hold(side, dx * x, 7, dx, 0, 12).x)).toBeGreaterThan(x + 11.9);
+    for (const dx of [-1, 1]) expect(Math.abs(hold(side, dx * 57, 7, dx, 0, 6).x)).toBeLessThan(TRACK.deckHalf);
+    for (let x = -58; x <= 58; x += 4) expect(hold(side, x, 5.4, 0, -1, 3).z).toBeGreaterThan(4.3);
+  }
+  // A 2.78 m car on either track, 108 m long and 3.48 m above the rails, meets nothing drawn or solid.
+  const half = TRACK.carWidth / 2, body = (side: number) => new THREE.Box3(
+    new THREE.Vector3(-TRACK.trainHalf, TRACK.railTop + 0.25, side * TRACK.z - half),
+    new THREE.Vector3(TRACK.trainHalf, TRACK.railTop + 3.48, side * TRACK.z + half));
+  const parts = [...drawnBoxes("M03"), ...drawnBoxes("kit doors"), ...drawnBoxes("kit edge"), ...drawnBoxes("kit column")];
+  expect(parts.length).toBeGreaterThan(1000);
+  for (const side of [1, -1]) {
+    expect(parts.filter(p => p.intersectsBox(body(side)))).toEqual([]);
+    expect(solids.filter((s: any) => s.box.intersectsBox(body(side)))).toEqual([]);
+  }
+  // Eighteen door modules a side, centred on the shared train doors.
+  const modules = drawnBoxes("kit doors").filter(p => p.max.x - p.min.x > 5.5);
+  for (const side of [1, -1]) {
+    const centres = new Set(modules.filter(p => p.min.z * side > 0).map(p => Math.round((p.min.x + p.max.x) * 50) / 100 || 0));
+    expect([...centres].sort((a, b) => a - b)).toEqual(DOORS);
+  }
+  // Supports: one evenly spaced row, none doubled.
+  const supports = [...new Set(drawnBoxes("kit column").map(p => Math.round((p.min.x + p.max.x) * 50) / 100))].sort((a, b) => a - b);
+  expect(supports).toEqual(Array.from({ length: 24 }, (_, i) => -57.5 + i * 5));
+  // Under the lowered passage ceiling, nothing drawn hangs below two metres.
+  const head = new THREE.Box3(new THREE.Vector3(-0.9, -7.8, -4.9), new THREE.Vector3(0.9, -6, 4.9));
+  expect(parts.filter(p => p.intersectsBox(head))).toEqual([]);
+  // Frame hook: the far platform ends and track are drawn from the platform, and left out of the passage below.
+  const camera = new THREE.PerspectiveCamera(), end = scene.root.getObjectByName("kit edge east");
+  const seen = (y: number, z: number) => {
+    camera.position.set(0, y, z);
+    scene.update(0.1, 7, camera);
+    return [end.visible, scene.root.getObjectByName("M03 track").visible];
+  };
+  expect(seen(-2.4, 7)).toEqual([true, true]);
+  expect(seen(-6.4, 0)).toEqual([false, false]);
+  scene.dispose();
 }, 120_000);
+
+it("passes only out of sight, with light and sound from one place and no stopping cues", () => {
+  const cues: string[] = [];
+  let before = heardAt(passAt(0), { x: 0, y: -2.4, z: 7 }).tt, passes = 0, was = false;
+  for (let i = 0; i <= HEADWAY * 20; i++) {
+    const elapsed = i / 10, ear = { x: 0, y: -2.4, z: 7 };
+    const pass = passAt(elapsed), heard = heardAt(pass, ear);
+    cues.push(...trainSoundCues(before, heard.tt, HEADWAY));
+    before = heard.tt;
+    expect(Boolean(heard.pos)).toBe(Boolean(pass));
+    if (pass && !was) passes++;
+    was = Boolean(pass);
+    if (!pass) continue;
+    // Beyond the platform, on the side its train would arrive from: right, facing the track.
+    expect(pass.x * pass.side).toBeGreaterThan(TRACK.deckHalf + 5);
+    expect(rumbleLevel(heard.tt)).toBeGreaterThan(0);
+    const lamp = Math.atan2(pass.z - ear.z, pass.x - ear.x), sound = Math.atan2(heard.pos!.z - ear.z, heard.pos!.x - ear.x);
+    expect(sound).toBeCloseTo(lamp, 6);
+    expect(heardAt(pass, { x: -9, y: 1.6, z: 43 }).pos).toBeNull();
+  }
+  expect(cues).toEqual([]);
+  expect(passes).toBe(5);
+  expect(passAt(0)!.power).toBeCloseTo(0);
+  expect(passAt(PASS.seconds / 2)!.power).toBeCloseTo(1);
+  expect(passAt(PASS.seconds - 0.01)!.power).toBeLessThan(0.001);
+});
