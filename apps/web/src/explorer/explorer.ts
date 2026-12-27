@@ -3855,21 +3855,18 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
-    // Only the open phone planner with a visible directory has the paired entry row.
     const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
-    const store = root?.dataset?.panel === "open"
-      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
-    const entries = store?.width
-      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
-    // The tighter station framing can put an exit behind the ride button below the map.
-    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
-    if (ride?.width) entries.push(ride);
+    const open = root?.dataset?.panel === "open" ? root : undefined;
+    // Levels and Ride can remain visible on short phones without Store floors.
+    const entries = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"]
+      .map(selector => open.querySelector(selector)?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r?.width) : [];
     // The compact toolbar remains visible after the route planner collapses.
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
       .filter((r): r is DOMRect => !!r?.width) : [];
     // The open planner covers the chips under it: a route chip must not be moved there.
-    const planner = root?.dataset?.panel === "open" ? this.panelEl?.getBoundingClientRect() : undefined;
+    const planner = open ? this.panelEl?.getBoundingClientRect() : undefined;
     const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
@@ -3893,11 +3890,13 @@ export class Explorer {
     let blocked: ScreenRect[] = [];
     // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
     const shopBayRegions: ScreenRect[] = [];
+    let plannerRegion: ScreenRect | undefined;
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
       for (const q of entries) {
         shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
       }
+      if (planner?.width) plannerRegion = { x0: planner.left - host.left, y0: planner.top - host.top, x1: planner.right - host.left, y1: planner.bottom - host.top };
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3929,7 +3928,7 @@ export class Explorer {
       // The chip is drawn nudged off identity boards, so declutter must use where it actually lands.
       const anchorX = (p.x * 0.5 + 0.5) * vw, anchorY = (-p.y * 0.5 + 0.5) * vh;
       const y = anchorY + l.identityOffsetY;
-      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, blocked });
+      const placement = placeOverviewChip({ x: anchorX, y, ...size }, { allowPartial: !overview || l.klass === LABEL_CLASS.endpoint, selected: l.selected, vw, vh, identityRegions: this.identityRegions, anchorY, shopBayRegions, planner: plannerRegion, blocked });
       if (placement.hidden) { l.decluttered = true; continue; }
       const { dx, dy } = placement;
       // Let CSS2D attach unmeasured chips without painting the estimated boxes.
