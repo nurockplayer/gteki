@@ -37,6 +37,11 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 
 function floorLabel(bundle: StationBundle, poi: Poi, lang: Lang): string {
   const t = strings(lang);
+  // These listings give the mall floor and entrance caveat together, not a station floor.
+  if (bundle.station.id === "shinjuku" && poi.id.startsWith("shop-sjk-lumineest-")) {
+    const listing = poi.notes?.find((note) => note.lang === lang)?.text;
+    if (listing) return listing;
+  }
   if (!poi.floorId) return t.floorUnknown;
   const label = floorDisplayName(bundle.floors.find((f) => f.id === poi.floorId), lang);
   return poi.approximatePosition ? t.floorUnverified(label) : label;
