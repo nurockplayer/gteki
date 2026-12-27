@@ -134,7 +134,12 @@ export function journeyProblems(kind, data) {
     if (data.rides.length < 2) problems.push("missing rides");
     for (const [i, r] of data.rides.entries()) {
       if (!r.samples) problems.push("ride " + (i+1) + " missing treads");
-      else if (r.drift > .05) problems.push("ride " + (i+1) + " tread drift");
+      else {
+        for (const fps of [60, 30, 15]) {
+          if (!r.rates[fps]?.samples) problems.push("ride " + (i+1) + " missing " + fps + " FPS samples");
+        }
+        if (r.drift > .05) problems.push("ride " + (i+1) + " tread drift");
+      }
     }
     if (!data.arrived) problems.push("platform arrival");
   } else {

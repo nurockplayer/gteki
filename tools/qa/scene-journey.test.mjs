@@ -12,11 +12,13 @@ it("requires an advance cue on the correct side and arrival at the surveyed exit
   expect(journeyProblems("exit35", { ...exit, turns: [] })).toContain("no turns sampled");
 });
 it("requires both live escalator rides and detects drift, missing samples and a short guide", () => {
-  const ride = { samples: 40, drift: .002 };
+  const ride = { samples: 40, drift: .002, rates: { 60: { samples: 20 }, 30: { samples: 12 }, 15: { samples: 8 } } };
   const escalator = { arrived: true, rides: [ride, ride] };
   expect(journeyProblems("escalator", escalator)).toEqual([]);
   expect(journeyProblems("escalator", { arrived: false, rides: [{ ...ride, drift: .4 }, { samples: 0 }] }))
     .toEqual(["ride 1 tread drift", "ride 2 missing treads", "platform arrival"]);
+  expect(journeyProblems("escalator", { arrived: true, rides: [ride, { ...ride, rates: { ...ride.rates, 15: undefined } }] }))
+    .toEqual(["ride 2 missing 15 FPS samples"]);
   expect(journeyProblems("escalator", { arrived: true, rides: [] })).toContain("missing rides");
 });
 it("requires a door, its source and an operable store entrance", () => {
