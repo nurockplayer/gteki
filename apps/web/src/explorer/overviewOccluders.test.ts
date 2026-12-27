@@ -188,3 +188,32 @@ it("moves JR Central 2 below the visible levels control with the phone planner c
   expect(e.poiLabels[0].decluttered).toBe(false);
   expect(130 + parseFloat(e.poiLabels[0].obj.element.style.translate.split(" ")[1]) - 14).toBeGreaterThanOrEqual(140);
 });
+
+it("keeps an endpoint beside Levels tappable when the phone planner is reopened (#2548)", () => {
+  const e = runtime(375, 667);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  // The planner has 16 px side gutters; the 40 px Levels button hangs 8 px under it, 12 px from the right.
+  const planner = box(16, 58, 359, 256), levels = box(323, 264, 363, 304);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.panelEl = planner;
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  e.poiLabels = [{ poiId: "endpoint", klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(321, 667 - 272, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  const [dx, dy] = e.poiLabels[0].obj.element.style.translate.split(" ").map(parseFloat);
+  const x = 321 + dx, y = 272 + dy;
+  const covering = [planner, levels].filter(c => {
+    const r = c.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+  expect(covering, `chip centre (${x}, ${y})`).toEqual([]);
+  expect(x - 41).toBeGreaterThanOrEqual(0);
+  expect(x + 41).toBeLessThanOrEqual(375);
+  expect(y - 14).toBeGreaterThanOrEqual(0);
+  expect(y + 14).toBeLessThanOrEqual(667);
+});

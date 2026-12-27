@@ -3861,7 +3861,9 @@ export class Explorer {
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
       .filter((r): r is DOMRect => !!r?.width) : [];
-    const entryBounds = [...entries, ...toolbar].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    // The open planner covers the chips under it: a route chip must not be moved there.
+    const planner = root?.dataset?.panel === "open" ? this.panelEl?.getBoundingClientRect() : undefined;
+    const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
       this.declutterDirty = true;
@@ -3962,8 +3964,9 @@ export class Explorer {
     const origins = pins.map(({ id }) => ({ x: byId.get(id)!.anchorX, y: byId.get(id)!.anchorY }));
     if (pins.length) {
       const host = this.host.getBoundingClientRect();
-      for (const r of toolbar) blocked.push({ x0: r.left - host.left, x1: r.right - host.left, y0: r.top - host.top, y1: r.bottom - host.top });
-      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)]);
+      const local = (r: DOMRect) => ({ x0: r.left - host.left, x1: r.right - host.left, y0: r.top - host.top, y1: r.bottom - host.top });
+      blocked.push(...toolbar.map(local));
+      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)], planner?.width ? [local(planner)] : []);
     }
     this.separateEndpointLabels(items, vw, vh, blocked);
     const available = hold ? items.filter(item => {
@@ -3997,16 +4000,19 @@ export class Explorer {
     }
   }
 
-  /** The nearest free chip centre is either the anchor or on a padded obstacle edge. */
-  private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[]): void {
+  /**
+   * The nearest free chip centre is either the anchor or on a padded obstacle edge. `covers` only rules out
+   * destinations: a chip already under one (panned behind the planner) stays at its anchor.
+   */
+  private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[], covers: ScreenRect[]): void {
     for (const pin of pins) {
       const { x, y, w, h } = pin;
-      const obstacles = controls.map(q => ({
+      const obstacles = [...controls, ...covers].map(q => ({
         x0: q.x0 - w / 2 - 2, x1: q.x1 + w / 2 + 2,
         y0: q.y0 - h / 2 - 2, y1: q.y1 + h / 2 + 2,
       }));
-      const covered = (a: number, b: number) => obstacles.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
-      if (!covered(x, y)) continue;
+      const covered = (a: number, b: number, by = obstacles) => by.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
+      if (!covered(x, y, obstacles.slice(0, controls.length))) continue;
       const xs = [x, ...obstacles.flatMap(q => [q.x0, q.x1])];
       const ys = [y, ...obstacles.flatMap(q => [q.y0, q.y1])];
       let best = Infinity;
