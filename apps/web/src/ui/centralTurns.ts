@@ -43,11 +43,13 @@ function connectors(points: readonly PolylinePoint[], steps: readonly Pick<Route
   return blocked;
 }
 
+type TurnStep = Pick<RouteStep, "mode"> & Partial<Pick<RouteStep, "fromNodeId" | "toNodeId">>;
+
 /**
  * The corners of one leg, in walking order. Run once per leg: `meters[i]` is what is left to walk at points[i].
  * Sides come from the line itself in ENU (x east, y north), so they hold whichever way the walker or camera faces.
  */
-export function centralTurns(points: readonly PolylinePoint[], steps: readonly Pick<RouteStep, "mode">[],
+export function centralTurns(points: readonly PolylinePoint[], steps: readonly TurnStep[],
   meters: readonly number[]): CentralTurn[] {
   const plan = [0];
   for (let i = 1; i < points.length; i++)
@@ -85,11 +87,17 @@ export function centralTurns(points: readonly PolylinePoint[], steps: readonly P
     if (group && i - group.last < span) group.last = i;
     else groups.push({ first: i, last: i });
   }
+  // The eastbound fork at North Passage is a real choice. The 8 m chord
+  // smooths out the bend around the column and would announce the next left here.
+  const fork = steps[0]?.fromNodeId === "c_g2" && steps.at(-1)?.toNodeId === "x35"
+    ? steps.findIndex((step, i) => step.toNodeId === "c_n" && steps[i + 1]?.toNodeId === "c_e2") : -1;
+  const forkAt = fork < 0 ? undefined : plan[points.findLastIndex(p => p.stepIndex === fork)];
   const sides = new Map<number, Pick<CentralTurn, "side" | "slight">>();
   groups.forEach(({ first, last }, g) => {
     const deg = turned(first, last, span), wide = turned(first, last, check);
     const near = first - (groups[g - 1]?.last ?? -Infinity) < check || (groups[g + 1]?.first ?? Infinity) - last < check;
-    if (isTurn(deg) && (near || (isTurn(wide, Math.abs(deg) < TURN_DEG ? BEAR_DEG : TURN_DEG) && wide * deg > 0)))
+    const atFork = forkAt !== undefined && Math.abs(first * SAMPLE_M - forkAt) <= SAMPLE_M && deg < 0 && wide < 0;
+    if (isTurn(deg) && (near || atFork || (isTurn(wide, Math.abs(deg) < TURN_DEG ? BEAR_DEG : TURN_DEG) && wide * deg > 0)))
       sides.set(first, { side: deg > 0 ? "left" : "right", ...(Math.abs(deg) < TURN_DEG && { slight: true }) });
   });
   const blocked = connectors(points, steps), turns: CentralTurn[] = [];

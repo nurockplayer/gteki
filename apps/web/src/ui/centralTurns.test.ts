@@ -133,8 +133,10 @@ describe("corners from Central 2", () => {
       near(found[1]!, "left", b[0], b[1]);
     }
   });
-  it("announces four gentle bends to Exit 35 and one on the way back", () => {
-    expect(corners("exit-35").filter(c => c.slight).map(c => c.side)).toEqual(["left", "right", "left", "right"]);
+  it("bears right at the North Passage fork before the four later bends to Exit 35", () => {
+    const [fork, ...later] = corners("exit-35").filter(c => c.slight);
+    near(fork!, "right", 46, 42);
+    expect(later.map(c => c.side)).toEqual(["left", "right", "left", "right"]);
     expect(corners("exit-35", true).filter(c => c.slight).map(c => c.side)).toEqual(["left"]);
   });
   it("turns left at the North Passage junction and right on the way back", () => {
@@ -191,6 +193,14 @@ describe("the walk card", () => {
     action.click();
     expect(at(legs.back, 66)).toBe("Turn right in about 10 m →");
     expect(at(legs.back, 78)).toBe("Follow the highlighted path");
+  });
+
+  it("waits until the walker passes the fork before announcing the next left", () => {
+    const { at, legs, lang } = mount("exit-35");
+    expect(at(legs.out, 71)).toBe("Bear right here ↗");
+    lang.now = "ja";
+    expect(at(legs.out, 71)).toBe("ここを斜め右へ ↗");
+    expect(at(legs.out, 74)).toBe("約20m先を斜め左へ ↖");
   });
 
   it("gives no side off the route or to someone walking back along it", () => {
