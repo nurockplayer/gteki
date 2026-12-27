@@ -379,6 +379,20 @@ describe("public brand search across stations", () => {
       expect(new URLSearchParams(location.search).has("beyondGate")).toBe(false);
     });
 
+    it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector("button")!.click();
+      Object.assign(a.explorer as object, { startGuide: () => Object.assign(a.explorer as object, { currentMode: "guide" }), setArrivalBeacon: vi.fn() });
+      a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
+      const link = document.querySelector<HTMLAnchorElement>(".hud-line a[href*='south-hall']");
+      expect(link?.getAttribute("href")).toBe("./grand.html?at=south-hall");
+      expect(link?.textContent).toContain("2F");
+      expect(announce).toHaveBeenCalledWith(expect.stringMatching(/小田急.*南改札.*改札外/));
+    });
+
     it("starts the guide and announces the visible onward notice at the gate", () => {
       const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
       a.setDestination(poi("poi:jreast-platform:14"));

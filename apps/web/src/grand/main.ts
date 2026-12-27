@@ -301,6 +301,11 @@ async function start() {
   if (tokyo && !store && !ride) return location.replace(tokyoHref);
   await buildShinjuku();
   if (store) await goStore(store, q.get("floor") ?? "1F", "lift"); else if (ride) await goRide((ride === "ikebukuro" ? "yamanote-shinjuku" : ride) as RideId); else await goPlace(spots.some(s => s.id === go) ? go! : "east-plaza");
+  if (!store && !ride && go === "south-hall") {
+    const meeting = spots.find(s => s.id === "south-meeting")!;
+    guide(meeting.at, true, meeting.face);
+    if (path.length) say("2F 南口大廳 → JR 南改札外・3D 示意，請勿用於現場導航", 6500);
+  }
   await progress(1); stage.renderer.setAnimationLoop(frame); boot.classList.add("off"); canvas.focus({ preventScroll: true });
 }
 start().catch(e => { console.error(e); boot.querySelector("p")!.textContent = "場景載入失敗，請重新整理。"; });

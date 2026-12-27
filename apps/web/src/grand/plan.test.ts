@@ -24,6 +24,11 @@ function walk(from: string, to: string, reach = 0.12, step = 0.2): number | null
 }
 
 describe("grand Shinjuku plan", () => {
+  it("walks across the public south hall to the outside of the JR gates", () => {
+    const end = spots.get("south-meeting")!.at;
+    expect(S.from(end.x, end.z)[1]).toBeGreaterThan(119);
+    expect(walk("south-hall", "south-meeting", GUIDE_REACH)).toBeLessThan(1.5);
+  });
   it("numbers sixteen tracks once each", () => {
     expect(TRACKS.map(t => t.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
   });

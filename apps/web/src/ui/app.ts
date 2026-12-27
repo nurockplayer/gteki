@@ -4274,6 +4274,11 @@ export class App {
   private gateArrivalNotice(): string | null {
     const onward = this.arrived && this.beyondGate();
     if (!onward) return null;
+    // Reverse the landmarks in JR East's South Gate walk, not the escalator direction.
+    // https://media.jreast.co.jp/articles/5644 — the mapped gate has no confirmed operator name.
+    if (onward.id === "poi:jreast-gate:7") return this.s.lang === "ja"
+      ? "連続案内はここまで。「南口方面・JR線」の表示を確認してください。屋内で階段などを2回上り、短い階段を下りて小田急の改札を通り過ぎます。待ち合わせは2FのJR南改札の改札外です。新南改札とは別です。"
+      : "Continuous guidance ends here. Confirm 南口方面・JR線 signs first. Stay indoors, go up twice, descend the short flight and pass the Odakyu gates. Meet outside JR South Gate (南改札) on 2F, not New South Gate.";
     return this.s.lang === "ja"
       ? `案内はここまで。${this.poiName(onward)}までは現地の表示をご確認ください。`
       : `Guidance ends here. Check local signs for ${this.poiName(onward)}.`;
@@ -4313,7 +4318,18 @@ export class App {
       }
     }
     const notice = this.gateArrivalNotice();
-    if (notice) box.append(el("p", "guide-provisional-note", notice));
+    if (notice) {
+      const note = el("p", "guide-provisional-note", notice);
+      if (this.beyondGate()?.id === "poi:jreast-gate:7") {
+        const link = el("a", undefined, lang === "ja"
+          ? "2F南口ホールから南改札前まで歩く（3Dイメージ・現地案内用ではありません）"
+          : "Walk from the 2F hall to South Gate (3D preview only, not for navigation)");
+        link.href = "./grand.html?at=south-hall";
+        link.style.cssText = "display:block;padding:8px 0;color:var(--accent)";
+        note.append(link);
+      }
+      box.append(note);
+    }
     const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }

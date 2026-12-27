@@ -253,6 +253,8 @@ export function places(doors: readonly Door[], portrait = false): Place[] {
     spot("east-gate", "東改札", "東改札", 21.5, -50, Y.b1, 5.5, 16.5),
     spot("west-gate", "西改札", "西改札", -28, -50, Y.b1, 0, 1),
     spot("south-gate", "南改札", "南改札", 25, 134, Y.south, 0, -1),
+    spot("south-hall", "南口ホール西側", "南口大廳西側", 10, 146, Y.south, 15, -23),
+    spot("south-meeting", "南改札前（改札外）", "南改札外", 25, 123, Y.south, 0, -1),
     ...TRACKS.map(t => {
       // Meet a real opening in the platform barrier, clear of the stairs.
       const near = t.island < 5 ? 26 : 140;
