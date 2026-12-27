@@ -1673,6 +1673,7 @@ remoteRegion	function	apps/web/src/yamanote/remote.ts
 remoteRoute	function	apps/web/src/yamanote/remote.ts
 remoteStops	const	apps/web/src/yamanote/remote.ts
 square	const	apps/web/src/yamanote/remote.ts
+ticketBank	const	apps/web/src/yamanote/remote.ts
 transferSpot	const	apps/web/src/yamanote/remote.ts
 MetroPhase	type	apps/web/src/yamanote/service.ts
 MetroService	class	apps/web/src/yamanote/service.ts

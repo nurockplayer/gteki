@@ -1,0 +1,80 @@
+{
+  "contract": "gteki-asset/0.1",
+  "kit_version": "0.1.0",
+  "catalog": "../../../../tools/blender/sculta/kiosk.json",
+  "texture_resolution": 256,
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_ticket_kiosk_funnel",
+      "family": "props",
+      "variant": "ticket_kiosk_funnel",
+      "file": "glb/gteki_ticket_kiosk_funnel.glb",
+      "sha256": "f0471afb6d71513acc3ad00e8a7822b5b886364dcb7da2f084b4e3a0df3fe512",
+      "bytes": 58316,
+      "triangles": 314,
+      "materials": [
+        "gteki_palette",
+        "gteki_screen_ui"
+      ],
+      "textures": {
+        "gteki_palette": {
+          "res": 64,
+          "maps": [
+            "albedo",
+            "emissive",
+            "occlusion",
+            "orm"
+          ],
+          "occlusion_res": 256
+        },
+        "gteki_screen_ui": {
+          "res": 256,
+          "maps": [
+            "albedo",
+            "occlusion"
+          ],
+          "occlusion_res": 256
+        }
+      },
+      "bounds_m": {
+        "min": [
+          -0.35,
+          0.0,
+          -0.0
+        ],
+        "max": [
+          0.35,
+          1.75,
+          0.6546
+        ]
+      },
+      "dimension_basis": "synthetic",
+      "placement": "wall",
+      "params": {
+        "width": 0.7,
+        "depth": 0.6,
+        "height": 1.75,
+        "accent": true,
+        "coin_funnel": true
+      },
+      "sockets": [],
+      "light_hints": 1,
+      "collision_nodes": [
+        "COL_body-colonly"
+      ],
+      "generator": "tools/blender/gteki_assets/families/props.py",
+      "license_spdx": "CC-BY-4.0",
+      "rights_class": "original",
+      "attribution": "GTEki contributors",
+      "tags": [
+        "prop",
+        "rally"
+      ]
+    }
+  ]
+}

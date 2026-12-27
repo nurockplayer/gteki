@@ -1,10 +1,61 @@
-# Ticket machine coin inlet · offline study
+# Rally ticket machines
 
-Use Sculta for a quick solid preview before committing to a kit build.
-This [study catalog](kiosk.json) selects the existing [ticket_kiosk](../gteki_assets/families/props.py)
-with one front detail changed. It has no station placement. The standard kit
-continues to build without Sculta. See [#2325](https://github.com/nurockplayer/gteki/issues/2325)
-and [#2524](https://github.com/nurockplayer/gteki/issues/2524).
+The [catalog](kiosk.json) selects the existing [ticket_kiosk](../gteki_assets/families/props.py)
+with a different coin inlet. The standard kit builds without Sculta. The
+Rally game imports only the selected GLB on first use of an away station.
+One bank moves with the platform. Each visible primitive is instanced four
+times, independent of the individual station roots released after each ride.
+The header belongs to the stop and follows its line colour.
+
+## Production profiles · 2026-12-28 JST
+
+Use Blender 5.2.2 LTS and the native Sculta 0.5.1 CLI on PATH. Set BLENDER
+to the executable if the system default differs. From the repository root
+build into a fresh directory and compare with the committed files. Never
+point this single-entry catalog at assets/library. A full build removes
+entries missing from the catalog.
+
+```sh
+set -eu
+out=$(mktemp -d "${TMPDIR:-/tmp}/rally.XXXXXX")
+for tier in full mobile; do
+  res=512
+  if [ "$tier" = mobile ]; then res=256; fi
+  tachi-run --light --host --cpu -- env CATALOG=tools/blender/sculta/kiosk.json \
+    OUT="$out/$tier" PROFILE="$tier" TEX_RES="$res" ONLY= tools/blender/build.sh build
+  cmp "$out/$tier/glb/gteki_ticket_kiosk_funnel.glb" \
+    "assets/library/rally/$tier/glb/gteki_ticket_kiosk_funnel.glb"
+done
+tachi-run --light --host --cpu -- python3 -I tools/blender/sculta/check_kiosk.py
+```
+
+For an intentional update regenerate into each dedicated assets/library/rally tier
+after reviewing the comparison. Keep its manifest alongside the GLB.
+Run the factory's `godot` and `web` commands with the same CATALOG,
+PROFILE and OUT per tier. For a studio view use [layout.json](layout.json)
+relative to the tier directory with render_preview.py.
+
+| Tier | Kit → Rally bytes | Estimated GPU textures, MiB | Triangles per machine | Primitives per bank |
+| --- | ---: | ---: | ---: | ---: |
+| Full | 171812 → 148008 | 8.000 → 3.000 | 872 | 17 |
+| Mobile | 107924 → 58316 | 5.729 → 0.729 | 314 | 2 |
+
+The reference is one original kit kiosk of the same tier. The old Rally
+boxes had no GLB download. [check_kiosk.py](check_kiosk.py) checks the
+actual deliveries against that kit asset's download, unique embedded image
+and estimated GPU texture costs, plus manifest hashes, texture plans and
+the required AO contract. A generic kit budget check alone skips totals for
+a different catalog. These limits apply only to the bank. The 91-asset
+authoring library remains over its separate budget (35.20/22 MiB full and
+8.84/6.2 MiB mobile). Its mobile non-image bytes alone exceed 6.2 MiB.
+No authoring budget or canonical kit file changed.
+
+The positive Z kit front is rotated toward negative Z. Recessing the back
+230 mm into the 300 mm wall clears the wainscot. Each machine projects at
+most 425 mm into the hall. Use the same footprint for the player and camera.
+For a visual check enter Rally at Ikebukuro, ride one stop to Higashi-ikebukuro,
+take Exit to street and look toward the B1 end wall. Check the four machines,
+gold headers, and clear paths between them on both profiles.
 
 ## Visual brief
 
@@ -18,52 +69,15 @@ width and 650 mm centre height follow the synthetic kit slot. They do not
 establish real equipment heights. The original generator (9d48ca43f) also
 has a separate beverage machine with a different coin slot.
 
-## Rebuild from the repository root
+## Solid preview
 
-Use the native Sculta 0.5.1 CLI on PATH. With the official MCP, inspect
-`patterns` and `curves`, then evaluate [coin.sculta](coin.sculta) in a clean
-session with strict and scene enabled. The CLI below is the reproducible path.
-Use a fresh directory. A full catalog build prunes assets missing from that
-catalog, so always keep OUT away from the shipping library.
+With the official MCP inspect patterns and curves and evaluate [coin.sculta](coin.sculta)
+with strict and scene enabled. To inspect the same full-detail frame locally:
 
 ```sh
-set -eu
-study="$PWD/tools/blender/sculta"
-out=$(mktemp -d "${TMPDIR:-/tmp}/kiosk.XXXXXX")
-echo "$out"
 sculta eval --strict --no-fs --critique --profile visual --scene \
-  --render "$out/frame.png" --size 680 --view quad --out "$out/frame.stl" "$study/coin.sculta"
+  --render "$out/frame.png" --size 680 --view quad --out "$out/frame.stl" tools/blender/sculta/coin.sculta
 sculta inspect "$out/frame.stl"
-for tier in full mobile; do
-  for pass in 1 2; do
-    dest="$out/$tier$pass"
-    tachi-run --light --host --cpu -- env PROFILE="$tier" OUT="$dest" \
-      CATALOG="$study/kiosk.json" ONLY= tools/blender/build.sh build
-    tachi-run --light --host --cpu -- python3 -I tools/blender/validate_glb.py \
-      --require-occlusion "$dest"/glb/*.glb
-  done
-  cmp "$out/${tier}1/glb/gteki_ticket_kiosk_funnel.glb" "$out/${tier}2/glb/gteki_ticket_kiosk_funnel.glb"
-done
-```
-
-For each profile, use the same OUT and CATALOG with the factory's
-`validate`, `godot` and `web` commands. The last uses the preview's pinned
-pnpm and frozen lockfile. Inspect manifest.json and the two shots.
-The [layout](layout.json) is relative to the generated library.
-For the original, change the filename to gteki_ticket_kiosk.glb and use the
-same cameras in assets/library or assets/library/mobile.
-
-```sh
-preview="$PWD/tools/blender/render_preview.py"
-for tier in full mobile; do
-  (cd "$out/${tier}1"
-   for shot in approach detail; do
-     case "$shot" in approach) res=420x650 ;; detail) res=620x350 ;; esac
-     blender -b --factory-startup --python-exit-code 1 -P "$preview" -- \
-       --layout "$study/layout.json" --camera "$shot" --engine cycles \
-       --samples 8 --res "$res" --out "$shot.png"
-   done)
-done
 ```
 
 ## Handoff
@@ -73,9 +87,9 @@ and local +Z map to metres and Blender -Y. The kit assigns steel, the dark stop
 and the indicator, then applies its UVs, baking, material packing, collision,
 rights and export. Never place the raw preview GLB in the kit. It lacks the
 kit hierarchy, collision and UV sets. Keep the direct Blender path for ordinary
-primitives and batch builds. Reassess mobile cost before any runtime adoption.
+primitives and batch builds. Mobile reduces the frame to 64 faces before import.
 
-## Observations · 2026-12-28 JST
+## Earlier offline study · 2026-12-28 JST
 
 Base 31fc4dbce, native Sculta 0.5.1, Blender 5.3.1. Original and candidate
 were rebuilt with the same exporter, 1024 texture setting and default AO.
