@@ -50,3 +50,39 @@ export function disposePlacement(root: THREE.Group) {
   });
   for (const resource of resources) resource.dispose();
 }
+
+/** gteki_stairs_landing_w2400_r4000. Both GLBs have a 12 + 13 step profile
+ * along local -Z. Keep COL_flight as a ramp for movement and camera tracking. */
+export function landingStairs(placements: THREE.Matrix4[]) {
+  const stairs = placements.map(matrix => {
+    const m = matrix.clone().invert().elements, base = matrix.elements[13];
+    const run = (x: number, z: number) => -(m[2] * x + m[10] * z + m[14]);
+    const ramp = (d: number) => (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * (0.16 / 0.3);
+    return {
+      contains({ x, y, z }: THREE.Vector3) {
+        const d = run(x, z);
+        return d > 0.25 && d < 10.35 && Math.abs(m[0] * x + m[8] * z + m[12]) <= 1.2
+          && Math.abs(y - base - ramp(d)) < 0.2;
+      },
+      grade(x: number, z: number, yaw: number) {
+        const d = run(x, z);
+        return (ramp(d + 0.25) - ramp(d - 0.25)) * 2 * (m[2] * Math.sin(yaw) + m[10] * Math.cos(yaw));
+      },
+      height(x: number, z: number, anticipate = false) {
+        const d = run(x, z);
+        if (d < 0.798) return base + (anticipate ? Math.max(0, 0.168 - (0.798 - d) * 1.8) : 0);
+        if (d >= 9.8) return base + 4;
+        if (d >= 4.4 && d < 5.898) return base + 1.92 + (anticipate ? Math.max(0, 0.168 - (5.898 - d) * 1.8) : 0);
+        const upper = d >= 5.898;
+        const along = d - (upper ? 5.9 : 0.8);
+        const i = Math.min(upper ? 12 : 11, Math.floor((along + 0.002) / 0.3));
+        // Include the steel lip and 8 mm warning strip at the front of each tread.
+        const offset = along - i * 0.3;
+        const lip = offset < 0.065 ? 0.008 : 0.002;
+        const next = anticipate && i < (upper ? 12 : 11) ? 0.168 - (0.298 - offset) * 1.8 : 0;
+        return base + (i + (upper ? 13 : 1)) * 0.16 + Math.max(lip, next);
+      },
+    };
+  });
+  return (p: THREE.Vector3) => stairs.find(s => s.contains(p)) ?? null;
+}

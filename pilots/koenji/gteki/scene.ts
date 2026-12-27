@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
+import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
+import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
+import { Blocks, Signs, SignSheet, text } from "../../../stations/shared/plateau-city/parts.ts";
+import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
+import { stationKit } from "../scene/kit.ts";
+import { passage } from "../scene/route.ts";
+import { hall } from "../scene/hall.ts";
+import { railway } from "../scene/railway.ts";
+
+export const openingPose: OpeningPose = {
+  position: { x: 0, y: -passage[0]!.z, z: 0 },
+  desktop: { heading: 0, distance: 2.3, height: 1.35, pitch: 1, fov: 61, shoulder: 0.22 },
+  phone: { heading: 0, distance: 2.6, height: 1.35, pitch: 1, fov: 67, shoulder: 0 },
+};
+
+function drawing(ctx: SceneContext) {
+  const { THREE: T, quality } = ctx, kit = stationKit(ctx), { root } = kit;
+  const sheet = new SignSheet(T, quality === "low" ? 1024 : 2048, 4);
+  const hidden = new T.MeshBasicMaterial({ side: T.DoubleSide }), cube = new T.BoxGeometry();
+  function volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number) {
+    const m = new T.Mesh(cube, hidden);
+    m.userData.gteki_role = role;
+    m.visible = false;
+    m.position.set(x, y, z);
+    m.scale.set(w, h, d);
+    root.add(m);
+  }
+  function wall(x: number, y: number, z: number, w: number, h: number, d: number) {
+    volume("collider", x, y, z, w, h, d);
+  }
+  function floor(x: number, y: number, z: number, w: number, d: number) {
+    volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
+  }
+  function section(name: string) {
+    const b = new Blocks(T, name), signs = new Signs(sheet, b, true);
+    const box = b.box.bind(b);
+    function board(x: number, y: number, z: number, yaw: number, w: number, h: number,
+      badge: string, ja: string, en: string, color = 0x178445, face = "#19272f") {
+      b.at(x, y, z, yaw, () => {
+        box(0, 0, 0, w + 0.05, h + 0.05, 0.092, 0x454f55, "metal");
+        if (typeof document === "undefined") return;
+        signs.add([ja, en, badge, color, face].join("|"), w, h, 0, 0, 0.049, 0, quality === "low" ? 144 : 216, (g, W, H) => {
+          const stripe = "#" + color.toString(16).padStart(6, "0"), dark = "#15212b";
+          const fg = face === "#19272f" || face === "#087039" ? "#fff" : dark;
+          g.fillStyle = face; g.fillRect(0, 0, W, H);
+          g.fillStyle = stripe; g.fillRect(0, H * 0.91, W, H * 0.09);
+          g.fillRect(0, 0, H * 1.06, H);
+          text(g, badge, H * 0.53, H * 0.51, H * (badge.length > 2 ? 0.37 : 0.62), color === 0xffcf24 ? dark : "#fff", "center", H * 0.95, 850);
+          text(g, ja, H * 1.22, H * 0.32, H * 0.455, fg, "left", W - H * 1.36, 800);
+          text(g, en, H * 1.23, H * 0.71, H * 0.231, fg, "left", W - H * 1.37, 550);
+        });
+      });
+    }
+    function hang(x: number, y: number, z: number, width: number, top: number, yaw = 0) {
+      b.at(x, y, z, yaw, () => {
+        for (const s of [-1, 1]) b.rod(s * width * 0.36, (top - y) / 2, 0, 0.023, top - y, 0x586066);
+      });
+    }
+    function finish() {
+      root.add(b.build(), signs.build());
+      return b.root;
+    }
+    return { b, signs, board, hang, box, finish };
+  }
+  return { T, quality, ...kit, wall, floor, volume, section };
+}
+export type Drawing = ReturnType<typeof drawing>;
+
+export async function buildScene(ctx: SceneContext): Promise<StationScene> {
+  const stage = drawing(ctx), { T, root } = stage;
+  root.name = "高円寺 · JB06 / JC07";
+  hall(stage);
+  const bays = railway(stage);
+  const [catStairAt, city] = await Promise.all([stage.build(), loadCityBackdrop(ctx)]);
+  const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
+  root.add(...staff.meshes);
+  root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
+  const sun = new T.DirectionalLight(0xfff0d9, 1.64);
+  sun.position.set(-6, 14, 10);
+  root.add(sun);
+  for (const x of ctx.quality === "low" ? [-5] : [-5, -23.7]) {
+    const lamp = new T.PointLight(0xffefd3, 14, 8, 2);
+    lamp.position.set(x, x === -5 ? 3.28 : 6.05, 0);
+    root.add(lamp);
+  }
+  root.updateMatrixWorld(true);
+  const roles = sceneFromGlbRoles(root);
+  city.root.userData.gteki_street_surface = true;
+  root.add(city.root);
+  return {
+    root, ...roles, catStairAt,
+    spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
+    environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
+    update(dt, _time, camera) {
+      staff.update(dt);
+      if (!camera) return;
+      const { x, y, z } = camera.position;
+      stage.relief(x, y, z);
+      // Door hardware below the skyline is hidden by the viaduct from the enclosed passage.
+      const inside = y < 3.8 && Math.abs(z) < 13;
+      for (const bay of bays) bay.visible = !inside;
+    },
+    dispose() { city.dispose(); disposePlacement(root); },
+  };
+}

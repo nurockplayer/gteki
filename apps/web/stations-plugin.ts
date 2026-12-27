@@ -57,7 +57,8 @@ function walk(dir: string, fence: string, base = dir, depth = 0): string[] {
 }
 
 export function discoverStations(roots: string[], overlay: string | null = null, trials: readonly string[] = []): DiscoveredStation[] {
-  const seen = new Set<string>();
+  // Private routing accepts unverified edges. Reserve trial IDs even when an extra root contains them.
+  const seen = new Set(overlay ? trials.map(folder => path.basename(folder)) : []);
   const found: DiscoveredStation[] = [];
   const sources = [...roots.map((root) => ({ root, dirs: null as string[] | null })),
     ...trials.map((folder) => ({ root: path.dirname(folder), dirs: [path.basename(folder)] }))];
@@ -395,8 +396,7 @@ const RESOLVED = "\0" + VIRTUAL;
 export function gtekiStations(roots: string[], opts: { overlay?: string | null; trials?: readonly string[] } = {}): Plugin {
   const overlay = opts.overlay ?? null;
   const privateBuild = Boolean(overlay);
-  // A private build routes unverified edges, and a trial has nothing else.
-  const trials = privateBuild ? [] : opts.trials ?? [];
+  const trials = opts.trials ?? [];
   const fsPath = (p: string) => JSON.stringify(p.split(path.sep).join("/"));
   let serve = false;
   let appRoot = "";

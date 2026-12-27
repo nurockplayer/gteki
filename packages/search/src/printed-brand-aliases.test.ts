@@ -42,3 +42,62 @@ describe("printed brand aliases on the real public bundles", () => {
     expect(shinjuku.search("アールエフワン").some((hit) => hit.tenant?.id === tenant.id)).toBe(false);
   });
 });
+
+describe("search-only brand aliases on public directories", () => {
+  const tokyo = load("tokyo");
+  const stations = { shinjuku, ikebukuro, tokyo };
+  it.each([
+    ["shinjuku", "Kinokuniya", "Books Kinokuniya Tokyo"],
+    ["tokyo", "HANDS", "ハンズ"],
+    ["shinjuku", "Nitori", "ニトリ"],
+    ["ikebukuro", "Sanrio", "サンリオショップ"],
+    ["ikebukuro", "Yuzawaya", "ユザワヤ"],
+    ["shinjuku", "Itoya", "伊東屋"],
+    ["shinjuku", "Starbucks", "スターバックスコーヒー"],
+    ["tokyo", "Tully's", "タリーズコーヒー"],
+    ["tokyo", "Yoku Moku", "ヨックモック"],
+    ["tokyo", "Toraya", "とらや"],
+    ["tokyo", "Lupicia", "ルピシア"],
+    ["tokyo", "Shiseido", "資生堂"],
+    ["tokyo", "Shu Uemura", "シュウ ウエムラ"],
+    ["tokyo", "Chanel", "シャネル"],
+    ["tokyo", "Dior", "ディオール"],
+    ["shinjuku", "ASICS", "アシックス"],
+    ["tokyo", "Adidas", "アディダス"],
+    ["tokyo", "New Balance", "ニューバランス"],
+  ] as const)("%s: %s returns the printed brand first", (station, query, name) => {
+    expect(stations[station].search(query, { lang: "en" })[0]?.tenant?.name).toBe(name);
+  });
+
+  it.each([
+    ["Godiva", "shop-sjk-lumineest-002101", "ゴディバ"],
+    ["Onitsuka Tiger", "shop-sjk-lumineest-002158", "オニツカタイガー"],
+  ])("keeps the exact %s shop first and includes the Isetan counter", (query, shop, name) => {
+    const hits = shinjuku.search(query, { lang: "en" });
+    expect(hits[0]?.poi.id).toBe(shop);
+    expect(hits.find((hit) => hit.poi.id === "shop-sjk-isetan-honkan")?.tenant?.name).toBe(name);
+  });
+
+  it("keeps the bookstore distinct from similarly named food shops", () => {
+    for (const query of ["紀伊国屋書店", "Kinokuniya bookstore", "新宿 Kinokuniya"]) {
+      expect(shinjuku.search(query)[0]?.tenant).toMatchObject({ name: "Books Kinokuniya Tokyo", floorLabel: "南館 6F" });
+    }
+    expect(shinjuku.search("KINOKUNIYA entrée")[0]?.poi.id).toBe("shop-sjk-lumine-000181");
+    expect(ikebukuro.search("Kinokuniya")[0]?.tenant).toMatchObject({ name: "紀伊國屋書店", floorLabel: "7F" });
+    expect(ikebukuro.search("紀ノ国屋")[0]?.tenant).toMatchObject({ name: "紀ノ国屋", floorLabel: "B2F" });
+  });
+
+  it("finds the Daimaru coffee shop separately from the Tokyo Torch branch", () => {
+    expect(tokyo.search("Tully’s 4F")[0]).toMatchObject({
+      poi: { id: "shop-tyo-daimaru-tokyo" }, tenant: { name: "タリーズコーヒー", floorLabel: "4F" },
+    });
+  });
+
+  it("uses the requested floor for Hands and groups the three rows otherwise", () => {
+    expect(tokyo.search("HANDS")[0]).toMatchObject({ poi: { id: "shop-tyo-daimaru-tokyo" }, moreTenants: 2 });
+    for (const floorLabel of ["8F", "9F", "10F"]) {
+      expect(tokyo.search(`HANDS ${floorLabel}`)[0]?.tenant).toMatchObject({ name: "ハンズ", floorLabel });
+    }
+    expect(tokyo.search("HANDS 1F")).toEqual([]);
+  });
+});

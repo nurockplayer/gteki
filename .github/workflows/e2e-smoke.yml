@@ -29,10 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
+      actions: read  # how many newer runs wait
       contents: read
       pull-requests: read
       statuses: write  # e2e-full
     outputs:
+      rows: ${{ steps.scope.outputs.rows }}
+      extra: ${{ steps.scope.outputs.extra }}
       full: ${{ steps.scope.outputs.full }}
       golden: ${{ steps.scope.outputs.golden }}
       ikebukuro: ${{ steps.scope.outputs.ikebukuro }}
@@ -66,21 +69,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Keep one WebGL worker per runner. Check this table with tools/qa/check-shards.mjs.
-        # Each row carries 10-12 min of specs (medians of ten runs, 2026-12-27 JST): the slowest row holds up every merge.
-        include:
-          - { group: smoke, project: phone-chromium, round: one way }
-          - { group: cold-open-desktop, project: desktop-chromium, cold: 1/2 }
-          - { group: cold-open-desktop-2, project: desktop-chromium, cold: 2/2 }
-          - { group: cold-open-phone, project: phone-chromium, cold: 1/2 }
-          - { group: cold-open-phone-2, project: phone-chromium, cold: 2/2, search: 1/4 }
-          - { group: walk-hud, search: 3/4 }
-          - { group: boot-card }
-          - { group: ikebukuro-overview, project: desktop-chromium, central: 1/3 }
-          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: one way, search: 2/4 }
-          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, round: the other way }
-          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, face: 6 }
-          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, round: the other way, search: 4/4 }
+        # The rows are ROWS in tools/ci-scope.mjs. While newer runs wait for a slot, a PR gets the core rows only.
+        include: ${{ fromJSON(needs.changes.outputs.rows) }}
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 10
@@ -193,7 +183,7 @@ jobs:
       # Split by test like cold open, retaining one WebGL worker per runner.
       # The original overview runner still covers both overview viewports.
       - name: Ikebukuro Central 2 round trip
-        if: matrix.central
+        if: matrix.central && !cancelled()
         timeout-minutes: 12
         working-directory: tests/e2e
         env:
@@ -204,7 +194,7 @@ jobs:
 
       # Continue past the boarding prompt. Exercise each leg on its own runner.
       - name: Board JR at Central 2 and walk on in Shinjuku
-        if: matrix.face
+        if: matrix.face && !cancelled()
         timeout-minutes: 7
         working-directory: tests/e2e
         env:
@@ -213,19 +203,16 @@ jobs:
           RIDE_FACE: ${{ matrix.face }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off --output=artifacts/test-results/ride
 
-      # One direction and one project per runner (#2566).
       - name: Ride around the four stations
         if: matrix.round && !cancelled()
-        timeout-minutes: 12
+        timeout-minutes: 20  # rail-one-way rides on both projects, about 11 min
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
           GTEKI_GUIDE_FLOW_ONLY: "1"
-          RIDE_PROJECT: ${{ matrix.project }}
           RIDE_DIRECTION: ${{ matrix.round }}
-        run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations, $RIDE_DIRECTION" --trace=off --output=artifacts/test-results/round
+        run: pnpm exec playwright test specs/14-rail-ride.spec.ts ${{ matrix.roundProjects }} --grep "around the four stations, $RIDE_DIRECTION" --trace=off --output=artifacts/test-results/round
 
-      # Both projects participate in each shard selection, independently of the row's project.
       # Keep earlier failure files.
       - name: Search & route and ticket gate notice (shard ${{ matrix.search }})
         if: matrix.search && !cancelled()
@@ -233,11 +220,12 @@ jobs:
         working-directory: tests/e2e
         env:
           GTEKI_ROOT: ${{ github.workspace }}
+          SEARCH_PROJECT: ${{ matrix.searchProject }}
           SEARCH_SHARD: ${{ matrix.search }}
-        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --fully-parallel --shard="$SEARCH_SHARD" --trace=off --output=artifacts/test-results/search
+        run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project="$SEARCH_PROJECT" --fully-parallel --shard="$SEARCH_SHARD" --trace=off --output=artifacts/test-results/search
 
       - name: Upload Ikebukuro, ride and search evidence
-        if: (startsWith(matrix.group, 'ikebukuro-') || matrix.round || matrix.search) && !cancelled()
+        if: (matrix.central || matrix.round || matrix.search) && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.group }}
@@ -251,7 +239,7 @@ jobs:
       # Failure only, and small: per-test evidence JSON (records the quality path), screenshots and error
       # context; no HTML report, no traces.
       - name: Upload failure artifacts
-        if: failure() && !(startsWith(matrix.group, 'ikebukuro-') || matrix.round || matrix.search)
+        if: failure() && !(matrix.central || matrix.round || matrix.search)
         uses: actions/upload-artifact@v4
         with:
           name: e2e-smoke-results-${{ matrix.group }}
@@ -570,3 +558,26 @@ jobs:
           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NEEDS: ${{ toJSON(needs) }}
+
+  # Nobody waits for the daily run as they do for a PR's, so a failure opens an issue, or comments on the open one.
+  daily-failure:
+    needs: [changes, e2e-smoke, golden-cameras, journey, e2e-smoke-webkit, grand]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          TITLE: Daily browser run failed on main
+        run: |
+          failed=$(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", "))"')
+          body=$(printf 'The daily run of %s failed: %s\n\n%s\n\nSome of these specs run only daily, so no PR may have shown this. Close the issue once a daily run passes.' "$SHA" "$RUN_URL" "$failed")
+          open=$(gh issue list --state open --limit 1000 --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$TITLE" --label bug --body "$body"; fi

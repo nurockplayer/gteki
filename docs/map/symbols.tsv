@@ -320,6 +320,7 @@ loadGlbAvatar	function	apps/web/src/explorer/avatarGlb.ts
 CAT_BODY_PITCH	const	apps/web/src/explorer/avatarMotion.ts
 CAT_TURN_RATE	const	apps/web/src/explorer/avatarMotion.ts
 avatarMotion	function	apps/web/src/explorer/avatarMotion.ts
+fitCatToTreads	function	apps/web/src/explorer/avatarMotion.ts
 stepCatBodyPitch	function	apps/web/src/explorer/avatarMotion.ts
 AvatarKind	type	apps/web/src/explorer/avatarSelection.ts
 AvatarSelection	interface	apps/web/src/explorer/avatarSelection.ts
@@ -1079,9 +1080,11 @@ LineId	type	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
+SERIES	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
+Series	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
 Track	interface	apps/web/src/grand/plan.ts
@@ -1090,7 +1093,9 @@ WELL	const	apps/web/src/grand/plan.ts
 WORKS	const	apps/web/src/grand/plan.ts
 Y	const	apps/web/src/grand/plan.ts
 buildNav	function	apps/web/src/grand/plan.ts
+cabDepth	const	apps/web/src/grand/plan.ts
 carCentres	const	apps/web/src/grand/plan.ts
+carEnd	const	apps/web/src/grand/plan.ts
 deckEdge	const	apps/web/src/grand/plan.ts
 doorOffsets	const	apps/web/src/grand/plan.ts
 inCorridor	const	apps/web/src/grand/plan.ts
@@ -1104,6 +1109,14 @@ RIDES	const	apps/web/src/grand/ride.ts
 Ride	class	apps/web/src/grand/ride.ts
 RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
+CarInfo	interface	apps/web/src/grand/rolling.ts
+LIVERIES	const	apps/web/src/grand/rolling.ts
+Livery	type	apps/web/src/grand/rolling.ts
+LiveryId	type	apps/web/src/grand/rolling.ts
+Shell	interface	apps/web/src/grand/rolling.ts
+isLivery	const	apps/web/src/grand/rolling.ts
+loadShells	function	apps/web/src/grand/rolling.ts
+shell	function	apps/web/src/grand/rolling.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
@@ -1975,6 +1988,7 @@ AstraShellFinish	type	packages/scene-api/src/index.ts
 AstraShellMark	interface	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
+CatStair	interface	packages/scene-api/src/index.ts
 ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
@@ -2669,6 +2683,7 @@ persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
 catalogPart	function	stations/shared/catalog-placement.ts
 disposePlacement	function	stations/shared/catalog-placement.ts
+landingStairs	function	stations/shared/catalog-placement.ts
 placeCatalogPart	function	stations/shared/catalog-placement.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
@@ -2726,6 +2741,8 @@ platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts
 island	function	stations/shared/plateau-city/platforms.ts
+slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
+slitLeaves	function	stations/shared/plateau-city/slit-gate.ts
 CityData	interface	stations/shared/plateau-city/station.ts
 StationKit	type	stations/shared/plateau-city/station.ts
 Store	interface	stations/shared/plateau-city/station.ts
@@ -3507,10 +3524,13 @@ CHECK	const	tools/ci-scope.mjs
 DRAFT	const	tools/ci-scope.mjs
 FULL_LABEL	const	tools/ci-scope.mjs
 GRAND	const	tools/ci-scope.mjs
+ROWS	const	tools/ci-scope.mjs
 WAITING	const	tools/ci-scope.mjs
+countWaiting	function	tools/ci-scope.mjs
 decideScope	function	tools/ci-scope.mjs
 needsFullRun	function	tools/ci-scope.mjs
 pickRun	const	tools/ci-scope.mjs
+runsExtra	function	tools/ci-scope.mjs
 runsStoreAtlas	function	tools/ci-scope.mjs
 verdict	function	tools/ci-scope.mjs
 destinations	function	tools/coverage-matrix/destinations.ts
@@ -4401,6 +4421,7 @@ Additions	interface	tools/private-overlay/build-overlay.ts
 StationFiles	interface	tools/private-overlay/build-overlay.ts
 buildOverlay	function	tools/private-overlay/build-overlay.ts
 mergeStation	function	tools/private-overlay/build-overlay.ts
+needlessPush	function	tools/push-rules.mjs
 Adapter	interface	tools/qa/avatar-baseline/procedural.ts
 AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts

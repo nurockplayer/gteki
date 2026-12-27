@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+// Three metres, +x east and -z north. Only the replay starts by placing a body.
+function p(id: string, x: number, y: number, z: number) { return { id, x, y, z }; }
+export const passage = [
+  p("south", 0, 0, 29), p("wideTurn", 0, 0, 1.85), p("ordinaryTurn", 0, 0, -0.835), p("north", 0, 0, -30),
+];
+const paid = p("paid", -8.5, 0, 0);
+const wide = [passage[0]!, passage[1]!, p("gate", -5, 0, 1.85), p("insideWide", -8.5, 0, 1.85), paid];
+const ordinary = [passage[3]!, passage[2]!, p("ordinary", -5, 0, -0.835), p("insideOrdinary", -8.5, 0, -0.835), paid];
+
+function climb(id: string, x: number, y: number, z: number, dir: number) {
+  // GLB bottom slab, 12 risers, intermediate slab, 13 risers, top slab.
+  return [
+    p(id + "Foot", x + dir * 0.8, y, z),
+    p(id + "LowerLanding", x + dir * 4.4, y + 1.92, z),
+    p(id + "UpperLanding", x + dir * 5.9, y + 1.92, z),
+    p(id + "Head", x + dir * 9.8, y + 4, z),
+  ];
+}
+const common = [...climb("hall", -11, 0, 0, -1), p("mezzanine", -23.7, 4, 0)];
+function branch(id: string, z: number, x: number, dir: number) {
+  return [p(id + "Turn", -23.7, 4, z), ...climb(id, x, 4, z, dir), p(id, x + 12 * dir, 8, z)];
+}
+const local = branch("local", 7.5, -26, -1), rapid = branch("rapid", -7.5, -21.4, 1);
+export const route = [...wide, ...common, ...local];
+export const rapidRoute = [...ordinary, ...common, ...rapid];
+export const transfer = [...local].reverse().concat(common.at(-1)!, rapid);
+
+// Break each side into legs shorter than the replay controller's 40 second limit.
+function island(id: string, end: number, z: number) {
+  const xs = [1 - end, -75, -37, 0, 37, 75, end - 1];
+  return [1, -1].flatMap(s => (s === 1 ? xs : [...xs].reverse()).map(x => p(id + s + "x" + x, x, 8, z + 2.55 * s)));
+}
+export const paths = { passage, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+
+export const blocked = [
+  { from: [-3.4, 0, 1.01], to: [-5, 0, 1.01] }, // reader cabinet
+  { from: [-3, 0, 8], to: [-5, 0, 8] }, // ticket machine
+  { from: [3, 0, 2], to: [5, 0, 2] }, // east frontage
+  { from: [-24, 4, 0], to: [-27, 4, 0] },
+  { from: [-23, 4, -8], to: [-23, 4, -10] },
+  { from: [-30, 8, 10], to: [-30, 8, 7.5] },
+  { from: [-16, 8, -10], to: [-16, 8, -7.5] },
+  ...[1, -1].flatMap(s => [
+    { from: [3, 8, s * 10.5], to: [3, 8, s * 13] },
+    { from: [3, 8, s * 4.5], to: [3, 8, s * 2] },
+    ...[-1, 1].map(d => {
+      const end = s === 1 ? 102 : 120;
+      return { from: [d * (end - 2), 8, s * 10], to: [d * (end + 1), 8, s * 10] };
+    }),
+  ]),
+];

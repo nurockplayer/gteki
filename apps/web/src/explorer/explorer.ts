@@ -53,7 +53,7 @@ import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
-import { avatarMotion, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
+import { avatarMotion, fitCatToTreads, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
@@ -4037,8 +4037,8 @@ export class Explorer {
   }
 
   /**
-   * The nearest free chip centre is either the anchor or on a padded obstacle edge. `covers` only rules out
-   * destinations: a chip already under one (panned behind the planner) stays at its anchor.
+   * Keep both endpoints clear when Search reopens on an auto-framed route. After a manual pan,
+   * the planner only rules out destinations, so chips can still scroll behind it.
    */
   private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[], covers: ScreenRect[]): void {
     for (const pin of pins) {
@@ -4048,7 +4048,7 @@ export class Explorer {
         y0: q.y0 - h / 2 - 2, y1: q.y1 + h / 2 + 2,
       }));
       const covered = (a: number, b: number, by = obstacles) => by.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
-      if (!covered(x, y, obstacles.slice(0, controls.length))) continue;
+      if (!covered(x, y, this.framed ? obstacles : obstacles.slice(0, controls.length))) continue;
       const xs = [x, ...obstacles.flatMap(q => [q.x0, q.x1])];
       const ys = [y, ...obstacles.flatMap(q => [q.y0, q.y1])];
       let best = Infinity;
@@ -4783,10 +4783,15 @@ export class Explorer {
         bar.classList.toggle("cat-verbs-covered", overlaps);
       }
     } else this.catVerbCoverageAt = -Infinity;
+    const stair = this.catAvatar && this.mode === "walk" && !this.catRidingEscalator()
+      ? this.stationScene?.catStairAt?.(this.pos) : null;
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
-      this.avatarRig.root.rotation.x = this.catBodyPitch;
+      const rig = this.avatarRig.root;
+      rig.rotation.set(this.catBodyPitch, 0, 0);
+      rig.position.y = 0;
+      if (stair) fitCatToTreads(rig, stair, this.pos, this.bodyYaw);
     }
     const state = this.interactionController.state;
     if (state.phase === "active" && state.nearId) {
@@ -4794,9 +4799,15 @@ export class Explorer {
       if (target) this.avatar.rotation.y = Math.atan2(this.pos.x - target.position.x, this.pos.z - target.position.z);
     }
     if (this.pawShadows.length && this.avatarRig) {
-      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y);
+      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y, stair?.height);
     }
     const shadow = this.avatarMarker?.[0];
+    // The flat marker disc would cut through the next riser.
+    if (shadow && this.catAvatar) {
+      shadow.visible = !stair;
+      const ring = this.avatarMarker?.[1];
+      if (ring) ring.visible = !stair && this.openingState !== "active";
+    }
     if (this.previewNext && this.catAvatar && shadow && this.mode !== "overview") {
       const radius = 0.3;
       let fade = this.catRidingEscalator() ? 0 : 1;
@@ -5588,7 +5599,10 @@ export class Explorer {
     const ride = this.escalatorWeight;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
-    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
+    // The treads behind the cat still obstruct the lens after the walker stops.
+    const flight = this.mode === "walk" && !ride ? this.stationScene?.catStairAt?.(this.pos) : null;
+    const descent = flight ? -flight.grade(this.pos.x, this.pos.z, yaw) : 0;
+    const downhill = THREE.MathUtils.clamp(Math.max(descent * 2, -this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
     const release = 1 - ride;
     const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const crest = crestOn && ride > 0 ? this.escalatorCrest(followBoom) : null;
