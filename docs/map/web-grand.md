@@ -8,6 +8,7 @@ updated: 2026-12-26 JST
 A separate page. It shares station data and commuter GLBs with the Explorer, and no scene code. Not for wayfinding.
 
 - `plan.ts` is the layout: JR frame, tracks, flights, gates, exits, deck, store doors, named places. `nav.ts` walks it (floors, thin walls, A*). The guide and the train barriers use the same door positions. Neither imports three.js.
+- `grand.html?at=south-hall` starts the illustrative B1 walk outside the gates. Two climbs with escalators, a short descent and the public side of the Odakyu gates lead into the west side of the 2F hall. `SOUTH_APPROACH` in `plan.ts` supplies the runs and elevations for both navigation and `station.ts`. The landmark sequence reverses the [JR East photo guide](https://media.jreast.co.jp/articles/5644). Dimensions, belt directions and the match to the Explorer gate are unverified. The Explorer opens this separate scene at B1.
 - `kit.ts` holds instanced parts, procedural materials and the shared sign atlas. `stage.ts` holds the renderer, the light for each zone, and post.
 - `station.ts` builds platforms, B1, gates and the south hall. `trains.ts` builds trains and runs the timetable. `people.ts` poses commuters on the GPU.
 - `city.ts` draws the district using the same `cityBlocks()` as the walking map. `blocks.ts` deduplicates the store shells, surface and survey buildings, and the extra PLATEAU footprints in `east-district.json` and `marui-men.json`.

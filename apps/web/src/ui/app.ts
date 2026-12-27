@@ -4322,8 +4322,8 @@ export class App {
       const note = el("p", "guide-provisional-note", notice);
       if (this.beyondGate()?.id === "poi:jreast-gate:7") {
         const link = el("a", undefined, lang === "ja"
-          ? "2F南口ホールから南改札前まで歩く（3Dイメージ・現地案内用ではありません）"
-          : "Walk from the 2F hall to South Gate (3D preview only, not for navigation)");
+          ? "B1から小田急改札前を経て2FのJR南改札まで歩く（3Dイメージ・現地案内用ではありません）"
+          : "Walk from B1 past Odakyu to JR South Gate on 2F (3D preview only, not for navigation)");
         link.href = "./grand.html?at=south-hall";
         link.style.cssText = "display:block;padding:8px 0;color:var(--accent)";
         note.append(link);

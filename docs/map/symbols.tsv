@@ -1080,6 +1080,7 @@ PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
+SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
