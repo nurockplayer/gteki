@@ -278,10 +278,14 @@ for (const key of STATIONS) {
         await chooseBySearch(page, "to", searchName, new RegExp(`^${esc}$`), capture);
         reach = { label: target, shownAfterSelect: null };
         if (hiddenExit) {
-          await page.waitForTimeout(500);
-          await settleLabels(page, 400, 4000);
-          const after = (await labelBoxes(page)).boxes;
-          reach.shownAfterSelect = after.some((b) => b.text === target && b.selected && b.visible);
+          // Two equal samples can also mean that no frame was drawn between them, so look again until the label shows.
+          const deadline = Date.now() + 20_000;
+          do {
+            await page.waitForTimeout(500);
+            await settleLabels(page, 400, 4000);
+            const after = (await labelBoxes(page)).boxes;
+            reach.shownAfterSelect = after.some((b) => b.text === target && b.selected && b.visible);
+          } while (!reach.shownAfterSelect && Date.now() < deadline);
         } else {
           await expect(page).toHaveURL((url) => url.searchParams.get("to") === "exit-27");
         }
