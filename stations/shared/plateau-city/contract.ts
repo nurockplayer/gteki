@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 /** Small writers for the contract files of a station whose passages are drawn, not surveyed: every edge is geometry_only. */
-import type { CoverageGap, Edge, EvidenceRef, Node, Poi, Source } from "@gteki/schema";
+import type { CoverageGap, Edge, EvidenceRef, Node, Poi, Source } from "../../../packages/schema/src/index.ts";
 
 type P3 = { x: number; y: number; z: number };
 export const text = (ja: string, en: string) => [{ lang: "ja", text: ja }, { lang: "en", text: en }];

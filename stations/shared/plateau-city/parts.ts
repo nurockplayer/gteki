@@ -133,14 +133,17 @@ export class SignSheet {
 /** Sign faces of one group, drawn with one mesh per sheet page. */
 export class Signs {
   private readonly faces = new Map<number, { p: number[]; uv: number[] }>();
-  constructor(private readonly sheet: SignSheet, private readonly blocks: Blocks) {}
+  constructor(private readonly sheet: SignSheet, private readonly blocks: Blocks, private readonly yieldMinimap = false) {}
   /** A sign `w` × `h` metres, centred at x, y, z in the current frame, facing `yaw` (0 = +Z). */
   add(key: string, w: number, h: number, x: number, y: number, z: number, yaw: number, pxPerM: number, draw: Draw): void {
     const cell = this.sheet.cell(key, w, h, pxPerM, draw), { T } = this.sheet;
     const m = this.blocks.matrix().clone().multiply(new T.Matrix4().makeRotationY(yaw).setPosition(x, y, z));
     let f = this.faces.get(cell.page); if (!f) this.faces.set(cell.page, f = { p: [], uv: [] });
     const [u0, v0, u1, v1] = cell.uv, v = new T.Vector3();
-    for (const [sx, sy, u, t] of [[-1, -1, u0, v0], [1, -1, u1, v0], [1, 1, u1, v1], [-1, -1, u0, v0], [1, 1, u1, v1], [-1, 1, u0, v1]] as const) {
+    // Explorer reads each sign-faces quad as origin, up, right, opposite.
+    const corners = [[-1, -1, u0, v0], [-1, 1, u0, v1], [1, -1, u1, v0], [1, 1, u1, v1]] as const;
+    for (const i of this.yieldMinimap ? [0, 1, 2, 3] : [0, 2, 3, 0, 3, 1]) {
+      const [sx, sy, u, t] = corners[i]!;
       v.set(sx * w / 2, sy * h / 2, 0).applyMatrix4(m); f.p.push(v.x, v.y, v.z); f.uv.push(u, t);
     }
   }
@@ -149,7 +152,14 @@ export class Signs {
     for (const [page, f] of this.faces) {
       const g = new T.BufferGeometry();
       g.setAttribute("position", new T.Float32BufferAttribute(f.p, 3)); g.setAttribute("uv", new T.Float32BufferAttribute(f.uv, 2));
-      const mesh = new T.Mesh(g, this.sheet.material(page)); mesh.name = `sheet-${page}`; root.add(mesh);
+      if (this.yieldMinimap) {
+        const indices: number[] = [];
+        for (let i = 0; i < f.p.length / 3; i += 4) indices.push(i, i + 2, i + 3, i, i + 3, i + 1);
+        g.setIndex(indices);
+      }
+      const mesh = new T.Mesh(g, this.sheet.material(page));
+      mesh.name = this.yieldMinimap ? "sign-faces:" + page : "sheet-" + page;
+      root.add(mesh);
     }
     return root;
   }
