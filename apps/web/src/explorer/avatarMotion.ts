@@ -81,7 +81,21 @@ export function restoreTreadPose(root: THREE.Object3D) {
 }
 const point = new THREE.Vector3();
 const bind = new THREE.Vector3(), part = new THREE.Vector3();
-const skinMatrices = new WeakMap<THREE.SkinnedMesh, THREE.Matrix4[]>();
+function skinSamples(skin: THREE.SkinnedMesh) {
+  const bones = skin.skeleton.bones;
+  const paws = ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"];
+  const owner = bones.map(b => paws.indexOf(b.name));
+  const index = skin.geometry.getAttribute("skinIndex"), weight = skin.geometry.getAttribute("skinWeight");
+  const foot = new Int8Array(index.count);
+  for (let i = 0; i < index.count; i++) {
+    let main = 0;
+    for (let j = 1; j < 4; j++) if (weight.getComponent(i, j) > weight.getComponent(i, main)) main = j;
+    foot[i] = owner[index.getComponent(i, main)]!;
+  }
+  return { matrices: bones.map(() => new THREE.Matrix4()), foot,
+    contacts: paws.map(() => ({ point: new THREE.Vector3(), gap: Infinity })) };
+}
+const samples = new WeakMap<THREE.SkinnedMesh, ReturnType<typeof skinSamples>>();
 
 /** Fit the animated underside, not the centre of the collision capsule. The rig
  * faces -Z. Its support must still work sideways, at rest and across landings. */
@@ -146,11 +160,13 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   // The attached cat's bindMatrixInverse cancels matrixWorld. Compose once per bone
   // instead of up to four times per vertex, retaining Three's morph target evaluation.
   const { bones, boneInverses } = skin.skeleton;
-  let matrices = skinMatrices.get(skin);
-  if (!matrices) {
-    matrices = bones.map(() => new THREE.Matrix4());
-    skinMatrices.set(skin, matrices);
+  let sample = samples.get(skin);
+  if (!sample) {
+    sample = skinSamples(skin);
+    samples.set(skin, sample);
   }
+  const { matrices, foot, contacts } = sample;
+  for (const c of contacts) c.gap = Infinity;
   for (let i = 0; i < bones.length; i++) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
   const index = skin.geometry.getAttribute("skinIndex"), weight = skin.geometry.getAttribute("skinWeight");
   for (let i = 0; i < index.count; i++) {
@@ -160,8 +176,17 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       const w = weight.getComponent(i, j);
       if (w) point.addScaledVector(part.copy(bind).applyMatrix4(matrices[index.getComponent(i, j)]!), w);
     }
-    lift = Math.max(lift, stair.height(point.x, point.z) - point.y);
+    const gap = point.y - stair.height(point.x, point.z);
+    lift = Math.max(lift, -gap);
+    const contact = contacts[foot[i]!];
+    if (contact && gap < contact.gap) {
+      contact.gap = gap;
+      contact.point.copy(point);
+    }
     if (!climbing) approach = Math.max(approach, stair.height(point.x, point.z, true) - point.y);
   }
-  root.position.y += climbing ? lift : Math.min(approach, lift + 0.042);
+  const correction = climbing ? lift : Math.min(approach, lift + 0.042);
+  root.position.y += correction;
+  for (const c of contacts) { c.point.y += correction; c.gap += correction; }
+  return contacts;
 }

@@ -68,6 +68,23 @@ it("keeps four contact shadows when a stop on a flight outlasts the automatic si
   rig.dispose();
 });
 
+it("puts the shadow on the supporting lip when the ankle hangs over its edge", async () => {
+  const { rig, p, body, flight } = await catOnStairs();
+  const shadows = Array.from({ length: 4 }, () => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  body.rotation.y = Math.PI / 2;
+  p.set(-9, -2.08 + (9.45 - 5.9) * 0.16 / 0.3, 36.45);
+  const stair = flight(p)!;
+  rig.update(1 / 60, 0);
+  const contacts = fitCatToTreads(rig.root, stair, p, Math.PI / 2);
+  body.updateMatrixWorld(true);
+  placePawShadows(shadows, rig.root, body, p.y, stair.height, contacts);
+  const hind = shadows[2]!;
+  const position = body.localToWorld(hind.position.clone());
+  expect(hind.material.opacity).toBeGreaterThan(0.25);
+  expect(position.y).toBeCloseTo(stair.height(position.x, position.z) + 0.012, 5);
+  rig.dispose();
+});
+
 it("plants each sole when stopped facing up or down, then restores the flat-floor pose", async () => {
   const { rig, body, p, v, cat, flight } = await catOnStairs();
   const paws = ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"];
