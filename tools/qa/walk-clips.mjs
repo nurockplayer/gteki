@@ -31,6 +31,21 @@ function sideView() {
   };
 }
 
+// Everything but the scene canvas and its ancestors turns transparent; the layout and the input stay as they are.
+const sceneOnly = `body *:not(canvas.gteki-canvas):not(:has(canvas.gteki-canvas)) { opacity: 0 !important; transition: none !important; }`;
+
+/** Side view: a scene-only page, on a phone at twice the CSS size (same aspect), as the screencast ignores the DPR. */
+async function sideStage(page, { viewport: { width, height } }) {
+  const k = width < height ? 2 : 1, view = { width: width * k, height: height * k };
+  await page.addStyleTag({ content: sceneOnly });
+  await page.setViewportSize(view);
+  await page.waitForFunction(({ width, height }) => {
+    const { renderer } = __gteki.scanProbe().explorer, c = renderer.domElement, r = renderer.getPixelRatio();
+    return c.clientWidth === width && c.clientHeight === height &&
+      c.width === Math.floor(width * r) && c.height === Math.floor(height * r);
+  }, view, { timeout: 8000 });
+}
+
 /** Shared by station checks. Set the start once, then measure actual keyboard travel. */
 export async function walkClips({ origin, dir, sha, devices, station = "shin-koenji", side = false,
   legs = side ? flights : follow }) {
@@ -50,10 +65,19 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
         await page.goto(origin + "/?station=" + station, { waitUntil: "domcontentloaded", timeout: 35000 });
         await page.waitForFunction(() => window.__gteki?.phase() === "ready" &&
           __gteki.scanProbe().explorer.avatarRig?.root.getObjectByName("VIS_cat"), null, { timeout: 55000 });
+        // The tier is chosen at load, so the larger side view keeps it; the report below checks that.
+        if (side) await sideStage(page, device);
         const report = await page.evaluate(() => [__gteki.quality(), __capture.renderer()]);
         assert.equal(report[0], device.quality);
         checkRenderer(report[1], false);
         if (side) await page.evaluate(sideView);
+        const viewport = page.viewportSize();
+        const canvas = await page.evaluate(() => {
+          const e = __gteki.scanProbe().explorer, { width, height } = e.renderer.domElement;
+          // Otherwise the first W ends the opening shot and takes over its heading.
+          e.setOpeningShot(null);
+          return { width, height };
+        });
         const c = await context.newCDPSession(page);
         let frames;
         c.on("Page.screencastFrame", ({ data, sessionId, metadata }) => {
@@ -71,7 +95,7 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
           const ref = path.join(dir, [name, side && "side", label].filter(Boolean).join("-"));
           frames = [];
           await page.screenshot({ path: ref + ".jpg", quality: 90, timeout: 8000 });
-          await c.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1280, maxHeight: 1440, everyNthFrame: 1 });
+          await c.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1280, maxHeight: 1688, everyNthFrame: 1 });
           await page.keyboard.down("w");
           let result;
           try {
@@ -96,7 +120,11 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
             "-vcodec", "mjpeg", "-i", "pipe:0", "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-c:v", "libx264",
             "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart", ref + ".mp4"],
           { input: Buffer.concat(frames.map(f => Buffer.from(f[1], "base64"))), timeout: 20000 });
-          fs.writeFileSync(ref + ".json", JSON.stringify({ sha, station, name, side, label, pos, h, len, report, result, t, errs }));
+          const [width, height] = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries",
+            "stream=width,height", "-of", "csv=p=0", ref + ".mp4"], { encoding: "utf8" }).trim().split(",").map(Number);
+          const capture = { deviceViewport: device.viewport, viewport, canvas, video: { width, height } };
+          fs.writeFileSync(ref + ".json", JSON.stringify({ sha, station, name, side, label, pos, h, len, report, capture, result, t, errs }));
+          if (side) assert.deepEqual(capture.video, viewport, label + " video was scaled");
           assert.ok(result.d >= len, label + " stopped short");
         }
         assert.deepEqual(errs, []);
