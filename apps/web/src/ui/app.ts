@@ -1003,9 +1003,10 @@ export class App {
       a.href = "./?" + new URLSearchParams({ play, lang, ...old }) + rallyFragment();
     }
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang, next) + rallyFragment();
-    const directory = this.root.querySelector<HTMLAnchorElement>("a.directory-link")!;
-    directory.href = directoryHref(this.s.entry?.key ?? params.get("station") ?? this.coldStation ?? "ikebukuro", this.s.lang, next, rallyFragment());
-    directory.textContent = this.s.lang === "en" ? "Search without 3D" : "3Dなしで検索";
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.directory-link")) {
+      a.href = directoryHref(this.s.entry?.key ?? params.get("station") ?? this.coldStation ?? "ikebukuro", this.s.lang, next, rallyFragment());
+      a.textContent = this.s.lang === "en" ? "Search without 3D" : "3Dなしで検索";
+    }
     this.renderStationSwitch();
   }
 

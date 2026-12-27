@@ -7,7 +7,7 @@ const { scene, asset, shinjuku } = vi.hoisted(() => {
   return { scene: vi.fn(), asset: vi.fn(), shinjuku: { promise, reject } };
 });
 
-// Set up here, not with `@vitest-environment jsdom`: that one cannot resolve the registry's virtual module, even mocked.
+// The DOM is set up here so this file stays in the Node environment, where the registry's virtual module can be mocked.
 const dom = await builtinEnvironments.jsdom!.setup(globalThis, {
   jsdom: { url: "https://gteki.test/?directory=1&station=shinjuku&lang=en" },
 });
