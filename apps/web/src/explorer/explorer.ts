@@ -2861,7 +2861,7 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
-    this.updateSouthWalk(0);
+    if (this.southWalk) this.updateSouthWalk(0);
     if (framing === "platform") {
       // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
       this.identityPlaced = true;
