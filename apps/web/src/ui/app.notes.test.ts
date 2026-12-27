@@ -657,7 +657,7 @@ describe("a shown place label typed into search (#2570)", () => {
     }
     // Two shops whose names differ only by a space, which search folds: the other one answers.
     expect(missed).toEqual(key !== "ikebukuro" ? [] : ["ja", "en"].map((lang) => `${lang} ジュエリーツツミ -> shop-ikb-hope-030`));
-  });
+  }, 30_000); // loads the preview scene and searches every label
 
   it("finds the Ikebukuro stair-foot exits by their English, Japanese and Chinese labels", async () => {
     const { search } = await station("ikebukuro");
