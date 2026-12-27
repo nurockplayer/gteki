@@ -2,11 +2,11 @@
 # without this the trunk is a rigid barrel and the legs hinge under it
 import os,sys,numpy as np; import bones as B; from bones import G
 S=B.S; P=B.P; idx=B.idx; C=np.load(S+"cat.npz"); V=G(C["v"]); F=C["f"].astype(int); E=np.r_[F[:,[0,1]],F[:,[1,2]],F[:,[2,0]]]; E=np.r_[E,E[:,::-1]]; deg=np.bincount(E[:,0],minlength=len(V))
-def even(a,n=3):      # spread a per-point value over its neighbours, so no edge has a sharp step in it
+def even(a,n=6):      # spread a per-point value over its neighbours, so no edge has a sharp step in it
     for _ in range(n): a=(a+np.bincount(E[:,0],a[E[:,1]],len(V))/np.maximum(deg,1))/2
     return a
 f=S+"cat-weights.npz"; W=np.load(f)["w"].astype(float)
-REACH=dict(hindleg_hip_=(45,120,.9,1,45),foreleg_shoulder_=(38,100,.8,-1,5))      # full within, none beyond (mm), most the leg may take; the leg's end of the trunk and where its hold stops (z), so the two never pull on one edge
+REACH=dict(hindleg_hip_=(45,120,.5,1,45),foreleg_shoulder_=(38,100,.45,-1,5))      # full within, none beyond (mm), most the leg may take; the leg's end of the trunk and where its hold stops (z), so the two never pull on one edge
 def seg(p,a,b): t=np.clip(((p-a)@(b-a))/((b-a)@(b-a)),0,1); return np.linalg.norm(p-(a+t[:,None]*(b-a)),axis=1)
 trunk=[idx[n] for n in("root","spine_01","spine_02","spine_03")]
 for name,(r0,r1,most,way,stop) in REACH.items():
