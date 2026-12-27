@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
 import { parseStationFiles, type Poi } from "@gteki/schema";
-import { createSearchIndex } from "@gteki/search";
+import { createSearchIndex, searchKey } from "@gteki/search";
 import { createRouter, type Router } from "@gteki/navigation";
 import { createSyntheticBundle } from "../../../../packages/navigation/src/fixtures.ts";
 import { strings, type Lang } from "../i18n.ts";
@@ -15,6 +15,7 @@ import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with {
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
+import { createLabelSearch, poiLabel } from "./labels.ts";
 
 type Harness = {
   s: {
@@ -628,5 +629,42 @@ describe("printed shop hours on the destination card (OD-32)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a shown place label typed into search (#2570)", () => {
+  function station(key: string) {
+    const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/${key}/gteki/${file}.json`, import.meta.url), "utf8"));
+    const parsed = parseStationFiles(read("station"), read("graph"), read("pois"), key === "shibuya" ? undefined : read("tenants"));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+    return { bundle: parsed.bundle, search: createLabelSearch(parsed.bundle).search };
+  }
+
+  it.each(["ikebukuro", "shinjuku", "tokyo", "shibuya"])("finds every labelled place of %s first", (key) => {
+    const { bundle, search } = station(key);
+    const missed: string[] = [];
+    for (const lang of ["ja", "en"] as const) {
+      const label = (poi: Poi) => poiLabel(bundle, poi, lang, strings(lang));
+      for (const poi of bundle.pois) {
+        // Places that show the same label (search folds spaces and punctuation) may answer for each other.
+        const first = search(label(poi), { lang, limit: 1 })[0]?.poi;
+        if (!first || searchKey(label(first)) !== searchKey(label(poi))) missed.push(`${lang} ${label(poi)} -> ${first?.id}`);
+      }
+    }
+    expect(missed).toEqual([]);
+  });
+
+  it("finds the Ikebukuro stair-foot exits by their English, Japanese and Chinese labels", () => {
+    const { search } = station("ikebukuro");
+    for (const n of ["4", "13", "20c", "36"])
+      for (const label of [`Exit ${n} (stair foot)`, `${n}番出口（階段下）`, `${n}號出口（樓梯下）`])
+        expect(search(label)[0]?.poi.id, label).toBe(`exit-${n}`);
+  });
+
+  it("keeps the first results of the shorter forms", () => {
+    const { search } = station("ikebukuro");
+    for (const query of ["Exit 13", "13", "13番出口", "13號出口"]) expect(search(query)[0]?.poi.id, query).toBe("exit-13");
+    expect(search("Exit 2a")[0]?.poi.id).toBe("exit-2a");
+    expect(station("tokyo").search("ハンズ 10F")[0]?.tenant?.name).toBe("ハンズ");
   });
 });

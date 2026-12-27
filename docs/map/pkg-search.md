@@ -1,7 +1,7 @@
 ---
 area: pkg-search
 owner: gteki-fa
-updated: 2026-10-26 JST
+updated: 2026-12-27 JST
 ---
 # pkg-search: station, POI and store-brand search
 
@@ -16,6 +16,7 @@ Name, alias and description search over one station's POIs, built once per bundl
 - `packages/search/src/search.ts:160-176` — `scoreText()`: scores one candidate text against a query form.
 - `packages/search/src/search.ts:196-200` — `tenantMatch()`: turns a `Tenant` into a `TenantMatch`.
 - `packages/search/src/search.ts:217-291` — `createSearchIndex()`: builds the index and returns the `search()` method.
+- `createSearchIndex(bundle, shownLabels)`: the app passes the labels it shows (`createLabelSearch` in `apps/web/src/ui/labels.ts`). A whole label ranks as an exact name; part of a composed label is a weak match (2026-12-27 JST, #2570).
 - `packages/search/src/index.ts:25-36` — `SearchHit`: poi, score, matched, routable, optional tenant and moreTenants.
 - `packages/search/src/index.ts:38-46` — `SearchOptions`: limit, categories, floorIds, lang.
 - `packages/search/src/index.ts:47-49` — `SearchIndex` interface.

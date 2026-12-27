@@ -5,6 +5,12 @@ type PaceReadout = ReturnType<typeof paceReadout>;
 
 export type Lang = "ja" | "en";
 
+/** The app has no Chinese labels yet; `zh` is searchable only. */
+export const STAIR_FOOT = {
+  ja: (name: string) => `${name}（階段下）`,
+  en: (name: string) => `${name} (stair foot)`,
+  zh: (name: string) => `${name}（樓梯下）`,
+};
 const MAPPED_AREA = { ja: "地図の表示範囲", en: "Mapped area", zh: "地圖涵蓋範圍" };
 
 const STRINGS = {
@@ -229,7 +235,7 @@ const STRINGS = {
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
     /** A graph node with no POI is never shown by its raw id (#203 B11). */
     unnamedPoint: "名称未登録の地点",
-    stairFootLabel: (name: string) => `${name}（階段下）`,
+    stairFootLabel: STAIR_FOOT.ja,
     /** GTEki-made wayfinding signs are generated from the graph, not surveyed positions (#203 B14). */
     generatedSigns: "看板は経路データから自動配置しています（実際の現地の看板位置ではありません）",
     sources: "出典",
@@ -514,7 +520,7 @@ const STRINGS = {
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
     unnamedPoint: "Unnamed point",
-    stairFootLabel: (name: string) => `${name} (stair foot)`,
+    stairFootLabel: STAIR_FOOT.en,
     generatedSigns: "Signs are placed from the route data, not at the real sign positions",
     sources: "Sources",
     nameEvidence: "POI name evidence (not route evidence)",

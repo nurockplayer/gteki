@@ -25,6 +25,10 @@ interface IndexedText {
   tenant?: Tenant;
   /** Set for a POI's own names and aliases, the texts a cross-text match may use. */
   wordBreaks?: Set<number>;
+  /** A label the app shows for this POI: typed whole, it beats another POI's equal alias. */
+  shown?: boolean;
+  /** Only the app composes this text (it is no name or alias), so part of it is weak evidence. */
+  composed?: boolean;
 }
 
 interface IndexedPoi {
@@ -233,11 +237,11 @@ function scoreText(q: QueryForm, candidate: string, original: string): number {
   return Math.max(tokenScore, fuzzy);
 }
 
-/** Match quality for ties: exact name > name starts with the query > anything else; then the shorter matched name. */
+/** Match quality for ties: exact shown label > exact name > name starts with the query > anything else; then the shorter matched name. */
 type Quality = { rank: number; length: number };
 
-function qualityOf(text: string, form: QueryForm): Quality {
-  return { rank: text === form.normalized ? 2 : text.startsWith(form.normalized) ? 1 : 0, length: text.length };
+function qualityOf(text: string, form: QueryForm, shown = false): Quality {
+  return { rank: text === form.normalized ? (shown ? 3 : 2) : text.startsWith(form.normalized) ? 1 : 0, length: text.length };
 }
 
 /** Negative when `a` is the better match. Shared by the per-POI text choice and the result sorter. */
@@ -292,7 +296,8 @@ function printedLevel(label: string): string | undefined {
   return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1];
 }
 
-export function createSearchIndex(bundle: StationBundle): SearchIndex {
+/** `shownLabels`: every label the app shows for a POI, so what a visitor reads can be typed. */
+export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi) => string[]): SearchIndex {
   const brands = new Set<string>();
   const poiNames = new Set<string>();
   const tenantsByPoi = new Map<string, Tenant[]>();
@@ -303,6 +308,12 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
   }
   const entries: IndexedPoi[] = bundle.pois.map((poi) => {
     const texts: IndexedText[] = [...poi.names, ...poi.aliases].map(({ text }) => ({ original: text, normalized: searchKey(text), wordBreaks: wordBreaks(text) }));
+    for (const label of shownLabels?.(poi) ?? []) {
+      const normalized = searchKey(label);
+      const same = texts.find((text) => text.normalized === normalized);
+      if (same) same.shown = true;
+      else texts.push({ original: label, normalized, shown: true, composed: true });
+    }
     for (const text of texts) poiNames.add(text.normalized);
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
     // A store's directory only adds texts to the store itself: one card per store, never one per brand.
@@ -343,11 +354,13 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
           if (shop && (text.normalized !== shop.brand || !text.tenant ||
             !text.tenant.floorLabel.some(({ text }) => printedLevel(text) === shop.level))) continue;
           for (const form of forms) {
-            const raw = scoreText(form, text.normalized, text.original);
+            let raw = scoreText(form, text.normalized, text.original);
+            // A part of a composed label (60 and up: a literal part) never outranks a match on a real name.
+            if (text.composed && raw < 100) raw = raw >= 60 ? WEAK_MATCH_SCORE : 0;
             if (raw <= 0) continue;
             const score = raw - form.penalty;
             if (score <= 0) continue;
-            const quality = qualityOf(text.normalized, form);
+            const quality = qualityOf(text.normalized, form, text.shown);
             if (text.tenant) {
               const penalty = text.normalized === form.normalized ? EXACT_TENANT_PENALTY : PARTIAL_TENANT_PENALTY;
               // Keep even a weak fuzzy brand match searchable.
