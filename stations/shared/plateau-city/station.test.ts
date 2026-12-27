@@ -89,6 +89,32 @@ function e5Profile(model: THREE.Object3D) {
   return bill.x;
 }
 
+it("Tokyo phone prepares the two dome finishes once each for walking and overview, before they enter the frustum", async () => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene } = await load("tokyo");
+  const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera();
+  world.add(scene.root);
+  const shell = scene.root.getObjectByName("dome-hall") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
+  const floor = scene.root.getObjectByName("dome-floor") as THREE.Mesh;
+  const compile = vi.fn((group: THREE.Object3D) => {
+    const materials = new Set<THREE.Material>();
+    group.traverse(o => { if (o instanceof THREE.Mesh) materials.add(o.material); });
+    expect(materials).toEqual(new Set([shell.material, floor.material]));
+  });
+  const renderer = { compile } as unknown as THREE.WebGLRenderer;
+  try {
+    scene.beforeRender?.(null, camera);
+    for (const side of [THREE.DoubleSide, THREE.FrontSide, THREE.DoubleSide] as const) {
+      shell.material.side = side;
+      world.fog = side === THREE.FrontSide ? null : new THREE.Fog(0xffffff, 260, 900);
+      scene.beforeRender?.(renderer, camera);
+      scene.beforeRender?.(renderer, camera);
+    }
+    expect(compile).toHaveBeenCalledTimes(2);
+    expect(compile).toHaveBeenCalledWith(expect.anything(), camera, world);
+  } finally { scene.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
+
 it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes LOD and releases the palette", async quality => {
   vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
   const { scene, loaded, assets } = await load("tokyo", quality);
