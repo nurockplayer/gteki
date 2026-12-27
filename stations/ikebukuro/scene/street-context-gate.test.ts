@@ -49,3 +49,32 @@ it("respects the host overview, underground walk, preview grade and camera-less 
   camera.position.y = 29;
   expect(tracked.visible(camera, streetY)).toBe(false);
 });
+
+it("keeps the street in sight on both Exit 35 flights, without turning it on across B1", () => {
+  const { gate, camera, scene } = fixture();
+  // Walker positions at 186 m, the landing, and 191 m of the walk from JR Central 2.
+  const flights = [
+    new THREE.Vector3(147.936, 27.9, -22.947),
+    new THREE.Vector3(149.941, 29.08, -21.476),
+    new THREE.Vector3(151.084, 29.486, -20.638),
+  ];
+  for (const feet of [...flights, ...flights.slice().reverse()]) {
+    camera.position.y = feet.y + 0.95;
+    gate.approach(feet);
+    expect(gate.visible(camera, 32.95)).toBe(true);
+    expect(gate.visible(camera, 32.95)).toBe(false);
+  }
+  for (const other of [
+    new THREE.Vector3(151.084, 26.88, -20.638), // below the upper flight
+    new THREE.Vector3(151.084, 29.486, -17.638), // beyond the escalator divider
+    new THREE.Vector3(145.126, 26.88, -25.082), // B1 before the stair
+  ]) {
+    gate.approach(other);
+    expect(gate.visible(camera, 32.95)).toBe(false);
+  }
+  gate.approach(flights[0]!);
+  expect(gate.visible(camera, null)).toBe(false);
+  scene.fog = null;
+  gate.approach(flights[0]!);
+  expect(gate.visible(camera, 32.95)).toBe(false);
+});
