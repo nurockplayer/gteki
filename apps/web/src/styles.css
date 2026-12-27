@@ -152,6 +152,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .card { padding: 14px; }
 .card h2 { font-size: 15px; margin: 0 0 6px; }
 .card.no-route h2, .card.error h2 { color: var(--warn); }
+.card.first-direction .direction-step { margin-bottom: 6px; color: var(--text); }
+.card.first-direction .direction-limit { margin-bottom: 6px; color: #ffd59a; }
 .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 /* Two cards in the sheet (route + merchant, #213) are separated by a rule, not by a gap. */
 .sheet > .card + .card { border-top: 1px solid var(--line); }
