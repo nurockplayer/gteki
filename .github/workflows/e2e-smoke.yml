@@ -194,7 +194,7 @@ jobs:
 
       # Continue past the boarding prompt. Exercise each leg on its own runner.
       - name: Board JR at Central 2 and walk on in Shinjuku
-        if: matrix.face
+        if: matrix.face && !cancelled()
         timeout-minutes: 7
         working-directory: tests/e2e
         env:

@@ -17,7 +17,7 @@ const read = (file) => fs.readFileSync(path.join(repoRoot, file), "utf8");
 
 const needless = process.env.CI_RERUN_OK ? null : needlessPush(repoRoot);
 if (needless) {
-  console.error(`pre-push check failed:\n\n${needless}\nIf CI has to run again anyway: CI_RERUN_OK=1 git push`);
+  console.error(`pre-push check failed:\n\n${needless}\nIf CI has to run again anyway, or you are pushing another branch than the one checked out: CI_RERUN_OK=1 git push`);
   process.exit(1);
 }
 

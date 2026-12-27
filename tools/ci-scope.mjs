@@ -50,13 +50,13 @@ export const ROWS = [
   { group: "smoke", project: "desktop-chromium", central: "2/3" },
   { group: "cold-open-desktop", project: "desktop-chromium", cold: "1/2" },
   { group: "cold-open-desktop-2", project: "desktop-chromium", cold: "2/2" },
-  { group: "cold-open-phone", project: "phone-chromium", cold: "1/2" },
+  { group: "cold-open-phone", project: "phone-chromium", cold: "1/2", face: 6 },
   { group: "cold-open-phone-2", project: "phone-chromium", cold: "2/2", search: "2/2", searchProject: "desktop-chromium" },
   { group: "walk-hud", search: "1/2", searchProject: "desktop-chromium" },
   { group: "boot-card" },
   { group: "ikebukuro-overview", project: "desktop-chromium", central: "1/3" },
   { group: "ikebukuro-central-desktop", project: "desktop-chromium", central: "3/3", face: 1, round: "the other way", roundProjects: "--project=desktop-chromium" },
-  { group: "ikebukuro-central-phone", project: "phone-chromium", central: "1/2", face: 6, extra: true },
+  { group: "ikebukuro-central-phone", project: "phone-chromium", central: "1/2", extra: true },
   { group: "ikebukuro-central-phone-2", project: "phone-chromium", central: "2/2", round: "the other way", roundProjects: "--project=phone-chromium", search: "1/1", searchProject: "phone-chromium", extra: true },
   { group: "rail-one-way", round: "one way", roundProjects: "--project=desktop-chromium --project=phone-chromium", extra: true },
 ];
@@ -105,11 +105,15 @@ export function runsExtra({ event, base, labels, files, changedFiles }, waiting)
   return waiting === null || waiting === 0;
 }
 
-/** Runs of this workflow that started after run `id` and still wait for a slot. A re-run counts from its latest start. */
-export function countWaiting(runs, id) {
+/**
+ * Runs of this workflow that started after run `id` and still wait for a slot. A re-run counts from its latest start.
+ * `hasQueuedJob` tells whether a run that is already in progress has a job without a runner.
+ */
+export function countWaiting(runs, id, hasQueuedJob) {
   const own = runs.find((run) => run.id === id);
   if (!own) return null;
-  return runs.filter((run) => run.id !== id && run.run_started_at > own.run_started_at && ["queued", "pending", "waiting", "requested"].includes(run.status)).length;
+  return runs.filter((run) => run.id !== id && run.status !== "completed" && run.run_started_at > own.run_started_at
+    && (run.status !== "in_progress" || hasQueuedJob(run.id))).length;
 }
 
 /** The commit status for a finished run; `results` maps each job id to its `needs.<id>.result`. */
@@ -157,7 +161,8 @@ function scope() {
   let waiting = null;
   if (event === "pull_request") {
     try {
-      waiting = countWaiting(JSON.parse(gh("actions/workflows/e2e-smoke.yml/runs?per_page=100")).workflow_runs, Number(process.env.GITHUB_RUN_ID));
+      waiting = countWaiting(JSON.parse(gh("actions/workflows/e2e-smoke.yml/runs?per_page=100")).workflow_runs, Number(process.env.GITHUB_RUN_ID),
+        (id) => JSON.parse(gh(`actions/runs/${id}/jobs?per_page=100`)).jobs.some((job) => job.status === "queued"));
     } catch (error) {
       console.log(`::warning::could not read the queue, running the extra rows (gh exit ${error.status})`);
     }

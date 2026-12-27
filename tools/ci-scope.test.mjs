@@ -185,19 +185,24 @@ describe("whether a run includes the extra rows", () => {
   it("counts only the newer runs that wait, a re-run from its latest start", () => {
     const run = (id, minute, status) => ({ id, status, run_started_at: `2026-12-28T00:${minute}:00Z` });
     const runs = [run(5, "50", "pending"), run(4, "40", "queued"), run(3, "30", "in_progress"), run(2, "20", "in_progress"), run(1, "10", "queued")];
-    expect(countWaiting(runs, 2)).toBe(2);
-    expect(countWaiting(runs, 5)).toBe(0);
-    expect(countWaiting([...runs.slice(0, 4), run(1, "45", "in_progress")], 1)).toBe(1);
-    expect(countWaiting(runs, 99)).toBe(null);
+    const placed = () => false;
+    expect(countWaiting(runs, 2, placed)).toBe(2);
+    expect(countWaiting(runs, 2, (id) => id === 3)).toBe(3);
+    expect(countWaiting(runs, 5, placed)).toBe(0);
+    expect(countWaiting([...runs.slice(0, 4), run(1, "45", "in_progress")], 1, placed)).toBe(1);
+    expect(countWaiting([run(6, "55", "completed"), run(1, "10", "in_progress")], 1, () => true)).toBe(0);
+    expect(countWaiting(runs, 99, placed)).toBe(null);
   });
 
-  it("leaves every spec of the extra rows on a core desktop row", () => {
+  it("keeps the platform rides, one round and every desktop shard on core rows", () => {
     const core = ROWS.filter((row) => !row.extra);
     expect(core.length).toBe(9);
     const shards = (field, project) => core.filter((row) => row[field] && (field === "search" ? row.searchProject : row.project) === project).map((row) => row[field]).sort();
     expect(shards("central", "desktop-chromium")).toEqual(["1/3", "2/3", "3/3"]);
     expect(shards("search", "desktop-chromium")).toEqual(["1/2", "2/2"]);
-    expect(core.filter((row) => row.face || row.round).length).toBe(1);
+    // Each platform ride checks its own stops, so neither is a repeat.
+    expect(core.flatMap((row) => row.face ?? []).sort()).toEqual([1, 6]);
+    expect(core.flatMap((row) => row.round ?? [])).toEqual(["the other way"]);
   });
 });
 

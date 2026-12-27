@@ -4,7 +4,7 @@
 // Pushes that only make CI run again (docs/ci-limits.md, "Rules for every PR"). Anything that cannot be read passes.
 import { execFileSync } from "node:child_process";
 
-/** Why the push of HEAD is needless, or null. */
+/** Why the push of HEAD is needless, or null. It cannot see the pushed refs: the hook gives this check no input. */
 export function needlessPush(cwd, prOf = readyPr) {
   const run = (...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const ok = (...args) => { try { run(...args); return true; } catch { return false; } };
