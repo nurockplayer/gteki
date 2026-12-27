@@ -74,7 +74,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
-  const [, city] = await Promise.all([stage.build(), loadCityBackdrop(ctx)]);
+  const [catStairAt, city] = await Promise.all([stage.build(), loadCityBackdrop(ctx)]);
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
@@ -91,7 +91,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   city.root.userData.gteki_street_surface = true;
   root.add(city.root);
   return {
-    root, ...roles,
+    root, ...roles, catStairAt,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
     update(dt, _time, camera) {

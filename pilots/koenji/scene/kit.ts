@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { catalogPart, placeCatalogPart } from "../../../stations/shared/catalog-placement.ts";
+import { catalogPart, landingStairs, placeCatalogPart } from "../../../stations/shared/catalog-placement.ts";
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../../stations/shared/plateau-city/slit-gate.ts";
 
@@ -135,6 +135,7 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
         root.add(detail);
       }
     }
+    return landingStairs([...placements.get("stairs street")!, ...placements.get("stairs landing")!]);
   }
   function relief(x: number, y: number, z: number) {
     for (const mesh of strips) {
