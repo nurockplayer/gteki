@@ -8,6 +8,11 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 - **Push once, when the PR is ready.** Each push to an open PR costs a CodeRabbit review event (see below). Squash local fix-ups into one push.
 - **Run `pnpm prepush` before pushing.** It checks the current worktree for a stale project map, a map note naming a missing file, a sign character missing from the font, and type errors. Each of these otherwise costs a full `root-test` run.
 - **Required checks on `main`:** `test`, `root-test`, `e2e-full` and `review-gate`. Since 2026-12-25 16:40 JST a PR no longer has to be up to date with `main` to merge, only free of conflicts (Owner decision).
+- **Review before the full browser run (Owner, 2026-12-28 JST).** In the day before, 28% of the browser runner time went to runs that a newer push cancelled.
+  1. Open the PR as a draft (`gh pr create --draft`). Push fixes while it is a draft.
+  2. The lead reviews the draft: `review-bundle -C <repo> N`, then `review-run --provider codex <bundle>`. For a visible change, wait for the draft's golden cameras first, so the bundle has their images. Do not start `lead-wait pr N` on a draft: it waits for checks that only a ready PR runs.
+  3. Once the review passes, run `gh pr ready N`, then `lead-wait pr N`. It reuses the review of the same head and merges after CI.
+  4. If a ready PR needs another change, run `gh pr ready --undo N` before pushing, and start again at step 2.
 - **Use the project review gate for the current head.** The lead runs `lead-wait pr N`. A new push needs a new review. A direct merge bypasses the lead workflow.
 
 ## GitHub checks
