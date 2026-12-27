@@ -1972,6 +1972,7 @@ AstraShellFinish	type	packages/scene-api/src/index.ts
 AstraShellMark	interface	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
+CatStair	interface	packages/scene-api/src/index.ts
 ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts

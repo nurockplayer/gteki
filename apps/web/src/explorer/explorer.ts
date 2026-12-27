@@ -4766,7 +4766,11 @@ export class Explorer {
     }
     const shadow = this.avatarMarker?.[0];
     // The flat marker disc would cut through the next riser.
-    if (shadow && this.catAvatar && this.stationScene?.catStairAt) shadow.visible = !stair;
+    if (shadow && this.catAvatar) {
+      shadow.visible = !stair;
+      const ring = this.avatarMarker?.[1];
+      if (ring) ring.visible = !stair && this.openingState !== "active";
+    }
     if (this.previewNext && this.catAvatar && shadow && this.mode !== "overview") {
       const radius = 0.3;
       let fade = this.catRidingEscalator() ? 0 : 1;
