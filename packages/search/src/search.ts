@@ -10,11 +10,11 @@ export function normalizeJa(s: string): string {
 
 /**
  * Matching key: normalizeJa plus exit-number folding, so 22号出口 / 22號出口 / 22番出口 are one text.
- * 号 / 號 fold only before 出口 or at the end (not 1号線 "line 1" or 3号車 "car 3"). normalizeJa itself is
+ * An exit number may end in a letter (20c號出口). 号 / 號 fold only before 出口 or at the end (not 1号線 "line 1" or 3号車 "car 3"). normalizeJa itself is
  * unchanged because the Godot port mirrors its goldens.
  */
 export function searchKey(s: string): string {
-  return normalizeJa(s).replace(/(\d)[号號](?=出|口|でぐち|$)/g, "$1番");
+  return normalizeJa(s).replace(/(\d[a-z]?)[号號](?=出|口|でぐち|$)/g, "$1番");
 }
 
 /** One searchable text: a POI name/alias, or a brand printed in that POI's tenant directory. */
