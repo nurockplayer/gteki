@@ -558,3 +558,26 @@ jobs:
           FORK: ${{ github.event.pull_request.head.repo.full_name != github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           NEEDS: ${{ toJSON(needs) }}
+
+  # Nobody waits for the daily run as they do for a PR's, so a failure opens an issue, or comments on the open one.
+  daily-failure:
+    needs: [changes, e2e-smoke, golden-cameras, journey, e2e-smoke-webkit, grand]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          TITLE: Daily browser run failed on main
+        run: |
+          failed=$(gh run view "$RUN_ID" --json jobs --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | "- \(.name): \([.steps[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", "))"')
+          body=$(printf 'The daily run of %s failed: %s\n\n%s\n\nSome of these specs run only daily, so no PR may have shown this. Close the issue once a daily run passes.' "$SHA" "$RUN_URL" "$failed")
+          open=$(gh issue list --state open --limit 1000 --json number,title --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
+          if [ -n "$open" ]; then gh issue comment "$open" --body "$body"; else gh issue create --title "$TITLE" --label bug --body "$body"; fi
