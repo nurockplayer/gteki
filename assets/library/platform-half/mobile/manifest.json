@@ -10,13 +10,13 @@
   "profile": "mobile",
   "assets": [
     {
-      "id": "gteki_platform_half_gate_l5600",
+      "id": "gteki_platform_half_gate_l6000",
       "family": "platform",
-      "variant": "half_gate_l5600",
-      "file": "glb/gteki_platform_half_gate_l5600.glb",
-      "sha256": "197c1791dfd57163278ab167b087a0bfda48e62724c1a1673111835bf15df3ce",
-      "bytes": 42920,
-      "triangles": 294,
+      "variant": "half_gate_l6000",
+      "file": "glb/gteki_platform_half_gate_l6000.glb",
+      "sha256": "5ebf2f6f06a5dba897ee5d48fe2cc09114385f729388c7c75cd1f928f4275342",
+      "bytes": 46144,
+      "triangles": 318,
       "materials": [
         "gteki_palette"
       ],
@@ -36,7 +36,7 @@
         "min": [
           0.055,
           0.0,
-          -5.6
+          -5.998
         ],
         "max": [
           0.245,
@@ -47,7 +47,7 @@
       "dimension_basis": "synthetic",
       "placement": "linear",
       "params": {
-        "length_mm": 5600,
+        "length_mm": 5998,
         "height_mm": 1300,
         "header_h_mm": 400,
         "inset_mm": 60,
@@ -74,7 +74,7 @@
           "position_gltf": [
             0.0,
             0.0,
-            -5.6
+            -5.998
           ],
           "yaw_deg": 0.0,
           "width": 0.245,

@@ -216,7 +216,7 @@ Build into two fresh directories and compare each tier with `cmp` to verify repr
 
 ### Optional half-height platform gate
 
-The platform_screen_door generator also makes a generic metal cabinet with sliding leaves. The [platform extension](catalog/platform_half.json) uses synthetic dimensions and the same linear sockets as the glass screen. It is visual only. Keep station-owned edge collision, and do not infer operations or access from this model. Rebuild from the repository root with Blender 5.3.1.
+The platform_screen_door generator also makes a generic metal cabinet with sliding leaves, silver with a red edge at each opening. The [platform extension](catalog/platform_half.json) uses synthetic dimensions and the same linear sockets as the glass screen. It is visual only. Keep station-owned edge collision, and do not infer operations or access from this model. Rebuild from the repository root with Blender 5.3.1.
 
 ```sh
 for tier in full mobile; do

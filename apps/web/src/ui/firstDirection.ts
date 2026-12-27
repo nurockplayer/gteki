@@ -3,10 +3,10 @@ import type { Lang } from "../i18n.ts";
 /** What to do on leaving the platform, then which signs to check. Never a route: nothing here is a mapped passage. */
 export interface FirstDirection { title: string; first: string; next: string; limit: string }
 
-const ORIGIN = "poi:platform:oedo";
+export const OEDO_PLATFORM = "poi:platform:oedo";
 
 /** Up from the platform to the Keio New Line gates, the start shared by everywhere outside them except Exit A1. */
-const KEIO_NEW_LINE: Record<Lang, string> = {
+export const KEIO_NEW_LINE: Record<Lang, string> = {
   ja: "「京王新線・都営新宿線」の表示に従い、ホームからB4の連絡階へ。続いてB1の「京王新線口」へ進みます。",
   en: "Follow 京王新線・都営新宿線 (Keio New Line / Toei Shinjuku Line) signs up from the platform to the B4 transfer level, then to the Keio New Line Gate (京王新線口) on B1.",
 };
@@ -48,7 +48,7 @@ const FRAME: Record<Lang, { title: string; limit: string }> = {
 };
 
 export function firstDirection(station: string | undefined, originId: string | undefined, destinationId: string | undefined, lang: Lang): FirstDirection | null {
-  if (station !== "shinjuku" || originId !== ORIGIN || !destinationId || !Object.hasOwn(DIRECTIONS, destinationId)) return null;
+  if (station !== "shinjuku" || originId !== OEDO_PLATFORM || !destinationId || !Object.hasOwn(DIRECTIONS, destinationId)) return null;
   const [first, next] = DIRECTIONS[destinationId]![lang];
   return { ...FRAME[lang], first, next };
 }

@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { defineConfig } from "vite";
 import { gtekiStations } from "./stations-plugin.ts";
+import { trials } from "./trials.ts";
 import { threeAliases } from "./three-alias.ts";
 import { fieldPrivate } from "./field-private.ts";
 import { fieldOffline } from "./field-offline.ts";
@@ -25,7 +26,7 @@ export default defineConfig({
   },
   base: "./",
   plugins: [
-    gtekiStations(roots, { overlay }), fieldOffline(), fieldPrivate(overlay),
+    gtekiStations(roots, { overlay, trials }), fieldOffline(), fieldPrivate(overlay),
     {
       name: "gteki-ui-retry",
       enforce: "pre",

@@ -90,7 +90,8 @@ async function heldShot(page: Page, info: TestInfo, name: string) {
     return;
   }
   const cdp = await page.context().newCDPSession(page);
-  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  // Without a clip this captures the native window, not the emulated viewport (#2570).
+  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, clip: { x: 0, y: 0, ...page.viewportSize()!, scale: 1 } });
   await cdp.detach();
   fs.writeFileSync(shotPath(info, name), Buffer.from(png.data, "base64"));
 }
