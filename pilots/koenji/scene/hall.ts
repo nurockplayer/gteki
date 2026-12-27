@@ -16,7 +16,7 @@ export function hall(stage: Drawing) {
     const nx = Math.round(w / 0.6), nz = Math.round(d / 0.6), dx = w / nx, dz = d / nz;
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const X = x - w / 2 + (i + 0.5) * dx, Z = z - d / 2 + (j + 0.5) * dz;
-      const border = i % 8 === 0 || outdoor && j % 9 === 0;
+      const border = outdoor ? i % 8 === 0 || j % 9 === 0 : j % 8 < 2;
       const base = outdoor ? border ? 0x9d9284 : 0xd1c4ae : border ? 0xb5b3ab : 0xdad5c8;
       const shade = outdoor ? Z < -16 && Z > -26 || Z < 21 && Z > 16 ? 0.6 : 1
         : 0.76 + 0.09 * Math.cos(X * 1.45) + 0.11 * Math.cos(Z * 1.04);
@@ -51,6 +51,11 @@ export function hall(stage: Drawing) {
     put("lift", -8.16, 0, 4.97 * s, s > 0 ? pi : 0);
     board(-8.16, 2.99, s * 4.9, s > 0 ? pi : 0, 2.2, 0.39, s > 0 ? "A" : "B", "展示のみ", "Display only", charcoal);
     put("poster", -10.97, 0, s * 3.3, east);
+    // Navy lightbox columns flank the paid hall. Leave the wide lane clear.
+    put("column", -9.52, 0, s * 3.06, 0, 1.2, 1.2, 3.7 / 2.8);
+    box(-9.52, 1.76, s * 3.06, 0.748, 3.18, 0.748, 0x202742, "metal");
+    box(-9.52, 3.49, s * 3.06, 0.75, 0.28, 0.75, 0xe66c2c);
+    put("poster", -9.14, 0.11, s * 3.06, east, 0.81, 1, 1.18);
     for (let z = 5; z < 16; z++) box(-4.992, 1.91, s * z, 0.015, 3.5, 0.013, 0x8d9292);
     put("column", 4, 0, s * 9, 0, 1, 1, 3.7 / 2.8);
     box(4, 1.45, s * 9, 0.625, 0.18, 0.625, green);
@@ -69,7 +74,7 @@ export function hall(stage: Drawing) {
       for (const s of [-1, 1]) {
         box(0, 0.505, 0.655 * s, 0.35, 0.792, 0.015, 0x12864b);
         box(0, 0.39, 0.668 * s, 0.218, 0.11, 0.012, 0x85c34b);
-        box(0.17 * s, 0.49, 0, 0.018, 0.68, 1.21, 0x155d40);
+        box(0.17 * s, 0.49, 0, 0.018, 0.68, 1.21, 0x30383a, "metal");
       }
     });
   }
@@ -95,8 +100,9 @@ export function hall(stage: Drawing) {
   for (let i = 0; i < 6; i++) {
     const z = 6.4 + i * 0.8, tone = i < 2 ? green : i === 2 ? 0x1873aa : 0xe9dbb8;
     put("kiosk", -4.985, 0, z, east);
-    box(-4.86, 1.86, z, 0.27, 0.18, 0.795, tone);
-    box(-4.96, 0.94, z + 0.39, 0.1, 1.87, 0.05, silver);
+    box(-4.7, 1.88, z, 0.55, 0.24, 0.795, tone);
+    for (const side of [-1, 1]) box(-4.68, 0.94, z + side * 0.372, 0.62, 1.64, 0.04, tone);
+    box(-4.37, 0.66, z, 0.075, 0.035, 0.795, silver, "metal");
   }
   board(-4.91, 2.4, 8.4, east, 4.78, 0.78, "券", "きっぷ　　指定席券売機", "Tickets    /    Reserved seats", green, "#f7faf5");
   for (const z of [-14, -13, 13, 14]) put("drink", -4.99, 0, z, east);
@@ -139,17 +145,19 @@ export function hall(stage: Drawing) {
     const name = local ? "中央・総武線 各駅停車" : "中央線 快速";
     const en = local ? "Chuo–Sobu Local" : "Chuo Rapid";
     const no = local ? "1·2" : "3·4";
-    board(x, 6.52, z, yaw, 2.88, 0.55, no, name + " ↑", en, color);
-    hang(x, 6.52, z, 2.88, 7.54, yaw);
+    // The deck underside is at 6.43 m. Keep the entire sign below it, including its frame.
+    board(x, 6.14, z, yaw, 2.88, 0.43, no, name + " ↑", en, color);
+    hang(x, 6.14, z, 2.88, 6.44, yaw);
     board(-25.89, 5.85, s * 1.44, east, 2.76, 0.57, no, (local ? "← " : "→ ") + name, en, color);
-    for (const dz of [-1.2, 1.2]) b.rod(-25.94, 5.28, s * 1.44 + dz, 0.035, 1.65, charcoal);
-    board(-23.7, 6.38, s * 4.7, local ? 0 : pi, 3.12, 0.45, "改", local ? "改札口 →" : "← 改札口", "Ticket gates   ·   1F", yellow, "#ffda48");
-    board(-23.7, 6.38, s * 4.6, local ? pi : 0, 3.12, 0.45, no, (local ? "→ " : "← ") + name, en, color);
-    hang(-23.7, 6.38, s * 4.65, 3.12, 7.2);
+    hang(-25.89, 5.85, s * 1.44, 2.76, 6.25, east);
+    board(-23.7, 6.14, s * 4.7, local ? 0 : pi, 3.12, 0.43, "改", local ? "改札口 →" : "← 改札口", "Ticket gates   ·   1F", yellow, "#ffda48");
+    // Facing south the local stair is west. Facing north the rapid stair is east.
+    board(-23.7, 6.14, s * 4.6, local ? pi : 0, 3.12, 0.43, no, "→ " + name, en, color);
+    hang(-23.7, 6.14, s * 4.65, 3.12, 6.44);
     line(-23.7, 4, z, yaw, 2.3);
   }
   line(-21.4, 4, 0, east, 2.15);
-  board(-21.5, 6.21, 0, west, 2.7, 0.4, "↓", "改札口　1F", "Exit to gates", yellow, "#ffda48");
+  board(-21.5, 6.02, 0, west, 2.7, 0.36, "↓", "改札口　1F", "Exit to gates", yellow, "#ffda48");
   // Cloak service cavities below the island decks, leaving the skylit stair slots visible from M2F.
   for (const s of [-1, 1]) {
     box(-23.7, 5.33, s * 10.1, 5.2, 3.98, 0.22, 0xb1bab9);

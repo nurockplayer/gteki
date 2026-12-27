@@ -104,10 +104,11 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
           if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return;
           const m = node.material;
           if (/tactile/.test(m.name) || key === "bars" || key === "dots") {
-            m.color.setHex(0xffd11e);
-            m.emissive.setHex(0xb98700);
+            m.color.setRGB(1.4, 1.2, 0.18);
+            m.emissive.setHex(0xd6a500);
           }
-          if (key === "gate" && /gate_body|gate_accent/.test(m.name)) m.color.setHex(0x17884a);
+          if (key === "gate" && /gate_accent/.test(m.name)) m.color.setHex(0x17884a);
+          if (key === "gate" && /gate_body/.test(m.name)) m.color.setHex(0x505656);
         });
         return source;
       }));
