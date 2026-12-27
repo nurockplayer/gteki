@@ -320,6 +320,7 @@ loadGlbAvatar	function	apps/web/src/explorer/avatarGlb.ts
 CAT_BODY_PITCH	const	apps/web/src/explorer/avatarMotion.ts
 CAT_TURN_RATE	const	apps/web/src/explorer/avatarMotion.ts
 avatarMotion	function	apps/web/src/explorer/avatarMotion.ts
+fitCatToTreads	function	apps/web/src/explorer/avatarMotion.ts
 stepCatBodyPitch	function	apps/web/src/explorer/avatarMotion.ts
 AvatarKind	type	apps/web/src/explorer/avatarSelection.ts
 AvatarSelection	interface	apps/web/src/explorer/avatarSelection.ts
@@ -1983,6 +1984,7 @@ AstraShellFinish	type	packages/scene-api/src/index.ts
 AstraShellMark	interface	packages/scene-api/src/index.ts
 BuildScene	type	packages/scene-api/src/index.ts
 CameraGateAisle	interface	packages/scene-api/src/index.ts
+CatStair	interface	packages/scene-api/src/index.ts
 ESCALATOR_MPS	const	packages/scene-api/src/index.ts
 IdentityBoardTag	interface	packages/scene-api/src/index.ts
 InteractableSpec	interface	packages/scene-api/src/index.ts
@@ -2677,6 +2679,7 @@ persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
 catalogPart	function	stations/shared/catalog-placement.ts
 disposePlacement	function	stations/shared/catalog-placement.ts
+landingStairs	function	stations/shared/catalog-placement.ts
 placeCatalogPart	function	stations/shared/catalog-placement.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
