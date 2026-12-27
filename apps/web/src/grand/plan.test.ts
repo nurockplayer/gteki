@@ -24,6 +24,28 @@ function walk(from: string, to: string, reach = 0.12, step = 0.2): number | null
 }
 
 describe("grand Shinjuku plan", () => {
+  it("walks across the public south hall to the outside of the JR gates", () => {
+    const end = spots.get("south-meeting")!.at;
+    expect(S.from(end.x, end.z)[1]).toBeGreaterThan(119);
+    expect(walk("south-hall", "south-meeting", GUIDE_REACH)).toBeLessThan(1.5);
+  });
+  it("walks the south approach both ways between B1 and the public JR meeting point", () => {
+    expect(walk("south-b1", "south-meeting", GUIDE_REACH)).toBeLessThan(1.5);
+    expect(walk("south-meeting", "south-b1", GUIDE_REACH)).toBeLessThan(1.5);
+  });
+  it.each([139, 142])("walks the south approach through both climbs at w=%i without entering a gate", w => {
+    const [x, z] = S.to(-81, w), p = { x, z, y: -5.4 };
+    const seen = new Set<string>();
+    for (let i = 0; i < 460; i++) {
+      const f = nav.move(p, 0.2 * S.cos, -0.2 * S.sin);
+      expect(f).toBeTruthy();
+      seen.add(f!.id);
+      if (f!.flow) expect(f!.flow[0]).toBeGreaterThan(0);
+    }
+    expect([...seen]).toEqual(["south-b1", "south-rise-1-" + (w === 139 ? "belt" : "stairs"), "south-landing",
+      "south-rise-2-" + (w === 139 ? "belt" : "stairs"), "south-top", "south-short", "odakyu-front", "south-hall"]);
+    expect(p.y).toBeCloseTo(7);
+  });
   it("numbers sixteen tracks once each", () => {
     expect(TRACKS.map(t => t.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
   });

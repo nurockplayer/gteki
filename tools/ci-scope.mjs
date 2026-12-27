@@ -23,10 +23,12 @@ const QA_TOOL = /^tools\/qa\/(?!golden-diff|check-shards)/;
 // Under docs/, but bundled into field.html (first two) or read by tests/e2e/specs/10-look-compare.spec.ts.
 const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/field/shinjuku-route.md", "docs/assets/img/"];
 
-// The grand Shinjuku page. No other page imports it, so its own spec is all it needs; ci-scope.test.mjs holds that true.
+// Only Grand's private modules can use the single-spec shortcut. The Explorer loads the south walk on demand.
 export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "tests/e2e/specs/44-grand.spec.ts"];
 const isGrand = (file) => GRAND.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
 const GRAND_SHARED = [
+  ...["southWalk.ts", "station.ts", "nav.ts", "plan.ts", "kit.ts", "trains.ts", "rolling.ts",
+    "frontages.ts", "blocks.ts", "marui-men.json"].map((file) => "apps/web/src/grand/" + file),
   "apps/web/src/ui/grandReturn.ts",
   "apps/web/src/ui/app.ts",
   "apps/web/src/styles.css",
@@ -79,7 +81,7 @@ export function decideScope({ event, base, draft, fork, labels, files, changedFi
   const all = (test) => known && names.every(test);
   const nothing = { full: false, golden: false, ikebukuro: false, shinjuku: false, grand: false };
   if (all(needsNoBrowser)) return nothing;
-  if (all((file) => needsNoBrowser(file) || isGrand(file))) return { ...nothing, grand: true };
+  if (all((file) => needsNoBrowser(file) || (isGrand(file) && !GRAND_SHARED.includes(file)))) return { ...nothing, grand: true };
   // A fork's token may not re-run a workflow, so a fork cannot catch up later.
   const full = !draft || fork || labels.includes(FULL_LABEL);
   return {
