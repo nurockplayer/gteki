@@ -128,6 +128,9 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await search.fill("35");
   await expect(search).toHaveValue("35");
   await expect(page.locator(".field-to .results button.result").first()).toBeVisible();
+  // #2570: the label the map shows finds its place when typed as it reads.
+  await search.fill("Exit 13 (stair foot)");
+  await expect(page.locator(".field-to .results button.result").first()).toContainText("Exit 13 (stair foot)");
 
   const walked = await hooks.simulate(page, 1, ["KeyW"]);
   expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);

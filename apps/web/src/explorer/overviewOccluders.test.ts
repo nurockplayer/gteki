@@ -158,3 +158,97 @@ describe("the route sheet as an overview occluder (#385)", () => {
     expect(e.fitOverview).toHaveBeenCalledTimes(2);
   });
 });
+
+it("keeps Ikebukuro 20a beside the compass and ahead of its neighbouring exit (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.compass = { blockedRect: () => ({ x0: 299, y0: 100, x1: 363, y1: 172 }) };
+  e.poiLabels = [["20a", 269.6, 132.2], ["JR Central 2", 110, 285], ["20c", 269, 132]].map(
+    ([poiId, x, y], i) => ({
+      poiId, klass: i < 2 ? 0 : 2, selected: i < 2, identityOffsetY: 0, size: { w: 82, h: 28 },
+      obj: { matrixWorld: new THREE.Matrix4().makeTranslation(Number(x), 667 - Number(y), -1), element: { style: {} } },
+    }));
+  e.updateDeclutter(0);
+  expect(e.poiLabels.map((l: any) => l.decluttered)).toEqual([false, false, true]);
+  const dx = parseFloat(e.poiLabels[0].obj.element.style.translate);
+  expect(269.6 + dx + 41).toBeLessThanOrEqual(299);
+  expect(Math.abs(dx)).toBeLessThan(20);
+});
+
+it("moves JR Central 2 below the visible levels control with the phone planner collapsed (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.host.parentElement = { dataset: { panel: "closed" }, querySelector: (s: string) => s === ".station-levels-entry"
+    ? { getBoundingClientRect: () => ({ left: 124, right: 164, top: 100, bottom: 140, width: 40, height: 40 }) } : null };
+  e.poiLabels = [{ poiId: "jr-central-gate-2", klass: 0, selected: true, identityOffsetY: 0, size: { w: 108, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(138, 667 - 130, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(130 + parseFloat(e.poiLabels[0].obj.element.style.translate.split(" ")[1]) - 14).toBeGreaterThanOrEqual(140);
+});
+
+it("keeps an endpoint beside Levels tappable when the phone planner is reopened (#2548)", () => {
+  const e = runtime(375, 667);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  // The planner has 16 px side gutters; the 40 px Levels button hangs 8 px under it, 12 px from the right.
+  const planner = box(16, 58, 359, 256), levels = box(323, 264, 363, 304);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.panelEl = planner;
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  e.poiLabels = [{ poiId: "endpoint", klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(321, 667 - 272, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  const [dx, dy] = e.poiLabels[0].obj.element.style.translate.split(" ").map(parseFloat);
+  const x = 321 + dx, y = 272 + dy;
+  const covering = [planner, levels].filter(c => {
+    const r = c.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+  expect(covering, `chip centre (${x}, ${y})`).toEqual([]);
+  expect(x - 41).toBeGreaterThanOrEqual(0);
+  expect(x + 41).toBeLessThanOrEqual(375);
+  expect(y - 14).toBeGreaterThanOrEqual(0);
+  expect(y + 14).toBeLessThanOrEqual(667);
+});
+
+it("separates two endpoints beside Levels without moving one under the open planner (#2548)", () => {
+  const e = runtime(375, 667);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  const planner = box(16, 58, 359, 256), levels = box(323, 264, 363, 304);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.panelEl = planner;
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  const anchors = [[289, 265], [250, 295]] as const;
+  e.poiLabels = anchors.map(([x, y], i) => ({ poiId: `endpoint-${i}`, klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, 667 - y, -1), element: { style: {} } } }));
+  e.updateDeclutter(0);
+  expect(e.poiLabels.map((l: any) => l.decluttered)).toEqual([false, false]);
+  const centres = anchors.map(([x, y], i) => {
+    const [dx, dy] = e.poiLabels[i].obj.element.style.translate.split(" ").map(parseFloat);
+    return { x: x + dx, y: y + dy };
+  });
+  for (const { x, y } of centres) {
+    const covering = [planner, levels].filter(c => {
+      const r = c.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    expect(covering.length, `chip centres ${JSON.stringify(centres)}`).toBe(0);
+    expect(x - 41).toBeGreaterThanOrEqual(0);
+    expect(x + 41).toBeLessThanOrEqual(375);
+    expect(y - 14).toBeGreaterThanOrEqual(0);
+    expect(y + 14).toBeLessThanOrEqual(667);
+  }
+  const [a, b] = centres as [{ x: number; y: number }, { x: number; y: number }];
+  expect(Math.abs(a.x - b.x) >= 82 || Math.abs(a.y - b.y) >= 28).toBe(true);
+});

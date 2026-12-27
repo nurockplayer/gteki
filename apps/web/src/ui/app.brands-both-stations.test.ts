@@ -282,4 +282,80 @@ describe("public brand search across stations", () => {
     expect(load).toHaveBeenCalledTimes(1);
     expect(synthetic.loadDirectory).not.toHaveBeenCalled();
   });
+
+  describe("first directions from the Oedo platform", () => {
+    const poi = (id: string) => bundles.shinjuku.pois.find(p => p.id === id)!;
+    type Planner = Omit<Harness, "ui"> & {
+      setOrigin(origin: unknown): void; setDestination(destination: unknown): void; renderSheet(): void;
+      ui: Harness["ui"] & { sheet: HTMLElement; live: { announce(text: string): void } };
+    };
+    /** Start from the default gate-to-platform route and swap it. */
+    function swapped(): Planner {
+      const a = mounted("shinjuku").a as unknown as Planner;
+      Object.assign(a.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null });
+      a.setOrigin({ kind: "poi", poi: poi("poi:gate:1") });
+      a.setDestination(poi("poi:platform:oedo"));
+      document.querySelector<HTMLButtonElement>(".swap")!.click();
+      expect(a.s.origin?.poi.id).toBe("poi:platform:oedo");
+      return a;
+    }
+    const card = (a: Planner) => a.ui.sheet.querySelector<HTMLElement>(".card.first-direction");
+
+    it.each([
+      ["コインロッカー", "toei-sjk-locker-a1", ["マインズタワー口", "改札は出ません", "駅務室", "階の対応は未確認"], ["A1", "Stay inside", "station office", "unconfirmed"]],
+      ["みずほ銀行ATM", "toei-sjk-atm-exit4", ["4出口", "B1の改札外"], ["Exit 4", "B1, outside the gates"]],
+      ["JR南改札", "poi:jreast-gate:7", ["南口方面・JR線", "「南改札」の外"], ["南口方面・JR線", "outside JR South Gate"]],
+      ["JR山手線 渋谷方面", "poi:jreast-platform:14", ["南口方面・JR線", "JR南改札に入り", "14番線", "渋谷"], ["Enter JR South Gate", "platform 14", "Shibuya"]],
+      ["B12b", "poi:tokyometro-exit:b12b", ["京王モール", "丸ノ内線", "つながりは未確認"], ["Keio Mall", "Marunouchi Line", "not confirmed"]],
+    ] as const)("%s gives a first direction, the next signs and the limit", (query, id, ja, en) => {
+      const a = swapped();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      type(a.ui.toInput, query);
+      options(a.ui.toResults).find(row => row.dataset.poi === id)!.click();
+      expect(a.s.destination?.id).toBe(id);
+      const text = card(a)?.textContent ?? "";
+      const spoken = announce.mock.calls.map(([message]) => message).join();
+      for (const part of [...ja, "確認済みの道順はありません"]) {
+        expect(text).toContain(part);
+        expect(spoken).toContain(part);
+      }
+      for (const shown of [a.ui.sheet.textContent, spoken]) expect(shown).not.toContain("データ上で確認できた");
+      expect(a.ui.sheet.querySelector(".no-route, .mascot, .preview-walk")).toBeNull();
+      // Everywhere but the A1 locker starts by way of B4 to the Keio New Line Gate on B1, before any exit.
+      const step = () => card(a)!.querySelector(".direction-step")!.textContent!;
+      const viaKeio = id !== "toei-sjk-locker-a1";
+      expect(/京王新線・都営新宿線.*B4.*B1.*京王新線口/.test(step())).toBe(viaKeio);
+      // The destination's own location and fare note stays.
+      const note = poi(id).notes!.find(n => n.lang === "ja")!.text;
+      expect(a.ui.toNote.textContent).toContain(note);
+      expect(text).toContain(note);
+      a.s.lang = "en";
+      a.renderSheet();
+      for (const part of [...en, "No verified turn-by-turn route"]) expect(card(a)!.textContent).toContain(part);
+      expect(/京王新線・都営新宿線.*B4.*京王新線口.*B1/.test(step())).toBe(viaKeio);
+    });
+
+    it("leaves similar destinations, other origins and real routes alone", () => {
+      const a = swapped();
+      a.setDestination(poi("toei-sjk-locker-a1"));
+      expect(card(a)).not.toBeNull();
+      for (const id of ["toei-sjk-locker-exit4", "toei-sjk-photo-a1", "poi:jreast-gate:2", "poi:jreast-gate:8", "poi:jreast-platform:15", "poi:tokyometro-exit:b12a"]) {
+        expect(poi(id), id).toBeDefined();
+        a.setDestination(poi(id));
+        expect(card(a), id).toBeNull();
+        expect(a.ui.sheet.querySelector(".no-route"), id).not.toBeNull();
+      }
+      a.setDestination(poi("poi:jreast-gate:7"));
+      expect(card(a)).not.toBeNull();
+      for (const origin of [{ poi: poi("poi:gate:1") }, { poi: poi("poi:jreast-platform:14") }, { poi: poi("poi:platform:oedo"), atPreviewEntrance: true }]) {
+        a.setOrigin({ kind: "poi", ...origin });
+        expect(card(a)).toBeNull();
+      }
+      a.setOrigin({ kind: "poi", poi: poi("poi:platform:oedo") });
+      expect(card(a)).not.toBeNull();
+      a.setDestination(poi("poi:gate:2"));
+      expect(card(a)).toBeNull();
+      expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
+    });
+  });
 });

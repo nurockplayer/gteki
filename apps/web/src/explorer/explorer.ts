@@ -3857,7 +3857,13 @@ export class Explorer {
     // The tighter station framing can put an exit behind the ride button below the map.
     const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
     if (ride?.width) entries.push(ride);
-    const entryBounds = entries.map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    // The compact toolbar remains visible after the route planner collapses.
+    const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
+      .map(selector => root.querySelector(selector)?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r?.width) : [];
+    // The open planner covers the chips under it: a route chip must not be moved there.
+    const planner = root?.dataset?.panel === "open" ? this.panelEl?.getBoundingClientRect() : undefined;
+    const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
       this.declutterDirty = true;
@@ -3952,7 +3958,19 @@ export class Explorer {
       }
     }
     blocked.push(...subjects);
-    this.separateEndpointLabels(items, vw, vh, blocked);
+    // A route chip can start under a control even when the two endpoints are far apart.
+    // Reserve the displaced chip's original anchor too, so a nearby exit cannot claim it.
+    const pins = overview ? items.filter(i => i.klass === LABEL_CLASS.endpoint) : [];
+    const origins = pins.map(({ id }) => ({ x: byId.get(id)!.anchorX, y: byId.get(id)!.anchorY }));
+    const covers: ScreenRect[] = [];
+    if (pins.length) {
+      const host = this.host.getBoundingClientRect();
+      const local = (r: DOMRect) => ({ x0: r.left - host.left, x1: r.right - host.left, y0: r.top - host.top, y1: r.bottom - host.top });
+      blocked.push(...toolbar.map(local));
+      if (planner?.width) covers.push(local(planner));
+      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)], covers);
+    }
+    this.separateEndpointLabels(items, vw, vh, blocked, covers);
     const available = hold ? items.filter(item => {
       const { x, y, w, h, id } = item;
       if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
@@ -3961,7 +3979,11 @@ export class Explorer {
       }
       return (hold.get(id) ?? 0) <= this.subjectLabelTime;
     }) : items;
-    const keep = declutter(available, { blocked });
+    const keep = declutter(available.filter(item => item.klass === LABEL_CLASS.endpoint || !pins.some((pin, i) => {
+      const { x, y } = origins[i]!;
+      const distance = Math.hypot(pin.x - x, pin.y - y);
+      return distance > 0 && Math.hypot(item.x - x, item.y - y) <= distance;
+    })), { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
       label.decluttered = !keep.has(id);
@@ -3980,12 +4002,39 @@ export class Explorer {
     }
   }
 
-  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[]): void {
+  /**
+   * The nearest free chip centre is either the anchor or on a padded obstacle edge. `covers` only rules out
+   * destinations: a chip already under one (panned behind the planner) stays at its anchor.
+   */
+  private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[], covers: ScreenRect[]): void {
+    for (const pin of pins) {
+      const { x, y, w, h } = pin;
+      const obstacles = [...controls, ...covers].map(q => ({
+        x0: q.x0 - w / 2 - 2, x1: q.x1 + w / 2 + 2,
+        y0: q.y0 - h / 2 - 2, y1: q.y1 + h / 2 + 2,
+      }));
+      const covered = (a: number, b: number, by = obstacles) => by.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
+      if (!covered(x, y, obstacles.slice(0, controls.length))) continue;
+      const xs = [x, ...obstacles.flatMap(q => [q.x0, q.x1])];
+      const ys = [y, ...obstacles.flatMap(q => [q.y0, q.y1])];
+      let best = Infinity;
+      for (const a of xs) for (const b of ys) {
+        if (a < w / 2 || a > vw - w / 2 || b < h / 2 || b > vh - h / 2) continue;
+        const d = (a - x) ** 2 + (b - y) ** 2;
+        if (d >= best || covered(a, b)) continue;
+        best = d;
+        pin.x = a;
+        pin.y = b;
+      }
+    }
+  }
+
+  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[], covers: readonly ScreenRect[]): void {
     const [first, second] = items.filter((item) => item.klass === LABEL_CLASS.endpoint);
     if (!first || !second) return;
     const rect = ({ x, y, w, h }: DeclutterItem): ScreenRect => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
     if (!intersectsRect(rect(first), rect(second))) return;
-    const obstacles = [...blocked, ...this.identityRegions];
+    const obstacles = [...blocked, ...covers, ...this.identityRegions];
     // Keep one chip at its anchor and try the other above, below, or beside it.
     for (const [fixed, moving] of [[first, second], [second, first]] as const) {
       const box = rect(fixed);
