@@ -315,6 +315,7 @@ export class App {
     toNote: el("p", "field-note"),
     toAtlas: el("p", "field-note atlas-handoff"),
     tripBack: el("div", "trip-back"),
+    swap: el("button", "swap", "⇅"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
     fields: el("div", "fields"),
@@ -658,7 +659,7 @@ export class App {
     this.ui.toAtlas.hidden = true;
     this.ui.toInput.setAttribute("aria-describedby", `${this.ui.toNote.id} ${this.ui.toAtlas.id}`);
     toRow.append(this.ui.toAtlas);
-    const swap = el("button", "swap", "⇅");
+    const swap = this.ui.swap;
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
     swap.addEventListener("click", () => this.swap());
@@ -3328,7 +3329,7 @@ export class App {
   private renderOnwardControls(): void {
     this.updatePanelCollapse();
     // Another station's place cannot be a start here.
-    this.root.querySelector<HTMLButtonElement>(".swap")!.disabled = this.s.onward !== null;
+    this.ui.swap.disabled = this.s.onward !== null;
     const back = this.s.tripBack;
     this.ui.tripBack.hidden = !back;
     this.ui.tripBack.replaceChildren();
