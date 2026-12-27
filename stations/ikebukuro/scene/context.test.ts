@@ -133,6 +133,15 @@ describe("the context is not part of the collision world", () => {
         const roads = ray.intersectObject(scene).map(hit => hit.object.name).filter(name => name.startsWith("ctx_road_"));
         expect.soft(roads, `${uri} x35 at (${along}, 1.40)`).toEqual([]);
       }
+      // The rear of the canopy drops below grade. Clear the road inside the left
+      // return while retaining the surfaced street immediately outside the walls.
+      for (const along of [6.6, 8.5, 10.3]) {
+        for (const [across, paved] of [[-4.6, true], [-3.8, false], [2.25, true]] as const) {
+          ray.ray.origin.set(154 - 0.792 * along + 0.611 * across, 33, -18.5 - 0.611 * along - 0.792 * across);
+          const road = ray.intersectObject(scene).some(hit => hit.object.name.startsWith("ctx_road_"));
+          expect.soft(road, `${uri} x35 at (${along}, ${across})`).toBe(paved);
+        }
+      }
       // The authored landing continues past the graph threshold toward the canopy mouth. The x41 tread mesh is
       // wider than the graph flight, and the x35 escalators run beside the stair inside the canopy.
       for (const [px, pz] of [[x, z], [154.44, -18.16], [85.207, 40.681], [151.375, -16.735]] as const) {

@@ -9,6 +9,7 @@ import { kioskLining } from "./kiosk-lining.ts";
 import { EXIT_KIOSKS } from "./exitKiosks.ts";
 import { X25_MOUTH } from "./exit25_mouth.ts";
 import { ringSides, X32_MOUTH } from "./exit32_mouth.ts";
+import { EXIT35_FRAME } from "./exit35-finish.ts";
 
 type ThreeNS = typeof THREE_NS;
 type Corners = readonly { point: THREE_NS.Vector3 }[];
@@ -391,17 +392,17 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       : kiosk ? Math.min(well.upperY, kiosk.lowerCeiling) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
-      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, then clear the stair
-      // and escalators from the top plate to the canopy foot, right up to the inner wall.
-      const along = new THREE.Vector3(-0.792, 0, -0.611);
-      const across = new THREE.Vector3(0.611, 0, -0.792);
-      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, 1.7]] as const) {
-        const center = well.arrival.clone()
-          .addScaledVector(along, (from + to) / 2).addScaledVector(across, (left + right) / 2);
-        const halfLength = (to - from) * along.length() / 2;
-        const halfWidth = (right - left) * across.length() / 2;
-        rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(), halfLength, halfWidth, rise: 0 });
-      }
+      // Both the road and the city backing can show above the sloping stair roof.
+      // Cut to the same inner walls all the way from the entrance to the rear return.
+      const { mouth, left, right, along: a, across: b } = EXIT35_FRAME;
+      const end = 10.4;
+      const along = new THREE.Vector3(a[0], 0, -a[1]);
+      const across = new THREE.Vector3(b[0], 0, -b[1]);
+      const center = well.arrival.clone()
+        .addScaledVector(along, (mouth + end) / 2).addScaledVector(across, (left + right) / 2);
+      const halfLength = (end - mouth) * along.length() / 2;
+      const halfWidth = (right - left) * across.length() / 2;
+      rects.push({ center, along: along.normalize(), across: across.normalize(), halfLength, halfWidth, rise: 0 });
     }
     if (well.edgeId === "s41_f__x41") {
       // The shipped x41 tread mesh is 2.94 m wide, wider than the graph's 2.2 m flight: cut its corners
