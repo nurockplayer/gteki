@@ -99,9 +99,9 @@ export const ARRIVAL_SHOTS: Record<string, { desktop: { heading: number; distanc
 export const OPENING_SHOTS: Record<string, Pick<OpeningPose, "desktop" | "phone">> = {
   "poi:exit:1": { desktop: { heading: 174, distance: 2.27, height: 1.61, pitch: -14, fov: 64, shoulder: 0.16 }, phone: { heading: 174, distance: 2.46, height: 1.55, pitch: -15, fov: 76, shoulder: 0.28 } },
   // On phones, look back across the opening from the right of the column by Central 2.
-  c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 354, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0.15 } },
+  c_g2: { desktop: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 60, shoulder: 0.08 }, phone: { heading: 0, distance: 1.54, height: 0.72, pitch: -6, fov: 64, shoulder: 0.24 } },
   // From the public side of B1 gate 1, frame the cat below the readers and keep the Oedo direction in view.
-  "poi:gate:1": { desktop: { heading: 106, distance: 2.7, height: 1.12, pitch: -10, fov: 62, shoulder: 0.08 }, phone: { heading: 106, distance: 1.14, height: 0.25, pitch: 6, fov: 85, shoulder: 0.02 } },
+  "poi:gate:1": { desktop: { heading: 106, distance: 2.7, height: 1.12, pitch: -10, fov: 62, shoulder: 0.08 }, phone: { heading: 106, distance: 1, height: 0.3, pitch: 0, fov: 95, shoulder: 0.07 } },
 };
 
 const defaultOpeningShots = { ...OPENING_SHOTS };

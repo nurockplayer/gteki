@@ -17,7 +17,7 @@ The default run uses Japanese, an empty browser context for each scenario and th
 | `shinjuku` | Project the four corners and centre of the actual E27 lightbox above the gate. Its printed face must be inside the frame, front facing, clear of controls and visible to five rays. The station identity board behind the viewer is a separate object. |
 | `ikebukuro` | The JR Central 2 gate sign is front facing. Its centre and four corners are in frame. Rays 4 cm inside the rim and at the centre must hit the sign face. The projected bounds must clear controls. |
 | `20a`, `return` | On the phone, the requested gate and Exit 20a remain the route endpoints before and after tapping Search, without panning. Each label stays in frame and receives all five hit tests. |
-| `exit35` | Tap the Central 2 guide, sample the walking card in the last 2.5 m before each sharp turn and four E5 bends, and arrive within 0.4 m of x35 (154, 18.5, 31.268) with the stair-top message. |
+| `exit35` | Tap the Central 2 guide, sample the walking card in the last 2.5 m before each sharp turn and five E5 bends, and arrive within 0.4 m of x35 (154, 18.5, 31.268) with the stair-top message. |
 | `escalator` | Guide from gate 1 to the Oedo platform. Compare avatar translation against the nearest rendered tread across consecutive steps in both flights. Inspect the full flights by disabling guide time cuts as in J7. |
 | `store` | Select Tobu B1 in the store atlas, open the first listed entrance and its source, then enter the selected floor's interior. The entrance can be a reference on another floor. This does not certify a walk to the door. |
 
@@ -31,7 +31,7 @@ Exit 0 means all selected checks passed. Exit 1 means a measured condition faile
 
 ## Journey evidence
 
-The walker advances by simulation steps without seeking or teleporting. Frames are held, so the final screenshot documents arrival and the JSON records intermediate observations. Sharp turns are derived from the path in the ground plane. The four E5 observations use 72, 92.75, 95.75 and 122.5 m on the Central 2 pilot. Recheck these positions against the walk if its alignment changes. The cue check measures text and direction, not the readability of the entire sign.
+The walker advances by simulation steps without seeking or teleporting. Frames are held, so the final screenshot documents arrival and the JSON records intermediate observations. Sharp turns are derived from the path in the ground plane. The five E5 observations use 72, 92.75, 95.75, 122.5 and 164.25 m on the Central 2 pilot. Derive each direction from the path three metres before and after the bend (+Z south). Only the immediate Japanese cue (ここを) counts. A distance announcement can refer to a later bend. Recheck these positions against the walk if its alignment changes. The cue check measures text and direction, not the readability of the entire sign.
 
 On each escalator, sample the first, middle and final thirds at simulated 60, 30 and 15 FPS. Use the app's simulation time cap and elapsed time. Report peak accumulated relative translation while tracking a tread within each section. This is a regression probe with a 5 cm diagnostic limit, not a physical paw measurement or a device FPS benchmark. Review missing treads and drift separately.
 

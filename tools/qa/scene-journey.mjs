@@ -28,9 +28,11 @@ function replay(kind) {
       }
       turns.push({ at, angle, side: angle > 0 ? "right" : "left", seen: [] });
     }
-    // Independent E5 checkpoints on the Central 2 → Exit 35 pilot. These
-    // shallow bends include a close right/left pair a chord test can merge.
-    for (const [at, side] of [[72, "left"], [92.75, "right"], [95.75, "left"], [122.5, "right"]]) {
+    // The pilot also checks short bends a 4 m chord can miss. Follow the
+    // 3 m heading on the walked path (+Z south), including the lower hall.
+    for (const at of [72, 92.75, 95.75, 122.5, 164.25]) {
+      const a = point(at).sub(point(at-3)), b = point(at+3).sub(point(at));
+      const side = a.x*b.z-a.z*b.x > 0 ? "right" : "left";
       if (!turns.some(t => t.side === side && Math.abs(t.at-at) < 2)) turns.push({ at, side, seen: [] });
     }
     turns.sort((a,b) => a.at-b.at);
@@ -86,6 +88,8 @@ function replay(kind) {
       previous = step ? { step, foot, ride, fps, delta: previous?.delta ?? foot.clone().setScalar(0) } : null;
     }
     for (const turn of turns) if (q.s < turn.at && q.s >= turn.at-2.5 && cue?.checkVisibility({visibilityProperty:true,opacityProperty:true})) {
+      // The next bend may be announced 25 m ahead while this one is missed.
+      if (!cue.innerText.startsWith("ここを")) continue;
       const side = /右|→/.test(cue.innerText) ? "right" : /左|←/.test(cue.innerText) ? "left" : null;
       if (side && !turn.seen.includes(side)) turn.seen.push(side);
     }

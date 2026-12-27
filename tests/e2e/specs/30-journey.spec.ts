@@ -138,7 +138,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   // The public and preview walks now share the B1 gate. Pin the independent MLIT point
   // as well as the camera, so a street or shop-row start cannot satisfy this journey.
   expect(coldState.endpoints.first).toMatchObject({ x: -45.93, y: 178.07, z: -7.8, floorId: "toei-nwd-m1" });
-  const authored = phone ? { heading: 106, pitch: 6, height: .25, distance: 1.14, fov: 85 }
+  const authored = phone ? { heading: 106, pitch: 0, height: .3, distance: 1, fov: 95 }
     : { heading: 106, pitch: -10, height: 1.12, distance: 2.7, fov: 62 };
   expect(opening.shot).toBe(true);
   expect(Math.abs(opening.camera.heading - authored.heading)).toBeLessThanOrEqual(1);
@@ -155,8 +155,8 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   if (phone) {
     expect(openingMetrics!.catVisible).toBeGreaterThanOrEqual(0.8);
     expect(opening.cat.y1 - opening.cat.y0).toBeGreaterThanOrEqual(0.2);
-    expect(opening.horizonY).toBeGreaterThanOrEqual(0.537);
-    expect(opening.horizonY).toBeLessThanOrEqual(0.577);
+    expect(opening.horizonY).toBeGreaterThanOrEqual(0.48);
+    expect(opening.horizonY).toBeLessThanOrEqual(0.52);
   } else {
     expect(opening.cat.x).toBeGreaterThanOrEqual(0.45);
     expect(opening.cat.x).toBeLessThanOrEqual(0.50);
