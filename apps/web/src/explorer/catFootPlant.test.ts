@@ -23,7 +23,7 @@ describe("real cat world-space foot plant", () => {
       name: "foot-plant-texture",
       loadTexture: async () => new THREE.Texture(),
     }));
-    for (const speed of [0.9, 1.4, 2.6]) {
+    for (const speed of [0.5, 0.9, 1.4, 2.6]) {
       const gltf = await new Promise<import("three/examples/jsm/loaders/GLTFLoader.js").GLTF>((resolve, reject) =>
         loader.parse(buffer, "", resolve, reject));
       const rig = await loadGlbAvatar("/cat.glb", { quality: "low", loader: { loadAsync: async () => gltf }, heightM: CAT_AVATAR_HEIGHT_M, cat: true });
