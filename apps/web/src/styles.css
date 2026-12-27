@@ -58,6 +58,8 @@ button, input, select { font: inherit; color: inherit; }
 /* Own stacking context: CSS2DRenderer gives each label a z-index, which must stay under the UI layers. */
 .viewport { position: absolute; inset: 0; z-index: 0; }
 .gteki-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.ride-dissolve { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: ride-dissolve 700ms ease-in-out forwards; }
+@keyframes ride-dissolve { to { opacity: 0; } }
 @media (max-width: 720px), (pointer: coarse) {
   .gteki-canvas { filter: contrast(1.055) saturate(1.085); }
 }
@@ -963,6 +965,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
     bottom: calc(var(--guide-corner-bottom) + 50px); grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
   }
   .app[data-mode="guide"]:not(.arrival) :is(.hud-line, .guide-card-line) { width: auto; -webkit-line-clamp: 1; }
+  .app.next[data-mode="guide"] .guide-card-action { white-space: pre-wrap; overflow-wrap: anywhere; }
   .app[data-mode="guide"]:not(.arrival, .escalator) .hud-instruction { min-height: 0; }
   .app[data-mode="guide"]:not(.arrival) .panel-entry,
   .app.arrival[data-mode="guide"] .panel-entry {

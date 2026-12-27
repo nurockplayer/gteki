@@ -527,6 +527,8 @@ GuideTierId	type	apps/web/src/explorer/guidePace.ts
 MIN_GUIDE_MPS	const	apps/web/src/explorer/guidePace.ts
 MIN_INSTRUCTION_S	const	apps/web/src/explorer/guidePace.ts
 PaceSpan	interface	apps/web/src/explorer/guidePace.ts
+RIDE_CUT	const	apps/web/src/explorer/guidePace.ts
+RideCut	interface	apps/web/src/explorer/guidePace.ts
 effectivePace	function	apps/web/src/explorer/guidePace.ts
 escalatorSpanAt	function	apps/web/src/explorer/guidePace.ts
 guideOnEscalator	function	apps/web/src/explorer/guidePace.ts
@@ -541,6 +543,8 @@ paceReadout	function	apps/web/src/explorer/guidePace.ts
 pacedDistance	function	apps/web/src/explorer/guidePace.ts
 pacedDuration	function	apps/web/src/explorer/guidePace.ts
 polylineLengthM	function	apps/web/src/explorer/guidePace.ts
+rideCuts	function	apps/web/src/explorer/guidePace.ts
+watchedDistance	function	apps/web/src/explorer/guidePace.ts
 GuideJump	interface	apps/web/src/explorer/guideSteps.ts
 GuideKeyAction	type	apps/web/src/explorer/guideSteps.ts
 GuideKeyEvent	interface	apps/web/src/explorer/guideSteps.ts
@@ -1141,6 +1145,7 @@ hoursStale	function	apps/web/src/hours.ts
 printedHours	function	apps/web/src/hours.ts
 FeedbackLang	type	apps/web/src/i18n.ts
 Lang	type	apps/web/src/i18n.ts
+STAIR_FOOT	const	apps/web/src/i18n.ts
 Strings	type	apps/web/src/i18n.ts
 coverageText	function	apps/web/src/i18n.ts
 feedbackStrings	function	apps/web/src/i18n.ts
@@ -1303,6 +1308,7 @@ StationIdentityView	class	apps/web/src/ui/identityCard.ts
 identityNamesOf	function	apps/web/src/ui/identityCard.ts
 ikebukuroTrips	function	apps/web/src/ui/ikebukuroTrips.ts
 InteractionPrompt	class	apps/web/src/ui/interactionPrompt.ts
+createLabelSearch	function	apps/web/src/ui/labels.ts
 nodeLabel	function	apps/web/src/ui/labels.ts
 poiLabel	function	apps/web/src/ui/labels.ts
 LevelChange	interface	apps/web/src/ui/levelChanges.ts

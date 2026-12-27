@@ -57,6 +57,15 @@ Before interpreting a model as the real station, check actual downloaded resourc
 - **G3 Quality:** actual recorded walk (not a static hero screenshot), recognizable station-specific visual identity, polished lighting/materials/wayfinding, sound/input comfort when appropriate, desktop/phone capture and independent critique. Iteration continues until L2 is credibly met.
 - **G4 Delivery:** reproducible build/tests, PR and reviewed SHA, screenshots/video, sources/rights bundle, per-station coverage report, known limitations and Handoff. Owner approval before merging/releasing and before making real-world navigation guarantees; acceptance of a demo ≠ approval of live travel directions.
 
+### Train quality across all stations (G3)
+
+Owner decision, 2026-12-26 JST (#2420, #2518). The original Astra 6.3 Yamanote train from #2191 at Ikebukuro 6 and Shinjuku 14 is the minimum visual standard for every player-visible train, including parked exhibits, station walks and ride scenes. Use [the shared train](../stations/shared/yamanote/train.ts) and [platform integration](../stations/shared/yamanote/platform.ts) as the reference.
+
+- Reuse the shared Yamanote model for both directions and across modes. For other fleets, match its finish while preserving the actual cab profile, livery, door spacing, formation and platform alignment.
+- At walking distance, check the recessed cab, windscreen depth, lamps, destination display, door seams, window frames and visible interior. Use supported service information. Document intentionally dark displays or obscured interiors.
+- Keep the same close-up finish on mobile. Use distance-based detail, batching or instancing where useful. Check the approach for visible swaps. Parked trains may remain static. Preserve existing boarding rules, door timing, platform barriers and clearances.
+- Compare in-game cab, side and doorway views against the reference at similar distances on desktop and phone. Record the station, track, entry URL, quality setting and commit. Include a walking approach, a full stop cycle where animated, and before/after frame times for rendering changes. Review the default game independently of previews and offline renders. Record existing shortfalls as GAP until verified.
+
 ## Review and reports
 
 Report each lane's G0–G4 as **PASS / GAP / HOLD / FAIL**, with evidence and remaining tasks. Astra High may provide independent critique if actually available; lack of that exact model is not a pretext to claim review occurred. Re-test both station entry points following shared-core changes, and re-read merged main after each merge.
