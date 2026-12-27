@@ -37,7 +37,7 @@ import { stationClock } from "../stationClock.ts";
 import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnlyCredit, MODEL_CREDITS, overrideCredits, sourceCredit } from "../credits.ts";
 import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "../creditLine.ts";
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
-import { nodeLabel, poiLabel } from "./labels.ts";
+import { createLabelSearch, nodeLabel, poiLabel } from "./labels.ts";
 import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel, tenantResultTags } from "./tenantDisplay.ts";
 import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
@@ -1156,7 +1156,7 @@ export class App {
       this.identityView.showCard(loaded.bundle.station.identity, entry.label, this.s.lang);
       this.s.loaded = loaded;
       this.s.router = createRouter(loaded.bundle, { allowUnverified: PRIVATE_BUILD });
-      this.s.search = createSearchIndex(loaded.bundle);
+      this.s.search = createLabelSearch(loaded.bundle);
       if (loaded.guideBundle) this.preview = { bundle: loaded.guideBundle,
         router: createRouter(loaded.guideBundle, { allowUnverified: PRIVATE_BUILD }), exits: new Map() };
       const guided = this.guideSource()!;
