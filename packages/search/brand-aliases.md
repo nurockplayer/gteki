@@ -2,7 +2,7 @@
 
 Pilot for Shinjuku, Ikebukuro and Tokyo, 2026-12-28 JST. These are query variants for existing tenant names. The links below document brand identity. The station bundles remain the source for tenant listings, floors, dates and route endpoints.
 
-The index matches a full printed name before adding a spelling. It keeps the printed name in the result, even when the query is English. Punctuation, spacing and case use the existing search normalization. A brand shared by several floors can be searched with its floor, for example `HANDS 10F`.
+The index matches a full printed name before adding a spelling. It keeps the printed name in the result, even when the query is English. Punctuation, spacing and case use the existing search normalization. A brand shared by several floors can be searched with its floor, for example `HANDS 10F`. A printed range such as `南館 1F～5F` matches `Nitori 3F` and keeps the full label.
 
 | Brand reference | Printed names covered | Example query |
 |---|---|---|
@@ -12,7 +12,7 @@ The index matches a full printed name before adding a spelling. It keeps the pri
 | [Sanrio](https://stores.sanrio.co.jp/0119105) | サンリオショップ, サンリオ | Sanrio |
 | [Yuzawaya](https://www.yuzawaya.co.jp/shop/) | ユザワヤ | Yuzawaya |
 | [Itoya](https://www.ito-ya.co.jp/ext/store/itoya/shinjuku/index.html) | 伊東屋 | Itoya |
-| [Starbucks](https://store.starbucks.co.jp/detail-945/) | スターバックス, スターバックス コーヒー, スターバックスコーヒー | Starbucks |
+| [Starbucks](https://store.starbucks.co.jp/detail-945/) | スターバックス, スターバックス コーヒー, スターバックスコーヒー | Starbucks, Starbucks Coffee |
 | [Tully's](https://shop.tullys.co.jp/detail/1000688) | タリーズコーヒー | Tully's |
 | [Godiva](https://shop.godiva.co.jp/store/55053) | ゴディバ | Godiva |
 | [Yoku Moku](https://yokumoku.co.jp/blogs/store/469) | ヨックモック | Yoku Moku |
