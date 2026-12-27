@@ -135,8 +135,6 @@ function recorder() {
       info.autoReset = false; // count all passes of a frame, not only the last one
     }
     const at = g?.avatar?.(), phase = g?.phase?.();
-    // Cut on the last B1 frame. A later poll may already be several frames up the stairs.
-    if (climb && climb.from === null && climb.guide.s >= climb.at) climb.from = rows[(used - 1) * WIDTH];
     rows.set([origin + t, info?.render?.calls ?? NaN, info?.render?.triangles ?? NaN, at?.x ?? NaN, at?.y ?? NaN], used * WIDTH);
     used++;
     info?.reset?.();
@@ -179,7 +177,17 @@ function recorder() {
       if (!climb) {
         // The last step includes a level approach. Watch the live guide from the foot of its climb.
         const foot = Math.min(...g.pts.slice(first).map((p) => p.y));
-        climb = { guide: g, at: g.cum[g.pts.findLastIndex((p, i) => i >= first && p.y < foot + 0.05)], from: null };
+        const footAt = g.cum[g.pts.findLastIndex((p, i) => i >= first && p.y < foot + 0.05)];
+        // The init-script recorder can run before the game. Register this observer once the guide
+        // is running so it reads the updated position, with the same frame timestamp as the recorder.
+        climb = { from: null };
+        let previous = rows[(used - 1) * WIDTH];
+        const afterGame = (t) => {
+          if (g.s >= footAt) { climb.from = previous; return; }
+          previous = origin + t;
+          requestAnimationFrame(afterGame);
+        };
+        requestAnimationFrame(afterGame);
       }
       let seconds = 0;
       for (let i = 1; i < g.cum.length; i++) {

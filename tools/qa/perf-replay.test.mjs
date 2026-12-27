@@ -26,19 +26,23 @@ describe("perf-replay", () => {
     expect(() => parseList({ ...list, commits: [] })).toThrow(/one or more commits/);
   });
 
-  it("counts a freeze ending at the first stair frame in the climb even when the poll runs late", async ({ onTestFinished }) => {
+  it.for(["recorder first", "game first"])("counts the first stair frame gap in the climb despite a late poll (%s)", async (order, { onTestFinished }) => {
     onTestFinished(() => vi.unstubAllGlobals());
-    let draw;
+    const queue = [];
+    let distance;
     const guide = { steps: [0, 1, 1], pts: [{ y: 27 }, { y: 27 }, { y: 31 }], cum: [0, 10, 20], spans: [], routeNodes: ["c_g2", "x35"] };
     vi.stubGlobal("location", { protocol: "http:", search: "?qaTimeBand=morning" });
     vi.stubGlobal("document", { addEventListener() {} });
     vi.stubGlobal("window", { __gteki: { scanProbe: () => ({ explorer: { guide } }), guideControls: () => ({ speed: 2 }) } });
     vi.stubGlobal("PerformanceObserver", { supportedEntryTypes: [] });
-    vi.stubGlobal("requestAnimationFrame", (cb) => { draw = cb; });
+    vi.stubGlobal("requestAnimationFrame", (cb) => queue.push(cb));
+    const game = () => { guide.s = distance; requestAnimationFrame(game); };
+    if (order === "game first") requestAnimationFrame(game);
     recorder();
+    if (order === "recorder first") requestAnimationFrame(game);
     const page = { evaluate: (f, arg) => f(arg), waitForFunction: async (f, arg) => expect(f(arg)).toBe(true) };
     const walk = parts({ page, cdp: { send: async () => ({ usedSize: 0 }) }, size: { stepMs: 1000 } }, true);
-    const frame = (t, s) => { guide.s = s; draw(t); };
+    const frame = (t, s) => { distance = s; for (const callback of queue.splice(0)) callback(t); };
     frame(952, 5);
     await walk.begin("B1");
     window.__replay.guide();
