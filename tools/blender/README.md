@@ -9,6 +9,13 @@ Reproducible, parametric generators for a **generic, reusable station kit** (pas
 - pnpm for the Three.js viewer / load test (`brew install pnpm`) — never npm/npx/yarn
 - No pip packages: generators use Blender's bundled numpy; `validate_glb.py` is stdlib only.
 
+## Optional hard-surface study
+
+For a small recessed part, [preview the ticket machine coin inlet](sculta/README.md)
+with native Sculta and rebuild it with the existing Blender generator. Use the
+isolated study catalog and a fresh output directory. Sculta is optional for the
+standard kit. Station placement and the shipping library are unchanged.
+
 ## Commands
 
 ```bash
