@@ -33,8 +33,8 @@ interface IndexedPoi {
   poi: Poi;
   routable: boolean;
   texts: IndexedText[];
-  /** Keys of the labels the app shows for this POI: one typed whole puts it first, routable or not. */
-  shown: Set<string>;
+  /** The labels the app shows for this POI, by key: one typed whole puts it first, routable or not. */
+  shown: { label: string; normalized: string }[];
 }
 
 /** One query form to score: the typed query, or what is left after dropping the station's own name. */
@@ -308,10 +308,8 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
   }
   const entries: IndexedPoi[] = bundle.pois.map((poi) => {
     const texts: IndexedText[] = [...poi.names, ...poi.aliases].map(({ text }) => ({ original: text, normalized: searchKey(text), wordBreaks: wordBreaks(text) }));
-    const shown = new Set<string>();
-    for (const label of shownLabels?.(poi) ?? []) {
-      const normalized = searchKey(label);
-      shown.add(normalized);
+    const shown = (shownLabels?.(poi) ?? []).map((label) => ({ label, normalized: searchKey(label) }));
+    for (const { label, normalized } of shown) {
       if (!texts.some((text) => text.normalized === normalized)) texts.push({ original: label, normalized, composed: true });
     }
     for (const text of texts) poiNames.add(text.normalized);
@@ -331,6 +329,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
     search(query, opts = {}) {
       const normalized = searchKey(query);
       if (!normalized) return [];
+      const typed = query.trim();
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
       const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
@@ -343,7 +342,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
       if (trailing) forms.push(trailing);
       const categories = opts.categories === undefined ? null : new Set(opts.categories);
       const floors = opts.floorIds === undefined ? null : new Set(opts.floorIds);
-      const hits: { hit: SearchHit; quality: Quality; whole: boolean }[] = [];
+      const hits: { hit: SearchHit; quality: Quality; whole: number }[] = [];
       for (const entry of entries) {
         if (categories && !categories.has(entry.poi.category)) continue;
         if (floors && (entry.poi.floorId === null || !floors.has(entry.poi.floorId))) continue;
@@ -397,11 +396,12 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
           hit.tenant = tenantMatch(viaTenant!.tenant, opts.lang);
           if (matchedTenants.size > 1) hit.moreTenants = matchedTenants.size - 1;
         }
-        hits.push({ hit, quality: best.quality, whole: entry.shown.has(normalized) });
+        hits.push({ hit, quality: best.quality, whole: Math.max(0, ...entry.shown.map((s) => s.label === typed ? 2 : s.normalized === normalized ? 1 : 0)) });
       }
-      // A shown label typed whole comes before any score, so a routable place's alias cannot take it.
+      // A shown label typed whole comes before any score, so a routable place's alias cannot take it;
+      // the label exactly as typed comes before one that differs only in what the key folds (spaces, punctuation).
       // Ties: better match quality, then the shorter matched name, then id (stable regardless of bundle order).
-      hits.sort((a, b) => Number(b.whole) - Number(a.whole) || b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
+      hits.sort((a, b) => b.whole - a.whole || b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
       return hits.slice(0, Math.max(0, opts.limit ?? 10)).map(({ hit }) => hit);
     },
   };

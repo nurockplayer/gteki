@@ -641,22 +641,26 @@ describe("a shown place label typed into search (#2570)", () => {
     if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
     const scene: { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> } = await import(`../../../../stations/${key}/gteki/scene.ts`);
     const bundle = scene.previewBundle ? publicBundle(await scene.previewBundle(parsed.bundle), parsed.bundle) : parsed.bundle;
-    return { bundle, search: createLabelSearch(bundle).search };
+    return { base: parsed.bundle, bundle, search: createLabelSearch(bundle).search };
   }
 
   it.each(["ikebukuro", "shinjuku", "tokyo", "shibuya"])("finds every labelled place of %s first", async (key) => {
-    const { bundle, search } = await station(key);
+    const { base, bundle } = await station(key);
     const missed: string[] = [];
-    for (const lang of ["ja", "en"] as const) {
-      const label = (poi: Poi) => poiLabel(bundle, poi, lang, strings(lang));
-      for (const poi of bundle.pois) {
-        // Places that show the same label may answer for each other.
-        const first = search(label(poi), { lang, limit: 1 })[0]?.poi;
-        if (!first || label(first) !== label(poi)) missed.push(`${lang} ${label(poi)} -> ${first?.id}`);
+    // The old walk (next=0) searches the base bundle.
+    for (const [walk, searched] of new Map([["old", base], ["default", bundle]])) {
+      if (walk === "old" && base === bundle) continue;
+      const { search } = createLabelSearch(searched);
+      for (const lang of ["ja", "en"] as const) {
+        const label = (poi: Poi) => poiLabel(searched, poi, lang, strings(lang));
+        for (const poi of searched.pois) {
+          // Places that show the same label may answer for each other.
+          const first = search(label(poi), { lang, limit: 1 })[0]?.poi;
+          if (!first || label(first) !== label(poi)) missed.push(`${walk} ${lang} ${label(poi)} -> ${first?.id}`);
+        }
       }
     }
-    // Two shops whose names differ only by a space, which search folds: the other one answers.
-    expect(missed).toEqual(key !== "ikebukuro" ? [] : ["ja", "en"].map((lang) => `${lang} ジュエリーツツミ -> shop-ikb-hope-030`));
+    expect(missed).toEqual([]);
   }, 30_000); // loads the preview scene and searches every label
 
   it("finds the Ikebukuro stair-foot exits by their English, Japanese and Chinese labels", async () => {
