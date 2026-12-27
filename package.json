@@ -13,6 +13,7 @@
     "scan:stairs": "tsx tools/qa/stair-scan.ts",
     "replay:trip": "tsx tools/qa/station-trip.ts",
     "data:age": "tsx tools/data-age/report.ts",
+    "coverage:destinations": "node --import tsx/esm tools/coverage-matrix/destinations.ts",
     "coverage:matrix": "node --import tsx/esm tools/coverage-matrix/report.ts",
     "bake:stairwells": "tsx packages/godot/src/stairwell-bake.ts --station shinjuku",
     "bake:stairwells:check": "tsx packages/godot/src/stairwell-bake.ts --station shinjuku --check",

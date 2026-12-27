@@ -49,13 +49,21 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp
 const anchor = (label, url) => `<a href="${escape(url)}">${escape(label)}</a>`;
 const count = rows => `${rows.filter(row => row.status === 'PASS').length} / ${rows.length}`;
 
+export function criteriaProgress(stream) {
+  const total = count(stream.criteria);
+  if (stream.id !== 'RELEASE') return `${total} criteria PASS`;
+  const required = new Set(Array.from({ length: 14 }, (_, i) => `J${i + 1}`));
+  const passed = stream.criteria.filter(row => required.has(row.id) && row.status === 'PASS').length;
+  return `v1.0 journey J1–J14 · ${passed} / ${required.size} PASS. All release rows · ${total} PASS.`;
+}
+
 function render(plan, sha, builtAt) {
   const waiting = (plan.owner_decisions ?? []).filter(d => d.state === 'OPEN');
   const decisions = waiting.length ? `<section aria-labelledby="waiting"><h2 id="waiting">Waiting for the Owner</h2><p>Reply in your chat: DEC-n: &lt;option&gt;. Leads record your answer in the plan.</p>${waiting.map(d => `<article class="decision"><h3>${escape(d.id)} · ${escape(d.question)}</h3><ul>${d.options.map(o => `<li>${escape(o)}</li>`).join('')}</ul><p><strong>Lead recommendation:</strong> ${escape(d.recommendation)}</p><p><strong>Deadline:</strong> ${escape(d.deadline)}</p></article>`).join('')}</section>` : '';
   const streams = plan.workstreams.map(s => `<section id="${escape(s.id)}" aria-labelledby="title-${escape(s.id)}">
     <h2 id="title-${escape(s.id)}">${escape(s.id)} · ${escape(s.title)}</h2><p class="goal">${escape(s.outcome)}</p>
     <ol class="phases">${s.phases.map(p => `<li${p.id === s.current_phase ? ' aria-current="step"' : ''}>${escape(p.title)}${p.id === s.current_phase ? ' <strong>← Current</strong>' : ''}</li>`).join('')}</ol>
-    <p><strong>${count(s.criteria)} criteria PASS</strong></p>
+    <p><strong>${criteriaProgress(s)}</strong></p>
     ${(s.context ?? []).map(n => `<p class="note">${escape(n)}</p>`).join('')}
     ${(s.references ?? []).map(p => `<p>${anchor(p.label,p.url)}</p>`).join('')}
     <table><caption>Acceptance · ${escape(s.id)}</caption><thead><tr><th scope="col">Criterion</th><th scope="col">Requirement</th><th scope="col">Judged by</th><th scope="col">Status</th><th scope="col">Evidence</th></tr></thead><tbody>${s.criteria.map(r => `<tr id="${escape(r.id)}">
@@ -96,6 +104,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     const output = path.join(root,'deploy/cloudflare-pages/dist/plan');
     fs.mkdirSync(output,{recursive:true});
     fs.writeFileSync(path.join(output,'index.html'),render(plan,sha,builtAt));
-    console.log(`Built /plan and journey.md: RELEASE ${count(release.criteria)} PASS · ${sha.slice(0,8)} · ${builtAt}`);
+    console.log(`Built /plan and journey.md · ${criteriaProgress(release)} ${sha.slice(0,8)} · ${builtAt}`);
   }
 }
