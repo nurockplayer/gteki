@@ -2621,12 +2621,18 @@ export class App {
     const add = (key: keyof State["profile"], label: string) => {
       const chip = el("button", `chip toggle${this.s.profile[key] ? " on" : ""}`, label);
       chip.setAttribute("aria-pressed", String(this.s.profile[key]));
-      chip.addEventListener("click", () => { this.s.profile[key] = !this.s.profile[key]; this.renderProfile(); this.computeRoute(); });
+      chip.addEventListener("click", () => { this.s.profile[key] = !this.s.profile[key]; this.profileChanged(); });
       this.ui.profile.append(chip);
     };
     add("stepFree", this.t.stepFree);
     add("unpaidOnly", this.t.unpaidOnly);
     add("strictHours", this.t.strictHours);
+  }
+
+  private profileChanged(): void {
+    this.renderProfile();
+    this.computeRoute();
+    this.announceOnward();
   }
 
   // ---- Search ----------------------------------------------------------------------
@@ -3269,17 +3275,20 @@ export class App {
   }
 
   private onwardTrip() {
-    const { onward, origin, entry, lang } = this.s;
+    const { onward, origin, entry, lang, profile } = this.s;
     if (!onward || !origin || !entry) return null;
+    // "Outside gates only" refuses a start inside the gates here too, so no signs into JR are given.
+    const fareConflict = profile.unpaidOnly && origin.kind === "poi" && origin.poi.paid === true
+      ? noPathView(this.t, { kind: "endpoint", ends: [{ end: "origin", paid: true }] })!.text : null;
     return onwardTrip(
       { station: entry.key, stationName: this.stationName(entry), name: this.originLabel(),
         originId: origin.kind === "poi" && !origin.atPreviewEntrance ? origin.poi.id : null },
-      { station: onward.station.key, stationName: this.stationName(onward.station), name: this.onwardName(onward) }, lang);
+      { station: onward.station.key, stationName: this.stationName(onward.station), name: this.onwardName(onward) }, lang, fareConflict);
   }
 
   private announceOnward(): void {
     const trip = this.onwardTrip();
-    if (trip) this.ui.live.announce(joinLive([trip.title, trip.from, trip.to, ...trip.steps, trip.limit], this.t));
+    if (trip) this.ui.live.announce(joinLive([trip.title, trip.from, trip.to, trip.fareConflict ?? "", ...trip.steps, trip.limit], this.t));
   }
 
   private onwardCard(): HTMLElement | null {
@@ -3288,12 +3297,18 @@ export class App {
     if (!trip || !onward || !origin || !entry) return null;
     const card = el("div", "card onward");
     card.append(el("h2", undefined, trip.title), el("p", "onward-end", trip.from), el("p", "onward-end", trip.to),
+      ...(trip.fareConflict ? [el("p", "direction-step", trip.fareConflict)] : []),
       ...trip.steps.map((step) => el("p", "direction-step", step)), el("p", "direction-limit", trip.limit));
     const actions = el("div", "actions");
     const open = el("button", undefined, this.t.showOtherStation(this.stationName(onward.station)));
     open.addEventListener("click", () =>
       void this.openOtherStation(onward.station, onward.poi.id, onward.tenant?.id, { station: entry, origin, onward }));
     actions.append(open);
+    if (trip.fareConflict) {
+      const relax = el("button", "chip accent", this.t.noPath.relax(this.t.unpaidOnly));
+      relax.addEventListener("click", () => { this.s.profile.unpaidOnly = false; this.profileChanged(); });
+      actions.append(relax);
+    }
     card.append(actions);
     return card;
   }
@@ -3521,6 +3536,8 @@ export class App {
       best = { ok: false, reason: "unknown_start", message: "No verified walk from the avatar to the station" };
     }
     this.s.route = best;
+    // First directions start inside the gates. "Outside gates only" refuses that before the missing entrance matters.
+    if (!best.ok && this.s.profile.unpaidOnly && this.firstDirection()) this.s.route = best = { ...best, reason: "no_path" };
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, bundle, routeOrigin, routeDestination, profile);
     const tieStatus = this.stepFreeTieStatus();
@@ -3682,7 +3699,7 @@ export class App {
       if (hours) card.append(hours);
       if (view && view.relax.length > 0) {
         const relax = el("div", "actions");
-        const relaxOff = (keys: typeof view.relax) => { for (const k of keys) this.s.profile[k] = false; this.renderProfile(); this.computeRoute(); };
+        const relaxOff = (keys: typeof view.relax) => { for (const k of keys) this.s.profile[k] = false; this.profileChanged(); };
         if (view.all) {
           const b = el("button", "chip accent", t.noPath.relaxAll);
           b.addEventListener("click", () => relaxOff(view.relax));

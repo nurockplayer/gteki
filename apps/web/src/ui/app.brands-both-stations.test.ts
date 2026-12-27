@@ -73,6 +73,15 @@ function type(input: HTMLInputElement, query: string) {
   input.value = query;
   input.dispatchEvent(new Event("input"));
 }
+/** Click the planner's own "outside gates only" chip, which `mounted` leaves out. */
+function toggleOutsideGates(a: unknown) {
+  const app = a as { renderProfile(): void; ui: { profile: HTMLElement } };
+  if (vi.isMockFunction(app.renderProfile)) vi.mocked(app.renderProfile).mockRestore();
+  app.renderProfile();
+  app.ui.profile.querySelectorAll<HTMLButtonElement>("button")[1]!.click();
+}
+const INSIDE_JA = "出発地は改札内にあります。";
+const ENTER_JR = /JR南改札に入|14番線|15番線|京王新線口|JR South Gate|platform 1[45]/;
 const options = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>('[role="option"]')];
 
 describe("public brand search across stations", () => {
@@ -335,6 +344,37 @@ describe("public brand search across stations", () => {
       expect(/京王新線・都営新宿線.*B4.*京王新線口.*B1/.test(step())).toBe(viaKeio);
     });
 
+    it.each(["before", "after"])("shows the fare conflict, not JR directions, when outside gates only is set %s picking", (when) => {
+      const a = swapped();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      const spoken = () => announce.mock.calls.map(([message]) => message).join();
+      if (when === "before") toggleOutsideGates(a);
+      type(a.ui.toInput, "JR山手線 渋谷方面");
+      if (when === "after") {
+        options(a.ui.toResults).find(row => row.dataset.poi === "poi:jreast-platform:14")!.click();
+        expect(card(a)).not.toBeNull();
+        announce.mockClear();
+        toggleOutsideGates(a);
+      } else {
+        announce.mockClear();
+        options(a.ui.toResults).find(row => row.dataset.poi === "poi:jreast-platform:14")!.click();
+      }
+      expect(card(a)).toBeNull();
+      expect(a.ui.sheet.querySelector(".no-route")!.textContent).toContain(INSIDE_JA);
+      expect(spoken()).toContain(INSIDE_JA);
+      for (const shown of [a.ui.sheet.textContent, spoken()]) expect(shown).not.toMatch(ENTER_JR);
+      a.s.lang = "en";
+      a.renderSheet();
+      expect(a.ui.sheet.textContent).toContain("The start is inside the ticket gates.");
+      a.s.lang = "ja";
+      a.renderSheet();
+      announce.mockClear();
+      a.ui.sheet.querySelector<HTMLButtonElement>(".no-route .actions button")!.click();
+      expect(card(a)!.textContent).toContain("14番線");
+      expect(spoken()).toContain("14番線");
+      expect(spoken()).not.toContain(INSIDE_JA);
+    });
+
     it("leaves similar destinations, other origins and real routes alone", () => {
       const a = swapped();
       a.setDestination(poi("toei-sjk-locker-a1"));
@@ -441,6 +481,49 @@ describe("public brand search across stations", () => {
       expect(a.s.entry.key).toBe("shinjuku");
       expect(card(a)!.textContent).toContain("池袋パルコ 本館");
       expect(a.ui.tripBack.hidden).toBe(true);
+    });
+
+    it("drops the JR signs while outside gates only is on, also after coming back", async () => {
+      const { a } = from();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      const spoken = () => announce.mock.calls.map(([message]) => message).join();
+      const conflict = () => {
+        for (const shown of [card(a)!.textContent, spoken()]) {
+          for (const part of [INSIDE_JA, "確認済みの道順はありません", "池袋パルコ 本館"]) expect(shown).toContain(part);
+          expect(shown).not.toMatch(ENTER_JR);
+        }
+      };
+      (await parco(a)).click();
+      expect(card(a)!.textContent).toContain("15番線");
+      announce.mockClear();
+      toggleOutsideGates(a);
+      conflict();
+      a.s.lang = "en";
+      a.refreshAll(true);
+      expect(card(a)!.textContent).toContain("The start is inside the ticket gates.");
+      expect(card(a)!.textContent).not.toMatch(ENTER_JR);
+      a.s.lang = "ja";
+      a.refreshAll(true);
+
+      card(a)!.querySelector<HTMLButtonElement>("button")!.click();
+      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      announce.mockClear();
+      a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
+      await vi.waitFor(() => expect(card(a)).not.toBeNull());
+      conflict();
+      announce.mockClear();
+      card(a)!.querySelector<HTMLButtonElement>(".chip")!.click();
+      for (const shown of [card(a)!.textContent, spoken()]) {
+        expect(shown).toContain("15番線");
+        expect(shown).not.toContain(INSIDE_JA);
+      }
+      card(a)!.querySelector<HTMLButtonElement>("button")!.click();
+      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      toggleOutsideGates(a);
+      announce.mockClear();
+      a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
+      await vi.waitFor(() => expect(card(a)).not.toBeNull());
+      conflict();
     });
 
     it("returns to a node departure and to an avatar entrance as they were", async () => {
