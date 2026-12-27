@@ -9,10 +9,9 @@ export const SWITCH_STATIONS = ["tokyo", "ikebukuro", "shinjuku", "shibuya"] as 
 export type SwitchStation = typeof SWITCH_STATIONS[number];
 
 /** The switch's link: a landing, or for a station without one its own opening walk. */
-export function stationHref(station: SwitchStation, lang: string, preview: boolean | "0", hash = ""): string {
-  if (isLandingStation(station)) return landingHref(station, lang, preview === true, hash);
-  const next = preview === true ? "1" : preview;
-  return `?${new URLSearchParams({ station, ...(next && { next }), lang })}${hash}`;
+export function stationHref(station: SwitchStation, lang: string, preview: boolean, hash = ""): string {
+  if (isLandingStation(station)) return landingHref(station, lang, preview, hash);
+  return `?${new URLSearchParams({ station, ...(!preview && { next: "0" }), lang })}${hash}`;
 }
 
 export function isLandingStation(key: string | null | undefined): key is LandingStation {
@@ -37,10 +36,10 @@ export function landingFor(params: URLSearchParams): LandingStation | null {
   return jump === null && !params.has("open") ? "ikebukuro" : null;
 }
 
-/** A full-page link to a station's landing in the next walk (`next=1`, the default) or the old one (`next=0`). */
+/** A full-page link to a station's landing in the default walk or the old one (`next=0`). */
 export function landingHref(station: LandingStation, lang: string, preview: boolean, hash = ""): string {
   const p = new URLSearchParams({ station });
-  p.set("next", preview ? "1" : "0");
+  if (!preview) p.set("next", "0");
   if (station === "ikebukuro") p.set("jump", "central");
   p.set("lang", lang);
   return `?${p}${hash}`;

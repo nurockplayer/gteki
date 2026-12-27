@@ -69,7 +69,7 @@ import { bootProgress, FrameReadiness, type BootStage } from "./bootCard.ts";
 import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
-import { nextRequested } from "../next.ts";
+import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
 import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
@@ -392,7 +392,7 @@ export class App {
   }
 
   async start(): Promise<void> {
-    const params = new URLSearchParams(location.search);
+    const params = walkParams(location.search);
     const previewNext = nextRequested(params);
     const inspecting = params.get("inspect") === "1";
     const inspectedView = inspecting && params.has("view");
@@ -915,7 +915,7 @@ export class App {
     ];
     const next = new URLSearchParams(location.search).get("next") !== "0";
     if (next) {
-      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&next=1&jump=sunshine"]);
+      places.push([t.landmarkPicker.sunshine, "station=ikebukuro&jump=sunshine"]);
     }
     for (const [label, query] of places) {
       const link = el("a", undefined, label);
@@ -1011,13 +1011,13 @@ export class App {
     const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
     if (!nav || !layer) return;
     const params = new URLSearchParams(location.search);
-    const preview = params.get("next") !== "0";
+    const preview = nextRequested(params);
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
     for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
       const key = link.dataset.station as SwitchStation;
-      link.href = stationHref(key, this.s.lang, preview ? nextRequested(params, key) : "0", hash);
+      link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
       if (key === current) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
@@ -1084,13 +1084,10 @@ export class App {
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
     this.explorer.cancelPendingLoad(entry.key);
-    if (this.s.entry && this.s.entry.key !== entry.key) {
-      this.explorer.previewNext = nextRequested(new URLSearchParams(location.search), entry.key);
-      this.root.classList.toggle("next", this.explorer.previewNext);
-    }
     this.s.entry = entry;
     this.ui.topbar.querySelector(".grand-return")?.remove();
     const url = new URL(location.href);
+    canonicalizeWalk(url.searchParams);
     const back = grandReturn(url.searchParams, entry.key);
     if (back) {
       const row = el("div", "grand-return");
@@ -1101,8 +1098,8 @@ export class App {
       this.ui.topbar.append(row);
     } else if (url.searchParams.get("via") === "grand") {
       url.searchParams.delete("via");
-      history.replaceState(history.state, "", url);
     }
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
     this.positionSearchFilters();
     this.ui.stationSelect.value = entry.key;
     this.setGameLinks();

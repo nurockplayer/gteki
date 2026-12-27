@@ -61,7 +61,7 @@ test("jumps to the Ikebukuro Central Passage", async ({ page }) => {
 
 test("jumps to the Sunshine City west plaza", async ({ page }) => {
   await jumpFromColdOpen(page, "Sunshine City", true);
-  await expect(page).toHaveURL(/\?station=ikebukuro&next=1&jump=sunshine&lang=en$/);
+  await expect(page).toHaveURL(/\?station=ikebukuro&jump=sunshine&lang=en$/);
   const { x, y } = await hooks.avatar(page);
   expect(Math.hypot(x - 599, y - 26)).toBeLessThan(2);
   await expect(page.locator(".hint")).toBeHidden();

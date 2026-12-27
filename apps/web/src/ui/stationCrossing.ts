@@ -48,6 +48,6 @@ export function stationCrossing(key: string, bundle: StationBundle) {
 }
 
 export function crossingHref(key: Hub, lang: string, next = true) {
-  return "./?" + new URLSearchParams({ station: key, next: next ? "1" : "0", jump: gates[key].jump,
+  return "./?" + new URLSearchParams({ station: key, ...(!next && { next: "0" }), jump: gates[key].jump,
     lang: lang === "zh" ? "ja" : lang, returnLang: lang });
 }
