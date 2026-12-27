@@ -4003,8 +4003,8 @@ export class Explorer {
   }
 
   /**
-   * The nearest free chip centre is either the anchor or on a padded obstacle edge. `covers` only rules out
-   * destinations: a chip already under one (panned behind the planner) stays at its anchor.
+   * Keep both endpoints clear when Search reopens on an auto-framed route. After a manual pan,
+   * the planner only rules out destinations, so chips can still scroll behind it.
    */
   private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[], covers: ScreenRect[]): void {
     for (const pin of pins) {
@@ -4014,7 +4014,7 @@ export class Explorer {
         y0: q.y0 - h / 2 - 2, y1: q.y1 + h / 2 + 2,
       }));
       const covered = (a: number, b: number, by = obstacles) => by.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
-      if (!covered(x, y, obstacles.slice(0, controls.length))) continue;
+      if (!covered(x, y, this.framed ? obstacles : obstacles.slice(0, controls.length))) continue;
       const xs = [x, ...obstacles.flatMap(q => [q.x0, q.x1])];
       const ys = [y, ...obstacles.flatMap(q => [q.y0, q.y1])];
       let best = Infinity;
