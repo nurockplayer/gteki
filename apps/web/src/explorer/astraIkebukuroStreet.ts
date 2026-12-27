@@ -273,19 +273,27 @@ function worldTriangles(mesh: THREE.Mesh): Float32Array {
 
 /** Plan lookup over triangles: the height of the triangle under (x, z), or null. */
 function planIndex(tris: Float32Array[], cell = 4) {
-  const grid = new Map<string, Array<[Float32Array, number]>>();
+  // A triangle usually spans several cells. Share its reference and keep
+  // numeric grid coordinates through the first frame on the street.
+  type Triangle = [Float32Array, number];
+  const grid = new Map<number, Map<number, Triangle[]>>();
   for (const t of tris) for (let i = 0; i + 8 < t.length; i += 9) {
-    const xs = [t[i]!, t[i + 3]!, t[i + 6]!], zs = [t[i + 2]!, t[i + 5]!, t[i + 8]!];
-    for (let gx = Math.floor(Math.min(...xs) / cell); gx <= Math.floor(Math.max(...xs) / cell); gx++)
-      for (let gz = Math.floor(Math.min(...zs) / cell); gz <= Math.floor(Math.max(...zs) / cell); gz++) {
-        const key = `${gx},${gz}`;
-        let list = grid.get(key);
-        if (!list) grid.set(key, list = []);
-        list.push([t, i]);
+    const ax = t[i]!, az = t[i + 2]!, bx = t[i + 3]!, bz = t[i + 5]!, cx = t[i + 6]!, cz = t[i + 8]!;
+    const x0 = Math.floor(Math.min(ax, bx, cx) / cell), x1 = Math.floor(Math.max(ax, bx, cx) / cell);
+    const z0 = Math.floor(Math.min(az, bz, cz) / cell), z1 = Math.floor(Math.max(az, bz, cz) / cell);
+    const triangle: Triangle = [t, i];
+    for (let gx = x0; gx <= x1; gx++) {
+      let column = grid.get(gx);
+      if (!column) grid.set(gx, column = new Map());
+      for (let gz = z0; gz <= z1; gz++) {
+        let list = column.get(gz);
+        if (!list) column.set(gz, list = []);
+        list.push(triangle);
       }
+    }
   }
   return (x: number, z: number): number | null => {
-    for (const [t, i] of grid.get(`${Math.floor(x / cell)},${Math.floor(z / cell)}`) ?? []) {
+    for (const [t, i] of grid.get(Math.floor(x / cell))?.get(Math.floor(z / cell)) ?? []) {
       const ax = t[i]!, az = t[i + 2]!, bx = t[i + 3]!, bz = t[i + 5]!, cx = t[i + 6]!, cz = t[i + 8]!;
       const det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
       if (Math.abs(det) < 1e-9) continue;
@@ -308,21 +316,22 @@ function roadKerbs(roads: Float32Array[], paint: Batch, owned: (x: number, z: nu
   const roadAt = planIndex(roads);
   const kerbColor = new THREE.Color(KERB), lineColor = new THREE.Color(LINE);
   const edges: Array<{ a: THREE.Vector3; b: THREE.Vector3; into: THREE.Vector2 }> = [];
-  const key = (x: number, y: number, z: number) => `${x.toFixed(2)},${y.toFixed(1)},${z.toFixed(2)}`;
-  const count = new Map<string, number>();
-  const all: Array<[THREE.Vector3, THREE.Vector3, THREE.Vector3]> = [];
+  // A second occurrence rules out this edge, even across road tiles.
+  const boundary = new Map<string, [THREE.Vector3, THREE.Vector3, THREE.Vector3] | null>();
   for (const t of roads) for (let i = 0; i + 8 < t.length; i += 9) {
+    if (!inBox(t[i]!, t[i + 2]!, KERB_BOX) && !inBox(t[i + 3]!, t[i + 5]!, KERB_BOX) && !inBox(t[i + 6]!, t[i + 8]!, KERB_BOX)) continue;
     const vs = [0, 3, 6].map((k) => new THREE.Vector3(t[i + k]!, t[i + k + 1]!, t[i + k + 2]!));
-    if (!vs.some((v) => inBox(v.x, v.z, KERB_BOX))) continue;
+    const keys = vs.map(({ x, y, z }) => `${x.toFixed(2)},${y.toFixed(1)},${z.toFixed(2)}`);
     for (let k = 0; k < 3; k++) {
-      const a = vs[k]!, b = vs[(k + 1) % 3]!;
-      const e = [key(a.x, a.y, a.z), key(b.x, b.y, b.z)].sort().join("|");
-      count.set(e, (count.get(e) ?? 0) + 1);
-      all.push([a, b, vs[(k + 2) % 3]!]);
+      const next = (k + 1) % 3;
+      const a = keys[k]!, b = keys[next]!;
+      const edge = a < b ? a + "|" + b : b + "|" + a;
+      boundary.set(edge, boundary.has(edge) ? null : [vs[k]!, vs[next]!, vs[(k + 2) % 3]!]);
     }
   }
-  for (const [a, b, c] of all) {
-    if (count.get([key(a.x, a.y, a.z), key(b.x, b.y, b.z)].sort().join("|")) !== 1) continue;
+  for (const edge of boundary.values()) {
+    if (!edge) continue;
+    const [a, b, c] = edge;
     const u = new THREE.Vector2(b.x - a.x, b.z - a.z), length = u.length();
     if (length < 0.3) continue;
     u.divideScalar(length);
