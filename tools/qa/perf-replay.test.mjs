@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { describe, expect, it } from "vitest";
-import { compare, comparison, exitCode, parseList, checkRenderer, resultRows } from "./perf-replay.mjs";
+import { describe, expect, it, vi } from "vitest";
+import { compare, comparison, exitCode, parseList, checkRenderer, parts, recorder, resultRows } from "./perf-replay.mjs";
 
 const list = { commits: ["main", "HEAD"], devices: ["desktop"], repeats: 3 };
 const runs = (commit, scenario, values) => values.map((p95, i) => ({
@@ -24,6 +24,32 @@ describe("perf-replay", () => {
     expect(report(["main"])).toContain("| | main |\n|---|---:|\n| frame p95, ms | 19 (18–20) |\n");
     expect(report(["main", "HEAD"])).toContain("| | main | HEAD | against main |\n|---|---:|---:|---|\n| frame p95, ms | 19 (18–20) | 19 (18–20) | no clear difference |\n");
     expect(() => parseList({ ...list, commits: [] })).toThrow(/one or more commits/);
+  });
+
+  it("counts a freeze ending at the first stair frame in the climb even when the poll runs late", async ({ onTestFinished }) => {
+    onTestFinished(() => vi.unstubAllGlobals());
+    let draw;
+    const guide = { steps: [0, 1, 1], pts: [{ y: 27 }, { y: 27 }, { y: 31 }], cum: [0, 10, 20], spans: [], routeNodes: ["c_g2", "x35"] };
+    vi.stubGlobal("location", { protocol: "http:", search: "?qaTimeBand=morning" });
+    vi.stubGlobal("document", { addEventListener() {} });
+    vi.stubGlobal("window", { __gteki: { scanProbe: () => ({ explorer: { guide } }), guideControls: () => ({ speed: 2 }) } });
+    vi.stubGlobal("PerformanceObserver", { supportedEntryTypes: [] });
+    vi.stubGlobal("requestAnimationFrame", (cb) => { draw = cb; });
+    recorder();
+    const page = { evaluate: (f, arg) => f(arg), waitForFunction: async (f, arg) => expect(f(arg)).toBe(true) };
+    const walk = parts({ page, cdp: { send: async () => ({ usedSize: 0 }) }, size: { stepMs: 1000 } }, true);
+    const frame = (t, s) => { guide.s = s; draw(t); };
+    frame(952, 5);
+    await walk.begin("B1");
+    window.__replay.guide();
+    frame(968, 6); frame(984, 8); frame(1000, 9.9);
+    frame(1280, 10); frame(1296, 10.1);
+    await walk.begin("stairs", window.__replay.guide().climbFrom);
+    frame(1312, 10.2); frame(1328, 10.3); frame(1344, 10.4);
+    await walk.begin("end");
+    const [b1, stairs] = await walk.segments();
+    expect([b1.metrics.max, stairs.metrics.max]).toEqual([16, 280]);
+    expect(stairs.raw.frames[0][0]).toBe(280);
   });
 
   it("refuses a software renderer without --trial", () => {

@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, checkRenderer, exitCode, jst, log, openPage, parseCommits, parseDevices, prepare, release, serve, settle, sleep, stopGroups, TRIAL, withBrowser, withWork } from "./commit-run.mjs";
 
-export { checkRenderer, exitCode };
+export { checkRenderer, exitCode, parts, recorder };
 
 const SCENARIOS = { movement, "movement-ikebukuro": movementIkebukuro, "station-menu": (run) => stations(run, "menu"), "station-link": (run) => stations(run, "link") };
 /** A trial only shows that every step works, and a software frame takes seconds: a few steps, few pixels, the low tier. */
@@ -127,7 +127,7 @@ function recorder() {
     history.replaceState(history.state, "", `?${query}${location.hash}`);
   }
   const WIDTH = 5, rows = new Float64Array(100_000 * WIDTH), tasks = [], phases = [], origin = performance.timeOrigin;
-  let used = 0, info = null, hidden = false;
+  let used = 0, info = null, hidden = false, climb = null;
   const frame = (t) => {
     const g = window.__gteki;
     if (g && !info) {
@@ -135,6 +135,8 @@ function recorder() {
       info.autoReset = false; // count all passes of a frame, not only the last one
     }
     const at = g?.avatar?.(), phase = g?.phase?.();
+    // Cut on the last B1 frame. A later poll may already be several frames up the stairs.
+    if (climb && climb.from === null && climb.guide.s >= climb.at) climb.from = rows[(used - 1) * WIDTH];
     rows.set([origin + t, info?.render?.calls ?? NaN, info?.render?.triangles ?? NaN, at?.x ?? NaN, at?.y ?? NaN], used * WIDTH);
     used++;
     info?.reset?.();
@@ -174,7 +176,11 @@ function recorder() {
       const g = window.__gteki.scanProbe().explorer.guide;
       if (!g) return null;
       const speed = window.__gteki.guideControls().speed, last = g.steps.at(-1), first = g.steps.indexOf(last);
-      const foot = Math.min(...g.pts.slice(first).map((p) => p.y));
+      if (!climb) {
+        // The last step includes a level approach. Watch the live guide from the foot of its climb.
+        const foot = Math.min(...g.pts.slice(first).map((p) => p.y));
+        climb = { guide: g, at: g.cum[g.pts.findLastIndex((p, i) => i >= first && p.y < foot + 0.05)], from: null };
+      }
       let seconds = 0;
       for (let i = 1; i < g.cum.length; i++) {
         const middle = (g.cum[i - 1] + g.cum[i]) / 2;
@@ -182,7 +188,7 @@ function recorder() {
       }
       return {
         at: g.s, metres: g.cum.at(-1), seconds, nodes: g.routeNodes.join(" "),
-        climbAt: g.cum[g.pts.findLastIndex((p, i) => i >= first && p.y < foot + 0.05)], // the last step has the level way to the stairs in it
+        climbFrom: climb.from,
       };
     },
     /** A point of the bare 3D view at this fraction of the width. */
@@ -284,10 +290,10 @@ async function openStation(run, key) {
 function parts(run, joined = false) {
   const marks = [];
   return {
-    async begin(name) {
+    async begin(name, from) {
       // A frame time needs two frames; only a very slow part has fewer by now.
       if (marks.length) await until(run, `three frames of "${marks.at(-1).name}"`, (from) => window.__replay.drawn(from) >= 3, marks.at(-1).from);
-      marks.push({ name, from: joined ? await run.page.evaluate(() => window.__replay.frame()) : await now(run), heapBytes: await heap(run) });
+      marks.push({ name, from: from ?? (joined ? await run.page.evaluate(() => window.__replay.frame()) : await now(run)), heapBytes: await heap(run) });
     },
     async segments() {
       const segments = [];
@@ -338,7 +344,7 @@ async function movementIkebukuro(run) {
   await page.locator(".exit35-action").click();
   await until(run, "the guide starts", () => window.__gteki.mode() === "guide" && window.__replay.guide() !== null);
   const guide = () => page.evaluate(() => window.__replay.guide());
-  const { metres, seconds, climbAt, nodes } = await guide();
+  const { metres, seconds, nodes } = await guide();
   if (nodes.split(" ").at(-1) !== "x35") throw new Error(`the guide does not lead to Exit 35 but along ${nodes}`);
   const deadline = Date.now() + seconds * 1000 * GUIDE_SLACK, left = () => Math.max(1, deadline - Date.now());
   const reach = async (what, check, arg, ms) => {
@@ -350,8 +356,8 @@ async function movementIkebukuro(run) {
   const along = (m) => window.__replay.guide()?.at >= m;
   if (trial) await reach(`the guide gets ${size.guideM} m along the route`, along, size.guideM, size.stepMs * 2);
   else {
-    await reach("the guide gets to the stairs", along, climbAt, left());
-    await part.begin("guided walk, stairs to the street");
+    await reach("the guide gets to the stairs", () => window.__replay.guide()?.climbFrom != null, null, left());
+    await part.begin("guided walk, stairs to the street", (await guide()).climbFrom);
     // The card offers the next destination only while the walker stands at the end of its path.
     await reach("the walk arrives", () => document.querySelector(".exit35-more")?.hidden === false, null, left());
     const arrived = await now(run);
