@@ -47,9 +47,11 @@ describe("E233 car bodies", () => {
     const load = async (name: string) => { const b = file(name); return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene; };
     const band = async (as: LiveryId) => {
       await loadShells({ saikyo: as }, load);
-      const mesh = buildTrain("saikyo", track).group.getObjectByName("shell-mid-paint") as THREE.InstancedMesh, c = mesh.geometry.attributes.color!, want = new THREE.Color(LIVERIES[as].band), seen = new Set<string>();
-      for (let i = 0; i < c.count; i++) seen.add(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString());
-      return seen.has(want.getHexString());
+      // Both cars carry the band, and the lead car every colour of its face.
+      const group = buildTrain("saikyo", track).group, hex = (n: number) => new THREE.Color(n).getHexString();
+      const seen = (name: string) => { const c = (group.getObjectByName(name) as THREE.InstancedMesh).geometry.attributes.color!, set = new Set<string>(); for (let i = 0; i < c.count; i++) set.add(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()); return set; };
+      const mid = seen("shell-mid-paint"), lead = seen("shell-lead-paint");
+      return mid.has(hex(LIVERIES[as].band)) && Object.values(LIVERIES[as]).every(n => lead.has(hex(n)));
     };
     for (const id of Object.keys(LIVERIES) as LiveryId[]) expect(await band(id), id).toBe(true);
     await loadShells({}, load);
