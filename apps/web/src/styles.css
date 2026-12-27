@@ -430,6 +430,11 @@ button.on { border-color: var(--accent); color: var(--accent); }
     --entry-row: 56px;
     --sheet-foot: calc(env(safe-area-inset-bottom) + var(--credit-extra));
   }
+  /* On reopening Search, keep a map band taller than the top bar, with room for
+     the Levels row and two 28px endpoint labels clear of the route sheet. */
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open):has(.panel .results[role="listbox"]) {
+    --entry-row: 120px;
+  }
   .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"] .sheet.open {
     max-height: max(var(--sheet-min), min(38vh, calc(100% - var(--panel-bottom, 40vh) - var(--entry-row) - var(--sheet-foot))));
   }
