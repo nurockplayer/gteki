@@ -151,7 +151,19 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
         },
         dispose() {
           shops?.dispose(); sheet.dispose(); for (const line of lines) line.dispose();
-          root.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; m.geometry.dispose(); for (const q of Array.isArray(m.material) ? m.material : [m.material]) { (q as THREE.MeshBasicMaterial).map?.dispose(); q.dispose(); } });
+          // Cloned LODs share meshes, palette maps and combined metal/roughness textures.
+          const owned = new Set<{ dispose(): void }>();
+          root.traverse(o => {
+            const m = o as THREE.Mesh;
+            if (!m.isMesh) return;
+            owned.add(m.geometry);
+            for (const material of Array.isArray(m.material) ? m.material : [m.material]) {
+              const q = material as THREE.MeshPhysicalMaterial;
+              for (const tex of [q.map, q.metalnessMap, q.roughnessMap, q.clearcoatMap, q.clearcoatRoughnessMap]) if (tex) owned.add(tex);
+              owned.add(q);
+            }
+          });
+          for (const resource of owned) resource.dispose();
           for (const e of extras) e.dispose(); env?.dispose(); shells.dispose();
         },
       };

@@ -15,7 +15,7 @@ Read this first, then open the note for your area, then open exactly the files a
 
 - Grand Shinjuku, `grand.html` (2026-12-25 JST): walkable JR station, district, 13 department stores and rides to Ikebukuro and Tokyo; illustrative interiors · `apps/web/src/grand/main.ts` · [[web-grand]]
 - Shin-koenji (M03) link-only trial at `?station=shin-koenji`: illustrative free walk, 120 m platforms, no guidance and no rolling stock yet (2026-12-27 JST) · allowlist `apps/web/trials.ts`, scene `pilots/shin-koenji/gteki/scene.ts`, kit placements `pilots/shin-koenji/scene/kit.ts`, instanced ceiling bays, queue marks and gate readers `stations/shared/plateau-city/platform-finish.ts`, shared track values and the train hook `pilots/shin-koenji/scene/train.ts` · no note (see `pilots/shin-koenji/README.md`)
-- Tokyo and Shibuya stations, and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
+- Tokyo and Shibuya stations, Tokyo E5 formation and rides among the four stations (2026-12-25 JST) · `stations/tokyo/`, `stations/shibuya/`, `stations/shared/plateau-city/`, `apps/web/src/ui/ridePicker.ts` · [[station-tokyo-shibuya]]
 
 - Scene inspector overlay, `?inspect=1` (2026-12-24 JST) · `apps/web/src/explorer/sceneInspector.ts` · [[web-explorer]]
 

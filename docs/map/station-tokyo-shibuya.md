@@ -35,3 +35,11 @@ Shop rows are facts only (OD-34). GRANSTA and Yaechika lists are private-only an
 ## Tests
 
 `stations/tokyo/test/`, `stations/shibuya/test/`, `stations/shared/plateau-city/{plan,station}.test.ts` (`station.test.ts` walks both built scenes with the Explorer's body: stairs, street entrances, walls beside them), `apps/web/src/ui/{railTravel,ridePicker}.test.ts`, `tests/e2e/specs/14-rail-ride.spec.ts`.
+
+## Tokyo E5
+
+`stations/tokyo/gteki/scene.ts` awaits `stations/tokyo/scene/e5.ts` before the station finishes. The E5 group is in station coordinates, at x 34.75 and y 8.2. Its ten car centres run from z −97.5 (E514 car 10, facing north) to 127.5 (E523 car 1, facing south). Each car is a Three.js LOD. High switches at 22 and 48 metres with 10% hysteresis. Low starts at mid detail and switches at 48 metres. The car number follows the E5- prefix. Check the red tail lamps, Green car 9, the raised collector on 3 and the folded collector on 7.
+
+The E5 game models were built from the E5-Blender master (E5.py and E5.glb, based on Claude-E5-v3.3mf). Its build.mjs uses meshoptimizer and embeds nearest-filter material palettes. The three unchanged outputs live in `stations/tokyo/gteki/assets/E5-near.glb`, `stations/tokyo/gteki/assets/E5-mid.glb` and `stations/tokyo/gteki/assets/E5-far.glb`. `stations/tokyo/pipeline/data.ts` declares their paths and hashes for station packaging. [JR East E5](https://www.jreast.co.jp/train/shinkan/e5.html) is the formation reference. The 25 m spacing and coach variations are illustrative.
+
+Retain the four ordered primitives and palette indices when replacing the master. The intermediate coaches extrude the rear ring and reuse its windows, vestibules, undercarriage and grilles. The reverse cab replaces the molded number, fleet inscription and active optics. Check the production GLBs in `stations/shared/plateau-city/station.test.ts` on both tiers after changes.
