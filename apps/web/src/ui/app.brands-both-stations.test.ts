@@ -358,4 +358,133 @@ describe("public brand search across stations", () => {
       expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
     });
   });
+
+  describe("a destination at another station", () => {
+    const poi = (id: string) => bundles.shinjuku.pois.find(p => p.id === id)!;
+    type Planner = Omit<Harness, "ui"> & {
+      setOrigin(origin: unknown): void; setDestination(destination: unknown): void; swap(): void; refreshAll(languageChanged?: boolean): void;
+      coldOpenSampleOrigin: unknown;
+      ui: Harness["ui"] & { sheet: HTMLElement; tripBack: HTMLElement; live: { announce(text: string): void } };
+    };
+    function from(origin: unknown = { kind: "poi", poi: poi("poi:platform:oedo") }) {
+      const { a: harness, entries } = mounted("shinjuku");
+      const a = harness as unknown as Planner;
+      entries[0]!.label = "池袋駅 · Ikebukuro Station";
+      entries[1]!.label = "新宿駅（都営大江戸線） · Shinjuku Station (Toei Oedo Line)";
+      Object.assign(a.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null });
+      if (origin) a.setOrigin(origin);
+      return { a, entries, open: vi.spyOn(a, "openStation") };
+    }
+    async function rows(a: Planner, query: string) {
+      a.ui.toInput.focus();
+      type(a.ui.toInput, query);
+      await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station="ikebukuro"]')).not.toBeNull());
+      return options(a.ui.toResults);
+    }
+    const parco = async (a: Planner) => (await rows(a, "池袋パルコ 本館")).find(row => row.dataset.poi === "shop-ikb-parco")!;
+    const card = (a: Planner) => a.ui.sheet.querySelector<HTMLElement>(".card.onward");
+    const originId = (a: Planner) => a.s.origin?.poi.id;
+
+    it("names the matched store, its floor and its station in one Shinjuku row", async () => {
+      const { a } = from();
+      const found = await rows(a, "紀伊國屋");
+      const local = found[0]!;
+      expect(local.dataset.poi).toBe("shop-sjk-takashimaya");
+      expect(local.querySelector(".result-match")?.textContent).toBe("紀伊國屋書店 · 南館 6F");
+      expect(local.querySelector(".result-station")?.textContent).toBe("新宿駅");
+      expect(local.querySelector(".result-meta")?.textContent).toContain("Books Kinokuniya Tokyo");
+      for (const part of ["新宿駅", "紀伊國屋書店", "南館 6F", "Books Kinokuniya Tokyo"]) expect(local.getAttribute("aria-label")).toContain(part);
+      const other = found.find(row => row.dataset.station)!;
+      expect(other.classList).toContain("other-station");
+      expect(other.querySelector(".result-station")?.textContent).toBe("池袋駅");
+      local.click();
+      expect(a.s.destinationTenant?.id).toBe("tenant-sjk-takashimaya-ts-s6f-001");
+      type(a.ui.toInput, "紀伊國屋サザンシアター");
+      const theatre = options(a.ui.toResults)[0]!;
+      expect(theatre.querySelector(".result-meta")?.textContent).toContain("南館 7F");
+      expect(theatre.querySelector(".result-match")).toBeNull();
+    });
+
+    it.each(["click", "Enter"])("keeps the departure beside the destination until the station is opened (%s)", async (how) => {
+      const { a, entries, open } = from();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      const row = await parco(a);
+      if (how === "click") row.click();
+      else for (const key of ["ArrowUp", "Enter"]) a.ui.toInput.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      expect(open).not.toHaveBeenCalled();
+      expect(a.s.entry.key).toBe("shinjuku");
+      expect(originId(a)).toBe("poi:platform:oedo");
+      expect(a.ui.fromInput.value).not.toBe("");
+      expect(a.ui.toInput.value).toContain("池袋パルコ 本館");
+      const spoken = announce.mock.calls.map(([message]) => message).join();
+      for (const part of [a.ui.fromInput.value, "新宿駅", "池袋パルコ 本館", "池袋駅", "B4", "京王新線口", "南口方面・JR線", "JR南改札", "15番線", "池袋・上野方面", "池袋駅で降りるところまで", "確認済みの道順ではありません"]) {
+        expect(card(a)!.textContent).toContain(part);
+        expect(spoken).toContain(part);
+      }
+      expect(a.ui.sheet.querySelector(".card.route, .no-route")).toBeNull();
+      a.s.lang = "en";
+      a.refreshAll(true);
+      for (const part of ["Ikebukuro PARCO Main Building", "B4", "JR South Gate", "platform 15", "Ueno", "not a verified route"]) expect(card(a)!.textContent).toContain(part);
+      a.s.lang = "ja";
+      a.refreshAll(true);
+
+      card(a)!.querySelector<HTMLButtonElement>("button")!.click();
+      expect(open).toHaveBeenCalledWith(entries[0], null, "shop-ikb-parco");
+      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      expect(a.s.entry.key).toBe("ikebukuro");
+      expect(a.s.origin).toBeNull();
+      expect(card(a)).toBeNull();
+      const back = a.ui.tripBack.querySelector<HTMLButtonElement>("button")!;
+      expect(back.textContent).toContain("新宿駅");
+      back.click();
+      await vi.waitFor(() => expect(originId(a)).toBe("poi:platform:oedo"));
+      expect(a.s.entry.key).toBe("shinjuku");
+      expect(card(a)!.textContent).toContain("池袋パルコ 本館");
+      expect(a.ui.tripBack.hidden).toBe(true);
+    });
+
+    it("returns to a node departure and to an avatar entrance as they were", async () => {
+      const node = bundles.shinjuku.nodes[0]!.id;
+      for (const origin of [{ kind: "node", nodeId: node, label: "ここ" }, { kind: "poi", poi: poi("poi:platform:oedo"), atPreviewEntrance: true }]) {
+        const { a } = from(origin);
+        (await parco(a)).click();
+        expect(card(a)!.textContent).not.toContain("15番線");
+        card(a)!.querySelector<HTMLButtonElement>("button")!.click();
+        await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+        a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
+        await vi.waitFor(() => expect(a.s.origin).toEqual(origin));
+        document.body.replaceChildren();
+      }
+    });
+
+    it("gives the signs only from the Oedo platform and follows edits", async () => {
+      const { a } = from({ kind: "poi", poi: poi("poi:gate:1") });
+      (await parco(a)).click();
+      expect(card(a)).not.toBeNull();
+      expect(card(a)!.textContent).not.toMatch(/15番線|B4/);
+      expect(document.querySelector<HTMLButtonElement>(".swap")!.disabled).toBe(true);
+      a.setOrigin({ kind: "poi", poi: poi("poi:platform:oedo") });
+      expect(card(a)!.textContent).toContain("15番線");
+      type(a.ui.toInput, "トイレ");
+      expect(card(a)).toBeNull();
+      expect(document.querySelector<HTMLButtonElement>(".swap")!.disabled).toBe(false);
+      expect(a.ui.toInput.value).toBe("トイレ");
+      (await parco(a)).click();
+      a.setDestination(poi("poi:gate:2"));
+      expect(card(a)).toBeNull();
+      expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
+    });
+
+    it("still opens the station at once without a chosen departure", async () => {
+      for (const sample of [false, true]) {
+        const { a, open } = from(sample ? undefined : null);
+        if (sample) a.coldOpenSampleOrigin = a.s.origin;
+        open.mockResolvedValue(undefined);
+        (await parco(a)).click();
+        expect(open).toHaveBeenCalledTimes(1);
+        expect(card(a)).toBeNull();
+        document.body.replaceChildren();
+      }
+    });
+  });
 });
