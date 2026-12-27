@@ -27,7 +27,7 @@ jobs:
       url: https://gteki.pages.dev
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
 
       # Root package.json (once the Web workspace lands) pins pnpm via packageManager;
       # until then fall back to an explicit version.

@@ -27,7 +27,7 @@ env:
 jobs:
   changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
       contents: read
       pull-requests: read
@@ -42,7 +42,7 @@ jobs:
       unreadable: ${{ steps.scope.outputs.unreadable }}
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           sparse-checkout: tools/ci-scope.mjs
           sparse-checkout-cone-mode: false
@@ -83,7 +83,7 @@ jobs:
           - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, round: the other way, search: 4/4 }
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
 
       # pnpm version comes from the root package.json packageManager.
       - uses: pnpm/action-setup@v4
@@ -242,6 +242,7 @@ jobs:
         with:
           name: ${{ matrix.group }}
           path: |
+            tests/e2e/artifacts/results.json
             tests/e2e/artifacts/evidence/
             tests/e2e/artifacts/test-results/
           retention-days: 7
@@ -276,7 +277,7 @@ jobs:
     steps:
       - if: env.RUN_STATION == 'true'
         uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
       - if: env.RUN_STATION == 'true'
         uses: pnpm/action-setup@v4
       - if: env.RUN_STATION == 'true'
@@ -328,7 +329,7 @@ jobs:
         if: env.RUN_STATION == 'true' && github.event_name == 'pull_request' && !cancelled()
         continue-on-error: true
         uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           ref: ${{ github.event.pull_request.base.sha }}
           path: base-src
@@ -384,13 +385,15 @@ jobs:
       fail-fast: false
       matrix:
         project: [desktop-chromium, phone-chromium]
-        mode: [default, next]
+        # `next` is the walk visitors get. `default` is the old walk behind next=0: daily and by hand only,
+        # to free two of the 20 job slots on every PR (Owner, 2026-12-27 JST).
+        mode: ${{ fromJSON(github.event_name == 'pull_request' && '["next"]' || '["default", "next"]') }}
     env:
       RUN_STATION: ${{ needs.changes.outputs.shinjuku }}
     steps:
       - if: env.RUN_STATION == 'true'
         uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
       - if: env.RUN_STATION == 'true'
         uses: pnpm/action-setup@v4
       - if: env.RUN_STATION == 'true'
@@ -460,14 +463,14 @@ jobs:
     if: needs.changes.outputs.full == 'true'
     name: e2e-smoke-webkit
     runs-on: ubuntu-latest
-    timeout-minutes: 8  # measured 1m39s
+    timeout-minutes: 15  # measured 1m39s; allows 10m checkout
     # WebKit's system deps come preinstalled in the image: --with-deps on the
     # runner stalled on the azure apt mirror and timed out ~1 run in 3.
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble  # keep in step with tests/e2e @playwright/test
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -507,7 +510,7 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -549,13 +552,13 @@ jobs:
     if: github.event_name == 'pull_request' && (!cancelled() || github.event.pull_request.head.repo.full_name != github.repository)
     name: ${{ github.event.pull_request.head.repo.full_name == github.repository && 'report e2e-full' || 'e2e-full' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     permissions:
       contents: read
       statuses: write  # e2e-full
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
         with:
           sparse-checkout: tools/ci-scope.mjs
           sparse-checkout-cone-mode: false

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-// Shared by capture-compare.mjs and perf-replay.mjs: two or more commits, each built in a temporary worktree of its own
+// Shared by capture-compare.mjs and perf-replay.mjs: the commits of a list, each built in a temporary worktree of its own
 // and served one at a time to one browser, and nothing left behind afterwards.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
@@ -33,10 +33,10 @@ export function checkNames(names, what) {
   });
 }
 
-/** The list's commits as refs with a label. Two or more, or it throws. */
-export function parseCommits(list) {
+/** The list's commits as refs with a label. Throws when there are fewer than `least`. */
+export function parseCommits(list, least = 2) {
   const commits = (list.commits ?? []).map((c) => typeof c === "string" ? { ref: c, label: slug(c) } : { ref: c.ref, label: slug(c.label ?? c.ref) });
-  if (commits.length < 2) throw new Error("the list needs two or more commits");
+  if (commits.length < least) throw new Error(`the list needs ${least === 1 ? "one" : "two"} or more commits`);
   checkNames(commits.map((c) => c.label), "commit");
   return commits;
 }
