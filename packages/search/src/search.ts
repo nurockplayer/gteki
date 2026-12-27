@@ -25,8 +25,6 @@ interface IndexedText {
   tenant?: Tenant;
   /** Set for a POI's own names and aliases, the texts a cross-text match may use. */
   wordBreaks?: Set<number>;
-  /** A label the app shows for this POI: typed whole, it beats another POI's equal alias. */
-  shown?: boolean;
   /** Only the app composes this text (it is no name or alias), so part of it is weak evidence. */
   composed?: boolean;
 }
@@ -35,6 +33,8 @@ interface IndexedPoi {
   poi: Poi;
   routable: boolean;
   texts: IndexedText[];
+  /** Keys of the labels the app shows for this POI: one typed whole puts it first, routable or not. */
+  shown: Set<string>;
 }
 
 /** One query form to score: the typed query, or what is left after dropping the station's own name. */
@@ -237,11 +237,11 @@ function scoreText(q: QueryForm, candidate: string, original: string): number {
   return Math.max(tokenScore, fuzzy);
 }
 
-/** Match quality for ties: exact shown label > exact name > name starts with the query > anything else; then the shorter matched name. */
+/** Match quality for ties: exact name > name starts with the query > anything else; then the shorter matched name. */
 type Quality = { rank: number; length: number };
 
-function qualityOf(text: string, form: QueryForm, shown = false): Quality {
-  return { rank: text === form.normalized ? (shown ? 3 : 2) : text.startsWith(form.normalized) ? 1 : 0, length: text.length };
+function qualityOf(text: string, form: QueryForm): Quality {
+  return { rank: text === form.normalized ? 2 : text.startsWith(form.normalized) ? 1 : 0, length: text.length };
 }
 
 /** Negative when `a` is the better match. Shared by the per-POI text choice and the result sorter. */
@@ -308,11 +308,11 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
   }
   const entries: IndexedPoi[] = bundle.pois.map((poi) => {
     const texts: IndexedText[] = [...poi.names, ...poi.aliases].map(({ text }) => ({ original: text, normalized: searchKey(text), wordBreaks: wordBreaks(text) }));
+    const shown = new Set<string>();
     for (const label of shownLabels?.(poi) ?? []) {
       const normalized = searchKey(label);
-      const same = texts.find((text) => text.normalized === normalized);
-      if (same) same.shown = true;
-      else texts.push({ original: label, normalized, shown: true, composed: true });
+      shown.add(normalized);
+      if (!texts.some((text) => text.normalized === normalized)) texts.push({ original: label, normalized, composed: true });
     }
     for (const text of texts) poiNames.add(text.normalized);
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
@@ -323,7 +323,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
         brands.add(normalized);
         texts.push({ original: text, normalized, tenant });
       }
-    return { poi, routable: poi.connectorNodeIds.length > 0, texts };
+    return { poi, routable: poi.connectorNodeIds.length > 0, texts, shown };
   });
   const prefixes = stationPrefixes(bundle.station.names.map(({ text }) => text));
 
@@ -343,7 +343,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
       if (trailing) forms.push(trailing);
       const categories = opts.categories === undefined ? null : new Set(opts.categories);
       const floors = opts.floorIds === undefined ? null : new Set(opts.floorIds);
-      const hits: { hit: SearchHit; quality: Quality }[] = [];
+      const hits: { hit: SearchHit; quality: Quality; whole: boolean }[] = [];
       for (const entry of entries) {
         if (categories && !categories.has(entry.poi.category)) continue;
         if (floors && (entry.poi.floorId === null || !floors.has(entry.poi.floorId))) continue;
@@ -360,7 +360,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
             if (raw <= 0) continue;
             const score = raw - form.penalty;
             if (score <= 0) continue;
-            const quality = qualityOf(text.normalized, form, text.shown);
+            const quality = qualityOf(text.normalized, form);
             if (text.tenant) {
               const penalty = text.normalized === form.normalized ? EXACT_TENANT_PENALTY : PARTIAL_TENANT_PENALTY;
               // Keep even a weak fuzzy brand match searchable.
@@ -397,10 +397,11 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
           hit.tenant = tenantMatch(viaTenant!.tenant, opts.lang);
           if (matchedTenants.size > 1) hit.moreTenants = matchedTenants.size - 1;
         }
-        hits.push({ hit, quality: best.quality });
+        hits.push({ hit, quality: best.quality, whole: entry.shown.has(normalized) });
       }
+      // A shown label typed whole comes before any score, so a routable place's alias cannot take it.
       // Ties: better match quality, then the shorter matched name, then id (stable regardless of bundle order).
-      hits.sort((a, b) => b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
+      hits.sort((a, b) => Number(b.whole) - Number(a.whole) || b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
       return hits.slice(0, Math.max(0, opts.limit ?? 10)).map(({ hit }) => hit);
     },
   };
