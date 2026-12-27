@@ -9,12 +9,15 @@
       document.documentElement.lang = params.get("lang") === "en" ? "en" : "ja";
       // Home, language and tracking-only links open the real station Explorer; only an explicit
       // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
-      const platform = !["from", "to", "open", "jump"].some(key => params.has(key)) &&
+      // directory=1 opens the text directory (src/directorySearch.ts): no poster, App or scene.
+      const directory = params.get("directory") === "1";
+      if (directory) document.documentElement.dataset.directory = "1";
+      const platform = !directory && !["from", "to", "open", "jump"].some(key => params.has(key)) &&
         (params.has("play") || params.has("tour"));
       if (platform) document.documentElement.dataset.platform = "1";
       // Match landingFor before the app loads so the poster shows the arrival station.
       const station = params.get("station") ?? (params.get("open") === "world" || params.has("look") ? "shinjuku" : "ikebukuro");
-      const coldStation = platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") || (params.get("inspect") === "1" && params.has("view")) ? null
+      const coldStation = directory || platform || params.get("jump") === "e27" || params.get("open") === "search" || params.has("from") || params.has("to") || (params.get("inspect") === "1" && params.has("view")) ? null
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
         : null;
@@ -45,6 +48,36 @@
         }
       }
     </script>
+    <script data-directory-boot>
+      // The text directory's own loading and failure screen. It stands alone: the page's bundles may never arrive.
+      if (document.documentElement.dataset.directory) {
+        const en = document.documentElement.lang === "en";
+        let failed = false;
+        const show = () => {
+          const app = document.getElementById("app");
+          if (!app || (!failed && app.hasChildNodes())) return;
+          const box = document.createElement("main");
+          box.className = "directory-boot";
+          const message = document.createElement("p");
+          message.setAttribute("role", failed ? "alert" : "status");
+          message.textContent = failed
+            ? en ? "The station directory could not be loaded." : "駅の施設・店舗検索を読み込めませんでした。"
+            : en ? "Loading…" : "読み込み中…";
+          const retry = document.createElement("button");
+          retry.type = "button";
+          retry.textContent = en ? "Reload" : "再読み込み";
+          retry.addEventListener("click", () => location.reload());
+          box.append(message, retry);
+          app.replaceChildren(box);
+        };
+        window.directoryFailed = (error) => { console.error(error); failed = true; show(); };
+        // A bundle's script tag that fails to load reports here, and only in the capture phase.
+        addEventListener("error", (event) => {
+          if (event.target instanceof HTMLScriptElement) window.directoryFailed(`Failed to load ${event.target.src}`);
+        }, true);
+        document.addEventListener("DOMContentLoaded", show);
+      }
+    </script>
     <style>
       html[data-platform] { background: #08141c; color: #baf468; }
       html[data-platform] #app:empty::before { content: "GTEki"; display:grid; place-items:center; height:100dvh; font: 800 44px system-ui; }
@@ -66,6 +99,13 @@
         #cold-open-poster .boot-title { font-size: 32px; }
       }
       @media (prefers-reduced-motion: reduce) { #cold-open-poster, #cold-open-poster .boot-fill { transition: none; } }
+      .directory-boot { max-width: 640px; margin: 0 auto; padding: 24px 16px; color: #e8eef6; font: 16px/1.5 system-ui, sans-serif; }
+      .directory-boot button { min-height: 44px; padding: 8px 16px; font: inherit; }
+      html[data-directory] { background: #09141b; }
+      /* The text directory's link stands while the page boots, even when the app's code never arrives, and on the
+         startup error. Once the app is up, the search panel carries its own link. */
+      #boot-directory { display: none; position: fixed; z-index: 101; bottom: calc(24px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); padding: 13px 18px; border: 1px solid #5ef0ff; border-radius: 10px; background: #0b1018; color: #e8eef6; font: 14px/18px system-ui, sans-serif; white-space: nowrap; }
+      html:not([data-platform], [data-directory]) :is(#app:empty, #app.startup-error, #app:has(.boot-card:not([hidden], .lifting))) ~ #boot-directory { display: block; }
     </style>
     <title>GTEki — 駅を探して、歩いて確かめる</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1018'/%3E%3Cpath d='M8 22 L16 8 L24 22' stroke='%235ef0ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
@@ -94,8 +134,18 @@
       }
     </script>
     <div id="app"></div>
+    <a id="boot-directory">3Dを待たずに店舗・改札・出口を検索</a>
+    <script>
+      {
+        const link = document.getElementById("boot-directory");
+        const lang = document.documentElement.lang;
+        link.href = `?${new URLSearchParams({ directory: "1", station, ...(!next && { next: "0" }), lang })}${location.hash}`;
+        if (lang === "en") link.textContent = "Search shops, gates and exits without 3D";
+      }
+    </script>
     <script type="module">
-      if (document.documentElement.dataset.platform) import("./src/yamanote/play.ts");
+      if (document.documentElement.dataset.directory) import("./src/directorySearch.ts").then((m) => m.startDirectory()).catch((error) => window.directoryFailed(error));
+      else if (document.documentElement.dataset.platform) import("./src/yamanote/play.ts");
       else import("./src/main.ts");
     </script>
   </body>

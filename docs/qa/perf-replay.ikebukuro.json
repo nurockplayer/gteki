@@ -1,0 +1,6 @@
+{
+  "commits": [{ "ref": "origin/main", "label": "main" }],
+  "devices": ["desktop", "phone"],
+  "scenarios": ["movement-ikebukuro"],
+  "repeats": 3
+}

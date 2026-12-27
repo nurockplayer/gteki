@@ -6,6 +6,7 @@
  */
 import type * as THREE from "three";
 import type { BuildScene, OpeningPose } from "@gteki/scene-api";
+import { addE5 } from "../scene/e5.ts";
 import { coaches, lamp, neutral, rng, text, tree } from "../../shared/plateau-city/parts.ts";
 import type { Rect } from "../../shared/plateau-city/plan.ts";
 import { startStation } from "../../shared/plateau-city/station.ts";
@@ -98,7 +99,7 @@ export const buildScene: BuildScene = async ctx => {
     if (i && ISLANDS[i - 1] && i < ISLANDS.length) {
       const x = mid(i - 1);
       if (q.look === "local") coaches(b, x - 1.9, q.y - 1, -70, low ? 3 : 10, 0xd6d9db, [[1.35, 0.24, 0xf08a24], [1.08, 0.16, 0x2f8a4a], [3.0, 0.16, 0xf08a24]], { len: 20, nose: false });
-      if (q.look === "east") coaches(b, x + (i % 2 ? 1.9 : -1.9), q.y - 1, -110, low ? 4 : 10, 0xeef0ee, i % 2 ? [[2.9, 1.0, 0x1f8a78], [1.62, 0.12, 0xd8488a]] : [[3.0, 0.7, 0x1d3f77], [1.6, 0.14, 0xb8733c]], { len: 25, nose: true });
+      if (q.look === "east" && i % 2 === 0) coaches(b, x - 1.9, q.y - 1, -110, low ? 4 : 10, 0xeef0ee, [[3.0, 0.7, 0x1d3f77], [1.6, 0.14, 0xb8733c]], { len: 25, nose: true });
       if (q.look === "central") coaches(b, x + (i % 2 ? -1.9 : 1.9), q.y - 1, -120, low ? 4 : 12, 0xf6f7f7, [[1.72, 0.16, 0x1b3f8c], [1.42, 0.08, 0x1b3f8c]], { len: 25, nose: true });
     }
   });
@@ -165,5 +166,6 @@ export const buildScene: BuildScene = async ctx => {
   // ---- street doors of the buildings, each with a facts-only floor guide
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
+  await addE5(s);
   return s.finish(150);
 };

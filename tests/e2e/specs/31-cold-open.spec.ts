@@ -192,6 +192,39 @@ test("localizes the 3D POI labels and greybox badge (J13/J14)", async ({ page },
   await expect(badge).toHaveText(/非実測/u);
 });
 
+test("directory searches without loading 3D @phone", async ({ page }) => {
+  const assets: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/(main|scene|three)[.-]|\.(glb|gltf|ktx2|webp|png|jpe?g)$/i.test(path)) assets.push(path);
+  });
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (kind: string, ...args: unknown[]) {
+      if (kind.includes("webgl")) {
+        document.documentElement.dataset.triedWebgl = "1";
+        return null;
+      }
+      return Reflect.apply(original, this, [kind, ...args]);
+    };
+  });
+  await page.goto("/?directory=1&station=ikebukuro&lang=en");
+  const query = page.getByRole("searchbox");
+  const results = page.getByRole("list");
+  for (const [term, label] of [["AND THE FRIET", "Tobu Department Store"], ["中央2改札", "JR Central Gate 2"], ["35番出口", "Exit 35"]] as const) {
+    await query.fill(term);
+    await expect(results).toContainText(label);
+  }
+  await page.getByRole("combobox").selectOption("shinjuku");
+  await query.fill("Kinokuniya");
+  await expect(results).toContainText(/Kinokuniya/i);
+  await expect(page.getByRole("link", { name: "Open the 3D station" })).toHaveAttribute("href", /station=shinjuku/);
+  expect(await page.locator("html").getAttribute("data-tried-webgl")).toBeNull();
+  // Vite names both the tiny HTML entry and the separate Explorer chunk main-*.js.
+  const entry = await page.locator('script[type="module"][src]').evaluate((script) => new URL((script as HTMLScriptElement).src).pathname);
+  expect(assets.filter((path) => path !== entry)).toEqual([]);
+});
+
 test("no WebGL (J14) @phone", async ({ page }, info) => {
   await page.addInitScript(() => {
     const getContext = HTMLCanvasElement.prototype.getContext;
@@ -211,6 +244,9 @@ test("no WebGL (J14) @phone", async ({ page }, info) => {
     await expect(message.locator("p")).toContainText(hint!);
     await expect(message.locator(".startup-error-detail")).toContainText("WebGL");
     messages.push((await message.innerText()).trim());
+    await page.locator("#boot-directory").click();
+    await expect(page.getByRole("searchbox")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", lang!);
   }
   recordJ14(info, { noWebGL: { message: messages.join("\n") } });
 });
