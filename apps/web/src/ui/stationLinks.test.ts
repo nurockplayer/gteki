@@ -1,6 +1,8 @@
 import { nextRequested } from "../next.ts";
 import { describe, expect, it } from "vitest";
-import { hasGameContext, homeHref, landingFor, landingHref, stationHref } from "./stationLinks.ts";
+import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json" with { type: "json" };
+import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
+import { hasGameContext, homeHref, landingFor, landingHref, rallyTrip, stationHref } from "./stationLinks.ts";
 
 const q = (search: string) => new URLSearchParams(search);
 
@@ -75,5 +77,24 @@ describe("first-screen landings", () => {
     expect(hasGameContext(q("station=ikebukuro&next=1&returnLang=ja"), "")).toBe(true);
     expect(hasGameContext(q("returnLang=zh"), "")).toBe(true);
     expect(hasGameContext(q("station=shinjuku"), "#stamps=13")).toBe(true);
+  });
+});
+
+describe("rally route shortcut", () => {
+  it.each([["ikebukuro", ikebukuroPois], ["shinjuku", shinjukuPois]] as const)(
+    "%s offers only a trip its old walk (next=0) has places for",
+    (station, pois) => {
+      const ids = new Set(pois.pois.map((poi) => poi.id));
+      const trip = rallyTrip(station, false);
+      const missing = trip ? [trip.from, trip.to].filter((id) => !ids.has(id)) : [];
+      expect(missing).toEqual([]);
+    },
+  );
+
+  it("keeps the current Ikebukuro trip and both Shinjuku trips", () => {
+    const oedo = { from: "poi:gate:1", to: "poi:platform:oedo" };
+    expect(rallyTrip("ikebukuro", true)).toEqual({ from: "jr-central-gate-1", to: "jr-platform-6" });
+    expect(rallyTrip("shinjuku", true)).toEqual(oedo);
+    expect(rallyTrip("shinjuku", false)).toEqual(oedo);
   });
 });

@@ -57,3 +57,12 @@ export function homeHref(lang: string, next = true): string {
 export function hasGameContext(params: URLSearchParams, hash: string): boolean {
   return params.has("returnLang") || hash.startsWith("#stamps=");
 }
+
+/**
+ * The trip the rally menu's route shortcut opens in the Explorer, or null for no shortcut: the old Ikebukuro walk
+ * (`next=0`) has no JR platform 6 to route to.
+ */
+export function rallyTrip(station: LandingStation, next: boolean): { from: string; to: string } | null {
+  if (station === "shinjuku") return { from: "poi:gate:1", to: "poi:platform:oedo" };
+  return next ? { from: "jr-central-gate-1", to: "jr-platform-6" } : null;
+}
