@@ -80,13 +80,15 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - `apps/web/src/ui/merchantCard.ts:19-26` — merchantPrecision() (point, area or search); `45-60` merchantCardModel(); `70-96` merchantCardEl().
 - `apps/web/src/ui/railTravel.ts` — hasRailRides(), railStationName(), platformRide(). `railRoutes.ts` lists every ride of a station (`railRides()`) and `ridePicker.ts` chooses one; both load on request, as do `feedback.ts` and `approxAreaDraw.ts`, to keep the first page load within 6 MB ([[station-tokyo-shibuya]]).
 - `apps/web/src/ui/railRideDemo.ts:13-313` — class RailRideDemo: the rail ride modal; `114-169` buildCabin(); `171-202` setStage(); `210-219` arrive(); `289-312` dispose().
-- `apps/web/src/ui/labels.ts:13-16` — poiLabel(); `22-25` nodeLabel().
+- `apps/web/src/ui/labels.ts` — poiLabel(); createLabelSearch(), the station search that also knows those labels (#2570); nodeLabel().
 - `apps/web/src/ui/live.ts:25-36` — routeLiveMessage(); `39-41` searchLiveMessage(); `49-71` class LiveRegion, announce().
 - `apps/web/src/ui/mascot.ts:51-82` — mascotLine(); `141-224` class MascotSlot.
 - `apps/web/src/ui/categoryFilter.ts:13-16` — categoriesIn(), the shop category filter's options.
 - `apps/web/src/ui/emptySuggestions.ts:3-8` — SuggestGroup types and from/to category order; `11-41` emptySuggestions(); `44-58` pushRecent(), readRecent(), writeRecent(); `64-69` exampleQueries().
 - `apps/web/src/ui/tenantDisplay.ts:11-27` — tenantLabel(), tenantResultTags().
 - `apps/web/src/ui/noRouteText.ts:6-28` — isUnlocatedShop(), poiNoteText(), noRouteText().
+- `apps/web/src/ui/firstDirection.ts` (2026-12-27 JST) — firstDirection(): signs to start with from the Oedo platform to five search-only places in Shinjuku, never a route.
+- `apps/web/src/ui/onwardTrip.ts` (2026-12-27 JST) — onwardTrip(): the card for a destination at another station, with signs to JR platform 15 only from the Oedo platform to Ikebukuro. `setOnward`, `openOtherStation` and `returnToDeparture` in `apps/web/src/ui/app.ts` keep the departure and the way back; the state is not in the URL. With 改札外のみ on, both first directions and this card give the fare conflict instead of signs.
 - `apps/web/src/ui/unverifiedSteps.ts` — `unverifiedSources()`: source titles for unverified edges in a route or instruction.
 - `apps/web/src/ui/motion.ts:11` — watchReducedMotion(), the reduced-motion query.
 - `apps/web/src/hours.ts:15-23` — printedHours(): a shop's printed hours, hidden when older than 180 days.

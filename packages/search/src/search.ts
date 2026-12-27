@@ -10,11 +10,11 @@ export function normalizeJa(s: string): string {
 
 /**
  * Matching key: normalizeJa plus exit-number folding, so 22号出口 / 22號出口 / 22番出口 are one text.
- * 号 / 號 fold only before 出口 or at the end (not 1号線 "line 1" or 3号車 "car 3"). normalizeJa itself is
+ * An exit number may end in a letter (20c號出口). 号 / 號 fold only before 出口 or at the end (not 1号線 "line 1" or 3号車 "car 3"). normalizeJa itself is
  * unchanged because the Godot port mirrors its goldens.
  */
 export function searchKey(s: string): string {
-  return normalizeJa(s).replace(/(\d)[号號](?=出|口|でぐち|$)/g, "$1番");
+  return normalizeJa(s).replace(/(\d[a-z]?)[号號](?=出|口|でぐち|$)/g, "$1番");
 }
 
 /** One searchable text: a POI name/alias, or a brand printed in that POI's tenant directory. */
@@ -25,12 +25,16 @@ interface IndexedText {
   tenant?: Tenant;
   /** Set for a POI's own names and aliases, the texts a cross-text match may use. */
   wordBreaks?: Set<number>;
+  /** Only the app composes this text (it is no name or alias), so part of it is weak evidence. */
+  composed?: boolean;
 }
 
 interface IndexedPoi {
   poi: Poi;
   routable: boolean;
   texts: IndexedText[];
+  /** The labels the app shows for this POI, by key: one typed whole puts it first, routable or not. */
+  shown: { label: string; normalized: string }[];
 }
 
 /** One query form to score: the typed query, or what is left after dropping the station's own name. */
@@ -292,7 +296,8 @@ function printedLevel(label: string): string | undefined {
   return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1];
 }
 
-export function createSearchIndex(bundle: StationBundle): SearchIndex {
+/** `shownLabels`: every label the app shows for a POI, so what a visitor reads can be typed. */
+export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi) => string[]): SearchIndex {
   const brands = new Set<string>();
   const poiNames = new Set<string>();
   const tenantsByPoi = new Map<string, Tenant[]>();
@@ -303,6 +308,10 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
   }
   const entries: IndexedPoi[] = bundle.pois.map((poi) => {
     const texts: IndexedText[] = [...poi.names, ...poi.aliases].map(({ text }) => ({ original: text, normalized: searchKey(text), wordBreaks: wordBreaks(text) }));
+    const shown = (shownLabels?.(poi) ?? []).map((label) => ({ label, normalized: searchKey(label) }));
+    for (const { label, normalized } of shown) {
+      if (!texts.some((text) => text.normalized === normalized)) texts.push({ original: label, normalized, composed: true });
+    }
     for (const text of texts) poiNames.add(text.normalized);
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
     // A store's directory only adds texts to the store itself: one card per store, never one per brand.
@@ -312,7 +321,7 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
         brands.add(normalized);
         texts.push({ original: text, normalized, tenant });
       }
-    return { poi, routable: poi.connectorNodeIds.length > 0, texts };
+    return { poi, routable: poi.connectorNodeIds.length > 0, texts, shown };
   });
   const prefixes = stationPrefixes(bundle.station.names.map(({ text }) => text));
 
@@ -320,6 +329,7 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
     search(query, opts = {}) {
       const normalized = searchKey(query);
       if (!normalized) return [];
+      const typed = query.trim();
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
       const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
@@ -332,7 +342,7 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
       if (trailing) forms.push(trailing);
       const categories = opts.categories === undefined ? null : new Set(opts.categories);
       const floors = opts.floorIds === undefined ? null : new Set(opts.floorIds);
-      const hits: { hit: SearchHit; quality: Quality }[] = [];
+      const hits: { hit: SearchHit; quality: Quality; whole: number }[] = [];
       for (const entry of entries) {
         if (categories && !categories.has(entry.poi.category)) continue;
         if (floors && (entry.poi.floorId === null || !floors.has(entry.poi.floorId))) continue;
@@ -343,7 +353,9 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
           if (shop && (text.normalized !== shop.brand || !text.tenant ||
             !text.tenant.floorLabel.some(({ text }) => printedLevel(text) === shop.level))) continue;
           for (const form of forms) {
-            const raw = scoreText(form, text.normalized, text.original);
+            let raw = scoreText(form, text.normalized, text.original);
+            // A part of a composed label (60 and up: a literal part) never outranks a match on a real name.
+            if (text.composed && raw < 100) raw = raw >= 60 ? WEAK_MATCH_SCORE : 0;
             if (raw <= 0) continue;
             const score = raw - form.penalty;
             if (score <= 0) continue;
@@ -384,10 +396,12 @@ export function createSearchIndex(bundle: StationBundle): SearchIndex {
           hit.tenant = tenantMatch(viaTenant!.tenant, opts.lang);
           if (matchedTenants.size > 1) hit.moreTenants = matchedTenants.size - 1;
         }
-        hits.push({ hit, quality: best.quality });
+        hits.push({ hit, quality: best.quality, whole: Math.max(0, ...entry.shown.map((s) => s.label === typed ? 2 : s.normalized === normalized ? 1 : 0)) });
       }
+      // A shown label typed whole comes before any score, so a routable place's alias cannot take it;
+      // the label exactly as typed comes before one that differs only in what the key folds (spaces, punctuation).
       // Ties: better match quality, then the shorter matched name, then id (stable regardless of bundle order).
-      hits.sort((a, b) => b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
+      hits.sort((a, b) => b.whole - a.whole || b.hit.score - a.hit.score || compareQuality(a.quality, b.quality) || compareText(a.hit.poi.id, b.hit.poi.id));
       return hits.slice(0, Math.max(0, opts.limit ?? 10)).map(({ hit }) => hit);
     },
   };

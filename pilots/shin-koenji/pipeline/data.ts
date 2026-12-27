@@ -51,6 +51,11 @@ export const manifest: StationManifestFile = {
     ...PLATEAU, id: buildings, title: "杉並区 2025 建築物モデル", retrievedAt: "2026-12-27T04:52:00+09:00",
     url: "https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025",
     attribution: city.credit, sha256: Object.fromEntries(city.tiles.map(t => [t.file, t.sha256])),
+  }, {
+    // Read for the broad height difference between the two streets. No points or surfaces are shipped.
+    id: "tokyo-2024-lidar", title: "東京都 2024 航空レーザ点群", publisher: "東京都", url: "https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024",
+    license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" }, rights: "REUSABLE_WITH_CONDITIONS",
+    attribution: "東京都（航空レーザ点群、加工）", modified: true, retrievedAt: null, datasetDate: "2024",
   }],
   floors: levels.map(([id, ja, en, height]) => ({
     id, operatorId, ordinal: id === "street" ? 0 : id === "b1" ? -1 : null, intermediate: id === "upper" || id === "lower",

@@ -1,8 +1,8 @@
 {
   "catalog": "gteki-kit",
   "version": "0.1.0",
-  "notes": "Optional generic platform equipment. Synthetic dimensions, visual only. Stations own track collision.",
+  "notes": "Optional generic platform equipment. Synthetic dimensions, visual only. Stations own track collision. The 6 m module is 2 mm short: an expansion joint, which also keeps its AO map in the size class below 6 m.",
   "assets": [
-    {"id": "gteki_platform_half_gate_l5600", "generator": "platform_screen_door", "params": {"length_mm": 5600, "height_mm": 1300, "skin": "half_gate"}, "tags": ["platform", "half-height", "metal"]}
+    {"id": "gteki_platform_half_gate_l6000", "generator": "platform_screen_door", "params": {"length_mm": 5998, "height_mm": 1300, "skin": "half_gate"}, "tags": ["platform", "half-height", "metal"]}
   ]
 }
