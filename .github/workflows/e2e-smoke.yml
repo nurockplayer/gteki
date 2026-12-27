@@ -67,19 +67,20 @@ jobs:
       fail-fast: false
       matrix:
         # Keep one WebGL worker per runner. Check this table with tools/qa/check-shards.mjs.
+        # Each row carries 10-12 min of specs (medians of ten runs, 2026-12-27 JST): the slowest row holds up every merge.
         include:
-          - { group: smoke }
+          - { group: smoke, project: phone-chromium, round: one way }
           - { group: cold-open-desktop, project: desktop-chromium, cold: 1/2 }
           - { group: cold-open-desktop-2, project: desktop-chromium, cold: 2/2 }
           - { group: cold-open-phone, project: phone-chromium, cold: 1/2 }
-          - { group: cold-open-phone-2, project: phone-chromium, cold: 2/2 }
-          - { group: walk-hud }
+          - { group: cold-open-phone-2, project: phone-chromium, cold: 2/2, search: 1/4 }
+          - { group: walk-hud, search: 3/4 }
           - { group: boot-card }
           - { group: ikebukuro-overview, project: desktop-chromium, central: 1/3 }
-          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: one way }
-          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, round: the other way, search: 1/2 }
-          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, round: one way }
-          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, face: 6, round: the other way, search: 2/2 }
+          - { group: ikebukuro-central-desktop-2, project: desktop-chromium, central: 2/3, round: one way, search: 2/4 }
+          - { group: ikebukuro-central-desktop-3, project: desktop-chromium, central: 3/3, face: 1, round: the other way }
+          - { group: ikebukuro-central-phone, project: phone-chromium, central: 1/2, face: 6 }
+          - { group: ikebukuro-central-phone-2, project: phone-chromium, central: 2/2, round: the other way, search: 4/4 }
     steps:
       - uses: actions/checkout@v4
         timeout-minutes: 5
@@ -107,6 +108,8 @@ jobs:
         working-directory: tests/e2e
         run: |
           pnpm install --ignore-workspace --frozen-lockfile
+          # A stalled apt mirror held this step for 6 min (#2594): drop a silent connection after 10 s, not 30. apt retries it.
+          echo 'Acquire::http::Timeout "10";' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror
           pnpm exec playwright install --with-deps chromium
 
       # Software WebGL (SwiftShader, picked by CI=1 in the config) is enough here: these two specs assert
@@ -210,7 +213,7 @@ jobs:
           RIDE_FACE: ${{ matrix.face }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "Central 2 walk to platform $RIDE_FACE," --trace=off --output=artifacts/test-results/ride
 
-      # Split the four-station rounds by direction across four Central runners (#2566).
+      # One direction and one project per runner (#2566).
       - name: Ride around the four stations
         if: matrix.round && !cancelled()
         timeout-minutes: 12
@@ -222,8 +225,8 @@ jobs:
           RIDE_DIRECTION: ${{ matrix.round }}
         run: pnpm exec playwright test specs/14-rail-ride.spec.ts --project="$RIDE_PROJECT" --grep "around the four stations, $RIDE_DIRECTION" --trace=off --output=artifacts/test-results/round
 
-      # Search and gate notice used to dominate the overview runner. Both projects participate in each
-      # shard selection, independently of the platform journey's project. Keep earlier failure files.
+      # Both projects participate in each shard selection, independently of the row's project.
+      # Keep earlier failure files.
       - name: Search & route and ticket gate notice (shard ${{ matrix.search }})
         if: matrix.search && !cancelled()
         timeout-minutes: 25
@@ -233,8 +236,8 @@ jobs:
           SEARCH_SHARD: ${{ matrix.search }}
         run: pnpm exec playwright test specs/43-search-route-walk.spec.ts specs/44-gate-notice.spec.ts --project=desktop-chromium --project=phone-chromium --fully-parallel --shard="$SEARCH_SHARD" --trace=off --output=artifacts/test-results/search
 
-      - name: Upload Ikebukuro evidence
-        if: startsWith(matrix.group, 'ikebukuro-') && !cancelled()
+      - name: Upload Ikebukuro, ride and search evidence
+        if: (startsWith(matrix.group, 'ikebukuro-') || matrix.round || matrix.search) && !cancelled()
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.group }}
@@ -247,7 +250,7 @@ jobs:
       # Failure only, and small: per-test evidence JSON (records the quality path), screenshots and error
       # context; no HTML report, no traces.
       - name: Upload failure artifacts
-        if: failure() && !startsWith(matrix.group, 'ikebukuro-')
+        if: failure() && !(startsWith(matrix.group, 'ikebukuro-') || matrix.round || matrix.search)
         uses: actions/upload-artifact@v4
         with:
           name: e2e-smoke-results-${{ matrix.group }}
@@ -293,6 +296,8 @@ jobs:
         working-directory: tests/e2e
         run: |
           pnpm install --ignore-workspace --frozen-lockfile
+          # A stalled apt mirror held this step for 6 min (#2594): drop a silent connection after 10 s, not 30. apt retries it.
+          echo 'Acquire::http::Timeout "10";' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror
           pnpm exec playwright install --with-deps chromium
       - name: Run golden cameras
         if: env.RUN_STATION == 'true'
@@ -405,6 +410,8 @@ jobs:
         working-directory: tests/e2e
         run: |
           pnpm install --ignore-workspace --frozen-lockfile
+          # A stalled apt mirror held this step for 6 min (#2594): drop a silent connection after 10 s, not 30. apt retries it.
+          echo 'Acquire::http::Timeout "10";' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror
           pnpm exec playwright install --with-deps chromium
       - name: Run journey
         if: env.RUN_STATION == 'true'
@@ -515,6 +522,8 @@ jobs:
         working-directory: tests/e2e
         run: |
           pnpm install --ignore-workspace --frozen-lockfile
+          # A stalled apt mirror held this step for 6 min (#2594): drop a silent connection after 10 s, not 30. apt retries it.
+          echo 'Acquire::http::Timeout "10";' | sudo tee /etc/apt/apt.conf.d/99-stalled-mirror
           pnpm exec playwright install --with-deps chromium
       - name: Run the grand page spec
         timeout-minutes: 12
