@@ -206,29 +206,38 @@ it("passes only out of sight, with light and sound from one place and no stoppin
   expect(passAt(PASS.seconds - 0.01)!.power).toBeLessThan(0.001);
 });
 
-it("is published by the shipped app config as one link-only station, with or without the local preview root", async () => {
+it("publishes exactly the two Koenji trials and isolates them from private routing", async () => {
   const { discoverStations, publishableAssets, gtekiStations } = await app("apps/web/stations-plugin.ts");
   const { trials } = await app("apps/web/trials.ts");
   const root = (path: string) => decodeURIComponent(new URL("../../" + path, import.meta.url).pathname);
   const regular = discoverStations([root("stations")]).map((s: any) => s.dir);
-  expect(regular).not.toContain("shin-koenji");
+  const pilots = ["shin-koenji", "koenji"];
+  for (const id of pilots) expect(regular).not.toContain(id);
   const shipped = discoverStations([root("stations")], null, trials);
-  expect(shipped.map((s: any) => s.dir)).toEqual([...regular, "shin-koenji"]);
-  expect(shipped.filter((s: any) => s.trial).map((s: any) => s.dir)).toEqual(["shin-koenji"]);
+  expect(shipped.map((s: any) => s.dir)).toEqual([...regular, ...pilots]);
+  expect(shipped.filter((s: any) => s.trial).map((s: any) => s.dir)).toEqual(pilots);
   // The station files and the PLATEAU shells pass the same publication rules as every other station.
-  expect([...publishableAssets(shipped).get("shin-koenji")]).toEqual(["assets/city.glb"]);
+  const published = publishableAssets(shipped);
+  for (const id of pilots) expect([...published.get(id)]).toEqual(["assets/city.glb"]);
   const code = (roots: string[], options: object) => {
     const plugin = gtekiStations(roots, options);
     plugin.configResolved({ command: "serve", root: root("apps/web") });
     return plugin.load("\0virtual:gteki-stations") as string;
   };
-  const listed = (text: string) => text.match(/dir: "shin-koenji"/g)?.length ?? 0;
-  expect(listed(code([root("stations")], { trials }))).toBe(1);
-  expect(code([root("stations")], { trials }).match(/trial: true/g)).toHaveLength(1);
-  // GTEKI_STATION_ROOTS=pilots keeps listing it as an ordinary local station, once.
-  const preview = code([root("stations"), root("pilots")], { trials });
-  expect(listed(preview)).toBe(1);
+  const publicCode = code([root("stations")], { trials });
+  expect(publicCode.match(/trial: true/g)).toHaveLength(2);
+  const roots = [root("stations"), root("pilots")];
+  const preview = code(roots, { trials });
   expect(preview).not.toContain("trial: true");
-  // Private builds route unverified edges, so the trial stays out of them.
-  expect(listed(code([root("stations")], { trials, overlay: root("no-overlay") }))).toBe(0);
+  const privateOptions = { trials, overlay: root("no-overlay") };
+  const privateCode = code([root("stations")], privateOptions);
+  const privatePreview = code(roots, privateOptions);
+  for (const id of pilots) {
+    const listed = (text: string) => text.split(`dir: "${id}"`).length - 1;
+    expect(listed(publicCode)).toBe(1);
+    expect(listed(preview)).toBe(1);
+    expect(listed(privateCode)).toBe(0);
+    expect(listed(privatePreview)).toBe(0);
+  }
+  for (const id of regular) expect(privatePreview).toContain(`dir: "${id}"`);
 });

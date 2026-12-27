@@ -25,7 +25,8 @@ const originalUrl = location.href;
 beforeEach(() => {
   localStorage.clear();
   stations = [entry("ikebukuro", "池袋 · Ikebukuro"), entry("shinjuku", "新宿 · Shinjuku"),
-    entry("shin-koenji", "新高円寺駅（模式図） · Shin-koenji · illustrative", { trial: true })];
+    entry("shin-koenji", "新高円寺駅（模式図） · Shin-koenji · illustrative", { trial: true }),
+    entry("koenji", "高円寺駅（模式図） · Koenji · illustrative", { trial: true })];
   vi.mocked(listStations).mockResolvedValue(stations);
   vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -49,18 +50,23 @@ async function open(search: string) {
     menu: () => [...root.querySelectorAll<HTMLOptionElement>(".station-select option")].map(o => o.value) };
 }
 
-it("opens the trial station from its exact address, again on reload, with a notice in the page's language", async () => {
-  const first = await open("?station=shin-koenji");
-  expect(first.opened()).toBe("shin-koenji");
+it.each(["shin-koenji", "koenji"])("opens only %s by exact link and keeps the notice on reload", async key => {
+  const first = await open(`?station=${key}`);
+  expect(first.opened()).toBe(key);
   expect(first.note()).toMatch(/試験公開.*案内/);
-  expect(first.root.querySelector<HTMLSelectElement>(".station-select")!.value).toBe("shin-koenji");
+  expect(first.menu()).toEqual([key, "ikebukuro", "shinjuku"]);
+  expect(first.root.querySelector<HTMLSelectElement>(".station-select")!.value).toBe(key);
   first.app.updateUrl();
-  expect(new URLSearchParams(location.search).get("station")).toBe("shin-koenji");
-  expect((await open(location.search)).opened()).toBe("shin-koenji");
-  expect((await open("?station=shin-koenji&lang=en")).note()).toMatch(/Trial.*[Nn]ot/);
+  expect(new URLSearchParams(location.search).get("station")).toBe(key);
+  expect((await open(location.search)).opened()).toBe(key);
+  expect((await open(`?station=${key}&lang=en`)).note()).toMatch(/Trial.*[Nn]ot/);
+  const other = stations.find(e => e.trial && e.key !== key)!;
+  first.app.loadOtherDirectories();
+  expect(other.loadDirectory).not.toHaveBeenCalled();
+  expect(other.load).not.toHaveBeenCalled();
 });
 
-it.each(["", "?lang=en", "?station=shinjuku", "?station=Shin-Koenji", "?station=shin-koenji2", "?station=nowhere"])("never lists or loads it at %j", async search => {
+it.each(["", "?lang=en", "?station=shinjuku", "?station=Shin-Koenji", "?station=shin-koenji2", "?station=Koenji", "?station=koenji2", "?station=nowhere"])("never lists or loads it at %j", async search => {
   // A visit to the trial first must leave nothing behind.
   await open("?station=shin-koenji");
   document.body.replaceChildren();
@@ -72,12 +78,14 @@ it.each(["", "?lang=en", "?station=shinjuku", "?station=Shin-Koenji", "?station=
   app.loadOtherDirectories();
   expect(stations[2]!.loadDirectory).not.toHaveBeenCalled();
   expect(stations[2]!.load).not.toHaveBeenCalled();
+  expect(stations[3]!.loadDirectory).not.toHaveBeenCalled();
+  expect(stations[3]!.load).not.toHaveBeenCalled();
   expect(Object.values({ ...localStorage }).join()).not.toContain("koenji");
 });
 
-it("drops the notice and the menu entry when the visitor moves on to another station", async () => {
-  const { app, note, menu } = await open("?station=shin-koenji");
-  expect(menu()).toEqual(["shin-koenji", "ikebukuro", "shinjuku"]);
+it.each(["shin-koenji", "koenji"])("drops the notice and menu entry when leaving %s", async key => {
+  const { app, note, menu } = await open(`?station=${key}`);
+  expect(menu()).toEqual([key, "ikebukuro", "shinjuku"]);
   void app.openStation(stations[1]!);
   expect(note()).toBeNull();
   expect(menu()).toEqual(["ikebukuro", "shinjuku"]);
