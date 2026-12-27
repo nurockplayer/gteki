@@ -133,8 +133,9 @@ describe("corners from Central 2", () => {
       near(found[1]!, "left", b[0], b[1]);
     }
   });
-  it("tells the walker to Exit 35 about the four gentle bends in the east hall", () => {
+  it("announces the four gentle bends in the east hall both ways between Central 2 and Exit 35", () => {
     expect(corners("exit-35").filter(c => c.slight).map(c => c.side)).toEqual(["left", "right", "left", "right"]);
+    expect(corners("exit-35", true).filter(c => c.slight).map(c => c.side)).toEqual(["left", "right", "left", "right"]);
   });
   it("turns left at the North Passage junction and right on the way back", () => {
     near(corners("north-passage")[2]!, "left", 46, 42);
