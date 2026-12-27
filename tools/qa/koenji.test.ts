@@ -6,6 +6,7 @@ import { createRouter } from "../../packages/navigation/src/index.ts";
 import { graph, manifest, places } from "../../pilots/koenji/pipeline/data.ts";
 import { paths, blocked } from "../../pilots/koenji/scene/route.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
+import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -68,4 +69,50 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
     expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
   }
   scene.dispose?.();
+});
+
+it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const group = new THREE.Group();
+
+  // Non-indexed visual mesh with one triangle in the opening (along=3, y=0.5) and one outside (along=1, y=0.5).
+  const visGeo = new THREE.BufferGeometry();
+  visGeo.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [
+        0, 0.5, -3.0, 0.2, 0.5, -3.0, 0.1, 0.8, -3.0,
+        0, 0.5, -1.0, 0.2, 0.5, -1.0, 0.1, 0.8, -1.0,
+      ],
+      3,
+    ),
+  );
+  const visMat = new THREE.MeshStandardMaterial({ name: "platform_leaf_red" });
+  const visMesh = new THREE.Mesh(visGeo, visMat);
+  visMesh.name = "Cabinet_Visual";
+
+  // COL_ collider with a triangle inside the opening that must NOT be trimmed or recolored.
+  const colGeo = new THREE.BufferGeometry();
+  colGeo.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([0, 0.5, -3.0, 0.2, 0.5, -3.0, 0.1, 0.8, -3.0], 3),
+  );
+  colGeo.setIndex([0, 1, 2]);
+  const colMat = new THREE.MeshStandardMaterial({ name: "platform_leaf_red", color: 0xff0000 });
+  const colMesh = new THREE.Mesh(colGeo, colMat);
+  colMesh.name = "COL_cabinet";
+
+  group.add(visMesh, colMesh);
+  slitCabinets(group);
+
+  expect(Array.from(visGeo.index!.array)).toEqual([3, 4, 5]);
+  expect(visMat.color.getHex()).toBe(0xf5f6f2);
+  expect(Array.from(colGeo.index!.array)).toEqual([0, 1, 2]);
+  expect(colMat.color.getHex()).toBe(0xff0000);
+
+  visGeo.dispose();
+  visMat.dispose();
+  colGeo.dispose();
+  colMat.dispose();
 });

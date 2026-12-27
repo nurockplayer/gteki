@@ -124,6 +124,20 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        (https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024). No points ship.
        https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
 
+       JR Koenji link-only trial (2026-12-28 JST), Suginami 2025, 13115 bldg
+       https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025
+       出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
+       ships pilots/koenji/gteki/assets/city.glb and data/city.json, levelled
+       LOD1 building shells within 165 m from tiles 53394541 and 53394542, with
+       the central 278 x 68 m left out. station.json takes the station centre
+       from the same release. No textures, terrain, roads or underground. The
+       passage, concourse, gates, stairs, platforms and shops are drawn by
+       GTEki and are not PLATEAU data. Silhouette elevations follow 東京都 2024
+       airborne LiDAR, CC BY 4.0
+       (https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024; 09LD0588,
+       09LD0598). No point clouds ship.
+       https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
+
        Ueno-hirokoji west (2026-12-26 JST), Taito 2025, 13106-ubld-14
        https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
        出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
