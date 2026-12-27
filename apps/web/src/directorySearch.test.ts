@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, expect, it, vi } from "vitest";
 
-const { scene, asset, shinjuku } = vi.hoisted(() => ({
-  scene: vi.fn(), asset: vi.fn(), shinjuku: Promise.withResolvers<unknown>(),
-}));
+const { scene, asset, shinjuku } = vi.hoisted(() => {
+  let reject!: (reason: Error) => void;
+  const promise = new Promise<unknown>((_resolve, fail) => { reject = fail; });
+  return { scene: vi.fn(), asset: vi.fn(), shinjuku: { promise, reject } };
+});
 
 // Real Ikebukuro data. Shinjuku's manifest is held back so its load can finish late, with a failure.
 vi.mock("virtual:gteki-stations", () => ({
