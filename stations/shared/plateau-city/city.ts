@@ -87,9 +87,47 @@ const FLOOR = `
   float grain=mix(h1(floor(vWorldP.xz*130.)),.5,smoothstep(.002,.008,fwidth(vWorldP.x))); float glassy=.35;
   diffuseColor.rgb=mix(vec3(.62,.60,.565),vec3(.70,.685,.65),mix(h1(floor(t)),.5,f))*(1.-.35*j)*(.9+.14*grain); vec2 g=vWorldP.xz/6.; diffuseColor.rgb*=.93+.09*(cos(g.x*6.283)+cos(g.y*6.283))*.5;`;
 
+// Underground meshes have no UVs. Blend the two finished projections, never
+// multiply a derivative normal by the distance from the station origin.
+const PANEL = `
+  float panelLine(float p, float width) {
+    float px=max(fwidth(p),.0001), d=abs(fract(p+.5)-.5);
+    float coverage=clamp((.5*(width+px)-d)/px,0.,min(1.,width/px));
+    return mix(coverage,width,smoothstep(.25,.75,px));
+  }
+  float joins(vec2 p, float width, float blend) {
+    return mix(panelLine(p.x,width),panelLine(p.y,width),blend);
+  }`;
 const WALL = `
-  float glassy=.25, y=vWorldP.y, a=dot(vWorldP.xz,vec2(-vN.z,vN.x)); vec2 t=vec2(a/1.2,y/.9); float j=max(ln(t.x,.012),ln(t.y,.016));
-  float strip=step(abs(fract(a/9.6)-.5),.022); diffuseColor.rgb=mix(vec3(.82,.775,.70)*(1.-.28*j)*(.94+.08*h1(floor(t))),vec3(.47,.30,.19),strip);`;
+  float glassy=.25, blend=smoothstep(.35,.85,abs(vN.x));
+  vec2 t=vWorldP.xz/1.2; float row=vWorldP.y/.9;
+  float j=max(joins(t,.012,blend),panelLine(row,.016));
+  float tone=mix(h1(floor(vec2(t.x,row))),h1(floor(vec2(t.y,row))),blend);
+  float strip=joins(t/8.+.5,.044,blend);
+  diffuseColor.rgb=mix(vec3(.82,.775,.70)*(1.-.28*j)*(.94+.08*tone),vec3(.47,.30,.19),strip);`;
+
+const TRIM = `
+  float y=vWorldP.y-uPassageBase, px=max(fwidth(y),.0001);
+  float base=1.-smoothstep(.18-px,.18+px,y);
+  float rail=panelLine((y-1.02)/4.,.016)+panelLine((y-2.42)/4.,.028);
+  float wash=1.-smoothstep(0.,.42,abs(y-2.39));
+  diffuseColor.rgb=mix(c,vec3(.085,.105,.125),base);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.54,.345,.19),rail);
+  lampOut=.16*wash*wash+.38*panelLine((y-2.35)/4.,.005);`;
+
+const SHUTTER = `
+  float glassy=.36;
+  float slat=vWorldP.y/.076;
+  float fold=panelLine(slat,.085), lip=panelLine(slat-.13,.07);
+  float joint=joins(vWorldP.xz/1.35,.022,smoothstep(.35,.85,abs(vN.x)));
+  vec3 c=mix(vec3(.235,.29,.34)*(1.-.44*fold+.26*lip),vec3(.115,.14,.17),joint);
+  ${TRIM}`;
+
+const COLUMN = `
+  float glassy=.22;
+  float joint=max(joins(vWorldP.xz/.72,.012,smoothstep(.35,.85,abs(vN.x))),panelLine((vWorldP.y-uPassageBase)/.6,.014));
+  vec3 c=vec3(.72,.69,.63)*(1.-.32*joint);
+  ${TRIM}`;
 
 const CEILING = `
   float glassy=0.; vec2 g=vWorldP.xz/vec2(3.6,1.8); vec2 f=abs(fract(g)-.5); float lamp=step(f.x,.36)*step(f.y,.045);
@@ -97,12 +135,10 @@ const CEILING = `
 
 const CANOPY = "float glassy=0.; float r=ln(dot(vWorldP.xz,vec2(.292,-.956))*2.2,.12); diffuseColor.rgb=mix(vec3(.60,.63,.63),vec3(.44,.47,.48),r)*(.9+.15*n1(vWorldP.xz*.2));";
 
-export async function loadCity(ctx: SceneContext, options: CityOptions) {
-  const T = ctx.THREE;
-  const [city, under, dist] = await Promise.all([ctx.loadGlb("assets/city.glb"), ctx.loadGlb("assets/under.glb"), ctx.loadTexture("assets/ground.png", { colorSpace: "linear" })]);
-  dist.wrapS = dist.wrapT = T.ClampToEdgeWrapping;
+function cityMaterials(T: typeof THREE, options: Pick<CityOptions, "cuts" | "plazas">, dist?: THREE.Texture) {
   const cuts = options.cuts ?? [], plazas = options.plazas ?? [];
   const uniforms = {
+    uPassageBase: { value: 0 },
     uDist: { value: dist },
     uPlaza: { value: plazas.length ? plazas.map(p => new T.Vector4(p[0], p[1], p[2], p[3])) : [new T.Vector4()] },
     uPlazaYaw: { value: plazas.length ? plazas.map(p => p[4]) : [0] },
@@ -116,11 +152,12 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
     m.onBeforeCompile = shader => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vWall; varying vec3 vWorldP;")
-        .replace("#include <fog_vertex>", "#include <fog_vertex>\nvWorldP=(modelMatrix*vec4(position,1.)).xyz; vWall=" + (body === FLOOR || body === WALL || body === CEILING ? "vec2(0.)" : "uv") + ";");
+        .replace("#include <fog_vertex>", "#include <fog_vertex>\nvWorldP=(modelMatrix*vec4(position,1.)).xyz; vWall=" + (name.startsWith("b1-") ? "vec2(0.)" : "uv") + ";");
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
         #define PLAZAS ${Math.max(1, plazas.length)}
         varying vec2 vWall; varying vec3 vWorldP; uniform sampler2D uDist; uniform vec4 uPlaza[PLAZAS]; uniform float uPlazaYaw[PLAZAS];
-        uniform vec4 uCut[${Math.max(1, cuts.length)}]; uniform vec3 uCutY[${Math.max(1, cuts.length)}]; ${HASH}`)
+        uniform vec4 uCut[${Math.max(1, cuts.length)}]; uniform vec3 uCutY[${Math.max(1, cuts.length)}]; ${HASH}
+        ${body === WALL || body === SHUTTER || body === COLUMN ? "uniform float uPassageBase;" + PANEL : ""}`)
         .replace("#include <color_fragment>", `
         ${opts.cut && cuts.length ? `for(int i=0;i<${cuts.length};i++){vec2 r=vWorldP.xz-uCut[i].xy; float a=uCutY[i].x; r=vec2(cos(a)*r.x-sin(a)*r.y,sin(a)*r.x+cos(a)*r.y); if(abs(r.x)<uCut[i].z&&abs(r.y)<uCut[i].w&&vWorldP.y>uCutY[i].y&&vWorldP.y<uCutY[i].z)discard;}` : ""}
         vec3 vN=normalize(cross(dFdx(vWorldP),dFdy(vWorldP))); float lampOut=0.;
@@ -133,43 +170,68 @@ export async function loadCity(ctx: SceneContext, options: CityOptions) {
   };
   const mats: Record<string, THREE.Material> = {
     walls: material("facade", FACADE, { data: true, double: true, cut: true }), roofs: material("roof", FACADE, { data: true, double: true, cut: true }),
-    brick_walls: material("brick", BRICK, { data: true, double: true, cut: true }), brick_roofs: material("slate", BRICK, { data: true, double: true, cut: true }),
-    canopies: material("canopy", CANOPY, { double: true, roughness: 0.6 }), ground: material("ground", GROUND, { roughness: 0.95, double: true }),
-    b1_floor: material("b1-floor", FLOOR, { double: true, roughness: 0.5, emissive: 0.32 }), b1_wall: material("b1-wall", WALL, { double: true, roughness: 0.6, emissive: 0.34 }),
-    b1_ceiling: material("b1-ceiling", CEILING, { double: true, emissive: 0.42 }),
-    b1_door: new T.MeshStandardMaterial({ color: 0x59646b, roughness: 0.4, metalness: 0.5, side: T.DoubleSide, flatShading: true }),
-    b1_window: new T.MeshStandardMaterial({ color: 0x9fc0c8, roughness: 0.1, transparent: true, opacity: 0.45, side: T.DoubleSide, flatShading: true }),
-    b1_fitment: new T.MeshStandardMaterial({ color: 0xb4b2ab, roughness: 0.5, metalness: 0.1, side: T.DoubleSide, flatShading: true, emissive: 0xb4b2ab, emissiveIntensity: 0.18 }),
   };
+  return { mats, material, uniforms, cuts };
+}
+
+function assemble(T: typeof THREE, scenes: THREE.Group[], mats: Record<string, THREE.Material>, required: string[], dist?: THREE.Texture) {
   const root = new T.Group(); root.name = "plateau-city";
   const meshes: Record<string, THREE.Mesh> = {};
-  for (const gltf of [city, under]) {
-    root.add(gltf.scene);
-    gltf.scene.traverse(o => {
+  for (const scene of scenes) {
+    root.add(scene);
+    scene.traverse(o => {
       if (!(o as THREE.Mesh).isMesh) return;
       const mesh = o as THREE.Mesh, name = mesh.name || mesh.parent?.name || "";
       const m = mats[name]; if (!m) return;
       (mesh.material as THREE.Material).dispose(); mesh.material = m; meshes[name] = mesh;
     });
   }
-  const missing = ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"].filter(k => !meshes[k]);
+  const missing = required.filter(k => !meshes[k]);
   if (missing.length) throw new Error(`city assets lack ${missing.join(", ")}`);
+  return {
+    root, meshes,
+    dispose() {
+      root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
+      for (const m of Object.values(mats)) m.dispose();
+      dist?.dispose(); root.removeFromParent();
+    },
+  };
+}
+
+/** Visual-only LOD1 shells, with no terrain, collision or underground assets. */
+export async function loadCityBackdrop(ctx: SceneContext): Promise<{ root: THREE.Group; dispose(): void }> {
+  const city = await ctx.loadGlb("assets/city.glb");
+  const { mats } = cityMaterials(ctx.THREE, {});
+  const { root, dispose } = assemble(ctx.THREE, [city.scene], mats, ["walls", "roofs"]);
+  return { root, dispose };
+}
+
+export async function loadCity(ctx: SceneContext, options: CityOptions) {
+  const T = ctx.THREE;
+  const [city, under, dist] = await Promise.all([ctx.loadGlb("assets/city.glb"), ctx.loadGlb("assets/under.glb"), ctx.loadTexture("assets/ground.png", { colorSpace: "linear" })]);
+  dist.wrapS = dist.wrapT = T.ClampToEdgeWrapping;
+  const { mats, material, uniforms, cuts } = cityMaterials(T, options, dist);
+  Object.assign(mats, {
+    brick_walls: material("brick", BRICK, { data: true, double: true, cut: true }), brick_roofs: material("slate", BRICK, { data: true, double: true, cut: true }),
+    canopies: material("canopy", CANOPY, { double: true, roughness: 0.6 }), ground: material("ground", GROUND, { roughness: 0.95, double: true }),
+    b1_floor: material("b1-floor", FLOOR, { double: true, roughness: 0.5, emissive: 0.32 }), b1_wall: material("b1-wall", WALL, { double: true, roughness: 0.6, emissive: 0.34 }),
+    b1_ceiling: material("b1-ceiling", CEILING, { double: true, emissive: 0.42 }),
+    b1_door: material("b1-door", SHUTTER, { double: true, roughness: 0.4, emissive: 0.32 }),
+    b1_window: new T.MeshStandardMaterial({ color: 0x9fc0c8, roughness: 0.1, transparent: true, opacity: 0.45, side: T.DoubleSide, flatShading: true }),
+    b1_fitment: material("b1-fitment", COLUMN, { double: true, roughness: 0.5, emissive: 0.3 }),
+  });
+  const result = assemble(T, [city.scene, under.scene], mats, ["walls", "roofs", "ground", "b1_floor", "b1_wall", "b1_ceiling"], dist);
+  const { meshes, root } = result;
   // The walls are what the walker collides with, so their openings are real holes.
   if (cuts.length) for (const wall of [meshes.walls, meshes.brick_walls]) {
     if (wall) cutOpenings(T, wall.geometry, cuts);
   }
   // Below the lowest floor: earth, so an opening in a surveyed wall looks into the dark and not at the sky.
   meshes.b1_floor!.geometry.computeBoundingBox();
+  uniforms.uPassageBase.value = meshes.b1_floor!.geometry.boundingBox!.min.y;
   const earth = new T.Mesh(new T.CircleGeometry(options.radiusM * 1.3, 48), new T.MeshBasicMaterial({ color: 0x23211f })); earth.name = "earth"; earth.rotation.x = -Math.PI / 2;
   earth.position.y = meshes.b1_floor!.geometry.boundingBox!.min.y - 1.2; mats.earth = earth.material as THREE.Material; root.add(earth);
-  return {
-    root, meshes,
-    dispose() {
-      root.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-      for (const m of Object.values(mats)) m.dispose();
-      dist.dispose(); root.removeFromParent();
-    },
-  };
+  return result;
 }
 
 /** A station's own axis: local x runs across the tracks, local −z along them. */

@@ -65,11 +65,27 @@ export function routablePoints(
   // area, extend far beyond the station structure: the full-station camera fits the real base network.
   const id = baseBundle && activeBundle.station.id;
   const bundle = baseBundle && baseBundle.station.id === id && (id === "shinjuku" || id === "ikebukuro") ? baseBundle : activeBundle;
+  return pathPoints(bundle, isTraversable);
+}
+
+/** Only the default overview can fit illustrative paths when a preview has no routes. */
+export function overviewPoints(
+  bundle: StationBundle,
+  isTraversable: (edge: Edge) => boolean,
+  baseBundle?: StationBundle,
+): THREE.Vector3[] {
+  const points = routablePoints(bundle, isTraversable, baseBundle);
+  const id = bundle.station.id;
+  if (points.length || (id !== "tokyo" && id !== "shibuya")) return points;
+  return pathPoints(bundle, (edge) => edge.verification === "geometry_only");
+}
+
+function pathPoints(bundle: StationBundle, include: (edge: Edge) => boolean): THREE.Vector3[] {
   const nodes = new Map(bundle.nodes.map((n) => [n.id, n]));
   const floors = new Map(bundle.floors.map((f) => [f.id, f]));
   const out: THREE.Vector3[] = [];
   for (const edge of bundle.edges) {
-    if (isTraversable(edge)) out.push(...edgePoints(bundle, edge, nodes, floors));
+    if (include(edge)) out.push(...edgePoints(bundle, edge, nodes, floors));
   }
   return out;
 }

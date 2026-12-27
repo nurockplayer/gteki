@@ -1,13 +1,13 @@
 ---
 area: index
 owner: gteki-fa
-updated: 2026-11-03 JST
+updated: 2026-12-26 JST
 ---
 # GT-Eki project map
 
 Read this first, then open the note for your area, then open exactly the files and line ranges it names. Don't scan the repo.
 
-- Symbols: `docs/map/symbols.tsv` lists every exported function, class, type, interface, enum and const, plus every package.json script, as `symbol, kind, path`, with no line numbers, so moving code does not make it stale. Look a name up with grep, e.g. `grep -P '^createRouter\t' docs/map/symbols.tsv`. Regenerate it with `pnpm map:gen`. CI (root-test, `tools/map/map.test.ts`) fails when it's stale, and also when a backtick path or a double-bracket wikilink in `docs/map/` doesn't exist.
+- Symbols: `docs/map/symbols.tsv` lists every exported function, class, type, interface, enum and const, plus every package.json script, as `symbol, kind, path`, with no line numbers, so moving code does not make it stale. Look a name up with grep, e.g. `grep -P '^createRouter\t' docs/map/symbols.tsv`. Regenerate it with `pnpm map:gen`. This includes new, non-ignored source files before staging. Keep local experiments under the ignored `.qa` directory, and stage the intended sources and their map together. CI (root-test, `tools/map/map.test.ts`) fails when it's stale, and also when a backtick path or a double-bracket wikilink in `docs/map/` doesn't exist.
 - Rule: a PR that moves files or changes the architecture updates the map in the same PR: the note, this index, and `pnpm map:gen`.
 - Obsidian: open `docs/map/` as a vault. Its .obsidian folder is git-ignored.
 
@@ -20,6 +20,7 @@ Read this first, then open the note for your area, then open exactly the files a
 
 - Stairs, lifts and escalators across station floors, checked against another graph and optional 3D landings (2026-12-26 JST) · `tools/gis/src/station-vertical.ts` · [[gis]]
 - Street landing, floor coverage and missing height candidates (2026-12-26 JST) · `tools/gis/src/station-landings.ts` · [[gis]]
+- Vertical registration of field measurements, uncertainty and signed rises (2026-12-27 JST) · `tools/gis/src/station-elevation.ts` · [[gis]]
 - Offline stair and connectivity diagnostics, crossing sections and stair impact for generated underground models (2026-12-24 JST) · [[gis]]
 - Symbols of a private floor plan found from legend samples, as unverified pixel candidates (2026-12-24 JST) · `tools/gis/src/floor-landmarks.ts` · [[gis]]
 - Text and shop names of a private floor plan read offline on a Mac, as unverified pixel lines (2026-12-24 JST) · `tools/gis/src/floor-ocr.ts` · [[gis]]
@@ -51,6 +52,8 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Private preview deployment: local-only deployment of the private overlay to the Pages `private` branch · `scripts/deploy-private.sh`
 
 ### App (`apps/web`)
+- Which walk an address opens (2026-12-25 JST): the next walk by default, `?next=0` the old one · `apps/web/src/next.ts`, repeated in `apps/web/index.html` · [[web-ui]]
+- What the planner may route in the preview, and what only a guided walk may use (2026-12-26 JST) · `apps/web/src/publicBundle.ts`, `offeredWalk` in `apps/web/src/ui/app.ts` · [[depato-interior]]
 - Underground surveys in both stations (2026-12-17 JST) · pick measured floor heights in plan and enter the separate eye-level viewer with optional scale figures · `apps/web/src/ui/surveySection.ts` · [[web-ui]]
 
 - Yamanote stamp rally, JR gates, shopping arcades, west streets, and a Metro network linking both hubs (Y09–Y13, Oedo E27–E30 and its north run E28–E06; walk Y13 ⇄ E06 at Iidabashi, platform change at E28) with a network map, guided multi-leg trips, halts on the way and a hall and square at every away stop, each with a guided loop and a return to JR (2026-12-14 JST) · explicit `?play=` entry in `apps/web/index.html` (bare `/` is the real Explorer since 2026-12-15 JST; bare `/` opens Ikebukuro Central 2 in Japanese since 2026-12-23 JST, and `?station=shinjuku` opens Shinjuku gate 1), alternate entry in `apps/web/play.html` and `apps/web/src/yamanote/` (network, junctions and trip planner in `apps/web/src/yamanote/network.ts`, ride service in `apps/web/src/yamanote/service.ts`, away floors and routing in `apps/web/src/yamanote/remote.ts`, per-stop concourse in `apps/web/src/yamanote/destination.ts`, street square base in `apps/web/src/yamanote/arrivalSquare.ts`, #2213 tap picking in `apps/web/src/yamanote/pick.ts`), shared meshes and train cycle in `stations/shared/yamanote/` · [[web-explorer]]
@@ -108,6 +111,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 ### Tools (`tools/`)
 - Field-run ingest: recorder JSON validation, dry run and station importer dispatch · `tools/field-ingest/ingest.ts` · [[data-stations]]
 - Store data age: public store/mall hours, tenant and verified entrance read dates, oldest first; Markdown or JSON (`pnpm data:age`) · `tools/data-age/report.ts` · this index
+- Destination audit (2026-12-26 JST) · `pnpm coverage:destinations` checks the top eight name results and two-way graph routes in four public bundles. See `tools/coverage-matrix/destinations.ts` and the [handoff](../HANDOFF.md#destination-audit).
 - Coverage matrix: hand-kept public row ownership, derived POI/tenant counts, router reachability and report-only Markdown drift (`pnpm coverage:matrix --check`) · `tools/coverage-matrix/rows.ts`, `tools/coverage-matrix/report.ts` · this index. The journey report (2026-12-16 JST) compares two-way public graph reachability with continuous 3D guides via the closest eligible gate. Run `tachi-run -- pnpm exec tsx tools/coverage-matrix/journeys.ts`.
 - GIS: its own pnpm workspace. Source acquisition, CRS conversion, offline station models (station-build), S03 nav graph, publish path into the stations · `tools/gis/` · [[gis]]
 - Map generator: `tools/map/gen-symbols.mjs` and its test `tools/map/map.test.ts` · this index
@@ -145,7 +149,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Licensing: `REUSE.toml`, `LICENSES/`, `NOTICE`
 
 ## Common commands
-- Full root CI locally: `tachi-run --heavy -- sh -c "pnpm typecheck && pnpm vitest run --maxWorkers=2"`
-- GIS CI: in `tools/gis/`, `pnpm typecheck` and `pnpm test`
+- Root types and default tests (the private-overlay test imports the separate GIS package) · `tachi-run --heavy -- sh -ec "pnpm --dir tools/gis install --frozen-lockfile && pnpm typecheck && pnpm vitest run --maxWorkers=2 --testTimeout=15000 --hookTimeout=30000"`. The station checks and data pipeline steps in `.github/workflows/root-test.yml` are separate.
+- GIS on Node 26 · from the root with Node 26 on PATH, `tachi-run --heavy --host --cpu -- sh -ec "cd tools/gis && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test"`
 - Dev server: `pnpm dev`. Build: `pnpm build`
 - Regenerate symbols: `pnpm map:gen`

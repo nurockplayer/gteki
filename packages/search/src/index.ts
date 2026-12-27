@@ -8,8 +8,8 @@ import type { Poi, StationBundle } from "@gteki/schema";
  * number), drops the station's own name from the front of a query (池袋東口 also searches 東口), skips
  * subsequence fuzz for queries under 4 characters, and breaks score ties by match quality, then id.
  *
- * Store brand directories (#419): a tenant is indexed as extra texts of its store POI and scores below a
- * direct match on the store's own name/alias (fixed penalty). One hit per store: the best tenant plus a
+ * Store brand directories (#419): an exact tenant name/alias ranks below an exact store name/alias
+ * and above partial matches. One hit per store: the best tenant plus a
  * count of the other tenants of that store that also matched.
  */
 

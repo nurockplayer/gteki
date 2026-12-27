@@ -345,7 +345,7 @@ export function previewBundle(bundle: StationBundle): StationBundle {
     return { id: `${from.id}__${to.id}`, from: from.id, to: to.id, direction: "both", mode: "walk",
       lengthM: Math.hypot(b.x-a.x, b.y-a.y, b.z!-a.z!), geometry: [a, b], paid: false, crossesFareBoundary: false,
       wheelchair: null, steps: false, hours: null, closed: false, verification: "verified",
-      geometryEvidence: evidence, accessEvidence: evidence };
+      geometryEvidence: evidence, accessEvidence: { ...evidence, sourceIds: [] } };
   }));
   const lumine = luminePlan();
   const preview = [...rolloutPlans(), lumine].reduce(depatoBundle, depatoBundle({
@@ -380,7 +380,8 @@ export function previewBundle(bundle: StationBundle): StationBundle {
     checkedDate: "2026-11-25",
   };
   const accessEvidence = {
-    sourceIds: [pparco.sourceId],
+    // The photos place the storefront. Nothing public gives the walk to it.
+    sourceIds: [],
     method: `Storefront location referenced from PARCO's street frontage photos (${frontage}); the preview doorway is approximate.`,
     checkedDate: "2026-11-25",
   };

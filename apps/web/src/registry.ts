@@ -1,3 +1,4 @@
+import { publicBundle } from "./publicBundle.ts";
 import { parseStationFiles, type StationIdentity, type StationBundle, type ValidationIssue } from "@gteki/schema";
 import type { StationLook, StationSceneModule } from "@gteki/scene-api";
 import { stations as discovered, privateBuild } from "virtual:gteki-stations";
@@ -21,6 +22,8 @@ export interface LoadedStation {
   key: string;
   bundle: StationBundle;
   baseBundle?: StationBundle;
+  /** The full preview, for the scene and the guided walks the app offers. `bundle` is what may be routed and searched. */
+  guideBundle?: StationBundle;
   issues: ValidationIssue[];
   scene: StationSceneModule | null;
   /** Why the optional scene module could not be imported; routing data is still usable (L0 view). */
@@ -123,8 +126,9 @@ export async function listStations(): Promise<StationEntry[]> {
         }));
         const privateRegions = privateBuild && s.privateRegions ? await s.privateRegions() : undefined;
         const preview = (sceneModule as (StationSceneModule & { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> }) | null)?.previewBundle;
-        const bundle = previewNext && preview ? await preview(parsed.bundle) : parsed.bundle;
-        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, ...(bundle !== parsed.bundle ? { baseBundle: parsed.bundle } : {}), issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls, ...(lazyAssetUrls.size ? { lazyAssetUrls } : {}) };
+        const guideBundle = previewNext && preview ? await preview(parsed.bundle) : undefined;
+        const bundle = guideBundle ? publicBundle(guideBundle, parsed.bundle) : parsed.bundle;
+        return { ...(privateRegions ? { privateRegions } : {}), key: s.dir, bundle, ...(guideBundle ? { baseBundle: parsed.bundle, guideBundle } : {}), issues: parsed.issues, scene: isSceneModule(sceneModule) ? sceneModule : null, sceneImportError, assetUrls, ...(lazyAssetUrls.size ? { lazyAssetUrls } : {}) };
       },
     });
   }

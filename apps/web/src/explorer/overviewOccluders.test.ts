@@ -24,6 +24,31 @@ function runtime(w = 390, h = 845) {
   return e;
 }
 
+it("keeps exits clear of the phone planner and ride buttons without moving the camera (#2473)", () => {
+  const e = runtime(390, 844);
+  const button = (left: number, right: number, top = 480) => ({
+    getBoundingClientRect: () => ({ left, right, top, bottom: top + 40, width: right - left, height: 40 }),
+  });
+  const buttons = new Map([
+    [".store-atlas-entry", button(12, 141)], [".station-levels-entry", button(288, 378)],
+    [".rail-launch", button(97, 293, 740)],
+  ]);
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (selector: string) => buttons.get(selector) };
+  e.camera = new THREE.OrthographicCamera(0, 390, 844, 0, 0, 10);
+  e.identityRegions = [];
+  e.poiLabels = ([[90, 529], [330, 529], [190, 738]] as const).map(([x, y]) => ({
+    poiId: String(x), klass: 2, identityOffsetY: 0, size: { w: 76, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, 844 - y, -1), element: { style: {} } },
+  }));
+  e.updateDeclutter(0);
+  const offsets = () => e.poiLabels.map((l: any) => parseFloat(l.obj.element.style.translate.split(" ")[1]));
+  for (const label of e.poiLabels) expect(label.decluttered).toBe(false);
+  expect(offsets()).toEqual([7, 7, -14]);
+  e.host.parentElement.dataset.panel = "folded";
+  e.updateDeclutter(0);
+  expect(offsets()).toEqual([0, 0, 0]);
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();
@@ -71,6 +96,25 @@ describe("the route sheet as an overview occluder (#385)", () => {
     expect(frame.bbox.y1).toBeLessThanOrEqual(free.y + free.h + 2);
   });
 
+  it("uses more of the short band while the phone sheet is open", () => {
+    const e = runtime(412, 860);
+    e.sheetEl = band(482, 412);
+    e.freeRect = () => e.sheetEl ? { x: 0, y: 312, w: 412, h: 170 } : { x: 0, y: 418, w: 412, h: 383 };
+    const points = [new THREE.Vector3(-55, 0, -75), new THREE.Vector3(55, 0, 75)];
+    e.framed = new THREE.Box3().setFromPoints(points);
+    e.framedPts = e.routablePts = points;
+    e.camera = new THREE.PerspectiveCamera(48, 412 / 860, 0.1, 2000);
+    e.orbit = { target: new THREE.Vector3(), update: () => e.camera.lookAt(e.orbit.target) };
+    e.fitOverview = (Explorer.prototype as any).fitOverview;
+    e.refitOverview();
+    const open = e.overviewFrame();
+    e.sheetEl = null;
+    e.refitOverview();
+    const closed = e.overviewFrame();
+    expect(open.extentShare - closed.extentShare).toBeGreaterThan(0.001);
+    expect(closed.viewportShare).toBeGreaterThan(open.viewportShare);
+  });
+
   it("ignores a closed sheet and the transparent sheet in walk or guide", () => {
     const expected = runtime().freeRect();
     const closed = runtime();
@@ -113,4 +157,98 @@ describe("the route sheet as an overview occluder (#385)", () => {
     e.setSheet(band(500));
     expect(e.fitOverview).toHaveBeenCalledTimes(2);
   });
+});
+
+it("keeps Ikebukuro 20a beside the compass and ahead of its neighbouring exit (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.compass = { blockedRect: () => ({ x0: 299, y0: 100, x1: 363, y1: 172 }) };
+  e.poiLabels = [["20a", 269.6, 132.2], ["JR Central 2", 110, 285], ["20c", 269, 132]].map(
+    ([poiId, x, y], i) => ({
+      poiId, klass: i < 2 ? 0 : 2, selected: i < 2, identityOffsetY: 0, size: { w: 82, h: 28 },
+      obj: { matrixWorld: new THREE.Matrix4().makeTranslation(Number(x), 667 - Number(y), -1), element: { style: {} } },
+    }));
+  e.updateDeclutter(0);
+  expect(e.poiLabels.map((l: any) => l.decluttered)).toEqual([false, false, true]);
+  const dx = parseFloat(e.poiLabels[0].obj.element.style.translate);
+  expect(269.6 + dx + 41).toBeLessThanOrEqual(299);
+  expect(Math.abs(dx)).toBeLessThan(20);
+});
+
+it("moves JR Central 2 below the visible levels control with the phone planner collapsed (#2548)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.host.parentElement = { dataset: { panel: "closed" }, querySelector: (s: string) => s === ".station-levels-entry"
+    ? { getBoundingClientRect: () => ({ left: 124, right: 164, top: 100, bottom: 140, width: 40, height: 40 }) } : null };
+  e.poiLabels = [{ poiId: "jr-central-gate-2", klass: 0, selected: true, identityOffsetY: 0, size: { w: 108, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(138, 667 - 130, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(130 + parseFloat(e.poiLabels[0].obj.element.style.translate.split(" ")[1]) - 14).toBeGreaterThanOrEqual(140);
+});
+
+it("keeps an endpoint beside Levels tappable when the phone planner is reopened (#2548)", () => {
+  const e = runtime(375, 667);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  // The planner has 16 px side gutters; the 40 px Levels button hangs 8 px under it, 12 px from the right.
+  const planner = box(16, 58, 359, 256), levels = box(323, 264, 363, 304);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.panelEl = planner;
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  e.poiLabels = [{ poiId: "endpoint", klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(321, 667 - 272, -1), element: { style: {} } } }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  const [dx, dy] = e.poiLabels[0].obj.element.style.translate.split(" ").map(parseFloat);
+  const x = 321 + dx, y = 272 + dy;
+  const covering = [planner, levels].filter(c => {
+    const r = c.getBoundingClientRect();
+    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+  });
+  expect(covering, `chip centre (${x}, ${y})`).toEqual([]);
+  expect(x - 41).toBeGreaterThanOrEqual(0);
+  expect(x + 41).toBeLessThanOrEqual(375);
+  expect(y - 14).toBeGreaterThanOrEqual(0);
+  expect(y + 14).toBeLessThanOrEqual(667);
+});
+
+it("separates two endpoints beside Levels without moving one under the open planner (#2548)", () => {
+  const e = runtime(375, 667);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getClientRects: () => [{}],
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  const planner = box(16, 58, 359, 256), levels = box(323, 264, 363, 304);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.panelEl = planner;
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  const anchors = [[289, 265], [250, 295]] as const;
+  e.poiLabels = anchors.map(([x, y], i) => ({ poiId: `endpoint-${i}`, klass: 0, selected: true, identityOffsetY: 0, size: { w: 82, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, 667 - y, -1), element: { style: {} } } }));
+  e.updateDeclutter(0);
+  expect(e.poiLabels.map((l: any) => l.decluttered)).toEqual([false, false]);
+  const centres = anchors.map(([x, y], i) => {
+    const [dx, dy] = e.poiLabels[i].obj.element.style.translate.split(" ").map(parseFloat);
+    return { x: x + dx, y: y + dy };
+  });
+  for (const { x, y } of centres) {
+    const covering = [planner, levels].filter(c => {
+      const r = c.getBoundingClientRect();
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    });
+    expect(covering.length, `chip centres ${JSON.stringify(centres)}`).toBe(0);
+    expect(x - 41).toBeGreaterThanOrEqual(0);
+    expect(x + 41).toBeLessThanOrEqual(375);
+    expect(y - 14).toBeGreaterThanOrEqual(0);
+    expect(y + 14).toBeLessThanOrEqual(667);
+  }
+  const [a, b] = centres as [{ x: number; y: number }, { x: number; y: number }];
+  expect(Math.abs(a.x - b.x) >= 82 || Math.abs(a.y - b.y) >= 28).toBe(true);
 });

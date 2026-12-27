@@ -15,7 +15,7 @@ const bundle = load();
 
 describe("Tokyo Station data", () => {
   it("has no validation errors", () => {
-    expect(validateBundle(bundle).filter(i => i.severity === "error")).toEqual([]);
+    expect(validateBundle(bundle).filter(i => i.level === "error")).toEqual([]);
   });
 
   it("lists every row of the committed shop table, each on a store that exists", () => {
@@ -29,6 +29,17 @@ describe("Tokyo Station data", () => {
   it("carries nothing sourced from GRANSTA or Yaechika", () => {
     const publicFiles = ["gteki/station.json", "gteki/pois.json", "gteki/tenants.json", "data/shops.tsv", "data/directory.json"];
     for (const f of publicFiles) expect(fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8"), f).not.toMatch(/gransta\.|tokyoinfo\.com|yaechika\.com|p:tokyo:|\[tier P\]/iu);
+  });
+
+  it("distinguishes Marunouchi exits from ticket gates in Traditional Chinese", () => {
+    const index = createSearchIndex(bundle);
+    const ids = (query: string) => index.search(query).map(hit => hit.poi.id);
+    for (const [id, name] of Object.entries({ north: "丸之內北口", central: "丸之內中央口", south: "丸之內南口" })) {
+      const gate = `gate-marunouchi-${id}`;
+      expect(ids(name)).toEqual([`exit-marunouchi-${id}`, gate]);
+      expect(ids(`${name}改札`)).toEqual([gate]);
+      expect(ids(`${name}剪票口`)).toEqual([gate]);
+    }
   });
 
   it("finds a shop by name and answers with its building and floor", () => {

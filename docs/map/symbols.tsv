@@ -527,6 +527,8 @@ GuideTierId	type	apps/web/src/explorer/guidePace.ts
 MIN_GUIDE_MPS	const	apps/web/src/explorer/guidePace.ts
 MIN_INSTRUCTION_S	const	apps/web/src/explorer/guidePace.ts
 PaceSpan	interface	apps/web/src/explorer/guidePace.ts
+RIDE_CUT	const	apps/web/src/explorer/guidePace.ts
+RideCut	interface	apps/web/src/explorer/guidePace.ts
 effectivePace	function	apps/web/src/explorer/guidePace.ts
 escalatorSpanAt	function	apps/web/src/explorer/guidePace.ts
 guideOnEscalator	function	apps/web/src/explorer/guidePace.ts
@@ -541,6 +543,8 @@ paceReadout	function	apps/web/src/explorer/guidePace.ts
 pacedDistance	function	apps/web/src/explorer/guidePace.ts
 pacedDuration	function	apps/web/src/explorer/guidePace.ts
 polylineLengthM	function	apps/web/src/explorer/guidePace.ts
+rideCuts	function	apps/web/src/explorer/guidePace.ts
+watchedDistance	function	apps/web/src/explorer/guidePace.ts
 GuideJump	interface	apps/web/src/explorer/guideSteps.ts
 GuideKeyAction	type	apps/web/src/explorer/guideSteps.ts
 GuideKeyEvent	interface	apps/web/src/explorer/guideSteps.ts
@@ -685,6 +689,7 @@ frameBounds	function	apps/web/src/explorer/overviewFraming.ts
 freeArea	function	apps/web/src/explorer/overviewFraming.ts
 freeAreas	function	apps/web/src/explorer/overviewFraming.ts
 overviewFar	function	apps/web/src/explorer/overviewFraming.ts
+overviewPoints	function	apps/web/src/explorer/overviewFraming.ts
 pointsBounds	function	apps/web/src/explorer/overviewFraming.ts
 routableBounds	function	apps/web/src/explorer/overviewFraming.ts
 routablePoints	function	apps/web/src/explorer/overviewFraming.ts
@@ -1010,6 +1015,7 @@ figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
+crowd	function	apps/web/src/grand/crowd.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
@@ -1123,6 +1129,7 @@ matchesTenant	function	apps/web/src/grand/store.ts
 outline	function	apps/web/src/grand/store.ts
 planFloor	function	apps/web/src/grand/store.ts
 roofView	function	apps/web/src/grand/store.ts
+searchStores	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
@@ -1138,6 +1145,7 @@ hoursStale	function	apps/web/src/hours.ts
 printedHours	function	apps/web/src/hours.ts
 FeedbackLang	type	apps/web/src/i18n.ts
 Lang	type	apps/web/src/i18n.ts
+STAIR_FOOT	const	apps/web/src/i18n.ts
 Strings	type	apps/web/src/i18n.ts
 coverageText	function	apps/web/src/i18n.ts
 feedbackStrings	function	apps/web/src/i18n.ts
@@ -1175,11 +1183,15 @@ SubmissionProblem	interface	apps/web/src/merchant/submission.ts
 buildSubmission	function	apps/web/src/merchant/submission.ts
 emptyDraft	function	apps/web/src/merchant/submission.ts
 validateDraft	function	apps/web/src/merchant/submission.ts
+canonicalizeWalk	function	apps/web/src/next.ts
+nextRequested	const	apps/web/src/next.ts
+walkParams	function	apps/web/src/next.ts
 NoPathView	interface	apps/web/src/noPath.ts
 RelaxableOption	type	apps/web/src/noPath.ts
 noPathView	function	apps/web/src/noPath.ts
 loadHolidays	function	apps/web/src/openNow.ts
 openNow	function	apps/web/src/openNow.ts
+publicBundle	function	apps/web/src/publicBundle.ts
 LoadedStation	interface	apps/web/src/registry.ts
 PRIVATE_BUILD	const	apps/web/src/registry.ts
 StationEntry	interface	apps/web/src/registry.ts
@@ -1275,6 +1287,8 @@ farePassThroughView	function	apps/web/src/ui/farePassThroughText.ts
 buildFeedbackPayload	function	apps/web/src/ui/feedback.ts
 openFeedback	function	apps/web/src/ui/feedback.ts
 feedbackUrl	function	apps/web/src/ui/feedbackUrl.ts
+FirstDirection	interface	apps/web/src/ui/firstDirection.ts
+firstDirection	function	apps/web/src/ui/firstDirection.ts
 DEMO_PAIRS	const	apps/web/src/ui/firstRun.ts
 FIRST_RUN_KEY	const	apps/web/src/ui/firstRun.ts
 coldOpenPair	function	apps/web/src/ui/firstRun.ts
@@ -1292,6 +1306,7 @@ StationIdentityView	class	apps/web/src/ui/identityCard.ts
 identityNamesOf	function	apps/web/src/ui/identityCard.ts
 ikebukuroTrips	function	apps/web/src/ui/ikebukuroTrips.ts
 InteractionPrompt	class	apps/web/src/ui/interactionPrompt.ts
+createLabelSearch	function	apps/web/src/ui/labels.ts
 nodeLabel	function	apps/web/src/ui/labels.ts
 poiLabel	function	apps/web/src/ui/labels.ts
 LevelChange	interface	apps/web/src/ui/levelChanges.ts
@@ -1410,6 +1425,7 @@ homeHref	function	apps/web/src/ui/stationLinks.ts
 isLandingStation	function	apps/web/src/ui/stationLinks.ts
 landingFor	function	apps/web/src/ui/stationLinks.ts
 landingHref	function	apps/web/src/ui/stationLinks.ts
+rallyTrip	function	apps/web/src/ui/stationLinks.ts
 stationHref	function	apps/web/src/ui/stationLinks.ts
 STATION_WALKS	const	apps/web/src/ui/stationWalks.ts
 StationWalk	interface	apps/web/src/ui/stationWalks.ts
@@ -1653,6 +1669,7 @@ gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
 gteki:build:private	script	package.json
 gteki:check	script	package.json
+gteki:coverage:destinations	script	package.json
 gteki:coverage:matrix	script	package.json
 gteki:data:age	script	package.json
 gteki:deploy:private	script	package.json
@@ -2640,6 +2657,9 @@ HeroCatProfile	interface	stations/shared/cat-roster.ts
 getStationCameoCats	function	stations/shared/cat-roster.ts
 persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
+catalogPart	function	stations/shared/catalog-placement.ts
+disposePlacement	function	stations/shared/catalog-placement.ts
+placeCatalogPart	function	stations/shared/catalog-placement.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
 FilmGradeProfile	interface	stations/shared/film-grade.ts
@@ -2659,6 +2679,7 @@ shopChunks	function	stations/shared/plateau-city/chunks.ts
 CityOptions	interface	stations/shared/plateau-city/city.ts
 StationFrame	type	stations/shared/plateau-city/city.ts
 loadCity	function	stations/shared/plateau-city/city.ts
+loadCityBackdrop	function	stations/shared/plateau-city/city.ts
 stationFrame	function	stations/shared/plateau-city/city.ts
 PLATEAU	const	stations/shared/plateau-city/contract.ts
 contract	function	stations/shared/plateau-city/contract.ts
@@ -3477,6 +3498,7 @@ needsFullRun	function	tools/ci-scope.mjs
 pickRun	const	tools/ci-scope.mjs
 runsStoreAtlas	function	tools/ci-scope.mjs
 verdict	function	tools/ci-scope.mjs
+destinations	function	tools/coverage-matrix/destinations.ts
 GuideCoverage	interface	tools/coverage-matrix/journeys.ts
 GuideGap	interface	tools/coverage-matrix/journeys.ts
 GuidePaths	interface	tools/coverage-matrix/journeys.ts
@@ -4246,6 +4268,8 @@ Crossing	type	tools/gis/src/station-crossing.ts
 advanceCrossing	function	tools/gis/src/station-crossing.ts
 nearbyLink	function	tools/gis/src/station-crossing.ts
 startCrossing	function	tools/gis/src/station-crossing.ts
+registerElevations	function	tools/gis/src/station-elevation.ts
+stationElevation	function	tools/gis/src/station-elevation.ts
 PER_FEATURE_GROUND_HORIZONTAL	const	tools/gis/src/station-enu.ts
 PER_FEATURE_GROUND_VERTICAL	const	tools/gis/src/station-enu.ts
 STATION_ENU_FRAME_ID_PATTERN	const	tools/gis/src/station-enu.ts
@@ -4291,6 +4315,8 @@ readStationReport	function	tools/gis/src/station-shells.ts
 stationShells	function	tools/gis/src/station-shells.ts
 Flight	type	tools/gis/src/station-stairs.ts
 stationStairs	function	tools/gis/src/station-stairs.ts
+surveyReadings	function	tools/gis/src/station-survey.ts
+surveySheet	function	tools/gis/src/station-survey.ts
 Category	type	tools/gis/src/station-types.ts
 Face	interface	tools/gis/src/station-types.ts
 Point	type	tools/gis/src/station-types.ts
@@ -4353,6 +4379,7 @@ main	function	tools/merchant-intake/intake.ts
 recordsToPrune	function	tools/merchant-intake/intake.ts
 reserveAndWrite	function	tools/merchant-intake/intake.ts
 submissionShape	function	tools/merchant-intake/intake.ts
+criteriaProgress	function	tools/plan/build.mjs
 renderJourney	function	tools/plan/build.mjs
 validatePlan	function	tools/plan/build.mjs
 Additions	interface	tools/private-overlay/build-overlay.ts
@@ -4389,6 +4416,7 @@ slug	const	tools/qa/commit-run.mjs
 stopGroups	function	tools/qa/commit-run.mjs
 withBrowser	function	tools/qa/commit-run.mjs
 withWork	function	tools/qa/commit-run.mjs
+replayWalk	function	tools/qa/explorer-walk.mjs
 buildScannedScene	function	tools/qa/geometry-scan.ts
 compare	function	tools/qa/perf-replay.mjs
 parseList	function	tools/qa/perf-replay.mjs

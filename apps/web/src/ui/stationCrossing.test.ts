@@ -21,6 +21,7 @@ for (const key of ["ikebukuro", "shinjuku"] as const) {
   });
   it(key + " keeps deep links separate from the two-way gate crossing", () => {
     const params = new URL(crossingHref(key, "zh"), "https://example.test").searchParams;
+    expect(params.has("next")).toBe(false);
     expect(crossingRequest(params)).toBe(true);
     expect(landingFor(params)).toBeNull();
     expect(params.get("returnLang")).toBe("zh");

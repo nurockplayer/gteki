@@ -1,6 +1,7 @@
 import type { Poi, StationBundle } from "@gteki/schema";
 import { floorDisplayName } from "@gteki/navigation";
-import { pick, type Lang, type Strings } from "../i18n.ts";
+import { createSearchIndex, type SearchIndex } from "@gteki/search";
+import { pick, STAIR_FOOT, strings, type Lang, type Strings } from "../i18n.ts";
 
 /**
  * An exit reached at the foot of its stairs (its connector is a `stair_end`): the label says so, because the
@@ -117,6 +118,15 @@ function englishPoiName(bundle: StationBundle, poi: Poi): string {
 export function poiLabel(bundle: StationBundle, poi: Poi, lang: Lang, t: Strings): string {
   const name = (lang === "en" ? englishPoiName(bundle, poi) : passengerFloorName(bundle, poi, lang) ?? pick(poi.names, lang)) || t.unnamedPoint;
   return isStairFoot(bundle, poi) ? t.stairFootLabel(name) : name;
+}
+
+/** The station's search, which also finds each POI by the labels `poiLabel` shows for it. */
+export function createLabelSearch(bundle: StationBundle): SearchIndex {
+  return createSearchIndex(bundle, (poi) => [
+    poiLabel(bundle, poi, "ja", strings("ja")),
+    poiLabel(bundle, poi, "en", strings("en")),
+    ...(isStairFoot(bundle, poi) ? [STAIR_FOOT.zh(pick(poi.names, "ja"))] : []),
+  ]);
 }
 
 /**

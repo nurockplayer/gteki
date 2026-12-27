@@ -7,6 +7,7 @@ import type { Poi } from "@gteki/schema";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import planJson from "../data/plan.json" with { type: "json" };
 import approxPositions from "../sources/s03-approx-positions.json" with { type: "json" };
+import facilitiesBatch from "../../../docs/research/merchants/shinjuku-toei-facilities.json" with { type: "json" };
 import recoveryBatch from "../../../docs/research/merchants/shinjuku-recovery-batch1.json" with { type: "json" };
 import deptStores from "../../../docs/research/merchants/shinjuku-dept-stores.json" with { type: "json" };
 import odakyuDept from "../../../docs/research/merchants/shinjuku-odakyu-dept.json" with { type: "json" };
@@ -25,6 +26,22 @@ const description = (p: Poi, lang: string) => p.descriptions?.find((n) => n.lang
 const byCategory = (c: string) => pois.filter((p) => p.category === c);
 /** #411: search-only line POIs cite tokyo-s03-zip and nothing else. */
 const S03_SOURCE = "tokyo-s03-zip";
+// #2512: Impress Watch, 2020-06-02 JST, https://www.watch.impress.co.jp/docs/news/1256405.html
+const jrSource = (id: string) => id === "poi:jreast-gate:2"
+  ? "itmedia-nlab-shinjuku-shinminami-2016-03-08" // https://nlab.itmedia.co.jp/cont/articles/3252664/
+  : "impress-watch-shinjuku-gates-2020-06-02";
+const jrDirections = new Map([
+  ["poi:jreast-platform:14", ["JR山手線 渋谷方面", "JR山手線 品川方面"]],
+  ["poi:jreast-platform:15", ["JR山手線 池袋方面", "JR山手線 上野方面"]],
+]);
+const jrGates = new Map([
+  ["poi:jreast-gate:2", "新南改札"],
+  ["poi:jreast-gate:9", "東改札"],
+  ["poi:jreast-gate:10", "西改札"],
+  ["poi:jreast-gate:5", "中央東改札"],
+  ["poi:jreast-gate:7", "南改札"],
+  ["poi:jreast-gate:8", "東南改札"],
+]);
 const isS03 = (p: Poi) => p.evidence.sourceIds.includes(S03_SOURCE);
 /** #214: facts-only merchant listings (shops). Search-only like S03, but with their own directory sources. */
 const isShop = (p: Poi) => p.category === "shop";
@@ -41,7 +58,8 @@ const WP4_SOURCES = new Set([
 const isWp4 = (p: Poi) => p.category !== "shop" && p.evidence.sourceIds.length > 0 && p.evidence.sourceIds.every((id) => WP4_SOURCES.has(id));
 /** The E27 (Toei NWD / station map / GSI) POIs: everything the station itself evidences. */
 const isSeparate = (p: Poi) => p.id.startsWith("poi:sep-");
-const isE27 = (p: Poi) => !isS03(p) && !isShop(p) && !isWp4(p) && !isSeparate(p);
+const isDirectoryFacility = (p: Poi) => p.evidence.sourceIds.includes("toei-sjk-facilities-2026-09");
+const isE27 = (p: Poi) => !isDirectoryFacility(p) && !isS03(p) && !isShop(p) && !isWp4(p) && !isSeparate(p);
 const exits = pois.filter((p) => p.category === "exit" && isE27(p));
 
 interface PlanFacility { id: string; category: string; x: number; y: number }
@@ -233,7 +251,7 @@ const PLATFORM_ALIASES: Record<string, string> = {
 const GENERIC_ALIASES: Record<string, Record<string, string>> = {
   exit: { "ja-Hrkt:でぐち": "reading of 出口", "ja-Latn:deguchi": "romaji of 出口", "en:exit": "English for 出口", "zh-Hant:出口": "zh-Hant for 出口" },
   ticket_gate: { "ja-Hrkt:かいさつ": "reading of 改札", "ja-Latn:kaisatsu": "romaji of 改札", "en:gate": "English for 改札", "zh-Hant:剪票口": "zh-Hant for 改札" },
-  toilet: { "ja-Hrkt:といれ": "reading of トイレ", "ja:お手洗い": "synonym of トイレ", "ja-Latn:toire": "romaji of トイレ", "en:restroom": "English for トイレ", "en:wc": "English for トイレ", "zh-Hant:廁所": "zh-Hant for トイレ" },
+  toilet: { "ja-Hrkt:といれ": "reading of トイレ", "ja:お手洗い": "synonym of トイレ", "ja-Latn:toire": "romaji of トイレ", "en:restroom": "English for トイレ", "en:wc": "English for トイレ", "zh-Hant:廁所": "zh-Hant for トイレ", "zh-Hant:洗手間": "zh-Hant synonym of トイレ" },
   elevator: { "ja-Hrkt:えれべーたー": "reading of エレベーター", "ja-Latn:erebeta": "romaji of エレベーター", "en:lift": "English for エレベーター", "zh-Hant:電梯": "zh-Hant for エレベーター" },
 };
 /** Descriptor words → (reading, romaji, en, zh-Hant). Each key is a word that must appear in the exit's ja name. */
@@ -263,7 +281,16 @@ describe("POI aliases", () => {
   it("traces every alias to a source field or a cited fact", () => {
     for (const p of pois) {
       const allowed = new Map<string, string>();
+      const gate = jrGates.get(p.id);
+      if (gate) {
+        allowed.set(`ja:${gate}`, jrSource(p.id));
+        allowed.set(`ja:JR${gate}`, "S03 operator + " + jrSource(p.id));
+      }
       const add = (k: string, why: string) => allowed.set(k, why);
+      for (const direction of jrDirections.get(p.id) ?? []) add("ja:" + direction, "S03 JR operator, line and direction");
+      if (p.id === "poi:elevator:3") {
+        add("ja:B7 エレベーター", "Toei E27 lift table, June 2026, B7");
+      }
       if (p.category === "platform") for (const [k, why] of Object.entries(PLATFORM_ALIASES)) add(k, why);
       for (const [k, why] of Object.entries(GENERIC_ALIASES[p.category] ?? {})) add(k, why);
       if (p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2") {
@@ -292,15 +319,15 @@ describe("POI aliases", () => {
       for (const a of p.aliases) {
         if (p.id.startsWith("shop-sjk-rec-")) {
           expect(recoveryBatch.pois.find((shop) => shop.id === p.id)?.aliases).toContainEqual(a);
-        } else if ([...deptStores.pois, ...odakyuDept.pois].some((shop) => shop.id === p.id)) {
-          expect([...deptStores.pois, ...odakyuDept.pois].find((shop) => shop.id === p.id)?.aliases).toContainEqual(a);
+        } else if ([...deptStores.pois, ...odakyuDept.pois, ...facilitiesBatch.pois].some((shop) => shop.id === p.id)) {
+          expect([...deptStores.pois, ...odakyuDept.pois, ...facilitiesBatch.pois].find((shop) => shop.id === p.id)?.aliases).toContainEqual(a);
         } else if (isShop(p)) expect(a.lang, `${p.id} alias ${a.text}`).toBe("ja-Hrkt");
         else if (isSeparate(p)) {
           expect(["ja"], `${p.id} alias ${a.lang}`).toContain(a.lang);
         } else if (isWp4(p)) {
-          // #501: a Metro exit's alias is the printed code of a 番出口 name (A6 of A6番出口); the Marunouchi POIs
-          // also carry the printed M08 and "Marunouchi Line". The exact set is asserted in the WP4 block below.
-          expect(["ja", "en"], `${p.id} alias ${a.lang}`).toContain(a.lang);
+          // The two letter-suffixed exits also need a Traditional Chinese 號 spelling.
+          const suffix = /^B12[ab]番出口$/.test(p.names[0]!.text);
+          expect(suffix ? ["ja", "en", "zh-Hant"] : ["ja", "en"], p.id).toContain(a.lang);
         } else expect(allowedNorm.has(norm(`${a.lang}:${a.text}`)), `${p.id} alias ${a.lang}:${a.text}`).toBe(true);
       }
     }
@@ -434,7 +461,7 @@ describe("facility POIs trace to the GSI facility points", () => {
     const SHOP_COUNT = 595 + 15; // plus the recovery batch's shop-page POIs
     // #501: 9 Toei station exits + 28 Metro M08 exits + 4 lifts + 2 escalators (see the WP4 block); the 2 M08 gates are held.
     const WP4_COUNT = 43;
-    expect(pois.length).toBe(OLD_COUNT + ADDED.length + S03_COUNT + SHOP_COUNT + WP4_COUNT + 3);
+    expect(pois.length).toBe(OLD_COUNT + ADDED.length + S03_COUNT + SHOP_COUNT + WP4_COUNT + 3 + 4); // separate exits and Toei directory facilities
     const e27Pois = pois.filter(isE27);
     expect(e27Pois.length).toBe(OLD_COUNT + ADDED.length);
     const bySource = { exit: 6, ticket_gate: 3, platform: 1, elevator: 3, toilet: 3 } as const;
@@ -491,12 +518,19 @@ describe("expected search results (docs/stations/shinjuku/search-expected.md)", 
     expect(strong(query).map((h) => h.poi.id)).toContain(id);
   });
 
-  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "3番出口", "Exit 3", "屋根なし"])(
+  it.each(["東京メトロ", "Tokyo Metro", "都営新宿線", "Yamanote", "屋根なし"])(
     "%s returns no Shinjuku POI claim",
     (query) => {
       expect(strong(query)).toEqual([]);
     },
   );
+
+  it.each(["3番出口", "Exit 3"])("%s means Toei exit 3, never the internal E27 id", (q) => {
+    const results = strong(q);
+    expect(results[0]).toMatchObject({ poi: { id: "poi:toei-exit:3", connectorNodeIds: [] }, score: 100, routable: false });
+    expect(results[0]!.poi.notes!.find(n => n.lang === "ja")!.text).toContain("都営地下鉄");
+    expect(results.map(h => h.poi.id)).not.toContain("poi:exit:3");
+  });
 
   // #411: other operators' names resolve only to the search-only S03 POIs, since #214 the facts-only merchant
   // listings (e.g. 小田急百貨店, or a shop whose printed name names an exit) and, since #501, the WP4 line
@@ -542,10 +576,10 @@ describe("S03 search-only line POIs (#411)", () => {
     }
   });
 
-  it("cites tokyo-s03-zip, plus the printed line page on the two Marunouchi gates", () => {
+  it("cites tokyo-s03-zip, plus only the applicable Metro or JR alias source", () => {
     for (const p of s03Pois) {
       const lineAlias = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
-      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : [S03_SOURCE]);
+      expect(p.evidence.sourceIds, p.id).toEqual(lineAlias ? [S03_SOURCE, "tokyometro-shinjuku-station-en-2026-10"] : jrGates.has(p.id) ? [S03_SOURCE, jrSource(p.id)] : [S03_SOURCE]);
     }
   });
 
@@ -558,10 +592,13 @@ describe("S03 search-only line POIs (#411)", () => {
     }
   });
 
-  it("has no aliases, except the printed line code and English line name on the two Marunouchi gates", () => {
+  it("limits aliases to the two Marunouchi gates, six JR gates and two Yamanote platforms", () => {
     for (const p of s03Pois) {
       const metro = p.id === "poi:tokyometro-gate:1" || p.id === "poi:tokyometro-gate:2";
+      const gate = jrGates.get(p.id);
       expect(p.aliases, p.id).toEqual(
+        gate ? [{ lang: "ja", text: gate }, { lang: "ja", text: `JR${gate}` }] :
+        jrDirections.has(p.id) ? jrDirections.get(p.id)!.map(text => ({ lang: "ja", text })) :
         metro ? [{ lang: "en", text: "M08" }, { lang: "en", text: "Marunouchi Line" }] : [],
       );
     }
@@ -596,6 +633,30 @@ describe("S03 search-only line POIs (#411)", () => {
       expect(top, q).toBeDefined();
       expect(top!.poi.connectorNodeIds.length, `${q} → ${top!.poi.id}`).toBeGreaterThan(0);
     }
+  });
+
+  const visitor = (q: string) => index.search(q, { lang: "ja", limit: 8 });
+  it.each([...jrGates])("finds %s by both current forms and its S03 name", (id, gate) => {
+    for (const q of [gate, `JR${gate}`]) {
+      const hits = visitor(q);
+      expect.soft(hits.find((h) => h.poi.category === "ticket_gate")?.poi.id, q).toBe(id);
+      if (id === "poi:jreast-gate:2") expect.soft(hits[0]?.poi.id, q).toBe(id);
+      if (q === "JR南改札") expect.soft(hits[0]?.poi.id, q).toBe("poi:jreast-gate:7");
+    }
+    const oldName = text(s03Pois.find((p) => p.id === id)!, "ja")!;
+    expect(visitor(oldName).map((h) => h.poi.id)).toContain(id);
+  });
+
+  it("keeps Miraina Tower separate from the New South Gate", () => {
+    expect(visitor("ミライナタワー改札")[0]?.poi.id).toBe("poi:jreast-gate:3");
+  });
+
+  it("keeps Metro equipment in the visitor results", () => {
+    expect(visitor("東改札").map((h) => h.poi.id)).toEqual(expect.arrayContaining([
+      "poi:tokyometro-lift:1", "poi:tokyometro-lift:3", "poi:tokyometro-lift:4",
+      "poi:tokyometro-escalator:1", "poi:tokyometro-escalator:2",
+    ]));
+    expect(visitor("西改札").map((h) => h.poi.id)).toContain("poi:tokyometro-lift:2");
   });
 
   it("finds an S03 gate by its own name (read from pois.json, not written here)", () => {
@@ -677,23 +738,53 @@ describe("WP4 line POIs (#501)", () => {
     for (const p of wp4) {
       expect(p.names.length, p.id).toBe(1);
       expect(p.names[0]!.lang, p.id).toBe("ja");
-      // #501 review: an exit keeps only the lettered code its printed name starts with (A6 of A6番出口, A1 of
-      // A1出口); the bare Toei 1–8 aliases were dropped because a lone number matches the whole station (#506),
-      // and no lift or escalator has an alias. A Marunouchi POI also carries the printed M08 and
-      // "Marunouchi Line"; the Toei exits carry no line and so no line alias. Asserted as an exact set, so an
-      // empty alias cannot pass.
-      const printed = p.names[0]!.text;
-      const code = p.category === "exit" ? /^(.*?)番?出?口$/.exec(printed)?.[1] : undefined;
+      // Keep #506: a number alone would match unrelated places. Only a lettered code stands alone.
       const metro = p.evidence.sourceIds.includes("tokyometro-shinjuku-station-en-2026-10");
-      expect(p.aliases.map((a) => a.text), p.id).toEqual([
-        ...(code && /[a-z]/i.test(code) ? [code] : []),
-        ...(metro ? ["M08", "Marunouchi Line"] : []),
-      ]);
+      const expected: string[] = [];
+      if (p.category === "exit") {
+        const code = p.names[0]!.text.replace(/番?出口$/, "");
+        if (/^[AB]/.test(code)) expected.push("ja:" + code);
+        expected.push("ja:" + code + (metro ? "出口" : "番出口"), "ja:出口" + code);
+        if (!metro) expected.push("en:Exit " + code, "en:" + code + " Exit");
+        if (code === "B12a" || code === "B12b") expected.push("ja:" + code + "号出口", "zh-Hant:" + code + "號出口");
+      }
+      if (metro) expected.push("en:M08", "en:Marunouchi Line");
+      expect(p.aliases.map(a => a.lang + ":" + a.text), p.id).toEqual(expected);
       const ja = p.notes?.find((n) => n.lang === "ja")?.text ?? "";
       const en = p.notes?.find((n) => n.lang === "en")?.text ?? "";
       expect(ja, `${p.id} ja`).toContain("位置・入口は未確認");
       expect(en, `${p.id} en`).toContain("Location and entrance not verified");
     }
+  });
+
+  const signedExits = wp4.filter(p => p.category === "exit");
+  it.each(signedExits)("finds $id first in either word order with its operator and any closure notice", (exit) => {
+    const code = exit.names[0]!.text.replace(/番?出口$/, "");
+    const queries = [code, code + "出口", code + "番出口", "出口" + code, code + "号出口", code + "號出口",
+      "Exit " + code, code + " Exit", "新宿駅 " + code + "出口"];
+    for (const q of queries) {
+      const hit = index.search(q, { limit: 8 })[0];
+      expect(hit?.poi.id, q).toBe(exit.id);
+      expect(hit?.routable, q).toBe(false);
+    }
+    const result = index.search("Exit " + code)[0]!.poi;
+    const ja = result.notes!.find(n => n.lang === "ja")!.text;
+    const en = result.notes!.find(n => n.lang === "en")!.text;
+    expect(ja).toContain(isToei(exit) ? "都営地下鉄" : "東京メトロ");
+    expect(en).toContain(isToei(exit) ? "Toei Subway" : "Tokyo Metro");
+    if (["1", "2", "A10", "A11", "A13", "A14", "A15", "A18", "B9"].includes(code)) {
+      expect(ja).toContain("閉鎖中");
+      expect(en).toMatch(/closed/i);
+    }
+  });
+
+  it("keeps 6 ahead of A6 and B6 with the operator visible for each result", () => {
+    const results = index.search("6番出口", { limit: 8 });
+    expect(results.map(h => h.poi.id)).toEqual(["poi:toei-exit:6", "poi:tokyometro-exit:a6", "poi:tokyometro-exit:b6"]);
+    expect(results.map(h => h.poi.notes!.find(n => n.lang === "ja")!.text)).toEqual([
+      expect.stringContaining("都営地下鉄"), expect.stringContaining("東京メトロ"), expect.stringContaining("東京メトロ"),
+    ]);
+    expect(results.every(h => !h.routable)).toBe(true);
   });
 
   it("keeps Toei exits 1 and 2 printed as closed, with no route", () => {
@@ -757,7 +848,10 @@ describe("line-code and English line-name aliases (M08 / Marunouchi Line)", () =
   it("gives the Toei exits, JR, Keio and Odakyu no line code or English line name", () => {
     for (const id of ["poi:toei-exit:a1", "poi:toei-exit:1", "poi:jreast-gate:1", "poi:jreast-platform:14", "poi:keio-gate:1", "poi:odakyu-gate:1", "poi:odakyu-platform:2"]) {
       const p = pois.find((x) => x.id === id)!;
-      expect(p.aliases.some((a) => a.lang === "en"), id).toBe(false);
+      const code = p.names[0]!.text.replace(/出口$/, "");
+      expect(p.aliases.filter(a => a.lang === "en").map(a => a.text), id).toEqual(
+        id.startsWith("poi:toei-exit:") ? ["Exit " + code, code + " Exit"] : [],
+      );
     }
   });
 });
@@ -887,4 +981,61 @@ it("finds separate-station connection endpoints without a route", () => {
     expect(hit!.routable).toBe(false);
   }
   expect(index.search("JR新宿", { limit: 20 }).filter((h) => isSeparate(h.poi))).toEqual([]);
+});
+
+describe("Toei Shinjuku facility directory", () => {
+  const index = createSearchIndex(bundle);
+  it("finds the bank and both locker areas without borrowing shop or exit matches", () => {
+    for (const q of ["ATM", "ＡＴＭ", "みずほ", "みずほ銀行", "銀行", "提款機", "瑞穗銀行", "Mizuho"])
+      expect(index.search(q)[0]?.poi.id, q).toBe("toei-sjk-atm-exit4");
+    for (const q of ["コインロッカー", "ロッカー", "荷物", "locker", "coin locker", "寄物櫃"])
+      expect(index.search(q).slice(0, 2).map(h => h.poi.id).sort(), q).toEqual(["toei-sjk-locker-a1", "toei-sjk-locker-exit4"]);
+    for (const q of ["証明写真機", "證件照", "photo booth"])
+      expect(index.search(q)[0]?.poi.id, q).toBe("toei-sjk-photo-a1");
+    expect(index.search("EATME")[0]?.poi.names[0]?.text).toContain("EATME");
+  });
+  it("keeps the printed locations and gate sides separate from route geometry", () => {
+    const entries = pois.filter(p => p.id.startsWith("toei-sjk-"));
+    expect(entries.map(p => p.category).sort()).toEqual(["atm", "locker", "locker", "service"]);
+    for (const p of entries) {
+      const inside = p.id === "toei-sjk-locker-a1";
+      expect(p).toMatchObject({ floorId: null, displayPosition: null, paid: null, connectorNodeIds: [],
+        evidence: { sourceIds: ["toei-sjk-facilities-2026-09"] } });
+      const ja = p.notes!.find(n => n.lang === "ja")!.text;
+      const en = p.notes!.find(n => n.lang === "en")!.text;
+      expect(ja).toContain(inside ? "B2階改札内" : p.category === "service" ? "B2階改札外" : "B1階改札外");
+      expect(ja).toContain(p.id.endsWith("a1") ? "A1出口" : "4出口");
+      expect(ja).toContain("案内ルートなし");
+      expect(en).toContain(inside ? "inside" : "outside");
+      expect(en).toContain("no route");
+      for (const note of [ja, en]) expect(note).toMatch(/東京都交通局.*CC BY 4\.0.*2026-09-04/);
+    }
+  });
+});
+
+it("uses the route floor and records the gate side for toilet search", () => {
+  const hits = createSearchIndex(bundle).search("洗手間");
+  expect(hits.slice(0, 3).map(h => h.poi.id).sort()).toEqual(["poi:toilet:1", "poi:toilet:2", "poi:toilet:3"]);
+  for (const p of byCategory("toilet")) {
+    const names = floors.get(p.floorId!)!.displayNames!;
+    expect(text(p, "ja")).toContain(names.find(n => n.lang === "ja")!.text);
+    expect(description(p, "en")).toContain(names.find(n => n.lang === "en")!.text);
+    expect(p.paid).toBe(true);
+    expect(p.notes!.find(n => n.lang === "ja")!.text).toContain("改札内");
+  }
+});
+
+it("identifies the platform lift by passenger stops in Toei's June 2026 E27 table", () => {
+  const lift = byCategory("elevator").find(p => p.connectorNodeIds.some(id => nodes.get(id)?.floorId === "toei-nwd-m6"))!;
+  expect(text(lift, "ja")).toContain("B3・B4・B7");
+  expect(description(lift, "en")).toContain("B7");
+  expect(lift.notes!.find(n => n.lang === "ja")!.text).toContain("B7 ホーム");
+  expect(lift.notes!.find(n => n.lang === "en")!.text).toContain("B7 platform");
+  expect(createSearchIndex(bundle).search("B7 エレベーター")[0]?.poi.id).toBe(lift.id);
+});
+
+it("finds JR Yamanote platforms by line and direction, without a route", () => {
+  const search = createSearchIndex(bundle);
+  for (const [q, number] of [["JR山手線 渋谷", 14], ["JR山手線 池袋", 15]] as const)
+    expect(search.search(q)[0]).toMatchObject({ poi: { id: "poi:jreast-platform:" + number }, routable: false });
 });

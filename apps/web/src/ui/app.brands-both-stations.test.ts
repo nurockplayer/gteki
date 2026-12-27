@@ -17,14 +17,16 @@ import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with {
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
+import { writeRecent } from "./emptySuggestions.ts";
 
 type Harness = {
   s: {
     lang: Lang; entries: StationEntry[]; entry: StationEntry; loaded: LoadedStation;
     search: ReturnType<typeof createSearchIndex>; router: ReturnType<typeof createRouter>;
-    filter: "shop" | "toilet" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
+    origin?: { kind: "poi"; poi: StationBundle["pois"][number] };
+    filter: "shop" | "toilet" | "elevator" | null; destination: { id: string } | null; destinationTenant: { id: string } | null;
   };
-  ui: { fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
+  ui: { toNote: HTMLElement; fromInput: HTMLInputElement; fromResults: HTMLElement; toInput: HTMLInputElement; toResults: HTMLElement };
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
@@ -138,6 +140,68 @@ describe("public brand search across stations", () => {
     expect(a.ui.toResults.querySelector('.result-group')?.textContent).toBe(`Also at ${other.label}`);
   });
 
+  it("ranks the lift serving the origin platform first for a generic elevator search", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    for (const query of ["エレベーター", "電梯", "elevator", "新宿 エレベーター", "erebeta", "Shinjuku Station lift"]) {
+      type(a.ui.toInput, query);
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:3");
+    }
+  });
+
+  it("shows gate side and the lift level discrepancy in results and picked fields", () => {
+    const { a } = mounted("shinjuku");
+    for (const [query, note] of [["トイレ", "改札内"], ["B7 エレベーター", "経路図ではB2"]] as const) {
+      type(a.ui.toInput, query);
+      const row = options(a.ui.toResults)[0]!;
+      expect(row.textContent).toContain(note);
+      row.click();
+      expect(a.ui.toNote.textContent).toContain(note);
+    }
+  });
+
+  it("does not offer unverified source floor numbers as confirmed elevator stops", () => {
+    const { a } = mounted("shinjuku");
+    type(a.ui.toInput, "エレベーター");
+    const row = options(a.ui.toResults).find(r => r.dataset.poi === "poi:elevator:2")!;
+    expect(row.textContent).toContain("構内地図で停止を確認できません");
+    row.click();
+    expect(a.ui.toNote.textContent).toContain("経路図ではB4");
+  });
+
+  it("preserves recent lift suggestions when the destination query is empty", () => {
+    const { a } = mounted("shinjuku");
+    a.s.origin = { kind: "poi", poi: bundles.shinjuku.pois.find(p => p.id === "poi:platform:oedo")! };
+    a.s.filter = "elevator";
+    writeRecent(localStorage, "shinjuku", ["poi:elevator:1"]);
+    try {
+      a.ui.toInput.focus();
+      type(a.ui.toInput, "");
+      expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("poi:elevator:1");
+    } finally {
+      writeRecent(localStorage, "shinjuku", []);
+    }
+  });
+
+  it("also resolves the main building after switching to Ikebukuro", () => {
+    const { a } = mounted("ikebukuro");
+    type(a.ui.toInput, "池袋パルコ 本館");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-parco");
+    type(a.ui.toInput, "P’PARCO");
+    expect(options(a.ui.toResults)[0]?.dataset.poi).toBe("shop-ikb-pparco");
+  });
+
+  it.each(["池袋パルコ 本館", "池袋 PARCO", "池袋PARCO本館"])("opens the main building for %s from Shinjuku", async (query) => {
+    const { a } = mounted("shinjuku");
+    const open = vi.spyOn(a, "openStation").mockResolvedValue(undefined);
+    a.ui.toInput.focus();
+    type(a.ui.toInput, query);
+    const rows = () => options(a.ui.toResults).filter(row => row.dataset.station === "ikebukuro");
+    await vi.waitFor(() => expect(rows().map(row => row.dataset.poi)).toEqual(["shop-ikb-parco"]));
+    rows()[0]!.click();
+    expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "ikebukuro" }), null, "shop-ikb-parco");
+  });
+
   it("keeps the second local keyboard choice when a matching directory arrives", async () => {
     const { a, entries } = mounted("ikebukuro");
     let resolve!: (bundle: StationBundle) => void;
@@ -217,5 +281,81 @@ describe("public brand search across stations", () => {
     expect(a.ui.toResults.querySelector('[data-station]')).toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
     expect(synthetic.loadDirectory).not.toHaveBeenCalled();
+  });
+
+  describe("first directions from the Oedo platform", () => {
+    const poi = (id: string) => bundles.shinjuku.pois.find(p => p.id === id)!;
+    type Planner = Omit<Harness, "ui"> & {
+      setOrigin(origin: unknown): void; setDestination(destination: unknown): void; renderSheet(): void;
+      ui: Harness["ui"] & { sheet: HTMLElement; live: { announce(text: string): void } };
+    };
+    /** Start from the default gate-to-platform route and swap it. */
+    function swapped(): Planner {
+      const a = mounted("shinjuku").a as unknown as Planner;
+      Object.assign(a.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null });
+      a.setOrigin({ kind: "poi", poi: poi("poi:gate:1") });
+      a.setDestination(poi("poi:platform:oedo"));
+      document.querySelector<HTMLButtonElement>(".swap")!.click();
+      expect(a.s.origin?.poi.id).toBe("poi:platform:oedo");
+      return a;
+    }
+    const card = (a: Planner) => a.ui.sheet.querySelector<HTMLElement>(".card.first-direction");
+
+    it.each([
+      ["コインロッカー", "toei-sjk-locker-a1", ["マインズタワー口", "改札は出ません", "駅務室", "階の対応は未確認"], ["A1", "Stay inside", "station office", "unconfirmed"]],
+      ["みずほ銀行ATM", "toei-sjk-atm-exit4", ["4出口", "B1の改札外"], ["Exit 4", "B1, outside the gates"]],
+      ["JR南改札", "poi:jreast-gate:7", ["南口方面・JR線", "「南改札」の外"], ["南口方面・JR線", "outside JR South Gate"]],
+      ["JR山手線 渋谷方面", "poi:jreast-platform:14", ["南口方面・JR線", "JR南改札に入り", "14番線", "渋谷"], ["Enter JR South Gate", "platform 14", "Shibuya"]],
+      ["B12b", "poi:tokyometro-exit:b12b", ["京王モール", "丸ノ内線", "つながりは未確認"], ["Keio Mall", "Marunouchi Line", "not confirmed"]],
+    ] as const)("%s gives a first direction, the next signs and the limit", (query, id, ja, en) => {
+      const a = swapped();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      type(a.ui.toInput, query);
+      options(a.ui.toResults).find(row => row.dataset.poi === id)!.click();
+      expect(a.s.destination?.id).toBe(id);
+      const text = card(a)?.textContent ?? "";
+      const spoken = announce.mock.calls.map(([message]) => message).join();
+      for (const part of [...ja, "確認済みの道順はありません"]) {
+        expect(text).toContain(part);
+        expect(spoken).toContain(part);
+      }
+      for (const shown of [a.ui.sheet.textContent, spoken]) expect(shown).not.toContain("データ上で確認できた");
+      expect(a.ui.sheet.querySelector(".no-route, .mascot, .preview-walk")).toBeNull();
+      // Everywhere but the A1 locker starts by way of B4 to the Keio New Line Gate on B1, before any exit.
+      const step = () => card(a)!.querySelector(".direction-step")!.textContent!;
+      const viaKeio = id !== "toei-sjk-locker-a1";
+      expect(/京王新線・都営新宿線.*B4.*B1.*京王新線口/.test(step())).toBe(viaKeio);
+      // The destination's own location and fare note stays.
+      const note = poi(id).notes!.find(n => n.lang === "ja")!.text;
+      expect(a.ui.toNote.textContent).toContain(note);
+      expect(text).toContain(note);
+      a.s.lang = "en";
+      a.renderSheet();
+      for (const part of [...en, "No verified turn-by-turn route"]) expect(card(a)!.textContent).toContain(part);
+      expect(/京王新線・都営新宿線.*B4.*京王新線口.*B1/.test(step())).toBe(viaKeio);
+    });
+
+    it("leaves similar destinations, other origins and real routes alone", () => {
+      const a = swapped();
+      a.setDestination(poi("toei-sjk-locker-a1"));
+      expect(card(a)).not.toBeNull();
+      for (const id of ["toei-sjk-locker-exit4", "toei-sjk-photo-a1", "poi:jreast-gate:2", "poi:jreast-gate:8", "poi:jreast-platform:15", "poi:tokyometro-exit:b12a"]) {
+        expect(poi(id), id).toBeDefined();
+        a.setDestination(poi(id));
+        expect(card(a), id).toBeNull();
+        expect(a.ui.sheet.querySelector(".no-route"), id).not.toBeNull();
+      }
+      a.setDestination(poi("poi:jreast-gate:7"));
+      expect(card(a)).not.toBeNull();
+      for (const origin of [{ poi: poi("poi:gate:1") }, { poi: poi("poi:jreast-platform:14") }, { poi: poi("poi:platform:oedo"), atPreviewEntrance: true }]) {
+        a.setOrigin({ kind: "poi", ...origin });
+        expect(card(a)).toBeNull();
+      }
+      a.setOrigin({ kind: "poi", poi: poi("poi:platform:oedo") });
+      expect(card(a)).not.toBeNull();
+      a.setDestination(poi("poi:gate:2"));
+      expect(card(a)).toBeNull();
+      expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
+    });
   });
 });

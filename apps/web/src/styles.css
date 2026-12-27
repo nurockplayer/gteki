@@ -38,13 +38,6 @@ button, input, select { font: inherit; color: inherit; }
 }
 .app.low-quality .poi-label { background: #09141b; }
 .app.low-quality.atlas-open .gteki-labels .poi-label.atlas-exit-target { background: #0b2418; }
-/* Mute secondary label text without fading the map through its backing. */
-.app.low-quality .poi-label.search-only,
-.app.low-quality:not([data-mode="overview"]) .poi-label.occluded,
-.app.low-quality.atlas-open.atlas-exit-mapped .gteki-labels .poi-label.cat-exit:not(.atlas-exit-target) {
-  opacity: 1;
-  color: var(--muted);
-}
 .app.low-quality.arrival[data-mode="guide"] .top-step-info .guide-card { background: #09151e; }
 .app.low-quality .overview-compass { background: #091117; }
 .app.low-quality :is(.station-switch, .layer-preview, .cold-open, .top-actions > button) { background: #08121c; }
@@ -65,6 +58,8 @@ button, input, select { font: inherit; color: inherit; }
 /* Own stacking context: CSS2DRenderer gives each label a z-index, which must stay under the UI layers. */
 .viewport { position: absolute; inset: 0; z-index: 0; }
 .gteki-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.ride-dissolve { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; animation: ride-dissolve 700ms ease-in-out forwards; }
+@keyframes ride-dissolve { to { opacity: 0; } }
 @media (max-width: 720px), (pointer: coarse) {
   .gteki-canvas { filter: contrast(1.055) saturate(1.085); }
 }
@@ -159,6 +154,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .card { padding: 14px; }
 .card h2 { font-size: 15px; margin: 0 0 6px; }
 .card.no-route h2, .card.error h2 { color: var(--warn); }
+.card.first-direction .direction-step { margin-bottom: 6px; color: var(--text); }
+.card.first-direction .direction-limit { margin-bottom: 6px; color: #ffd59a; }
 .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 /* Two cards in the sheet (route + merchant, #213) are separated by a rule, not by a gap. */
 .sheet > .card + .card { border-top: 1px solid var(--line); }
@@ -206,6 +203,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .badge.muted { color: var(--muted); }
 .actions { display: flex; gap: 8px; margin: 4px 0 10px; }
 .actions .primary { flex: 1; }
+.preview-walk { flex-wrap: wrap; } /* Its note takes a full row; without wrapping the button shrinks to one character. */
 .instructions { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: ins; }
 .ins { display: grid; grid-template-columns: 26px 1fr; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 9px; cursor: pointer; font-size: 13px; }
 .ins-unverified { grid-column: 2; color: #ffd59a; font-size: 11px; }
@@ -958,6 +956,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
     bottom: calc(var(--guide-corner-bottom) + 50px); grid-template-columns: minmax(0, 1fr); justify-items: start; max-width: none;
   }
   .app[data-mode="guide"]:not(.arrival) :is(.hud-line, .guide-card-line) { width: auto; -webkit-line-clamp: 1; }
+  .app.next[data-mode="guide"] .guide-card-action { white-space: pre-wrap; overflow-wrap: anywhere; }
   .app[data-mode="guide"]:not(.arrival, .escalator) .hud-instruction { min-height: 0; }
   .app[data-mode="guide"]:not(.arrival) .panel-entry,
   .app.arrival[data-mode="guide"] .panel-entry {

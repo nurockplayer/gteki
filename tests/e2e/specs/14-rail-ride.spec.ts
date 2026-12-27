@@ -163,7 +163,8 @@ for (const [round, stops] of [
   ["one way", ["tokyo", "ikebukuro", "shibuya", "shinjuku", "tokyo"]],
   ["the other way", ["tokyo", "shinjuku", "shibuya", "ikebukuro", "tokyo"]],
 ] as const) test(`rail ride demo around the four stations, ${round} @phone`, async ({ page }, testInfo) => {
-  test.setTimeout(420_000);
+  // Desktop SwiftShader takes ~6.8–7.1 min for all four legs; leave headroom above 420s.
+  test.setTimeout(600_000);
   const diag = watch(page), tag = round === "one way" ? "four" : "four-back";
   if (flowOnly) await page.emulateMedia({ reducedMotion: "no-preference" });
   // A smaller SwiftShader drawing buffer leaves enough time for real walk frames at every stop.

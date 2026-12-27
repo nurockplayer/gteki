@@ -36,7 +36,7 @@ export function reproductionUrl(href: string, station: string, view: InspectorVi
   url.searchParams.set("station", station);
   for (const name of DRAWING_PARAMS) {
     const value = from.searchParams.get(name);
-    if (value !== null) url.searchParams.set(name, value);
+    if (value !== null && !(name === "next" && value === "1")) url.searchParams.set(name, value);
   }
   url.searchParams.set("inspect", "1");
   url.searchParams.set("view", [view.mode, ...(view.mode === "overview"

@@ -1,0 +1,8 @@
+{
+  "catalog": "gteki-kit",
+  "version": "0.1.0",
+  "notes": "Optional generic platform equipment. Synthetic dimensions, visual only. Stations own track collision.",
+  "assets": [
+    {"id": "gteki_platform_half_gate_l5600", "generator": "platform_screen_door", "params": {"length_mm": 5600, "height_mm": 1300, "skin": "half_gate"}, "tags": ["platform", "half-height", "metal"]}
+  ]
+}

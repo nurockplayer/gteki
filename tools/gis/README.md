@@ -369,6 +369,53 @@ the operator's floor order. Overlapping lift stops stay ambiguous. Even a unique
 needs source review. Nothing writes heights, moves nodes, opens passages or grants access.
 To exercise an entire routed journey, see [station-trip](../../docs/qa/station-trip.md).
 
+### Register surveys to station height
+
+Run this on a GTEki station directory. With no survey it produces a field sheet. Fill a
+copy of that sheet with measurements, or use the earlier E27 landings CSV. A matching
+`station-build` directory can be supplied independently for a floor support check.
+
+```sh
+pnpm --dir tools/gis gis station-elevation "$PWD/stations/shinjuku/gteki"
+pnpm --dir tools/gis gis station-elevation "$PWD/stations/shinjuku/gteki" /private/field.csv --model /private/shinjuku-build
+```
+
+Use UTF-8 CSV. Keep the target coordinates in local east/north metres. The new sheet
+binds rows to the station, graph digest and floor. A node ID must match its coordinates.
+Without an ID only a unique match within 1 cm is usable. A lift shaft can have several
+stops at the same point. Keep the ID in that case. Do not change the target to a nearby
+surface. The six measurement cells can all stay blank. Fill all six to submit a reading.
+
+| Column | Value |
+|---|---|
+| 實測高度 m | Signed height in metres, positive up. Zero is a reading. |
+| 高程基準 | `EPSG:6697` or `LOCAL:<benchmark>` for a shared instrument zero, e.g. `LOCAL:survey-A`. |
+| 測量誤差 m | Non-negative absolute error bound in metres. |
+| 來源文件與定位 | Survey reference and precise location in the source. |
+| 來源授權 | Rights or permission for this use. |
+| 測量日期及時區 | ISO timestamp with offset, e.g. `2026-12-27T09:00:00+09:00`. |
+
+For a local datum, enter a local reading and an EPSG:6697 reading on separate rows
+for the same landing. Repeat at a second distinct landing. Existing EPSG:6697 graph
+heights also serve as controls after adding the ENU origin height. Use different datum
+names for different benchmarks. Do not label unconverted ellipsoidal heights, floor
+numbers or a station-wide depth as EPSG:6697 observations.
+
+Each control bounds one translation (absolute minus local height, including both
+error bounds). The intersection of all control intervals gives the offset and its
+uncertainty. Duplicate rows cannot supply a second control. Inconsistent controls
+are reported together. No outlier is silently discarded. A common local zero cancels
+from an end-to-end difference even without an absolute calibration. Positive rise
+means uphill in the stored from-to direction. An uncertain sign, mismatched operator
+or inconsistent floor order cannot establish a missing rise.
+
+Open `index.html` in the output directory. `elevation.json` records source and survey
+digests, raw observations, alignment controls, intervals, landing diagnostics and all
+direct cross-floor connections. `targets.csv` is a fresh blank sheet. The optional
+model supplies separate support evidence and unique candidates, never survey controls.
+The tool neither propagates a reading to every landing on a floor nor reads display
+heights. It never writes the station or changes access. Keep the outputs private.
+
 ### Surrounding building outlines
 
 `station-shells` takes chosen buildings from local PLATEAU `bldg` files and writes their LOD1

@@ -40,12 +40,13 @@ Only `poi:exit:1` states a roof (all nearby links are roof = 2). `poi:exit:2`, `
 
 | Query | Kind | Expected top POI(s) | Why |
 | --- | --- | --- | --- |
-| でぐち / deguchi / exit | generic | all six exits (score 105 each) | generic aliases on every exit; the list is not ranked by distance |
+| でぐち / deguchi / exit | generic | all six E27 exits first (105 each) | `exit` then finds the nine Toei signs (80 each) and 28 Metro signs (24 each) |
+| 3番出口 / Exit 3 | printed exit number | Toei `3出口` (100, search only) | These used to be negative cases. The Toei list now supplies the number. The internal E27 id `poi:exit:3` still provides no evidence of a sign. |
 | 出口 | ja generic | the six exits (score 105 each), plus the S03 and WP4 search-only POIs whose names contain 出口 | the S03 and WP4 names also contain 出口; those hits have no route (see the last two sections) |
 | 出口 地上 | ja | exits 1–4 | prefix of the ja name, 85 |
 | street level | en | exits 1–4 | substring of the en description; B1 exits do not say street level |
 | 出口 地下1階 | ja | exits 5, 6 | prefix of the ja name. The reverse word order 地下1階 出口 returns nothing (the ranker needs the name's order) |
-| exit B1 | en | exits 5, 6 | tokens exit + b1; only the B1 exits carry B1 |
+| exit B1 | en | exits 5, 6 | only the two B1 floor exits match strongly, in either word order |
 | 屋根あり / roofed | ja / en | `poi:exit:1` | E27 roof = 2 on every nearby link |
 | 階段 | ja | exits 1, 4, 5 | B021 stairs space at the F108 point |
 | stairs | en | `poi:exit:5` (75, suffix), then exits 1 and 4 (65) | same fact |
@@ -61,8 +62,11 @@ Only `poi:exit:1` states a roof (all nearby links are roof = 2). `poi:exit:2`, `
 
 | Query | Expected top POI(s) | Why |
 | --- | --- | --- |
-| トイレ / 廁所 / toilet | `poi:toilet:1` women, `poi:toilet:2` unisex, `poi:toilet:3` men (all B3) | The notes are traveller text describing each toilet-space representative point; facility codes and the source cross-check live in `evidence.method` |
-| 電梯 / elevator / エレベーター | `poi:elevator:1`, `:2`, `:3` (and `poi:exit:3` below them: its name says elevator) | The notes describe stops and any station-map confirmation gap for travellers; F012 levels and cross-check results live in `evidence.method`. No shop name contains these words. エレベーター also matches the four WP4 Metro lift names below (`poi:tokyometro-lift:*`, search only) |
+| ロッカー / 寄物櫃 / coin locker | Toei B2 inside towards A1 and B1 outside near Exit 4 | Search only, no connector |
+| みずほ / ATM / ＡＴＭ / 提款機 | ATM（みずほ銀行） B1 outside near Exit 4 | Directory before partial brand matches, no route |
+| 証明写真機 / photo booth / 證件照 | B2 outside towards A1 | Search only, no connector |
+| トイレ / 廁所 / 洗手間 / toilet | `poi:toilet:1` women, `poi:toilet:2` unisex, `poi:toilet:3` men (all B4 inside the gates, source layer B3) | The notes are traveller text describing each toilet-space representative point; facility codes and the source cross-check live in `evidence.method` |
+| 電梯 / elevator / エレベーター | `poi:elevator:1`, `:2`, `:3` (and `poi:exit:3` below them: its name says elevator) | The platform lift uses [Toei E27 passenger stops B7, B4 and B3](https://www.kotsu.metro.tokyo.jp/subway/kanren/inspection/pdf/inspection202606_04.pdf#page=2). The notes describe stops and any station-map confirmation gap for travellers; F012 levels and cross-check results live in `evidence.method`. No shop name contains these words. エレベーター also matches the four WP4 Metro lift names below (`poi:tokyometro-lift:*`, search only) |
 | 改札 / 剪票口 / gate | `poi:gate:1`, `:2`, `:3` (for 改札 the S03 gate names that contain 改札 and, since #501, the WP4 lift/escalator names ending in 東改札/西改札 also match, search only) | The notes give travellers an approximate position; gate-link counts and F106 cluster counts live in `evidence.method` (1, 4 and 1; all 6 points are counted once) |
 
 ## Negative cases (must return no E27 claim)
@@ -75,7 +79,6 @@ All of these return no hit with score >= 30. `Yamanote`, `都営新宿線` and `
 | 東京メトロ / Tokyo Metro | no strong hit. The S03 Marunouchi gate names do not contain 東京メトロ |
 | E01 | Shinjuku-nishiguchi is another station's data. Our exits say 側 (side), never 口 after a direction |
 | 屋根なし | no exit says 「屋根なし」: the E27 roof codes around exits 2 and 4 are mixed (see above). Do not add this word back without a source |
-| 3番出口 / Exit 3 | the E27 exits have no official exit numbers in the dataset; the id `poi:exit:3` is internal. (Since #501, `A1出口` and the other printed exit names do match the search-only WP4 lines — see the WP4 section. `3番出口` still matches none of them: a query with `<digits>番` only matches that whole number, so `A13番出口` / `B13番出口` do not answer it — `13番出口` does) |
 
 ## Known ranker behaviour (Lane C, not changed here)
 
@@ -89,7 +92,10 @@ All of these return no hit with score >= 30. `Yamanote`, `都営新宿線` and `
 
 Source: `tokyo-s03-zip`, 「出典：東京都都市整備局「新宿駅周辺の施設情報等」」 (CC BY 4.0, modified: names only; dataset 2020-03; ZIP sha256 in `station.json`). Facts only: the names are copied as printed, and no position, floor, connector, fare or English is added.
 
-- 45 POIs, appended after every E27 POI: 23 `ticket_gate`, 19 `platform` and 3 `transfer`. Each has `floorId`, `displayPosition`, `paid` and `connectorNodeIds` empty, and cites only `tokyo-s03-zip`.
+- 45 POIs, appended after every E27 POI: 23 `ticket_gate`, 19 `platform` and 3 `transfer`. Each has `floorId`, `displayPosition`, `paid` and `connectorNodeIds` empty, and cites `tokyo-s03-zip`. Two Marunouchi gates also cite the English line names (#526).
+- JR山手線 渋谷 and JR山手線 品川 find platform 14. JR山手線 池袋 and JR山手線 上野 find platform 15. The combined JR, line and direction aliases use the existing S03 names. These hits do not provide transfer routes.
+- For #2512, the [JR gate renames](https://www.watch.impress.co.jp/docs/news/1256405.html) supply five additional search names. 東改札, 西改札, 中央東改札, 南改札 and 東南改札 each find the corresponding JR gate first with or without the JR prefix. The old names still work. 中央西改札 could refer to either the exit-only gate or the Keio entrance, so neither record gets that alias.
+- [新南口 became 新南改札](https://nlab.itmedia.co.jp/cont/articles/3252664/) (ねとらぼ, 2016-03-08 JST, facts only, recheck-at-C). 新南改札 and JR新南改札 find the same search-only JR 新南口 first. ミライナタワー改札 stays a separate gate. The reported former name サザンテラス口 does not match the S03 label 甲州街道口, so that record keeps its original name alone.
 - Level labels (B1F, 1F, 2F, B2F) are S03's own. They are AREA_ONLY, not E27 floors and not elevations.
 - Each note says 「2020年3月時点のデータです」 / "As of March 2020 data" and 「検索のみ（入口未確認）」 / "search only, entrance not verified". Current status is unknown.
 - Routing answers `unknown_goal`, so these POIs never produce a route. The guided-walk tests skip them.
@@ -111,10 +117,11 @@ Sources: the operators' and stores' own directories (都営 and 東京メトロ 
 
 ## WP4 line POIs (#501)
 
-Sources: the Tokyo Metro Shinjuku (M08) station page, its accessibility page and its printed yard map (改定日 2023年12月) and the Toei Shinjuku station page. All are facts-only references with no licence (`docs/research/lines/shinjuku-line-pois-wp4.json`, PR #421; cleared by #26 for Tokyo Metro and OD-01 A for Toei). The printed names are copied; no position, floor, connector, fare or English is added.
+Sources: the Tokyo Metro Shinjuku (M08) station page, its accessibility page and its printed yard map (改定日 2023年12月) and the Toei Shinjuku station page. All are facts-only references with no licence (`docs/research/lines/shinjuku-line-pois-wp4.json`, PR #421; cleared by #26 for Tokyo Metro and OD-01 A for Toei). The original names and source notes stay intact. Exit results also identify the operator. Positions, floors, connectors and fare sides remain unknown.
 
-- 43 POIs, appended after every E27, S03 and shop POI: 9 Toei station exits (`poi:toei-exit:a1`, `:1`–`:8`), 28 Metro exits (`poi:tokyometro-exit:a6`–`a18`, `b5`–`b18`, incl. `b12a`/`b12b`), 4 Metro lifts (`poi:tokyometro-lift:1`–`:4`) and 2 Metro escalators (`poi:tokyometro-escalator:1`–`:2`). Names are as printed, e.g. 「A6番出口」 and 「丸ノ内線 エレベーター ホーム（池袋寄り）～東改札」. A Metro exit's only alias is the code its printed name starts with (`A6` of `A6番出口`); the Toei exits (「1出口」…) and every lift and escalator carry no alias, because a bare `1`–`8` matches unrelated numbers all over the station (#506). The 6 Metro lift/escalator names are assembled from the printed line, type and 設置場所 fields, and their `evidence.method` says so.
+- 43 POIs, appended after every E27, S03 and shop POI: 9 Toei station exits (`poi:toei-exit:a1`, `:1`–`:8`), 28 Metro exits (`poi:tokyometro-exit:a6`–`a18`, `b5`–`b18`, incl. `b12a`/`b12b`), 4 Metro lifts (`poi:tokyometro-lift:1`–`:4`) and 2 Metro escalators (`poi:tokyometro-escalator:1`–`:2`). Names are as printed, e.g. 「A6番出口」 and 「丸ノ内線 エレベーター ホーム（池袋寄り）～東改札」. The signed exits keep their lettered codes. No bare number from 1 to 8 is added as an alias (#506). The 6 Metro lift/escalator names are assembled from the printed line, type and 設置場所 fields, and their `evidence.method` says so.
+- For each signed exit, search accepts the full code before or after 出口 and Exit, including 6番出口, 出口6 and Exit 6. Toei 6 ranks above Metro A6 and B6. B12a and B12b retain their final letters in both 号 and 號 spellings. Toei uses English aliases. Metro already matches its code together with the English exit category. An explicit alias such as `Exit B10` would put it above both B1 floor exits for `exit B1`.
 - `floorId`, `displayPosition`, `paid` and `connectorNodeIds` are empty or null. Routing answers `unknown_goal`; the guided-walk tests skip them.
 - The Toei page prints one station-level exit list and does not say which exits serve the Shinjuku Line (S01) and which the Oedo Line (E27), so **no line is assigned**. Exits 1 and 2 are printed 閉鎖中 / closed; that wording is kept in their notes and they get no route like every other WP4 POI.
 - Two Metro gate names (`丸ノ内線 東改札` / `西改札`) may duplicate the S03 gates `poi:tokyometro-gate:1` / `:2`. They are **held, not imported**, until the WP10 field check (gap table 2026-10-25), so a gate query never returns both spellings.
-- Queries that now return these POIs: the printed names (`A6番出口`, `A1出口`, `B12a`), plus operator/line words already in the names — 丸ノ内線 (80) and エレベーター/エスカレーター (60) below the E27 hits. The generic words match the whole printed list too, always below the routable E27 hits: `出口` adds all 37 WP4 exits (70, every printed name ends in 出口) under the six E27 exits (105), and `改札` adds the four lifts and two escalators (70 where the printed name ends in 東改札, 60 where 改札 is only inside it) under the three E27 gates (85). `ホーム`, `小田急` and `東口` are unchanged: the routable E27 platform and the S03/shop hits still rank exactly as before.
+- Queries that now return these POIs: the printed names (`A6番出口`, `A1出口`, `B12a`), plus operator/line words already in the names — 丸ノ内線 (80) and エレベーター/エスカレーター (60) below the E27 hits. The generic words match the whole printed list too, always below the routable E27 hits: `出口` adds all 37 WP4 exits (80, from the 出口-first alias) under the six E27 exits (105), and `改札` adds the four lifts and two escalators (70 where the printed name ends in 東改札, 60 where 改札 is only inside it) under the three E27 gates (85). `ホーム`, `小田急` and `東口` are unchanged: the routable E27 platform and the S03/shop hits still rank exactly as before.

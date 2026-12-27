@@ -1,0 +1,97 @@
+{
+  "contract": "gteki-asset/0.1",
+  "kit_version": "0.1.0",
+  "catalog": "../../../../tools/blender/catalog/platform_half.json",
+  "texture_resolution": 1024,
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_platform_half_gate_l5600",
+      "family": "platform",
+      "variant": "half_gate_l5600",
+      "file": "glb/gteki_platform_half_gate_l5600.glb",
+      "sha256": "197c1791dfd57163278ab167b087a0bfda48e62724c1a1673111835bf15df3ce",
+      "bytes": 42920,
+      "triangles": 294,
+      "materials": [
+        "gteki_palette"
+      ],
+      "textures": {
+        "gteki_palette": {
+          "res": 64,
+          "maps": [
+            "albedo",
+            "emissive",
+            "occlusion",
+            "orm"
+          ],
+          "occlusion_res": 256
+        }
+      },
+      "bounds_m": {
+        "min": [
+          0.055,
+          0.0,
+          -5.6
+        ],
+        "max": [
+          0.245,
+          1.3,
+          -0.0
+        ]
+      },
+      "dimension_basis": "synthetic",
+      "placement": "linear",
+      "params": {
+        "length_mm": 5600,
+        "height_mm": 1300,
+        "header_h_mm": 400,
+        "inset_mm": 60,
+        "depth_mm": 180,
+        "opening_mm": 2000,
+        "fixed_panels_per_side": 2,
+        "open_mm": 0,
+        "skin": "half_gate"
+      },
+      "sockets": [
+        {
+          "name": "start",
+          "position_gltf": [
+            0.0,
+            0.0,
+            -0.0
+          ],
+          "yaw_deg": 180.0,
+          "width": 0.245,
+          "height": 1.3
+        },
+        {
+          "name": "end",
+          "position_gltf": [
+            0.0,
+            0.0,
+            -5.6
+          ],
+          "yaw_deg": 0.0,
+          "width": 0.245,
+          "height": 1.3
+        }
+      ],
+      "light_hints": 0,
+      "collision_nodes": [],
+      "generator": "tools/blender/gteki_assets/families/platform.py",
+      "license_spdx": "CC-BY-4.0",
+      "rights_class": "original",
+      "attribution": "GTEki contributors",
+      "tags": [
+        "platform",
+        "half-height",
+        "metal"
+      ]
+    }
+  ]
+}

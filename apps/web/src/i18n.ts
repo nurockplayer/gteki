@@ -5,6 +5,12 @@ type PaceReadout = ReturnType<typeof paceReadout>;
 
 export type Lang = "ja" | "en";
 
+/** The app has no Chinese labels yet; `zh` is searchable only. */
+export const STAIR_FOOT = {
+  ja: (name: string) => `${name}（階段下）`,
+  en: (name: string) => `${name} (stair foot)`,
+  zh: (name: string) => `${name}（樓梯下）`,
+};
 const MAPPED_AREA = { ja: "地図の表示範囲", en: "Mapped area", zh: "地圖涵蓋範圍" };
 
 const STRINGS = {
@@ -221,11 +227,15 @@ const STRINGS = {
     unverifiedStep: (src: string) => src ? `未検証（${src}）` : "未検証",
     b1ApproachLeg: (m: number) => `階段を回り込んで約${m}m 進む`,
     seibuApproachEnd: "南通路で案内終了",
+    routePreview: "経路プレビュー · 通行時間未確認",
+    previewWalk: (name: string) => `${name}まで経路プレビュー`,
+    previewBeyondData: "公開データの経路は出口までです。その先は下の経路プレビューで案内します。",
+    previewOriginAt: (exit: string) => `確認済みの経路は${exit}からです。現在地から出口までの経路は未確認です。`,
     seibuPreviewLeg: "西武B1へ · 参考ルート（未確認）",
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
     /** A graph node with no POI is never shown by its raw id (#203 B11). */
     unnamedPoint: "名称未登録の地点",
-    stairFootLabel: (name: string) => `${name}（階段下）`,
+    stairFootLabel: STAIR_FOOT.ja,
     /** GTEki-made wayfinding signs are generated from the graph, not surveyed positions (#203 B14). */
     generatedSigns: "看板は経路データから自動配置しています（実際の現地の看板位置ではありません）",
     sources: "出典",
@@ -503,10 +513,14 @@ const STRINGS = {
     unverifiedStep: (src: string) => src ? `Unverified (${src})` : "Unverified",
     b1ApproachLeg: (m: number) => `Go around the stairwell for ~${m} m`,
     seibuApproachEnd: "Guidance ends · South Passage",
+    routePreview: "Route preview · Access hours unverified",
+    previewBeyondData: "The public route data ends at the exit. The preview below guides you the rest of the way.",
+    previewWalk: (name: string) => `Preview the walk to ${name}`,
+    previewOriginAt: (exit: string) => `The verified route starts at ${exit}. The walk from here to the exit is unverified.`,
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
     unnamedPoint: "Unnamed point",
-    stairFootLabel: (name: string) => `${name} (stair foot)`,
+    stairFootLabel: STAIR_FOOT.en,
     generatedSigns: "Signs are placed from the route data, not at the real sign positions",
     sources: "Sources",
     nameEvidence: "POI name evidence (not route evidence)",

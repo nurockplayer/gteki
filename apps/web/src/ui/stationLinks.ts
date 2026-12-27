@@ -10,7 +10,8 @@ export type SwitchStation = typeof SWITCH_STATIONS[number];
 
 /** The switch's link: a landing, or for a station without one its own opening walk. */
 export function stationHref(station: SwitchStation, lang: string, preview: boolean, hash = ""): string {
-  return isLandingStation(station) ? landingHref(station, lang, preview, hash) : `?${new URLSearchParams({ station, ...(preview && { next: "1" }), lang })}${hash}`;
+  if (isLandingStation(station)) return landingHref(station, lang, preview, hash);
+  return `?${new URLSearchParams({ station, ...(!preview && { next: "0" }), lang })}${hash}`;
 }
 
 export function isLandingStation(key: string | null | undefined): key is LandingStation {
@@ -35,18 +36,18 @@ export function landingFor(params: URLSearchParams): LandingStation | null {
   return jump === null && !params.has("open") ? "ikebukuro" : null;
 }
 
-/** A full-page link to a station's landing, optionally in the `next=1` preview. */
+/** A full-page link to a station's landing in the default walk or the old one (`next=0`). */
 export function landingHref(station: LandingStation, lang: string, preview: boolean, hash = ""): string {
   const p = new URLSearchParams({ station });
-  if (preview) p.set("next", "1");
+  if (!preview) p.set("next", "0");
   if (station === "ikebukuro") p.set("jump", "central");
   p.set("lang", lang);
   return `?${p}${hash}`;
 }
 
 /** The Explorer home: the default Ikebukuro landing in the current language. Never the rally. */
-export function homeHref(lang: string): string {
-  return `./?${new URLSearchParams({ lang })}`;
+export function homeHref(lang: string, next = true): string {
+  return `./?${new URLSearchParams({ lang, ...(next ? {} : { next: "0" }) })}`;
 }
 
 /**
@@ -55,4 +56,13 @@ export function homeHref(lang: string): string {
  */
 export function hasGameContext(params: URLSearchParams, hash: string): boolean {
   return params.has("returnLang") || hash.startsWith("#stamps=");
+}
+
+/**
+ * The trip the rally menu's route shortcut opens in the Explorer, or null for no shortcut: the old Ikebukuro walk
+ * (`next=0`) has no JR platform 6 to route to.
+ */
+export function rallyTrip(station: LandingStation, next: boolean): { from: string; to: string } | null {
+  if (station === "shinjuku") return { from: "poi:gate:1", to: "poi:platform:oedo" };
+  return next ? { from: "jr-central-gate-1", to: "jr-platform-6" } : null;
 }

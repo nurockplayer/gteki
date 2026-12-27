@@ -3,7 +3,19 @@
 import fs from 'node:fs';
 import { parse } from 'yaml';
 import { expect, it } from 'vitest';
-import { renderJourney, validatePlan } from './build.mjs';
+import { criteriaProgress, renderJourney, validatePlan } from './build.mjs';
+
+it('counts the v1.0 journey by ID, independently of preview rows and table order', () => {
+  const criteria = Array.from({ length: 16 }, (_, i) => ({ id: `J${i + 1}`, status: 'PASS' }));
+  criteria[9]!.status = 'FAIL';
+  const release = { id: 'RELEASE', criteria: criteria.reverse() };
+  expect(criteriaProgress(release)).toContain('J1–J14 · 13 / 14 PASS');
+  expect(criteriaProgress(release)).toContain('15 / 16 PASS');
+  release.criteria[0]!.status = 'REVIEW'; // J16, a preview row
+  expect(criteriaProgress(release)).toContain('J1–J14 · 13 / 14 PASS');
+  expect(criteriaProgress(release)).toContain('14 / 16 PASS');
+  expect(criteriaProgress({ id: 'STATIONS', criteria })).toBe('14 / 16 criteria PASS');
+});
 
 it('rejects PASS when its judge, date or evidence is missing', () => {
   for (const field of ['judge', 'verified_at', 'verified_sha', 'evidence']) {

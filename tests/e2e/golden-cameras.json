@@ -55,10 +55,23 @@
       "station": "ikebukuro",
       "kind": "node",
       "node": "x35",
-      "headingDeg": 306,
+      "headingDeg": 88,
+      "firstPerson": true,
+      "pitch": -0.68,
       "expect": "The upper landing and closed stairwell at x35 are visible.",
       "stairFeatures": [
-        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
+        { "name": "x35 landing", "surface": "ikebukuro-exit-stair-enclosures", "points": [[156.257, 18.477, 31.265], [155.95, 18.68, 31.265], [155.72, 18.75, 31.265]] }
+      ]
+    },
+    {
+      "id": "ike-x35-street",
+      "station": "ikebukuro",
+      "kind": "node",
+      "node": "x35",
+      "headingDeg": 306,
+      "expect": "The paved street at the head of the closed stairwell at x35 is visible.",
+      "stairFeatures": [
+        { "name": "x35 street", "surface": "sunshine-city-walkable-street", "points": [[154.44, 18.16, 31.265], [154.67, 17.98, 31.265], [154.95, 17.97, 31.265]] }
       ]
     },
     {
@@ -66,8 +79,9 @@
       "station": "ikebukuro",
       "kind": "node",
       "node": "x39",
-      "position": { "x": 173.86, "y": -179.65, "z": 32.646 },
-      "headingDeg": 279,
+      "position": { "x": 173.6, "y": -179.55, "z": 32.646 },
+      "headingDeg": 282,
+      "firstPerson": true,
       "pitch": -0.82,
       "expect": "The upper stair, handrails and lower switchback landing at x39 are visible.",
       "stairFeatures": [
@@ -148,8 +162,9 @@
       "station": "shinjuku",
       "kind": "node",
       "node": "n:ea71c5f746934d0a934c43782d861da5",
-      "headingDeg": 249,
-      "pitch": 0.44,
+      "headingDeg": 225,
+      "firstPerson": true,
+      "pitch": 0.1,
       "position": { "x": -47.45, "y": 165.5, "z": -23.31 },
       "expect": "The relocated overhead sign 453ea111 is visible on the approach to the B3 shaft header.",
       "features": [
@@ -187,6 +202,7 @@
       "kind": "node",
       "node": "n:3d7ad1029dd5418698dcd0f919dec05f",
       "headingDeg": 180,
+      "firstPerson": true,
       "expect": "The passage and overhead sign e31954cb are visible.",
       "features": [
         {

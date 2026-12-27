@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { parseStationFiles, type Edge, type StationBundle } from "@gteki/schema";
 import { DEFAULT_PROFILE, createRouter } from "@gteki/navigation";
-import { CAMERA_FAR_M, MIN_SLICE_M, OVERVIEW_FILL, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeArea, freeAreas, overviewFar, pointsBounds, routableBounds, routablePoints, screenBox, type Aabb } from "./overviewFraming.ts";
+import { CAMERA_FAR_M, MIN_SLICE_M, OVERVIEW_FILL, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeArea, freeAreas, overviewFar, overviewPoints, pointsBounds, routableBounds, routablePoints, screenBox, type Aabb } from "./overviewFraming.ts";
 
 const VIEWPORTS = [
   { name: "desktop 1440x900", w: 1440, h: 900 },
@@ -373,6 +373,29 @@ describe("routableBounds", () => {
     floors: [{ id: "f", renderElevationM: 5 }],
     edges: [edge("ab", "a", "b"), edge("bc", "b", "c"), edge("closed", "a", "far")],
   } as unknown as StationBundle;
+
+  const preview = (id: string) => ({
+    ...bundle, station: { id },
+    edges: [{ ...edge("bc", "b", "c"), verification: "geometry_only" }, edge("closed", "a", "far")],
+  }) as StationBundle;
+
+  it.each(["tokyo", "shibuya"])("frames %s preview paths at display height without making them routable", (id) => {
+    const station = preview(id);
+    expect(routablePoints(station, () => false)).toEqual([]);
+    expect(overviewPoints(station, () => false)).toEqual([
+      new THREE.Vector3(10, 0, -20), new THREE.Vector3(-4, 5, -3),
+    ]);
+  });
+
+  it("leaves an empty non-preview overview to the scene fallback", () => {
+    expect(overviewPoints(preview("other"), () => false)).toEqual([]);
+  });
+
+  it("prefers traversable points over preview paths", () => {
+    const station = preview("tokyo");
+    const traversable = (e: Edge) => e.id === "closed";
+    expect(overviewPoints(station, traversable)).toEqual(routablePoints(station, traversable));
+  });
 
   it("spans the traversable edges only (renderer frame: x, z up, -y) and reaches label height", () => {
     const box = routableBounds(bundle, (e) => e.id !== "closed")!;

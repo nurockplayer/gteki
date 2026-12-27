@@ -56,6 +56,10 @@
     {
      "lang": "ja-Hrkt",
      "text": "はちこうぐち"
+    },
+    {
+     "lang": "ja",
+     "text": "ハチ公口"
     }
    ],
    "floorId": "street",
@@ -204,6 +208,22 @@
     {
      "lang": "ja-Hrkt",
      "text": "はちこう"
+    },
+    {
+     "lang": "ja",
+     "text": "ハチ公"
+    },
+    {
+     "lang": "ja",
+     "text": "忠犬ハチ公像"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "八公像"
+    },
+    {
+     "lang": "zh-Hant",
+     "text": "忠犬八公像"
     }
    ],
    "floorId": "street",

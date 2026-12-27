@@ -10,6 +10,7 @@ import type { Intersection } from "three";
 
 type SceneQuery = ReturnType<Explorer["sceneQuery"]>;
 
+// "next" is the walk a plain address opens; "default" is the old walk, now behind next=0 (#2255).
 const reelMode = process.env.JOURNEY_MODE === "next" ? "next" : "default";
 const maxJ5GapM = 2.5;
 // Leave room for one more 60 Hz tick at the fastest guide tier (6.8 m/s).
@@ -66,7 +67,7 @@ test("cold open @phone", async ({ page, browserName }, info) => {
   }
   frame = undefined;
   const start = Date.now();
-  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning" : "/?station=shinjuku&qaTimeBand=morning", { waitUntil: "commit" });
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning" : "/?station=shinjuku&next=0&qaTimeBand=morning", { waitUntil: "commit" });
   const committed = Date.now();
   frameDeadline = committed + 1000;
   await page.waitForTimeout(Math.max(0, frameDeadline - Date.now()));
@@ -256,7 +257,7 @@ test("guided walk @phone", async ({ page }, info) => {
   page.on("response", response => { if (response.status() >= 400 && failedRequests.size < 20) failedRequests.add(`${response.status()} ${response.url()}`); });
   const out = outDir(info.project.name); fs.mkdirSync(out, { recursive: true });
   await page.addInitScript(PROBE_SCRIPT);
-  await page.goto(reelMode === "next" ? "/?station=shinjuku&next=1&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1");
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&next=0&qaTimeBand=morning&qaSceneQuery=1");
   await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000, polling: 250 });
   const timeBand = new URL(page.url()).searchParams.get("qaTimeBand");
   expect(timeBand).toBe("morning");
@@ -276,6 +277,9 @@ test("guided walk @phone", async ({ page }, info) => {
   expect.soft(j4.audioRunning).toBe(true);
   await expect.poll(() => hooks.mode(page)).toBe("guide");
   await expect(page.locator(".cold-open")).toBeHidden();
+  // This survey must visit the entire physical route, including the middle of each ride.
+  // Exercise the normal time cut separately so J5 and J6 keep their original sampling.
+  await page.evaluate(() => { (window as any).__gteki.scanProbe().explorer.guide.cuts = []; });
   const median = (values: number[]) => {
     const sorted = [...values].sort((a, b) => a - b), mid = Math.floor(sorted.length / 2);
     return sorted.length ? (sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2) : null;
@@ -774,4 +778,35 @@ test("guided walk @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "journey.json"), JSON.stringify(journey, null, 2));
   const summaryPath = path.join(out, "summary.md");
   fs.writeFileSync(summaryPath, fs.readFileSync(summaryPath, "utf8").replace(/^- J14 \(report\):.*$/m, `- J14 (report): ${JSON.stringify(journey.j14)}`));
+});
+
+test("guided walk escalator dissolve @phone", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.addInitScript(PROBE_SCRIPT);
+  await page.goto(reelMode === "next" ? "/?station=shinjuku&qaTimeBand=morning&qaSceneQuery=1" : "/?station=shinjuku&next=0&qaTimeBand=morning&qaSceneQuery=1");
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready" && (window as any).__gteki.route()?.ok, null, { timeout: 120_000 });
+  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
+  await page.locator(".cold-open .primary").click();
+  await expect.poll(() => hooks.mode(page)).toBe("guide");
+  const ride = await page.evaluate(() => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const cut = e.guide.cuts[0];
+    const origin = e.timer.getElapsed();
+    for (let i = 0; i < 260 * 60; i++) {
+      const before = e.guide.s;
+      e.step(1 / 60, origin + i / 60);
+      if (e.guide.s - before <= 1) continue;
+      const still = document.querySelector<HTMLCanvasElement>(".ride-dissolve");
+      const pixels = still?.getContext("2d")?.getImageData(0, 0, still.width, still.height).data;
+      return {
+        crosses: before < cut.fromS && e.guide.s >= cut.toS,
+        error: Math.abs(e.guide.s - before - (cut.toS - cut.fromS)),
+        painted: pixels?.some((value, i) => i % 4 !== 3 && value > 16),
+      };
+    }
+    return null;
+  });
+  expect(ride).toMatchObject({ crosses: true, painted: true });
+  expect(ride!.error).toBeLessThan(0.1);
+  await expect(page.locator(".ride-dissolve")).toHaveCount(0);
 });

@@ -33,7 +33,7 @@ describe("first-paint landing poster", () => {
   for (const [station, query, prefix] of stations) {
     for (const next of [false, true]) {
       for (const [band, light] of [["midday", ""], ["evening", "-night"]] as const) {
-        const search = `?${query}${next ? "next=1&" : ""}qaTimeBand=${band}`;
+        const search = `?${query}${next ? "" : "next=0&"}qaTimeBand=${band}`;
         it(`${search} picks its own desktop and phone poster`, () => {
           const variant = next ? "-next" : "";
           expect(paint(search)).toMatchObject({
@@ -45,14 +45,14 @@ describe("first-paint landing poster", () => {
   }
 
   it.each([
-    ["?station=ikebukuro", "2026-12-16T20:59:00+09:00", "poster-ikebukuro-desktop"],
-    ["?station=ikebukuro", "2026-12-16T21:00:00+09:00", "poster-ikebukuro-desktop-night"],
+    ["?station=ikebukuro&next=0", "2026-12-16T20:59:00+09:00", "poster-ikebukuro-desktop"],
+    ["?station=ikebukuro&next=0", "2026-12-16T21:00:00+09:00", "poster-ikebukuro-desktop-night"],
     ["?station=ikebukuro&next=1", "2026-12-16T06:59:00+09:00", "poster-ikebukuro-desktop-next-night"],
-    ["?station=ikebukuro&jump=central", "2026-12-16T07:00:00+09:00", "poster-ikebukuro-desktop"],
-    ["?station=shinjuku", "2026-12-16T17:59:00+09:00", "poster-desktop"],
-    ["?station=shinjuku", "2026-12-16T18:00:00+09:00", "poster-desktop-night"],
+    ["?station=ikebukuro&next=0&jump=central", "2026-12-16T07:00:00+09:00", "poster-ikebukuro-desktop"],
+    ["?station=shinjuku&next=0", "2026-12-16T17:59:00+09:00", "poster-desktop"],
+    ["?station=shinjuku&next=0", "2026-12-16T18:00:00+09:00", "poster-desktop-night"],
     ["?station=shinjuku&next=1", "2026-12-16T20:59:00+09:00", "poster-desktop-next"],
-    ["?look=night", "2026-12-16T12:00:00+09:00", "poster-desktop-night"],
+    ["?look=night&next=0", "2026-12-16T12:00:00+09:00", "poster-desktop-night"],
   ])("%s at %s follows the station's time of day", (search, at, name) => {
     expect(paint(search, { at }).desktop).toBe(file(name));
   });
@@ -73,9 +73,9 @@ describe("first-paint landing poster", () => {
   });
 
   it("keeps the legacy Shinjuku look without a poster image, but not at Ikebukuro", () => {
-    expect(paint("?look=legacy")).toMatchObject({ station: "shinjuku", desktop: null });
-    expect(paint("?look=legacy&next=1").desktop).toBe(file("poster-desktop-next"));
-    expect(paint("?station=ikebukuro&look=legacy").desktop).toBe(file("poster-ikebukuro-desktop"));
+    expect(paint("?look=legacy&next=0")).toMatchObject({ station: "shinjuku", desktop: null });
+    expect(paint("?look=legacy").desktop).toBe(file("poster-desktop-next"));
+    expect(paint("?station=ikebukuro&look=legacy&next=0").desktop).toBe(file("poster-ikebukuro-desktop"));
   });
 
   it.each([
@@ -94,7 +94,11 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
   const transform = gtekiStations([]).transformIndexHtml as { handler(html: string, ctx: unknown): string };
   const script = transform.handler(head!, {
     filename: "index.html",
-    bundle: { layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] } },
+    bundle: {
+      layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] },
+      current: { type: "asset", fileName: "current.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-preview.woff2"] },
+      old: { type: "asset", fileName: "old.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-subset.woff2"] },
+    },
   });
   function preloads(station: string) {
     const links: string[] = [];
@@ -109,5 +113,11 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
     return links;
   }
   expect(preloads("shinjuku")).toContain("./layout.bin");
+  expect(preloads("shinjuku")).toContain("./current.woff2");
+  expect(preloads("shinjuku&next=0")).toContain("./old.woff2");
+  for (const station of ["tokyo", "shibuya"]) {
+    expect(preloads(station)).toEqual([]);
+    expect(preloads(station + "&next=1")).toEqual([]);
+  }
   expect(preloads("ikebukuro")).not.toContain("./layout.bin");
 });

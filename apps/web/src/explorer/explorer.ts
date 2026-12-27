@@ -35,7 +35,7 @@ import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
-import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, type GuideTierId, type PaceSpan } from "./guidePace.ts";
+import { DEFAULT_GUIDE_TIER, escalatorSpanAt, guideOnEscalator, guideOnStairs, guideStairCamera, pacedDistance, rideCuts, type GuideTierId, type PaceSpan, type RideCut } from "./guidePace.ts";
 import { advanceGuide, seekGuideState } from "./guideStops.ts";
 import type { PostFx, PostFxSettings } from "./postfx.ts";
 import { applyBakedAo, type BakedAoCounts } from "./bakedAo.ts";
@@ -45,7 +45,7 @@ import { CAT_RAISE_AIM, CAT_SCALE, collectOpeningClips, setOpeningNearClip, OPEN
 import { OverviewLook } from "./overviewLook.ts";
 import { OverviewCompass, stopOrbitGlide } from "./overviewCompass.ts";
 import { LevelSection, hideSectionFixtures, restoreSectionFixtures, sectionFixtures } from "./stationSection.ts";
-import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, pointsBounds, routablePoints, screenBox, type ViewRect } from "./overviewFraming.ts";
+import { CAMERA_FAR_M, OVERVIEW_MIN_VIEWPORT_SHARE, OVERVIEW_OFFSET, boxCorners, extentShare, frameBounds, freeAreas, overviewFar, overviewPoints, pointsBounds, screenBox, type ViewRect } from "./overviewFraming.ts";
 import { DECLUTTER_PAD_PX, LABEL_CLASS, placeOverviewChip, declutter, estimateLabelBox, labelClass, revealedUnmeasured, type DeclutterItem, type LabelClass } from "./labelDeclutter.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameBehind, identityNameCentre, identityNameCorners, identityNameSamples, identityRegionRect, intersectsRect, protectIdentityChip, withinObject, type IdentityBoard, type ScreenRect } from "./identityBoards.ts";
 import { IDENTITY_RANGE_M, LOOK_PITCH, identityFraming, type FramingRig } from "./identityFraming.ts";
@@ -90,7 +90,7 @@ export interface ExplorerOptions {
   avatarKind?: AvatarKind;
   catGait?: CatGaitChoice;
   strayCamera?: boolean;
-  /** Preview channel (`?next=1`): turns on v1.0 journey changes that are not the default yet (docs/release/journey.md). */
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk (src/next.ts). */
   previewNext?: boolean;
   look?: StationLook;
   maxPixelRatio?: number;
@@ -470,8 +470,8 @@ export class Explorer {
   private readonly avatarMarkerGroup = new THREE.Group();
   private readonly catFocusAnchor = Object.assign(new THREE.Vector3(), { halfWidthX: 0, halfWidthZ: 0, halfHeight: 0 });
   private avatarRig: AvatarSelection | null = null;
-  /** `?next=1` preview channel: journey changes that are not the default yet branch on this (docs/release/journey.md). */
-  readonly previewNext: boolean;
+  /** The next walk, the default since #2255; false on `?next=0`, the old walk. */
+  previewNext: boolean;
   readonly requestedLook: StationLook | undefined;
   private readonly catLight = { rim: { value: new THREE.Color(0) }, fur: { value: 1 } };
   private levelGrade: SVGFEColorMatrixElement | null = null;
@@ -584,7 +584,7 @@ export class Explorer {
   private firstPerson = false;
   private mode: ExplorerMode = "overview";
   private moving = false;
-  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
+  private guide: { pts: THREE.Vector3[]; cum: number[]; steps: number[]; s: number; paused: boolean; stops: { s: number; index: number }[]; holding: boolean; spans: readonly PaceSpan[]; cuts?: readonly RideCut[]; routeNodes?: readonly string[]; nextLabelNode?: string; modeledEndDestination: string | null } | null = null;
   /** Every stop of the running guide (`guide.stops` is consumed as they are reached; a seek restores the ones still ahead). */
   private openingState: "waiting" | "active" | "ended" = "waiting";
   /** Near-clip planes of the scene's handrail materials while the opening shot holds. */
@@ -638,14 +638,15 @@ export class Explorer {
   private declutterDirty = true;
   private declutterView?: THREE.Matrix4;
   private declutterControl?: DOMRect;
+  private declutterEntries = "";
   private subjectLabelTime = 0;
   private subjectLabelHold?: Map<string, number>;
   /** poiSubjects ray results per commuter part ("instance:part", cat "cat"), keyed by vertex index (-1 = centre), and the view they were cast from. */
   private subjectRays?: { parts: Map<string, { at: number; clear: Map<number, boolean> }>; pos: THREE.Vector3; quat: THREE.Quaternion; mode: string };
   private readonly viewSize = { w: 1, h: 1 };
-  /** The routable slice's bounds (renderer frame), or null when the bundle has no usable edge. */
+  /** The default overview's bounds (renderer frame), or null when the bundle has no usable edge. */
   private routableBox: THREE.Box3 | null = null;
-  /** The routable network's points (the bounds' source), for the overviewFrame QA hook. */
+  /** The default overview's points (the bounds' source), for the overviewFrame QA hook. */
   private routablePts: THREE.Vector3[] = [];
   /** What the overview is framed on, so a resize can refit; cleared by the user's own orbit/zoom/pan. */
   private framed: THREE.Box3 | null = null;
@@ -1563,8 +1564,10 @@ export class Explorer {
     this.bloomThreshold = plan.bloomThreshold;
     this.composer?.setBloomThreshold(plan.bloomThreshold);
     this.applyOverlayTone();
-    // The PMREM is only built when something samples it: the high tier's scene.environment, or a scene-lit station's avatar.
-    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? this.coreEnv() : null;
+    // Shinjuku already baked the same RoomEnvironment at 0.04. Borrow it for the avatar
+    // instead of submitting a second PMREM just before the greybox and stairwell cuts.
+    const room = this.station?.key === "shinjuku" ? this.stationScene?.generatedMeshEnvMap : undefined;
+    const envMap = plan.environmentVia === "envMap" || plan.avatarEnvMap ? room ?? this.coreEnv() : null;
     this.scene.environment = plan.environmentVia === "envMap" ? envMap : null;
     this.scene.environmentIntensity = plan.environmentIntensity;
     this.envProbe.intensity = plan.environmentIntensity;
@@ -1912,7 +1915,7 @@ export class Explorer {
     this.stationCaches.remember(station.key, station.scene);
     const bundle = station.bundle;
     this.graph = buildGraphView(bundle, router, station.privateRegions);
-    this.routablePts = routablePoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
+    this.routablePts = overviewPoints(bundle, (e) => router.isTraversable(e, DEFAULT_PROFILE), station.baseBundle);
     this.routableBox = toBox3(pointsBounds(this.routablePts));
     lap("graph");
     // One loading manager per station: every request (GLB, its external buffers/images, textures)
@@ -2083,7 +2086,7 @@ export class Explorer {
       const live = buildLiveScene({
         root: this.stationScene.root, bundle, traversable, hasFloor, greybox: this.greybox, openings: this.greyboxOpenings,
         originalTargets, walkable: this.walkable, colliders: this.colliders, cameraBlockers: this.cameraBlockers, walls: this.walls,
-        tier: this.quality, recipe, replayCompatibleMeshes: (station.key === "shinjuku" && this.previewNext) || this.astraSkin,
+        tier: this.quality, recipe, replayCompatibleMeshes: this.replayCompatibleMeshes(station.key),
         portalInstances: this.portalCutResources.instances,
         envMap: this.stationScene.generatedMeshEnvMap ?? null,
       });
@@ -2202,6 +2205,10 @@ export class Explorer {
     this.phase = "ready";
     this.compass?.sync();
     return true;
+  }
+
+  private replayCompatibleMeshes(key: string): boolean {
+    return ((key === "shinjuku" || key === "ikebukuro") && this.previewNext) || this.astraSkin;
   }
 
   /** The station's baked stairwell recipe for this tier, or null: no recipe, a failed fetch or a malformed file all mean the live cut. */
@@ -2379,7 +2386,7 @@ export class Explorer {
   }
 
   /**
-   * Frame a box (default: the routable slice, else the station scene without the street surfaces it
+   * Frame a box (default: the routable slice or preview paths, else the station scene without the street surfaces it
    * draws) in overview mode, so it fills about OVERVIEW_FILL of the viewport's shorter side (see
    * overviewFraming.ts). The viewing direction is kept; a resize refits until the user moves the camera.
    */
@@ -2587,7 +2594,8 @@ export class Explorer {
     const pose = frameBounds(
       this.framed,
       { fovDeg: this.camera.fov, aspect: this.camera.aspect, near: this.camera.near, viewport: { w, h }, free: this.belowTopbar(free), points: this.framedPts ?? undefined, minViewportShare: share },
-      this.framedFill,
+      // Use the tighter level fit in the short band above a phone route sheet.
+      this.framedFill ?? (sheetOpen && this.framedPts === this.routablePts ? 0.78 : undefined),
       OVERVIEW_OFFSET,
     );
     this.orbit.target.copy(pose.target);
@@ -2832,7 +2840,7 @@ export class Explorer {
   }
 
   /** Start free walking at a station ENU point (nearest walkable ground below/above it). */
-  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0): boolean {
+  walkFrom(enu: { x: number; y: number; z: number }, headingDeg = 0, framing: "identity" | "platform" = "identity"): boolean {
     const p = R(enu.x, enu.y, enu.z);
     const ground = this.groundAt(p.x, p.y + 1.5, p.z, 4);
     if (ground === null) return false;
@@ -2853,14 +2861,22 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
-    this.frameInitialIdentity();
+    if (framing === "platform") {
+      // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
+      this.identityPlaced = true;
+      this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
+      if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
+    } else this.frameInitialIdentity();
     return true;
   }
 
-  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number): boolean {
+  walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number, source?: "railArrival"): boolean {
     const n = bundle.nodes.find((x) => x.id === nodeId);
     if (!n) return false;
     const z = nodeDisplayZ(n, bundle.floors.find((f) => f.id === n.floorId)).z;
+    if (source === "railArrival" && this.camera.aspect < 1 && this.catAvatar) {
+      return this.walkFrom({ ...n.position, z }, headingDeg, "platform");
+    }
     return this.walkFrom({ x: n.position.x, y: n.position.y, z }, headingDeg);
   }
 
@@ -3832,6 +3848,26 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
+    // Only the open phone planner with a visible directory has the paired entry row.
+    const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
+    const store = root?.dataset?.panel === "open"
+      ? root.querySelector(".store-atlas-entry")?.getBoundingClientRect() : undefined;
+    const entries = store?.width
+      ? [store, root!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
+    // The tighter station framing can put an exit behind the ride button below the map.
+    const ride = store?.width ? root!.querySelector(".rail-launch")?.getBoundingClientRect() : undefined;
+    if (ride?.width) entries.push(ride);
+    // The compact toolbar remains visible after the route planner collapses.
+    const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
+      .map(selector => root.querySelector(selector)?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r?.width) : [];
+    // The open planner covers the chips under it: a route chip must not be moved there.
+    const planner = root?.dataset?.panel === "open" ? this.panelEl?.getBoundingClientRect() : undefined;
+    const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    if (this.declutterEntries !== entryBounds) {
+      this.declutterEntries = entryBounds;
+      this.declutterDirty = true;
+    }
     // A paused camera can still have people walking through its frame.
     if (!hold && !this.declutterDirty && this.declutterView?.equals(view)) return;
     this.declutterDirty = false;
@@ -3848,8 +3884,13 @@ export class Explorer {
     // Keep chips off the top bar (#1072), credit footer and disclaimer badge (#838).
     const overview = this.mode === "overview";
     let blocked: ScreenRect[] = [];
+    // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
+    const shopBayRegions: ScreenRect[] = [];
     if (overview || control || this.creditEl) {
       const host = this.host.getBoundingClientRect();
+      for (const q of entries) {
+        shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
+      }
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
         .filter((el): el is HTMLElement => el != null && el.getClientRects().length > 0)
         .map((el) => el.getBoundingClientRect()) : [];
@@ -3861,7 +3902,6 @@ export class Explorer {
       if (compass) blocked.push(compass);
     }
     const p = new THREE.Vector3();
-    const shopBayRegions: ScreenRect[] = [];
     if (this.previewNext && this.stationScene?.shopBays) {
       const eye = new THREE.Vector3().setFromMatrixPosition(view);
       const inverse = new THREE.Matrix4();
@@ -3918,7 +3958,19 @@ export class Explorer {
       }
     }
     blocked.push(...subjects);
-    this.separateEndpointLabels(items, vw, vh, blocked);
+    // A route chip can start under a control even when the two endpoints are far apart.
+    // Reserve the displaced chip's original anchor too, so a nearby exit cannot claim it.
+    const pins = overview ? items.filter(i => i.klass === LABEL_CLASS.endpoint) : [];
+    const origins = pins.map(({ id }) => ({ x: byId.get(id)!.anchorX, y: byId.get(id)!.anchorY }));
+    const covers: ScreenRect[] = [];
+    if (pins.length) {
+      const host = this.host.getBoundingClientRect();
+      const local = (r: DOMRect) => ({ x0: r.left - host.left, x1: r.right - host.left, y0: r.top - host.top, y1: r.bottom - host.top });
+      blocked.push(...toolbar.map(local));
+      if (planner?.width) covers.push(local(planner));
+      this.placeRoutePins(pins, vw, vh, [...blocked, ...shopBayRegions.slice(0, entries.length)], covers);
+    }
+    this.separateEndpointLabels(items, vw, vh, blocked, covers);
     const available = hold ? items.filter(item => {
       const { x, y, w, h, id } = item;
       if (subjects.some(box => intersectsRect(box, { x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 }))) {
@@ -3927,7 +3979,11 @@ export class Explorer {
       }
       return (hold.get(id) ?? 0) <= this.subjectLabelTime;
     }) : items;
-    const keep = declutter(available, { blocked });
+    const keep = declutter(available.filter(item => item.klass === LABEL_CLASS.endpoint || !pins.some((pin, i) => {
+      const { x, y } = origins[i]!;
+      const distance = Math.hypot(pin.x - x, pin.y - y);
+      return distance > 0 && Math.hypot(item.x - x, item.y - y) <= distance;
+    })), { blocked });
     for (const { id, x, y } of items) {
       const { label, anchorX, anchorY } = byId.get(id)!;
       label.decluttered = !keep.has(id);
@@ -3946,12 +4002,39 @@ export class Explorer {
     }
   }
 
-  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[]): void {
+  /**
+   * The nearest free chip centre is either the anchor or on a padded obstacle edge. `covers` only rules out
+   * destinations: a chip already under one (panned behind the planner) stays at its anchor.
+   */
+  private placeRoutePins(pins: DeclutterItem[], vw: number, vh: number, controls: ScreenRect[], covers: ScreenRect[]): void {
+    for (const pin of pins) {
+      const { x, y, w, h } = pin;
+      const obstacles = [...controls, ...covers].map(q => ({
+        x0: q.x0 - w / 2 - 2, x1: q.x1 + w / 2 + 2,
+        y0: q.y0 - h / 2 - 2, y1: q.y1 + h / 2 + 2,
+      }));
+      const covered = (a: number, b: number, by = obstacles) => by.some(q => a > q.x0 && a < q.x1 && b > q.y0 && b < q.y1);
+      if (!covered(x, y, obstacles.slice(0, controls.length))) continue;
+      const xs = [x, ...obstacles.flatMap(q => [q.x0, q.x1])];
+      const ys = [y, ...obstacles.flatMap(q => [q.y0, q.y1])];
+      let best = Infinity;
+      for (const a of xs) for (const b of ys) {
+        if (a < w / 2 || a > vw - w / 2 || b < h / 2 || b > vh - h / 2) continue;
+        const d = (a - x) ** 2 + (b - y) ** 2;
+        if (d >= best || covered(a, b)) continue;
+        best = d;
+        pin.x = a;
+        pin.y = b;
+      }
+    }
+  }
+
+  private separateEndpointLabels(items: DeclutterItem[], vw: number, vh: number, blocked: readonly ScreenRect[], covers: readonly ScreenRect[]): void {
     const [first, second] = items.filter((item) => item.klass === LABEL_CLASS.endpoint);
     if (!first || !second) return;
     const rect = ({ x, y, w, h }: DeclutterItem): ScreenRect => ({ x0: x - w / 2, x1: x + w / 2, y0: y - h / 2, y1: y + h / 2 });
     if (!intersectsRect(rect(first), rect(second))) return;
-    const obstacles = [...blocked, ...this.identityRegions];
+    const obstacles = [...blocked, ...covers, ...this.identityRegions];
     // Keep one chip at its anchor and try the other above, below, or beside it.
     for (const [fixed, moving] of [[first, second], [second, first]] as const) {
       const box = rect(fixed);
@@ -4084,7 +4167,7 @@ export class Explorer {
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, routeNodes, modeledEndDestination };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: rideCuts(paceSpans), routeNodes, modeledEndDestination };
     // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -4383,11 +4466,11 @@ export class Explorer {
       }
       if (first) {
         this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
-        this.astraState.applyStreet(this.street.group);
+        this.astraState.applyStreet(this.street.group, station === "tokyo" || station === "shibuya");
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
-        toneKeptMaterials(subtree);
+        toneKeptMaterials(subtree, this.qualityLevel === "low");
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
@@ -5160,6 +5243,22 @@ export class Explorer {
     return sealed;
   }
 
+  /** Lay the view as it is now over the canvas and fade it out, so a jump in place reads as a film dissolve. */
+  private dissolveFromLastView(): void {
+    // Rendered and copied in one task: WebGL's drawing buffer is not preserved between frames.
+    this.render(0);
+    const source = this.renderer.domElement;
+    const still = document.createElement("canvas");
+    still.className = "ride-dissolve";
+    still.setAttribute("aria-hidden", "true");
+    still.width = source.width;
+    still.height = source.height;
+    still.getContext("2d")!.drawImage(source, 0, 0);
+    still.addEventListener("animationend", () => still.remove());
+    this.host.querySelector(".ride-dissolve")?.remove();
+    source.after(still);
+  }
+
   private stepGuide(dt: number): void {
     const g = this.guide;
     if (!g) return;
@@ -5190,7 +5289,15 @@ export class Explorer {
     const riding = this.catRidingEscalator();
     // Linger within paw reach so the player can choose Swat while the guide keeps moving.
     const swatPace = this.stationScene?.swatTarget?.(this.pos) && this.catVerbsActive() ? 0.012 : 1;
+    const before = g.s;
     const stopped = g.paused || verbPlaying ? null : advanceGuide(g, pacedDistance(g.s, dt * swatPace, this.tier, g.spans), total);
+    const cut = g.cuts?.find(({ fromS, toS }) => before < fromS && g.s >= fromS && !(g.stops[0] && g.stops[0].s <= toS));
+    if (cut && stopped === null) {
+      this.dissolveFromLastView();
+      g.s += cut.toS - cut.fromS;
+      this.teleported = true;
+    }
+
     if (this.station?.key === "shinjuku" && this.audio?.context.state === "running") {
       const boarding = this.catRidingEscalator();
       if (boarding !== riding) playEscalatorAccent(this.audio.context, this.audio.master, boarding);

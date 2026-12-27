@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+import { Group } from "three";
+import { nextRequested } from "../next.ts";
+import { avatarKind } from "../explorer/avatarSelection.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import type { StationEntry } from "../registry.ts";
@@ -66,7 +69,7 @@ function mount(url: string, landing: "shinjuku" | "ikebukuro" | null, lang: "ja"
     setOpeningShot: vi.fn(), frameAll: vi.fn(), setArrivalBeacon: vi.fn(), setRouteQuiet: vi.fn(), startPlayablePresentation: vi.fn(),
   };
   app.explorer = explorer;
-  app.layout(new URL(location.href).searchParams.get("next") === "1");
+  app.layout(new URL(location.href).searchParams.get("next") !== "0");
   for (const name of ["refreshAll", "renderIdentity", "renderCredit", "renderSpawnChips", "positionSearchFilters"])
     vi.spyOn(app as unknown as Record<string, () => void>, name).mockImplementation(() => {});
   vi.spyOn(app.ui.minimap, "setStation").mockImplementation(() => {});
@@ -215,8 +218,8 @@ describe("first-screen HUD", () => {
   });
 
   it.each([
-    ["verified", "/?station=ikebukuro&jump=central&lang=en", false],
-    ["preview", "/?station=ikebukuro&next=1&jump=central&lang=en", true],
+    ["old walk", "/?station=ikebukuro&next=0&jump=central&lang=en", false],
+    ["default", "/?station=ikebukuro&jump=central&lang=en", true],
   ] as const)("lands on Ikebukuro's Central gate pose with the planner folded and no route (%s)", async (_name, url, previewNext) => {
     const { app, root, entries, explorer, raf } = mount(url, "ikebukuro", "en");
     explorer.previewNext = previewNext;
@@ -380,15 +383,15 @@ describe("first-screen HUD", () => {
     const preview = $<HTMLAnchorElement>(root, ".topbar a.layer-preview");
     expect(preview.hidden).toBe(false);
     expect(preview.textContent).toBe(layer);
-    expect(preview.dataset.on).toBe("0");
-    expect(preview.getAttribute("href")).toBe(`?station=shinjuku&next=1&lang=${lang}`);
-    expect(preview.getAttribute("aria-label")).toBe(layer);
+    expect(preview.dataset.on).toBe("1");
+    expect(preview.getAttribute("href")).toBe(`?station=shinjuku&next=0&lang=${lang}`);
+    expect(preview.getAttribute("aria-label")).toBe(`${layer} — ${lang === "ja" ? "終了して標準マップへ" : "leave, back to verified map"}`);
     expect($(root, ".cold-open .primary").hidden).toBe(false);
     expect($(root, ".cold-open").dataset.station).toBe("shinjuku");
     // Search & route leads; the map and the guide (.primary) follow in display and Tab order, each named by its full text.
     const buttons = [...root.querySelectorAll<HTMLButtonElement>(".cold-open button")];
-    expect(buttons.map((b) => b.className)).toEqual(["cold-open-search", "cold-open-overview", "primary", "store-atlas-open"]);
-    for (const b of buttons) {
+    expect(buttons.map((b) => b.className)).toEqual(["journal-link", "cold-open-search", "cold-open-overview", "primary", "store-atlas-open"]);
+    for (const b of buttons.slice(1)) {
       const label = $(b, ".hud-label");
       expect(b.getAttribute("aria-label")).toBe(label.textContent);
       expect(label.dataset.short).toMatch(/\S/);
@@ -405,15 +408,31 @@ describe("first-screen HUD", () => {
     expect($<HTMLButtonElement>(root, ".hud .rail-launch").hidden).toBe(false);
   });
 
+  it.each([["1&next=0", ""], ["0&next=1", "0"]])("keeps the first walk selection for next=%s on reload", async (query, expected) => {
+    const { app, entries } = mount(`/?station=shinjuku&next=${query}&lang=en`, "shinjuku", "en");
+    await app.openStation(entries[0]!, null, null, false);
+    const url = new URL(location.href);
+    expect(url.searchParams.getAll("next")).toEqual(expected ? [expected] : []);
+    expect(url.searchParams.get("lang")).toBe("en");
+  });
+
   it("returns from the preview layer to the verified landing", () => {
     const { root } = mount("/?station=ikebukuro&next=1&jump=central&lang=en", "ikebukuro", "en");
     const preview = $<HTMLAnchorElement>(root, "a.layer-preview");
     expect(preview.dataset.on).toBe("1");
-    expect(preview.getAttribute("href")).toBe("?station=ikebukuro&jump=central&lang=en");
+    expect(preview.getAttribute("href")).toBe("?station=ikebukuro&next=0&jump=central&lang=en");
     expect(preview.getAttribute("aria-label")).toBe("JR & stores · Preview — leave, back to verified map");
-    expect($<HTMLAnchorElement>(root, 'a.station-switch-link[data-station="shinjuku"]').getAttribute("href")).toBe("?station=shinjuku&next=1&lang=en");
+    expect($<HTMLAnchorElement>(root, 'a.station-switch-link[data-station="shinjuku"]').getAttribute("href")).toBe("?station=shinjuku&lang=en");
     // The preview layer alone is not a rally visit.
     expect(root.querySelectorAll("a.jy-play")).toHaveLength(0);
+  });
+
+  it("keeps the old walk in every address it writes", () => {
+    const { root } = mount("/?station=ikebukuro&next=0&jump=central&lang=en&returnLang=en", "ikebukuro", "en");
+    expect($<HTMLAnchorElement>(root, "a.layer-preview").dataset.on).toBe("0");
+    expect($<HTMLAnchorElement>(root, "a.layer-preview").getAttribute("href")).toBe("?station=ikebukuro&jump=central&lang=en");
+    for (const a of root.querySelectorAll<HTMLAnchorElement>("a.station-switch-link, a.logo, a.jy-play, .landmark-picker a"))
+      expect(new URL(a.href).searchParams.get("next"), a.className).toBe("0");
   });
 
   it("sends the logo home and keeps the rally link out of the normal app", () => {
@@ -441,4 +460,54 @@ describe("first-screen HUD", () => {
     expect(open).toHaveBeenCalledWith(entries[1]);
     expect($(root, ".cold-open").hidden).toBe(true);
   });
+});
+
+vi.mock("../explorer/streetBackdrop.ts", () => ({ StreetBackdrop: class { group = new Group(); } }));
+vi.mock("three", async (original) => ({
+  ...await original<typeof import("three")>(),
+  WebGLRenderer: class {
+    domElement = document.createElement("canvas");
+    shadowMap = {};
+    getContext() { return {}; }
+    setPixelRatio() {}
+    setAnimationLoop() {}
+  },
+}));
+
+it.each([["tokyo", true], ["tokyo", false], ["shibuya", true], ["shibuya", false]] as const)(
+  "keeps Shinjuku cat controls from %s (fromRide=%s)", async (station, fromRide) => {
+    const { app, root, entries, explorer } = mount("/?station=" + station, null);
+    const { Explorer } = await vi.importActual<typeof import("../explorer/explorer.ts")>("../explorer/explorer.ts");
+    const params = new URLSearchParams(location.search);
+    vi.stubGlobal("ResizeObserver", class { observe() {} });
+    for (const method of ["buildAvatar", "defaultEnvironment", "applyLighting", "resize"])
+      vi.spyOn(Explorer.prototype as any, method).mockImplementation(() => {});
+    const view = new Explorer(root, {}, { previewNext: nextRequested(params), avatarKind: avatarKind(params) }) as any;
+    Object.assign(view, { mode: "walk", cancelPendingLoad: explorer.cancelPendingLoad, loadStation: explorer.loadStation });
+    app.explorer = view;
+    app.s.entry = { ...entries[0]!, key: station };
+    await app.openStation(entries[0]!, null, null, fromRide);
+    Object.assign(view, { station: app.s.entry, phase: "ready" });
+    expect(view.station.key).toBe("shinjuku");
+    const action = vi.spyOn(view, "catVerb").mockImplementation(() => {});
+    try {
+      expect(root.querySelector(".cat-verbs")).not.toBeNull();
+      view.stepCatVerbs(0, 0);
+      expect($(root, ".cat-verbs").hidden).toBe(false);
+      for (const [key, verb] of [["M", "meow"], ["G", "sit"], ["R", "rub"]]) {
+        expect(root.querySelector(`[data-verb="${verb}"][aria-keyshortcuts="${key}"]`)).not.toBeNull();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, code: "Key" + key }));
+        expect(action).toHaveBeenLastCalledWith(verb);
+      }
+    } finally {
+      view.input.dispose();
+    }
+  },
+);
+
+it("drops next=1 from shared addresses and links while keeping language and stamps", async () => {
+  const { app, entries, root } = mount("/?station=shinjuku&next=1&lang=en#stamps=13", null, "en");
+  await app.openStation(entries[0]!, null, null, false);
+  expect(location.search + location.hash).toBe("?station=shinjuku&lang=en#stamps=13");
+  expect(root.querySelector('a[href*="next=1"]')).toBeNull();
 });

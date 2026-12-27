@@ -217,6 +217,11 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        location text as one search-only shop POI, no position, floor,
        connector or route, with the change notice above.
 
+       docs/research/merchants/shinjuku-toei-facilities.json and the Shinjuku
+       station directory use four facility names and areas from the 新宿 CSV
+       (2026-09-04, https://www.opendata.metro.tokyo.lg.jp/kotsu/other/other_stores_shinjuku.csv).
+       GTEki が施設名と場所を抽出し、検索語・英訳・案内範囲を追加。
+
    4.7 Tokyo Bureau of Urban Development, S03 「新宿駅周辺の施設情報等」 - LicenseRef-S03
        Station data carries the plain gate and platform names imported from
        #411 and, for 25 gates and transfers, approximate representative points
@@ -409,6 +414,14 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        (OD-34). No map, layout, logo, photo or prose is reproduced, and no
        position is stated. Credit as recorded per source (facts only; not
        reproduced).
+
+   4.16 Shibuya Station search names (2026-12-26 JST)
+       出典：東京労働局ホームページ
+       https://jsite.mhlw.go.jp/tokyo-roudoukyoku/content/contents/002697042.pdf#page=2
+       GTEki used the exit name ハチ公口 as a search alias (PDL 1.0).
+       https://jsite.mhlw.go.jp/tokyo-roudoukyoku/20040727-chosakuken.html
+       Statue names and search terms use Wikidata Q62124995 and Q186486
+       (structured data, CC0 1.0). No map, artwork or directions are copied.
 
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
