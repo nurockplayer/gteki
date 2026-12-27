@@ -122,6 +122,11 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .result { display: grid; grid-template-columns: 14px 1fr; grid-template-rows: auto auto; column-gap: 8px; text-align: left; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); padding: 9px 12px; background: transparent; }
 .result .dot { grid-row: span 4; align-self: center; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
 .result-meta { font-size: 11px; color: var(--muted); }
+/* With several stations in one list each row names its own; a store's matched brand leads its row. */
+.result .result-station { grid-column: 2; justify-self: start; padding: 1px 7px; border: 1px solid var(--accent); border-radius: 999px; font-size: 11px; color: var(--accent); }
+.result .result-match { grid-column: 2; font-weight: 600; overflow-wrap: anywhere; }
+.result.other-station { border-left: 3px solid var(--warn); }
+.result.other-station .result-station { border-color: var(--warn); color: var(--warn); }
 /* A store's brand directory is unverified: the as-of line sits under the meta line (#419). */
 .result .result-asof { grid-column: 2; font-size: 11px; color: var(--muted); opacity: 0.85; }
 .result-note { grid-column: 2; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
@@ -154,8 +159,12 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .card { padding: 14px; }
 .card h2 { font-size: 15px; margin: 0 0 6px; }
 .card.no-route h2, .card.error h2 { color: var(--warn); }
-.card.first-direction .direction-step { margin-bottom: 6px; color: var(--text); }
-.card.first-direction .direction-limit { margin-bottom: 6px; color: #ffd59a; }
+.card.onward .onward-end { margin-bottom: 6px; color: var(--text); font-weight: 600; overflow-wrap: anywhere; }
+.trip-back { margin-top: 8px; }
+.trip-back[hidden] { display: none; }
+.trip-back button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.card:is(.first-direction, .onward) .direction-step { margin-bottom: 6px; color: var(--text); }
+.card:is(.first-direction, .onward) .direction-limit { margin-bottom: 6px; color: #ffd59a; }
 .card p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
 /* Two cards in the sheet (route + merchant, #213) are separated by a rule, not by a gap. */
 .sheet > .card + .card { border-top: 1px solid var(--line); }
@@ -1159,8 +1168,8 @@ button.ghost:hover { background: #ffffff1c; }
   }
   .card.route > .actions > button { min-width: 0; min-height: 36px; white-space: nowrap; }
   /* The overview's ride-demo pill is centred on the route sheet's band here, a layer above it, so it would cover the
-     actions or the steps: it steps aside while a route card is open (as it does for open levels) and returns with it closed. */
-  .app[data-mode="overview"]:has(.sheet.open > .card.route) .hud .rail-launch { display: none; }
+     actions or the steps: it steps aside while a route or onward card is open (as it does for open levels) and returns with it closed. */
+  .app[data-mode="overview"]:has(.sheet.open > .card:is(.route, .onward)) .hud .rail-launch { display: none; }
 }
 @media (max-width: 480px) { .card.route > .actions > button { padding: 7px 10px; font-size: 13px; } }
 /* Short landscape wider than 720 px (e.g. 844 x 390) keeps the desktop columns, where the route sheet shares the

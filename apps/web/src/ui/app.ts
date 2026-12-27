@@ -29,6 +29,7 @@ import { farePassThroughView } from "./farePassThroughText.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
 import { firstDirection } from "./firstDirection.ts";
+import { onwardTrip } from "./onwardTrip.ts";
 import { unverifiedSources } from "./unverifiedSteps.ts";
 import { appendLevelChanges } from "./levelChanges.ts";
 import { categoriesIn } from "./categoryFilter.ts";
@@ -39,7 +40,7 @@ import { assetDerivationPresentation, dataFileCredits, dataFileRowText, factsOnl
 import { creditEntries, creditLineFor, entryRightsLabels, groupLicenses } from "../creditLine.ts";
 import { applyAria, COMBO_CLOSED, comboboxKeys, inputAria, isImeKeydown, listboxRole, normalizeCombo, optionAria, type ComboState } from "./combobox.ts";
 import { createLabelSearch, nodeLabel, poiLabel } from "./labels.ts";
-import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, tenantLabel, tenantResultTags } from "./tenantDisplay.ts";
+import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, printedFloor, tenantLabel, tenantResultTags } from "./tenantDisplay.ts";
 import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
@@ -217,6 +218,11 @@ const STATION_TIME_ZONE = "Asia/Tokyo";
 /** Where a route starts: a POI (via its verified entrances) or a graph node (spawn / avatar). */
 type Origin = { kind: "poi"; poi: Poi; atPreviewEntrance?: boolean } | { kind: "node"; nodeId: string; label: string };
 
+/** A destination picked at another station while a departure is chosen here: shown beside it, never routed. */
+interface Onward { station: StationEntry; directory: StationBundle; poi: Poi; tenant: Tenant | null }
+/** The departure left behind by opening an onward station, to come back to. */
+interface TripBack { station: StationEntry; origin: Origin; onward: Onward }
+
 interface State {
   lang: Lang;
   entries: StationEntry[];
@@ -230,6 +236,9 @@ interface State {
   destinationTenant: Tenant | null;
   /** Set by the store atlas's route action; shown beside the destination only while it is that same exit. */
   atlasHandoff: AtlasHandoff | null;
+  /** Set only while `destination` is null. */
+  onward: Onward | null;
+  tripBack: TripBack | null;
   profile: { stepFree: boolean; unpaidOnly: boolean; strictHours: boolean };
   route: RouteResult | RouteFailure | null;
   /** Which enabled option made the last `no_path` refuse (null = not a no_path). */
@@ -285,7 +294,7 @@ const nearestModeledExits: Record<string, string> = {
 export class App {
   private readonly s: State = {
     lang: initialLang(), entries: [], entry: null, loaded: null, router: null, search: null,
-    origin: null, destination: null, destinationTenant: null, atlasHandoff: null, profile: { stepFree: false, unpaidOnly: false, strictHours: false },
+    origin: null, destination: null, destinationTenant: null, atlasHandoff: null, onward: null, tripBack: null, profile: { stepFree: false, unpaidOnly: false, strictHours: false },
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
@@ -306,6 +315,8 @@ export class App {
     fromNote: el("p", "field-note"),
     toNote: el("p", "field-note"),
     toAtlas: el("p", "field-note atlas-handoff"),
+    tripBack: el("div", "trip-back"),
+    swap: el("button", "swap", "⇅"),
     fromResults: el("div", "results"),
     toResults: el("div", "results"),
     fields: el("div", "fields"),
@@ -589,6 +600,7 @@ export class App {
       // The level panel relabels first, so the refresh below redraws the POI labels once, for the level still shown.
       this.relabelLevels();
       this.refreshAll(true);
+      if (this.s.onward) this.announceOnward();
       this.renderHud();
       const atlas = this.atlas;
       atlas?.panel?.setLang(this.s.lang);
@@ -650,7 +662,7 @@ export class App {
     this.ui.toAtlas.hidden = true;
     this.ui.toInput.setAttribute("aria-describedby", `${this.ui.toNote.id} ${this.ui.toAtlas.id}`);
     toRow.append(this.ui.toAtlas);
-    const swap = el("button", "swap", "⇅");
+    const swap = this.ui.swap;
     swap.title = this.t.swap;
     swap.setAttribute("aria-label", this.t.swap);
     swap.addEventListener("click", () => this.swap());
@@ -701,7 +713,8 @@ export class App {
     });
     const firstRunSteps = el("ol", "first-run-steps");
     this.ui.firstRun.append(this.ui.firstRunClose, firstRunSteps, this.ui.firstRunTry);
-    panel.append(this.identityView.overview, this.ui.banner, fields, filterRow, this.ui.firstRun, this.ui.spawnChips, this.ui.profile, this.ui.more);
+    this.ui.tripBack.hidden = true;
+    panel.append(this.identityView.overview, this.ui.banner, fields, this.ui.tripBack, filterRow, this.ui.firstRun, this.ui.spawnChips, this.ui.profile, this.ui.more);
 
     const cold = el("div", "cold-open");
     cold.setAttribute("role", "group");
@@ -968,6 +981,11 @@ export class App {
     applyAria(input, inputAria(COMBO_CLOSED, results.id));
     input.addEventListener("input", () => {
       this.editingSearch[which] = true;
+      if (which === "to" && this.s.onward) {
+        this.s.onward = null;
+        this.renderOnwardControls();
+        this.renderSheet();
+      }
       this.renderResults(which);
     });
     input.addEventListener("focus", () => {
@@ -1135,6 +1153,9 @@ export class App {
     this.coldOpenSampleDestination = null;
     this.s.destinationTenant = null;
     this.s.atlasHandoff = null;
+    this.s.onward = null;
+    this.s.tripBack = null;
+    this.renderOnwardControls();
     // The filter names a category of the previous station's bundle: start the new station unfiltered.
     this.s.filter = null;
     this.s.route = null;
@@ -2139,7 +2160,7 @@ export class App {
     }
     this.coldOpenSampleDestination = null;
     this.setOrigin({ kind: "poi", poi });
-    if (!this.s.destination) {
+    if (!this.s.destination && !this.s.onward) {
       this.ui.toInput.focus();
       const hint = text.chooseDestination(label);
       this.toast(hint, 6000);
@@ -2503,7 +2524,7 @@ export class App {
 
   /** Once both ends are chosen, fold options away (phone layout uses this to free the 3D view). */
   private updatePanelCollapse(): void {
-    const ready = Boolean(this.s.origin && this.s.destination);
+    const ready = Boolean(this.s.origin && (this.s.destination || this.s.onward));
     this.ui.panel.classList.toggle("collapsed", ready && !this.panelExpanded);
     this.ui.more.classList.toggle("hidden", !ready);
     this.ui.more.textContent = this.panelExpanded ? "︿" : "⋯";
@@ -2514,8 +2535,8 @@ export class App {
     if (this.s.origin || this.s.destination) this.ui.centralBack.hidden = true;
     // The level handoff asked for this end: once it is filled (search, chip, swap, anything), the prompt goes.
     const hint = this.levelHint;
-    if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination)) this.retireLevelHint();
-    this.updatePanelCollapse();
+    if (hint && (hint.missing === "from" ? this.s.origin : this.s.destination ?? this.s.onward)) this.retireLevelHint();
+    this.renderOnwardControls();
     this.renderIdentity();
     this.renderCredit();
     const b = this.s.loaded?.bundle;
@@ -2612,12 +2633,18 @@ export class App {
     const add = (key: keyof State["profile"], label: string) => {
       const chip = el("button", `chip toggle${this.s.profile[key] ? " on" : ""}`, label);
       chip.setAttribute("aria-pressed", String(this.s.profile[key]));
-      chip.addEventListener("click", () => { this.s.profile[key] = !this.s.profile[key]; this.renderProfile(); this.computeRoute(); });
+      chip.addEventListener("click", () => { this.s.profile[key] = !this.s.profile[key]; this.profileChanged(); });
       this.ui.profile.append(chip);
     };
     add("stepFree", this.t.stepFree);
     add("unpaidOnly", this.t.unpaidOnly);
     add("strictHours", this.t.strictHours);
+  }
+
+  private profileChanged(): void {
+    this.renderProfile();
+    this.computeRoute();
+    this.announceOnward();
   }
 
   // ---- Search ----------------------------------------------------------------------
@@ -2885,9 +2912,22 @@ export class App {
   /** The destination field and route-card title: the store, or "store — brand（floor）" after a tenant pick. */
   private destinationLabel(): string {
     const d = this.s.destination;
-    if (!d) return "";
+    if (!d) return this.s.onward ? `${this.onwardName(this.s.onward)} · ${this.stationName(this.s.onward.station)}` : "";
     const tenant = this.s.destinationTenant;
     return tenant ? tenantDestinationTitle(this.poiName(d), tenantLabel(tenant, this.s.lang), this.s.lang, this.t) : this.poiName(d);
+  }
+
+  private stationName(entry: StationEntry): string {
+    return shortStationLabel(entry.label, this.s.lang);
+  }
+
+  private parcoMainName(): string {
+    return this.s.lang === "en" ? "Ikebukuro PARCO Main Building" : "池袋パルコ 本館";
+  }
+
+  private onwardName({ station, poi, tenant }: Onward): string {
+    if (tenant) return tenantDestinationTitle(this.poiName(poi), tenantLabel(tenant, this.s.lang), this.s.lang, this.t);
+    return station.key === "ikebukuro" && poi.id === "shop-ikb-parco" ? this.parcoMainName() : this.poiName(poi);
   }
 
   /** A tenant of the loaded bundle by id (the result list may outlive a station switch). */
@@ -2936,10 +2976,12 @@ export class App {
     const category = this.s.filter === "barrier_free" ? null : this.s.filter;
     const categories = category ? [category] : undefined;
     // The field can show a localized or decorated label that is not indexed.
+    const onward = which === "to" && !this.editingSearch.to ? this.s.onward : null;
     const picked = this.editingSearch[which] ? null
-      : which === "to" ? this.s.destination : this.s.origin?.kind === "poi" ? this.s.origin.poi : null;
-    const tenant = which === "to" ? this.s.destinationTenant : null;
-    const pickedHit: SearchHit | null = picked ? {
+      : which === "to" ? this.s.destination ?? onward?.poi ?? null : this.s.origin?.kind === "poi" ? this.s.origin.poi : null;
+    const tenant = which === "to" ? onward?.tenant ?? this.s.destinationTenant : null;
+    const pickedHit: (SearchHit & { station?: StationEntry; directory?: StationBundle }) | null = picked ? {
+      ...(onward ? { station: onward.station, directory: onward.directory } : {}),
       poi: picked, score: 0, matched: "", routable: picked.connectorNodeIds.length > 0,
       tenant: tenant ? { id: tenant.id, ...tenantLabel(tenant, this.s.lang) } : undefined,
     } : null;
@@ -3044,6 +3086,7 @@ export class App {
       this.setCombo(which, { open: true, count: elsewhere > 0 ? 1 : 0, active: -1 });
       return;
     }
+    const severalStations = hits.some((h) => h.station);
     hits.forEach((h, i) => {
       const groupHeader = groupHeaders.get(i);
       if (groupHeader) {
@@ -3054,7 +3097,10 @@ export class App {
       }
       const b = el("button", `result cat-${h.poi.category}${h.routable ? "" : " disabled"}`);
       b.dataset.poi = h.poi.id;
-      if (h.station) b.dataset.station = h.station.key;
+      if (h.station) {
+        b.dataset.station = h.station.key;
+        b.classList.add("other-station");
+      }
       const dot = el("span", "dot");
       dot.setAttribute("aria-hidden", "true");
       // All three M25 signs match “Marunouchi”. Keep the printed Japanese and
@@ -3064,7 +3110,7 @@ export class App {
         ? h.poi.aliases.find(a => a.lang === "en" && /^Marunouchi Line Central Passage (East|Central|West) Gate$/.test(a.text))?.text
         : undefined;
       const building = (parcoMain || h.station?.key === "ikebukuro") && h.poi.id === "shop-ikb-parco" && !h.tenant
-        ? (this.s.lang === "en" ? "Ikebukuro PARCO Main Building" : "池袋パルコ 本館") : null;
+        ? this.parcoMainName() : null;
       const name = el("span", "result-name", m25 ? "M25 · " + m25 : building ?? this.poiName(h.poi));
       const meta = el("span", "result-meta");
       const floor = this.floorLabel(h.poi);
@@ -3092,7 +3138,14 @@ export class App {
       // The directory is unverified: say since when it was checked, as a second line.
       const checkedDate = h.tenant ? tenantCheckedDate((h.directory ?? this.s.loaded?.bundle)?.tenants, h.tenant.id) : null;
       const asOf = h.tenant && checkedDate ? this.t.tenantAsOf(checkedDate) : null;
-      b.append(dot, name, meta);
+      const stationName = severalStations ? this.stationName(h.station ?? this.s.entry!) : null;
+      // The query matched another printed name of the brand: say which, with its floor, before the building.
+      const match = h.tenant && h.matched && h.matched !== h.tenant.name
+        ? `${h.matched} · ${printedFloor(h.tenant.floorLabel, this.s.lang, this.t)}` : null;
+      b.append(dot);
+      if (stationName) b.append(el("span", "result-station", stationName));
+      if (match) b.append(el("span", "result-match", match));
+      b.append(name, meta);
       if (description) b.append(el("span", "result-note", description));
       if (asOf) b.append(el("span", "result-asof", asOf));
       // A search-only POI's note (e.g. a 2020 status word in the copied name) is shown beside it, not only in routes.
@@ -3108,16 +3161,17 @@ export class App {
       const approximate = this.approximateText(h.poi);
       if (approximate) b.append(el("span", "result-approx", approximate));
       // The accessible name carries the visible tags, the as-of line, the tie label, the note and the approximate warning.
-      applyAria(b, optionAria(COMBO_CLOSED, box.id, i, [...(h.station ? [this.t.otherStationHeader(h.station.label)] : []), name.textContent, ...(description ? [description] : []), ...tags, ...(asOf ? [asOf] : []), ...(tie ? [tie] : []), ...(note ? [note] : []), ...(approximate ? [approximate] : [])].join(", ")));
+      applyAria(b, optionAria(COMBO_CLOSED, box.id, i, [...(h.station ? [this.t.otherStationHeader(h.station.label)] : stationName ? [stationName] : []), ...(match ? [match] : []), name.textContent, ...(description ? [description] : []), ...tags, ...(asOf ? [asOf] : []), ...(tie ? [tie] : []), ...(note ? [note] : []), ...(approximate ? [approximate] : [])].join(", ")));
       b.addEventListener("mousedown", (e) => e.preventDefault());
       b.addEventListener("click", async () => {
         this.closeResults(which);
         input.blur();
         if (h.station) {
-          await this.openStation(h.station, null, h.poi.id);
-          const destination = this.s.destination;
-          if (this.s.entry?.key === h.station.key && destination?.id === h.poi.id && h.tenant)
-            this.setDestination(destination, this.findTenant(h.tenant.id));
+          // The untouched cold-open sample is not the visitor's departure: nothing is lost by leaving it.
+          if (this.s.origin && this.s.origin !== this.coldOpenSampleOrigin) {
+            this.setOnward({ station: h.station, directory: h.directory!, poi: h.poi,
+              tenant: h.directory!.tenants?.find((x) => x.id === h.tenant?.id) ?? null });
+          } else await this.openOtherStation(h.station, h.poi.id, h.tenant?.id, this.s.tripBack);
           return;
         }
         const key = this.s.entry?.key;
@@ -3186,7 +3240,7 @@ export class App {
 
   private syncPanelMascot(): void {
     const m = this.ui.mascot;
-    const want = this.stationReady && !this.s.destination && !this.s.route && !this.combo.from.open && !this.combo.to.open;
+    const want = this.stationReady && !this.s.destination && !this.s.onward && !this.s.route && !this.combo.from.open && !this.combo.to.open;
     const pair = this.s.loaded ? demoPair(this.s.loaded.key, this.s.loaded.bundle.pois) : null;
     this.ui.firstRun.hidden = !(want && !this.firstRunDismissed && shouldShowFirstRun(safeStorage()));
     this.ui.firstRunTry.hidden = !pair;
@@ -3214,6 +3268,103 @@ export class App {
     if (o !== this.coldOpenSampleOrigin) this.coldOpenSampleOrigin = null;
     this.refreshAll();
     this.updateUrl();
+    this.announceOnward();
+  }
+
+  /** Keep the departure and show the other station's destination beside it; only the card's button leaves. */
+  private setOnward(onward: Onward): void {
+    this.firstRunDismissed = true;
+    markFirstRunDone(safeStorage());
+    this.coldOpenSampleDestination = null;
+    this.s.destination = null;
+    this.previewPoi = null;
+    this.s.destinationTenant = null;
+    this.s.atlasHandoff = null;
+    this.s.onward = onward;
+    this.refreshAll();
+    this.updateUrl();
+    this.announceOnward();
+  }
+
+  private onwardTrip() {
+    const { onward, origin, entry, lang, profile } = this.s;
+    if (!onward || !origin || !entry) return null;
+    // "Outside gates only" refuses a start inside the gates here too, so no signs into JR are given.
+    const fareConflict = profile.unpaidOnly && origin.kind === "poi" && origin.poi.paid === true
+      ? noPathView(this.t, { kind: "endpoint", ends: [{ end: "origin", paid: true }] })!.text : null;
+    return onwardTrip(
+      { station: entry.key, stationName: this.stationName(entry), name: this.originLabel(),
+        originId: origin.kind === "poi" && !origin.atPreviewEntrance ? origin.poi.id : null },
+      { station: onward.station.key, stationName: this.stationName(onward.station), name: this.onwardName(onward) }, lang, fareConflict);
+  }
+
+  private announceOnward(): void {
+    const trip = this.onwardTrip();
+    if (trip) this.ui.live.announce(joinLive([trip.title, trip.from, trip.to, trip.fareConflict ?? "", ...trip.steps, trip.limit], this.t));
+  }
+
+  private onwardCard(): HTMLElement | null {
+    const trip = this.onwardTrip();
+    const { onward, origin, entry } = this.s;
+    if (!trip || !onward || !origin || !entry) return null;
+    const card = el("div", "card onward");
+    card.append(el("h2", undefined, trip.title), el("p", "onward-end", trip.from), el("p", "onward-end", trip.to),
+      ...(trip.fareConflict ? [el("p", "direction-step", trip.fareConflict)] : []),
+      ...trip.steps.map((step) => el("p", "direction-step", step)), el("p", "direction-limit", trip.limit));
+    const actions = el("div", "actions");
+    const open = el("button", undefined, this.t.showOtherStation(this.stationName(onward.station)));
+    open.addEventListener("click", () =>
+      void this.openOtherStation(onward.station, onward.poi.id, onward.tenant?.id, { station: entry, origin, onward }));
+    actions.append(open);
+    if (trip.fareConflict) {
+      const relax = el("button", "chip accent", this.t.noPath.relax(this.t.unpaidOnly));
+      relax.addEventListener("click", () => { this.s.profile.unpaidOnly = false; this.profileChanged(); });
+      actions.append(relax);
+    }
+    card.append(actions);
+    return card;
+  }
+
+  /** Open another station at a destination. `back` keeps the way back, also while it loads or if it fails to. */
+  private async openOtherStation(station: StationEntry, poiId: string, tenantId: string | undefined, back: TripBack | null): Promise<void> {
+    const opening = this.openStation(station, null, poiId);
+    this.s.tripBack = back;
+    this.renderOnwardControls();
+    await opening;
+    const destination = this.s.destination;
+    if (this.s.entry?.key === station.key && destination?.id === poiId && tenantId)
+      this.setDestination(destination, this.findTenant(tenantId));
+  }
+
+  /** Reopen the departure's station with the departure and the onward destination as they were. */
+  private async returnToDeparture(back: TripBack): Promise<void> {
+    const opening = this.openStation(back.station);
+    const generation = this.openGeneration;
+    this.s.tripBack = back;
+    this.renderOnwardControls();
+    await opening;
+    if (generation !== this.openGeneration || !this.stationReady) return;
+    this.s.tripBack = null;
+    this.s.onward = back.onward;
+    const o = back.origin;
+    // The reloaded bundle has its own objects: find the same place in it.
+    const poi = o.kind === "poi" ? this.s.loaded!.bundle.pois.find((p) => p.id === o.poi.id) : undefined;
+    this.setOrigin(o.kind === "poi" && poi ? { ...o, poi } : o);
+  }
+
+  /** The planner parts that follow the onward destination and the way back. */
+  private renderOnwardControls(): void {
+    this.updatePanelCollapse();
+    // Another station's place cannot be a start here.
+    this.ui.swap.disabled = this.s.onward !== null;
+    const back = this.s.tripBack;
+    this.ui.tripBack.hidden = !back;
+    this.ui.tripBack.replaceChildren();
+    if (!back) return;
+    const o = back.origin;
+    const button = el("button", undefined, this.t.backToDeparture(this.stationName(back.station), o.kind === "poi" ? this.poiName(o.poi) : o.label));
+    button.addEventListener("click", () => void this.returnToDeparture(back));
+    this.ui.tripBack.append(button);
   }
 
   /** `tenant` is set only when the destination was picked through a store's brand directory (#419). */
@@ -3225,6 +3376,7 @@ export class App {
       this.coldOpenSampleDestination = null;
     }
     this.s.destination = p;
+    this.s.onward = null;
     this.previewPoi = null;
     this.s.destinationTenant = tenant;
     // A different destination ends the atlas handoff's store context; the same exit picked again keeps it.
@@ -3396,6 +3548,8 @@ export class App {
       best = { ok: false, reason: "unknown_start", message: "No verified walk from the avatar to the station" };
     }
     this.s.route = best;
+    // First directions start inside the gates. "Outside gates only" refuses that before the missing entrance matters.
+    if (!best.ok && this.s.profile.unpaidOnly && this.firstDirection()) this.s.route = best = { ...best, reason: "no_path" };
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, bundle, routeOrigin, routeDestination, profile);
     const tieStatus = this.stepFreeTieStatus();
@@ -3516,8 +3670,10 @@ export class App {
     sheet.innerHTML = "";
     const r = this.s.route;
     const b = this.s.loaded?.bundle;
-    sheet.classList.toggle("open", Boolean(r && b));
+    const onward = this.onwardCard();
+    sheet.classList.toggle("open", Boolean((r && b) || onward));
     if (r && b) this.fillSheet(sheet, r, b);
+    else if (onward) sheet.append(onward);
     // Opening, closing or resizing the sheet changes the phone's free area: refit an automatic overview (#385).
     this.explorer.refitOverview();
   }
@@ -3555,7 +3711,7 @@ export class App {
       if (hours) card.append(hours);
       if (view && view.relax.length > 0) {
         const relax = el("div", "actions");
-        const relaxOff = (keys: typeof view.relax) => { for (const k of keys) this.s.profile[k] = false; this.renderProfile(); this.computeRoute(); };
+        const relaxOff = (keys: typeof view.relax) => { for (const k of keys) this.s.profile[k] = false; this.profileChanged(); };
         if (view.all) {
           const b = el("button", "chip accent", t.noPath.relaxAll);
           b.addEventListener("click", () => relaxOff(view.relax));
