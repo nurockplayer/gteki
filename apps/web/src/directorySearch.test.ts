@@ -18,6 +18,10 @@ vi.mock("virtual:gteki-stations", () => ({
   privateBuild: false,
   stations: [
     {
+      dir: "shin-koenji", trial: true, label: { station: { names: [{ lang: "ja", text: "新高円寺" }] } },
+      manifest: () => new Promise(() => {}), graph: async () => ({}), pois: async () => ({}), scene, assets: {},
+    },
+    {
       dir: "ikebukuro", label: { station: { names: [{ lang: "ja", text: "池袋" }, { lang: "en", text: "Ikebukuro" }] } },
       manifest: async () => (await import("../../../stations/ikebukuro/gteki/station.json")).default,
       graph: async () => (await import("../../../stations/ikebukuro/gteki/graph.json")).default,
@@ -79,4 +83,23 @@ it("finds a shop, a gate and an exit without the scene, and survives a slow stat
   expect(at<HTMLAnchorElement>(".directory-3d").search).toContain("station=shinjuku");
   expect(scene).not.toHaveBeenCalled();
   expect(asset).not.toHaveBeenCalled();
+});
+
+it("lists the trial only while visiting its direct link and labels it as illustrative", async () => {
+  const root = document.createElement("div");
+  const trial = () => root.querySelector('option[value="shin-koenji"]');
+  history.replaceState(null, "", "?directory=1&lang=en");
+  await startDirectory(root);
+  await vi.waitFor(() => expect(root.querySelector(".directory-credits summary")).not.toBeNull());
+  expect(trial()).toBeNull();
+  history.replaceState(null, "", "?directory=1&station=shin-koenji&lang=en");
+  await startDirectory(root);
+  const picker = root.querySelector("select")!;
+  expect(picker.value).toBe("shin-koenji");
+  expect(root.textContent).toContain("Illustrative model");
+  picker.value = "ikebukuro";
+  picker.dispatchEvent(new Event("change"));
+  expect(trial()).toBeNull();
+  expect(root.textContent).not.toContain("Illustrative model");
+  await vi.waitFor(() => expect(root.querySelector(".directory-credits summary")).not.toBeNull());
 });

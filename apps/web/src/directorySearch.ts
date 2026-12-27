@@ -96,7 +96,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
   const params = new URLSearchParams(location.search);
   let lang = initialLang();
   const entries = await listStations();
-  const real = entries.filter((e) => !e.synthetic);
+  const real = entries.filter((e) => !e.synthetic && !e.trial);
   // Same fallback as the App: an unknown station opens the first real one.
   let entry: StationEntry = entries.find((e) => e.key === (params.get("station") ?? "ikebukuro")) ?? real[0] ?? entries[0]!;
   let loaded: { bundle: StationBundle; index: SearchIndex } | null = null;
@@ -113,6 +113,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
   for (const e of real.includes(entry) ? real : [entry, ...real]) {
     const option = el("option", "", e.label);
     option.value = e.key;
+    if (e.trial) option.dataset.trial = "true";
     station.append(option);
   }
   station.value = entry.key;
@@ -166,7 +167,7 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
     stationLabel.textContent = t.station;
     queryLabel.textContent = t.query;
     query.placeholder = t.placeholder;
-    note.textContent = t.note;
+    note.textContent = entry.trial ? strings(lang).trialNote + " " + t.note : t.note;
     open3d.textContent = t.open3d;
     open3d.href = stationHref(entry.key as SwitchStation, lang, nextRequested(params), location.hash);
     render();
@@ -200,6 +201,8 @@ export async function startDirectory(root = document.getElementById("app")!): Pr
 
   station.addEventListener("change", () => {
     entry = entries.find((e) => e.key === station.value)!;
+    // A link-only station is listed only for the duration of that visit.
+    if (!entry.trial) station.querySelector("option[data-trial]")?.remove();
     remember();
     void load();
   });
