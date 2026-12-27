@@ -149,6 +149,11 @@ export interface CameraGateAisle {
   envelope: THREE.Box3;
 }
 
+export interface CatStair {
+  height(x: number, z: number, anticipate?: boolean): number;
+  grade(x: number, z: number, yaw: number): number;
+}
+
 export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
@@ -175,6 +180,8 @@ export interface StationScene {
    */
   cameraBlockers?: THREE.Object3D[];
   cameraGateAisles?: readonly CameraGateAisle[];
+  /** Visible tread profile under a walker on a smooth stair ramp. Rendering only. */
+  catStairAt?(position: THREE.Vector3): CatStair | null;
   /** Camera pivot datum on a stair support; never changes the walker's visible height. */
   cameraPivotGroundAt?(position: { x: number; y: number; z: number }): number | null;
   walls?: WallSegment[];

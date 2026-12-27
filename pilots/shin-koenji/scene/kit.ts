@@ -1,4 +1,4 @@
-import { catalogPart, placeCatalogPart } from "../../../stations/shared/catalog-placement.ts";
+import { catalogPart, placeCatalogPart, landingStairs } from "../../../stations/shared/catalog-placement.ts";
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { DOORS } from "./train.ts";
 
@@ -159,6 +159,12 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     // Fresh paving yellow. Only whole strips on the phone palette, whose platform edge shares one material.
     source.traverse(node => {
       if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return;
+      // The column shells and trim are closed. The GLBs also draw the inside
+      // faces of the steel returns exactly against the enamel at the joint.
+      if ((key === "column" || key === "pillar") && !node.name.startsWith("COL_")) {
+        node.material.side = T.FrontSide;
+        if (node.material.metalness > 0) node.material.roughness = Math.max(0.42, node.material.roughness);
+      }
       if (/tactile/.test(node.material.name) || /^(bars|dots)/.test(part)) {
         node.material.color.setRGB(1.5, 1.3, 0.1);
         node.material.emissive.setHex(0xe2b000);
@@ -195,8 +201,15 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     for (let i = 0; i < strips.length; i++) {
       const strip = strips[i]!, centre = strip.boundingSphere!.center;
       const dx = centre.x - x, dz = centre.z - z;
-      strip.visible = Math.abs(centre.y - floor) < 0.1 && dx * dx + dz * dz < 8 * 8;
+      const distanceSq = dx * dx + dz * dz;
+      strip.visible = Math.abs(centre.y - floor) < 0.1 && distanceSq < 8 * 8;
+      if (strip.visible) {
+        // Sink the relief into its strip before culling it. Keep stud normals and
+        // triangle depth stable instead of compressing the mesh to a flat plane.
+        strip.position.y = -0.012 * T.MathUtils.smoothstep(distanceSq, 6 * 6, 8 * 8);
+      }
     }
   }
-  return { root, parts, updateRelief };
+  const catStairAt = landingStairs([...placements.get("stairs")!, ...placements.get("stairs link")!]);
+  return { root, parts, updateRelief, catStairAt };
 }

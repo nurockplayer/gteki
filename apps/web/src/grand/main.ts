@@ -14,6 +14,7 @@ import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
 import { arrival, rideOf, tokyoHref } from "./links.ts";
+import { isLivery, loadShells } from "./rolling.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
@@ -61,7 +62,11 @@ let station: Station, city: City, traffic: Traffic, nav: Nav, walkers: People, s
 async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
   const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
-  station = buildStation(); await progress(0.62); traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
+  station = buildStation(); await progress(0.62);
+  // `?train=classic` keeps the built-in trains; `?livery=keihin` dresses the Saikyō trains in another line's colours.
+  const livery = q.get("livery");
+  if (q.get("train") !== "classic") await loadShells(isLivery(livery) ? { saikyo: livery } : {}).catch((e: unknown) => console.warn("Car bodies did not load; using the built-in trains.", e));
+  traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
   station.b1.add(city.passageDoors);
   walkers = new People(crowd(low, nav, doors), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
   traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); if (t.dest) say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以上車`); } };

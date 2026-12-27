@@ -296,8 +296,39 @@ function printedLevel(label: string): string | undefined {
   return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1];
 }
 
+// Search-only keys for the three public directories. Match the full printed name,
+// never another alias or a substring. See ../brand-aliases.md for spellings.
+const bookstore = ["Kinokuniya", "Kinokuniya Bookstore", "紀伊国屋書店"];
+const brandAliases = new Map<string, string[]>([
+  ["Books Kinokuniya Tokyo", bookstore],
+  ["紀伊國屋書店", bookstore],
+  ["ハンズ", ["Hands"]],
+  ["ニトリ", ["Nitori"]],
+  ["サンリオショップ", ["Sanrio", "Sanrio Shop"]],
+  ["サンリオ", ["Sanrio"]],
+  ["ユザワヤ", ["Yuzawaya"]],
+  ["伊東屋", ["Itoya"]],
+  ["スターバックス", ["Starbucks"]],
+  ["スターバックス コーヒー", ["Starbucks", "Starbucks Coffee"]],
+  ["スターバックスコーヒー", ["Starbucks", "Starbucks Coffee"]],
+  ["タリーズコーヒー", ["Tully's", "Tully's Coffee"]],
+  ["ゴディバ", ["Godiva"]],
+  ["ヨックモック", ["Yoku Moku"]],
+  ["とらや", ["Toraya"]],
+  ["ルピシア", ["Lupicia"]],
+  ["資生堂", ["Shiseido"]],
+  ["シュウ ウエムラ", ["Shu Uemura"]],
+  ["シャネル", ["Chanel"]],
+  ["ディオール", ["Dior"]],
+  ["オニツカタイガー", ["Onitsuka Tiger"]],
+  ["アシックス", ["Asics"]],
+  ["アディダス", ["Adidas"]],
+  ["ニューバランス", ["New Balance"]],
+]);
+
 /** `shownLabels`: every label the app shows for a POI, so what a visitor reads can be typed. */
 export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi) => string[]): SearchIndex {
+  const useBrandAliases = ["shinjuku", "ikebukuro", "tokyo"].includes(bundle.station.id);
   const brands = new Set<string>();
   const poiNames = new Set<string>();
   const tenantsByPoi = new Map<string, Tenant[]>();
@@ -315,12 +346,21 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
     for (const text of texts) poiNames.add(text.normalized);
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
     // A store's directory only adds texts to the store itself: one card per store, never one per brand.
-    for (const tenant of tenantsByPoi.get(poi.id) ?? [])
-      for (const { text } of [...tenant.names, ...tenant.aliases]) {
+    for (const tenant of tenantsByPoi.get(poi.id) ?? []) {
+      const labels = [...tenant.names, ...tenant.aliases].map(({ text }) => text);
+      if (useBrandAliases) {
+        for (const { text } of tenant.names) {
+          for (const alias of brandAliases.get(text) ?? []) {
+            if (!labels.some((label) => searchKey(label) === searchKey(alias))) labels.push(alias);
+          }
+        }
+      }
+      for (const text of labels) {
         const normalized = searchKey(text);
         brands.add(normalized);
         texts.push({ original: text, normalized, tenant });
       }
+    }
     return { poi, routable: poi.connectorNodeIds.length > 0, texts, shown };
   });
   const prefixes = stationPrefixes(bundle.station.names.map(({ text }) => text));

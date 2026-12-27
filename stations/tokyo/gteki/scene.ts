@@ -6,6 +6,7 @@
  */
 import type * as THREE from "three";
 import type { BuildScene, OpeningPose } from "@gteki/scene-api";
+import { addExpress } from "../scene/express.ts";
 import { addE5 } from "../scene/e5.ts";
 import { coaches, lamp, neutral, rng, text, tree } from "../../shared/plateau-city/parts.ts";
 import type { Rect } from "../../shared/plateau-city/plan.ts";
@@ -92,15 +93,19 @@ export const buildScene: BuildScene = async ctx => {
   coaches(b, -59.27, DECK - 1, -80, low ? 3 : 9, 0xd6d9db, [[1.35, 0.24, 0x19a5dc], [3.0, 0.16, 0x19a5dc]], { len: 20, nose: false });
   coaches(b, -30.36, DECK - 1, -60, low ? 3 : 9, 0xd6d9db, [[1.35, 0.24, 0x19a5dc], [3.0, 0.16, 0x19a5dc]], { len: 20, nose: false });
   const mid = (i: number) => (ISLANDS[i]!.x + ISLANDS[i]!.w / 2 + ISLANDS[i + 1]!.x - ISLANDS[i + 1]!.w / 2) / 2;
+  const e7: number[] = [], n700s: number[] = [];
   ISLANDS.forEach((q, i) => {
-    b.box(q.x, q.y - 0.5, 10, q.w, 1, 330, 0xb4b0a6, "stone");
-    for (const e of [-1, 1]) { b.box(q.x + e * (q.w / 2 - 0.9), q.y + 0.012, 10, 0.3, 0.02, 330, 0xe2b53a); b.box(q.x + e * (q.w / 2 - 0.12), q.y + 0.012, 10, 0.2, 0.02, 330, 0xf1efe9); }
-    for (let z = -148; z < 168; z += 12) { b.rod(q.x, (q.y + q.top) / 2, z, 0.17, q.top - q.y, 0xc8ccce); b.box(q.x, q.top - 0.5, z, q.w, 0.2, 0.16, 0xc8ccce, "metal"); if ((z + 148) % 24 === 0) b.box(q.x, q.y + 1.2, z + 5, 1.6, 2.4, 3.4, 0x54606a); }
+    // The Tokaido sets require 400 m, within the viaduct span of -235 to 215.
+    const central = q.look === "central";
+    const centre = central ? -5 : 10, length = central ? 420 : 330;
+    b.box(q.x, q.y - 0.5, centre, q.w, 1, length, 0xb4b0a6, "stone");
+    for (const e of [-1, 1]) { b.box(q.x + e * (q.w / 2 - 0.9), q.y + 0.012, centre, 0.3, 0.02, length, 0xe2b53a); b.box(q.x + e * (q.w / 2 - 0.12), q.y + 0.012, centre, 0.2, 0.02, length, 0xf1efe9); }
+    for (let z = central ? -208 : -148; z < (central ? 200 : 168); z += 12) { b.rod(q.x, (q.y + q.top) / 2, z, 0.17, q.top - q.y, 0xc8ccce); b.box(q.x, q.top - 0.5, z, q.w, 0.2, 0.16, 0xc8ccce, "metal"); if ((z + 148) % 24 === 0) b.box(q.x, q.y + 1.2, z + 5, 1.6, 2.4, 3.4, 0x54606a); }
     if (i && ISLANDS[i - 1] && i < ISLANDS.length) {
       const x = mid(i - 1);
       if (q.look === "local") coaches(b, x - 1.9, q.y - 1, -70, low ? 3 : 10, 0xd6d9db, [[1.35, 0.24, 0xf08a24], [1.08, 0.16, 0x2f8a4a], [3.0, 0.16, 0xf08a24]], { len: 20, nose: false });
-      if (q.look === "east" && i % 2 === 0) coaches(b, x - 1.9, q.y - 1, -110, low ? 4 : 10, 0xeef0ee, [[3.0, 0.7, 0x1d3f77], [1.6, 0.14, 0xb8733c]], { len: 25, nose: true });
-      if (q.look === "central") coaches(b, x + (i % 2 ? -1.9 : 1.9), q.y - 1, -120, low ? 4 : 12, 0xf6f7f7, [[1.72, 0.16, 0x1b3f8c], [1.42, 0.08, 0x1b3f8c]], { len: 25, nose: true });
+      if (q.look === "east" && i % 2 === 0) e7.push(x - 1.9);
+      if (central) n700s.push(x + (i % 2 ? -1.9 : 1.9));
     }
   });
 
@@ -166,6 +171,6 @@ export const buildScene: BuildScene = async ctx => {
   // ---- street doors of the buildings, each with a facts-only floor guide
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
-  await addE5(s);
+  await Promise.all([addE5(s), addExpress(s, "E7", e7), addExpress(s, "N700S", n700s)]);
   return s.finish(150);
 };

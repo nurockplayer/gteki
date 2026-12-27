@@ -5,6 +5,7 @@
  * In: data/shops.tsv (names, floors and categories as each building's own page prints them), data/city.json, scene/layout.ts.
  * Out: gteki/{station,graph,pois,tenants}.json and data/directory.json. Every passage is geometry_only: nothing here routes.
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { SCHEMA_VERSION, TENANTS_SCHEMA_VERSION, type GraphFile, type Poi, type PoiFile, type StationManifestFile, type TenantFile } from "@gteki/schema";
 import { contract, PLATEAU, text } from "../../shared/plateau-city/contract.ts";
@@ -142,6 +143,14 @@ const manifest: StationManifestFile = {
     k.source("kitte-marunouchi-floors", "KITTE丸の内 フロアガイド", "日本郵便株式会社", "https://marunouchi.jp-kitte.jp/shop/floor/floor-1f.jsp", "2026-12-25T04:48:00+09:00", DECISION, `${count("kitte-marunouchi-floors")} listings, B1 to 6F.`),
     k.source("marunouchi-com", "丸の内ドットコム ビル別ショップ一覧", "三菱地所株式会社", "https://www.marunouchi.com/building/", "2026-12-25T04:48:00+09:00", DECISION, `${count("marunouchi-com")} listings in nine buildings.`),
     k.source("tokyo-midtown-yaesu-shops", "東京ミッドタウン八重洲 ショップ＆レストラン", "東京ミッドタウンマネジメント株式会社", "https://www.yaesu.tokyo-midtown.com/shop-restaurant/", "2026-12-25T04:48:00+09:00", DECISION, `${count("tokyo-midtown-yaesu-shops")} listings.`),
+    { id: "gteki-express", title: "Tokyo E7 and N700S modular rolling stock", publisher: "GTEki contributors",
+      url: "https://github.com/nurockplayer/gteki", license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
+      rights: "REUSABLE_WITH_CONDITIONS", attribution: "GTEki contributors, CC BY 4.0. E7 and N700S Blender models.", modified: false,
+      retrievedAt: null, datasetDate: "2026-12-27", notes: "Original geometry with illustrative markings. No photograph textures.",
+      sha256: Object.fromEntries(["E7", "N700S"].flatMap(series => ["near", "mid", "far"].map(tier => {
+        const name = `${series}-${tier}.glb`;
+        return [name, createHash("sha256").update(readFileSync(at("gteki/kit/express/" + name))).digest("hex")];
+      }))) },
     { id: "gteki-e5", title: "GTEki E5 Game — E514 end car", publisher: "GTEki",
       url: "https://github.com/nurockplayer/gteki", license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" },
       rights: "REUSABLE_WITH_CONDITIONS", attribution: "GTEki contributors, CC BY 4.0. E5 Blender master and optimized E5 Game levels", modified: false,
@@ -177,6 +186,12 @@ const manifest: StationManifestFile = {
   spawnNodeIds: ["plaza", "west-c", "platform-5", "platform-4", "yaesu-central", "b1-ichibangai"],
   spawnHeadings: { plaza: 73 + 34, "west-c": 107, "platform-4": 197, "platform-5": 17, "yaesu-central": 107, "b1-ichibangai": 197 },
   assets: [
+    ...["E7", "N700S"].map(series => ({
+      id: "tokyo-" + series.toLowerCase(), uri: `kit/express/${series}-near.glb`, uriMobile: `kit/express/${series}-mid.glb`,
+      files: [`kit/express/${series}-far.glb`], format: "glb" as const, floorIds: ["street"], role: "visual" as const, sourceIds: ["gteki-express"],
+      derivation: "Blender parts library assembled by stations/tokyo/scene/express.ts",
+      derivationSummary: text(`${series} 新幹線（イメージ）`, `Illustrative ${series} Shinkansen`),
+    })),
     { id: "tokyo-e5", uri: "assets/E5-near.glb", uriMobile: "assets/E5-mid.glb", files: ["assets/E5-far.glb"],
       format: "glb", floorIds: ["platform"], role: "visual", sourceIds: ["gteki-e5"],
       derivation: "E5-Blender/E5.py, E5-Game/build.mjs (meshoptimizer and embedded palettes). End cars and shared running gear assembled in scene/e5.ts.",

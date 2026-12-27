@@ -25,7 +25,14 @@ jobs:
         id: changed
         shell: bash
         run: |
-          git diff --diff-filter=d --name-only "${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
+          # Compare against HEAD^1 when actions/checkout is on the PR merge commit so
+          # paths match the checked-out tree even if the base branch renamed a GLB (#2614).
+          merge_second_parent=$(git rev-parse --verify -q HEAD^2 || true)
+          if [ "$merge_second_parent" = "${{ github.event.pull_request.head.sha }}" ]; then
+            git diff --diff-filter=d --name-only HEAD^1 HEAD -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
+          else
+            git diff --diff-filter=d --name-only "${{ github.event.pull_request.base.sha }}...HEAD" -- '*.glb' > "$RUNNER_TEMP/changed-glbs.txt"
+          fi
           if [ -s "$RUNNER_TEMP/changed-glbs.txt" ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"
           else
