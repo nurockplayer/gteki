@@ -75,17 +75,18 @@ async function probeSign(page: Page, id: string) {
   const face = (await hooks.signFaces(page)).find(f => f.id === id && f.side === "front");
   if (!spec || !face) return { found: false, clear: 0, samples: [] };
   const { position: p, facing } = spec;
-  // 4 cm inside the face, so the frame's rim does not hide a corner.
-  const halfW = face.widthM * face.scale / 2 - 0.04, halfH = face.heightM * face.scale / 2 - 0.04;
-  const points = [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]): [number, number, number] =>
-    [p.x - facing.y * u! * halfW, p.y + facing.x * u! * halfW, p.z + v! * halfH]);
-  const { samples } = (await probeStairView(page, [{ name: id, surface: "sign-faces", points }])).features[0]!;
+  const points = (inset: number) => [[0, 0], [-1, -1], [-1, 1], [1, -1], [1, 1]].map(([u, v]): [number, number, number] => {
+    const halfW = face.widthM * face.scale / 2 - inset, halfH = face.heightM * face.scale / 2 - inset;
+    return [p.x - facing.y * u! * halfW, p.y + facing.x * u! * halfW, p.z + v! * halfH];
+  });
+  // The frame's rim can hide the very corners: look for the face 4 cm inside them, but frame the corners themselves.
+  const [edges, drawn] = (await probeStairView(page, [0, 0.04].map(inset => ({ name: id, surface: "sign-faces" as const, points: points(inset) })))).features;
   const view = await page.evaluate(() => {
     const canvas = document.querySelector("canvas.gteki-canvas")!.getBoundingClientRect();
     return { top: canvas.top, height: canvas.height, bar: document.querySelector(".topbar")!.getBoundingClientRect().bottom };
   });
-  const placed = samples.map(s => ({ ...s, cssY: view.top + (1 - s.y) / 2 * view.height }));
-  return { found: true, clear: placed.filter(s => s.visible && s.cssY > view.bar).length, bar: view.bar, samples: placed };
+  const placed = edges!.samples.map((s, i) => ({ x: s.x, y: s.y, inFrame: s.inFrame, drawn: drawn!.samples[i]!.visible, hit: drawn!.samples[i]!.hit, cssY: view.top + (1 - s.y) / 2 * view.height }));
+  return { found: true, clear: placed.filter(s => s.drawn && s.inFrame && s.cssY > view.bar).length, bar: view.bar, samples: placed };
 }
 
 test("golden cameras: void, coverage and flat frames", { tag: "@phone" }, async ({ page: initialPage, context }, testInfo) => {
