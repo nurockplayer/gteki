@@ -649,3 +649,10 @@ path = ["stations/ueno/destinations.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "No licence granted: facts-only sources (東京メトロ, アトレ, ヴィ・ド・フランス, 東京都産業労働局); compiled by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-facts-only-no-licence"
+
+# Original train art is separate from the surrounding PLATEAU city meshes.
+[[annotations]]
+path = ["stations/tokyo/gteki/assets/E5-near.glb", "stations/tokyo/gteki/assets/E5-mid.glb", "stations/tokyo/gteki/assets/E5-far.glb"]
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
