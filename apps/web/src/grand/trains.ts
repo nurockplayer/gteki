@@ -3,7 +3,8 @@
 /** Six kinds of train. Proportions are typical of a 20 m commuter car; fronts and liveries are simplified, without logos. */
 import * as THREE from "three";
 import { Kit, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { CAR, DOOR, LINES, S, TRACKS, Y, carCentres, doorOffsets, type LineId, type Track } from "./plan.ts";
+import { CAR, DOOR, LINES, S, TRACKS, Y, cabDepth, carCentres, carEnd, doorOffsets, type LineId, type Track } from "./plan.ts";
+import { shell } from "./rolling.ts";
 
 const steel = material("metal", { metal: 0.85, rough: 0.34, local: true }), paint = material("plain", { rough: 0.42, local: true }), rubber = material("plain", { rough: 0.9, local: true });
 const cloth = material("plain", { rough: 0.95, local: true }), light = lamp(2.6);
@@ -93,55 +94,67 @@ const advert = (i: number): Draw => (g, w, h) => {
 export { advert };
 
 export interface Consist { group: THREE.Group; open: { value: number } }
-/** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side. */
+/** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side.
+ * A line with a loaded car body (rolling.ts) gets that outside; the inside and the sliding doors are built here either way. */
 export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side">, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
   const kit = new Kit(`train-${line}`), st = STYLE[line], l = LINES[line], color = parseInt(l.color.slice(1), 16), open = { value: 0 }, list: Leaf[] = [];
-  const near = -t.side, doorsAt = doorOffsets(line), express = !!l.express;
+  const near = -t.side, express = !!l.express, body = shell(line), skin = !body, bands: Leaf[] = [], placed: { z: number; end: -1 | 0 | 1; pantograph: boolean }[] = [];
+  // The body's doors sit in a 30 mm pocket and are a little taller than the generic car's.
+  const inset = body ? 0.03 : 0, doorTop = body ? HEAD + 0.04 : HEAD;
   for (let c = 0; c < cars; c++) {
     if (only !== undefined && c !== only) continue;
     const zc = only !== undefined ? 0 : (c - (cars - 1) / 2) * CAR, L = CAR - 0.5;
+    const end = only !== undefined ? 0 : carEnd(c, cars), doorsAt = doorOffsets(line, end), cab = end ? cabDepth(line) : 0;
+    placed.push({ z: zc, end, pantograph: !end && c % 3 === 1 });
     kit.in(0, 0, zc, 0, () => {
       kit.box(steel, 0x7e878d, 0, FLOOR - 0.12, 0, 2.86, 0.2, L);
-      kit.box(rubber, 0x23282c, 0, 0.62, 0, 2.3, 0.62, L - 6.5);
-      for (const s of [-1, 1]) {
-        kit.box(rubber, 0x2c3237, 0, 0.5, s * 6.9, 2.2, 0.4, 3.2);
-        for (const a of [-1.05, 1.05]) for (const x of [-0.54, 0.54]) kit.put("cyl", steel, 0x70777c, x, 0.43, s * 6.9 + a, 0.86, 0.13, 0.86, 0, 0, Math.PI / 2);
+      if (skin) {
+        kit.box(rubber, 0x23282c, 0, 0.62, 0, 2.3, 0.62, L - 6.5);
+        for (const s of [-1, 1]) {
+          kit.box(rubber, 0x2c3237, 0, 0.5, s * 6.9, 2.2, 0.4, 3.2);
+          for (const a of [-1.05, 1.05]) for (const x of [-0.54, 0.54]) kit.put("cyl", steel, 0x70777c, x, 0.43, s * 6.9 + a, 0.86, 0.13, 0.86, 0, 0, Math.PI / 2);
+        }
+        kit.box(steel, 0x9da5aa, 0, TOP + 0.05, 0, 2.5, 0.16, L); kit.box(steel, 0x858d92, 0, TOP + 0.32, 0, 1.9, 0.36, express ? 8 : 5.2);
+        if (c % 3 === 1) { kit.box(steel, 0x596066, 0, TOP + 0.75, 5.6, 0.07, 0.07, 2.2, 0, 0.62); kit.box(steel, 0x596066, 0, TOP + 1.42, 5.1, 1.7, 0.05, 0.12); kit.box(steel, 0x596066, 0, TOP + 0.95, 6.2, 0.07, 0.07, 1.5, 0, -0.75); }
       }
-      kit.box(steel, 0x9da5aa, 0, TOP + 0.05, 0, 2.5, 0.16, L); kit.box(steel, 0x858d92, 0, TOP + 0.32, 0, 1.9, 0.36, express ? 8 : 5.2);
-      if (c % 3 === 1) { kit.box(steel, 0x596066, 0, TOP + 0.75, 5.6, 0.07, 0.07, 2.2, 0, 0.62); kit.box(steel, 0x596066, 0, TOP + 1.42, 5.1, 1.7, 0.05, 0.12); kit.box(steel, 0x596066, 0, TOP + 0.95, 6.2, 0.07, 0.07, 1.5, 0, -0.75); }
       kit.box(material("tile", { rough: 0.55, local: true }), 0x9b9a95, 0, FLOOR - 0.01, 0, 2.76, 0.03, L);
       kit.box(paint, 0xf2f2ee, 0, 3.42, 0, 2.7, 0.05, L);
       for (const s of [-1, 1]) {
         // A passenger in the doorway is directly under this diffuser. Keep it below the platform bloom threshold.
         kit.box(boards ? light : diffuser, 0xfff6e6, s * 0.62, 3.38, 0, 0.13, 0.05, L - 0.8);
-        kit.box(steel, st.body, s * 1.38, 3.45, 0, 0.22, 0.32, L, 0, 0, s * 0.42);
-        kit.box(steel, st.body, s * H, 3.16, 0, 0.07, 0.42, L);
-        if (!express) kit.box(paint, color, s * (H + 0.037), 3.12, 0, 0.012, 0.16, L);
-        else { kit.box(paint, color, s * (H + 0.037), 1.86, 0, 0.012, 0.12, L); kit.box(paint, color, s * (H + 0.037), 3.2, 0, 0.012, 0.3, L); }
+        if (skin) {
+          kit.box(steel, st.body, s * 1.38, 3.45, 0, 0.22, 0.32, L, 0, 0, s * 0.42);
+          kit.box(steel, st.body, s * H, 3.16, 0, 0.07, 0.42, L);
+          if (!express) kit.box(paint, color, s * (H + 0.037), 3.12, 0, 0.012, 0.16, L);
+          else { kit.box(paint, color, s * (H + 0.037), 1.86, 0, 0.012, 0.12, L); kit.box(paint, color, s * (H + 0.037), 3.2, 0, 0.012, 0.3, L); }
+        }
+        // The cab side of a series car that draws its own body here.
+        if (skin && cab) kit.box(steel, st.body, s * H, (FLOOR + HEAD) / 2 - 0.1, end * (L - cab) / 2, 0.07, HEAD - FLOOR + 0.2, cab);
         // Body between doors, with its windows.
-        const cuts = [-L / 2, ...doorsAt.flatMap(d => [d - DOOR / 2, d + DOOR / 2]), L / 2];
+        const cuts = [-L / 2 + (end < 0 ? cab : 0), ...doorsAt.flatMap(d => [d - DOOR / 2, d + DOOR / 2]), L / 2 - (end > 0 ? cab : 0)];
         for (let i = 0; i < cuts.length; i += 2) {
           const a = cuts[i]!, b = cuts[i + 1]!, len = b - a, m = (a + b) / 2;
           if (len < 0.2) continue;
-          kit.box(steel, st.body, s * H, (FLOOR + SILL) / 2 - 0.1, m, 0.07, SILL - FLOOR + 0.2, len);
-          // The sliding panels stow inside solid pockets beside the opening, clear of the windows.
-          if (len < 1) {
-            kit.box(steel, st.body, s * H, (SILL + HEAD) / 2, m, 0.07, HEAD - SILL, len);
-            continue; // Short blank panel at each end of an express car.
+          if (skin) {
+            kit.box(steel, st.body, s * H, (FLOOR + SILL) / 2 - 0.1, m, 0.07, SILL - FLOOR + 0.2, len);
+            // The sliding panels stow inside solid pockets beside the opening, clear of the windows.
+            if (len < 1) kit.box(steel, st.body, s * H, (SILL + HEAD) / 2, m, 0.07, HEAD - SILL, len); // Short blank panel at each end of an express car.
+            else {
+              const left = i === 0 ? 0.16 : DOOR / 2 + 0.02, right = i + 2 === cuts.length ? 0.16 : DOOR / 2 + 0.02;
+              const span = len - left - right, centre = a + left + span / 2, y = (SILL + HEAD) / 2, h = HEAD - SILL - 0.14;
+              kit.box(steel, st.body, s * H, y, a + left / 2, 0.07, HEAD - SILL, left);
+              kit.box(steel, st.body, s * H, y, b - right / 2, 0.07, HEAD - SILL, right);
+              for (const edge of [SILL + 0.035, HEAD - 0.035]) kit.box(steel, st.body, s * H, edge, centre, 0.07, 0.07, span);
+              const panes = Math.max(1, Math.round(span / 1.45)), width = span / panes;
+              for (let k = 0; k < panes; k++) {
+                // Exterior only. Riders looking out still see the moving scenery through the glass.
+                kit.sign(s * (H + 0.012), y, a + left + width * (k + 0.5), width, h, s * Math.PI / 2, `pane-${width.toFixed(2)}`, pane, { density: 160 });
+                if (k) kit.box(rubber, 0x303941, s * H, y, a + left + k * width, 0.055, h, 0.036);
+              }
+              kit.box(glass(), 0x9fb2b8, s * H, y, centre, 0.02, h, span);
+              if (!express) kit.box(paint, color, s * (H + 0.037), 1.82, m, 0.012, 0.09, len);
+            }
           }
-          const left = i === 0 ? 0.16 : DOOR / 2 + 0.02, right = i + 2 === cuts.length ? 0.16 : DOOR / 2 + 0.02;
-          const span = len - left - right, centre = a + left + span / 2, y = (SILL + HEAD) / 2, h = HEAD - SILL - 0.14;
-          kit.box(steel, st.body, s * H, y, a + left / 2, 0.07, HEAD - SILL, left);
-          kit.box(steel, st.body, s * H, y, b - right / 2, 0.07, HEAD - SILL, right);
-          for (const edge of [SILL + 0.035, HEAD - 0.035]) kit.box(steel, st.body, s * H, edge, centre, 0.07, 0.07, span);
-          const panes = Math.max(1, Math.round(span / 1.45)), width = span / panes;
-          for (let k = 0; k < panes; k++) {
-            // Exterior only. Riders looking out still see the moving scenery through the glass.
-            kit.sign(s * (H + 0.012), y, a + left + width * (k + 0.5), width, h, s * Math.PI / 2, `pane-${width.toFixed(2)}`, pane, { density: 160 });
-            if (k) kit.box(rubber, 0x303941, s * H, y, a + left + k * width, 0.055, h, 0.036);
-          }
-          kit.box(glass(), 0x9fb2b8, s * H, y, centre, 0.02, h, span);
-          if (!express) kit.box(paint, color, s * (H + 0.037), 1.82, m, 0.012, 0.09, len);
           if (len > 1.5) {
             kit.box(cloth, st.seat, s * 1.18, 1.52, m, 0.46, 0.14, len - 0.3); kit.box(cloth, st.seat, s * 1.39, 1.82, m, 0.1, 0.5, len - 0.3, 0, 0, -s * 0.1);
             kit.box(steel, 0xb4babd, s * 1.24, 1.28, m, 0.28, 0.3, len - 0.4);
@@ -158,9 +171,11 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
         kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, 0, 0.016, L - 1, Math.PI / 2);
         for (const d of doorsAt) {
           for (const k of [-1, 1]) {
-            list.push({ x: s * H, y: (FLOOR + HEAD) / 2, z: zc + d + k * DOOR / 4, w: 0.04, h: HEAD - FLOOR, d: DOOR / 2,
-              slide: s === near ? k * DOOR / 2 : 0, color: st.body });
-            kit.box(rubber, 0x3c4549, s * H, (FLOOR + HEAD) / 2, d + k * (DOOR / 2 + 0.016), 0.085, HEAD - FLOOR, 0.032);
+            const slide = s === near ? k * DOOR / 2 : 0, z = zc + d + k * DOOR / 4;
+            list.push({ x: s * (H - inset), y: (FLOOR + doorTop) / 2, z, w: 0.04, h: doorTop - FLOOR, d: DOOR / 2, slide, color: st.body });
+            // The line colour crosses the doors of this body.
+            if (body?.band) bands.push({ x: s * (H - inset + 0.022), y: (body.band[0] + body.band[1]) / 2, z, w: 0.004, h: body.band[1] - body.band[0], d: DOOR / 2, slide, color: body.livery.band ?? color });
+            if (skin) kit.box(rubber, 0x3c4549, s * H, (FLOOR + HEAD) / 2, d + k * (DOOR / 2 + 0.016), 0.085, HEAD - FLOOR, 0.032);
           }
           kit.box(steel, 0xc7cbcc, s * 1.45, FLOOR - 0.02, d, 0.2, 0.04, DOOR);
           kit.box(paint, 0xffbd16, s * 1.4, FLOOR + 0.003, d, 0.055, 0.006, DOOR);
@@ -170,12 +185,21 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
         }
       }
       for (const e of [-1, 1]) {
-        const end = (e < 0 && c === 0) || (e > 0 && c === cars - 1);
-        if (!end || only !== undefined) {
-          for (const s of [-1, 1]) kit.box(steel, st.body, s * 0.98, 2.3, e * L / 2, 0.96, 2.4, 0.08);
-          kit.box(steel, st.body, 0, 3.3, e * L / 2, 1, 0.42, 0.08); kit.box(rubber, 0x34393d, 0, 1.12, e * (L / 2 + 0.12), 1, 0.05, 0.3);
+        const front = (e < 0 && c === 0) || (e > 0 && c === cars - 1);
+        if (!front || only !== undefined) {
+          if (skin) {
+            for (const s of [-1, 1]) kit.box(steel, st.body, s * 0.98, 2.3, e * L / 2, 0.96, 2.4, 0.08);
+            kit.box(steel, st.body, 0, 3.3, e * L / 2, 1, 0.42, 0.08);
+          }
+          kit.box(rubber, 0x34393d, 0, 1.12, e * (L / 2 + 0.12), 1, 0.05, 0.3);
           for (const s of [-1, 1]) kit.box(rubber, 0x2b3034, s * 0.55, 2.15, e * (L / 2 + 0.12), 0.07, 2.1, 0.28);
+        } else if (body) {
+          // The wall behind the cab, and the destination in the body's own display.
+          kit.box(paint, 0xe9e7e0, 0, (FLOOR + 3.42) / 2, e * (L / 2 - cab), 2.8, 3.42 - FLOOR, 0.06);
+          const d = body.display;
+          if (d) kit.sign(0, d.y, e * d.z, d.w, d.h, e > 0 ? 0 : Math.PI, `dest-${line}-${t.ja}`, destination(t), { density: 240 });
         } else {
+          if (cab) kit.box(paint, 0xe9e7e0, 0, (FLOOR + 3.42) / 2, e * (L / 2 - cab), 2.8, 3.42 - FLOOR, 0.06);
           const z = e * (L / 2 + 0.12);
           kit.box(paint, st.front, 0, 2.3, z, 2.94, 2.72, 0.3); kit.box(paint, st.mask, 0, 2.62, z + e * 0.13, 2.62, 1.75, 0.1);
           kit.box(steel, 0x4b545b, 0, 1.02, z, 2.8, 0.5, 0.36); kit.box(rubber, 0x20262a, 0, 0.55, z + e * 0.1, 1.2, 0.4, 0.4);
@@ -187,7 +211,11 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
     });
   }
   const group = kit.build();
-  group.add(leaves(list, doorMaterial(open)));
+  body?.add(group, placed);
+  for (const [part, car] of [[bands, false], [list, true]] as const) {
+    if (!part.length) continue;
+    const mesh = leaves(part, doorMaterial(open, car)); mesh.userData.leaf = car ? "car" : "plain"; group.add(mesh);
+  }
   return { group, open };
 }
 
@@ -226,7 +254,7 @@ export class Traffic {
       else {
         // Same livery, own doors.
         const open = { value: 0 }, group = c.group.clone();
-        const leaf = group.children[group.children.length - 1] as THREE.InstancedMesh; leaf.material = doorMaterial(open);
+        for (const o of group.children) if (o.userData.leaf) (o as THREE.InstancedMesh).material = doorMaterial(open, o.userData.leaf === "car");
         c = { group, open };
       }
       c.group.position.x = t.u; this.group.add(c.group); this.trains.set(t.no, c);
