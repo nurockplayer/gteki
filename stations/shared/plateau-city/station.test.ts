@@ -175,6 +175,48 @@ it.each(["low", "high"] as const)("Tokyo E5 %s loads one shared fleet, changes L
   }
 }, 60_000);
 
+it.each(["low", "high"] as const)("Tokyo %s keeps complete E7 and N700S sets with shared parts", async quality => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const { scene, loaded, assets } = await load("tokyo", quality);
+  try {
+    const station = scene.root.getObjectByName("tokyo-station")!;
+    for (const [series, count, sets, premium, collectors] of [
+      ["E7", 12, 1, [11], [3, 7]], ["N700S", 16, 3, [8, 9, 10], [5, 12]],
+    ] as const) {
+      const tiers = quality === "low" ? ["mid", "far"] : ["near", "mid", "far"];
+      expect(loaded.filter(uri => uri.includes(series))).toEqual(tiers.map(t => `kit/express/${series}-${t}.glb`));
+      expect(assets!.find(a => a.id === "tokyo-" + series.toLowerCase())?.uriMobile).toBe(`kit/express/${series}-mid.glb`);
+      const trains = station.children.filter(o => o.name === series);
+      expect(trains).toHaveLength(sets);
+      let shared: THREE.BufferGeometry | undefined;
+      for (const train of trains) {
+        expect(train.children).toHaveLength(count);
+        for (const [index, pivot] of train.children.entries()) {
+          const n = count - index, cab = n === 1 || n === count;
+          const lod = pivot as THREE.LOD;
+          expect(lod.name).toBe(`${series}-${n}`);
+          expect(lod.position.z).toBe((index - (count - 1) / 2) * 25);
+          expect(lod.levels.map(l => l.distance)).toEqual(quality === "high" ? [0, 22, 48] : [0, 48]);
+          for (const {object} of lod.levels) {
+            expect(object.getObjectByName(cab ? "cab" : premium.some(x => x === n) ? "green" : "coach")).toBeDefined();
+            expect(!!(object.getObjectByName("pantograph") || object.getObjectByName("pantograph_folded"))).toBe(collectors.some(x => x === n));
+            if (cab) {
+              const material = e5Mesh(object, n === count ? "headlamp" : "tail-marker").material;
+              expect(material.emissive.r).toBeGreaterThan(0);
+              if (n === 1) expect(material.emissive.g).toBeLessThan(.1);
+            }
+          }
+          if (n === 2 || n === 4) {
+            const body = e5Mesh(lod.levels[0]!.object, series + " finish");
+            shared ??= body.geometry;
+            expect(body.geometry).toBe(shared);
+          }
+        }
+      }
+    }
+  } finally { scene.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
+
 it.each([
   ["tokyo", false], ["tokyo", true], ["shibuya", false], ["shibuya", true],
 ] as const)("%s next=%s forwards crowd camera protection across overview", async (id, previewNext) => {
