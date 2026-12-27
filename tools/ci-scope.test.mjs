@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT, GRAND, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
+import { DRAFT, GRAND, ROWS, WAITING, countWaiting, decideScope, needsFullRun, pickRun, runsExtra, runsStoreAtlas, verdict } from "./ci-scope.mjs";
 
 const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true, grand: true };
 /** The full set on a PR to main that leaves the grand page alone. */
@@ -165,6 +165,39 @@ describe("whether a PR runs the Store floors spec (#2383)", () => {
 
   it("does for any file on a PR to another branch, whose green would outlive a retarget to main", () => {
     expect(selected("stations/ikebukuro/scene/sunshine.ts", "claude/feature")).toBe(true);
+  });
+});
+
+describe("whether a run includes the extra rows", () => {
+  const ask = (waiting, more = {}, file = APP) => runsExtra({ event: "pull_request", base: "main", labels: [], files: [{ filename: file }], changedFiles: 1, ...more }, waiting);
+
+  it("does only when no newer run waits, or the queue could not be read", () => {
+    expect([ask(0), ask(1), ask(null)]).toEqual([true, false, true]);
+  });
+
+  it("always does daily, by hand, with full-ci, off main, without a full file list, and for the specs it runs", () => {
+    expect(runsExtra({ event: "schedule", files: null }, 9)).toBe(true);
+    for (const more of [{ labels: ["full-ci"] }, { base: "claude/feature" }, { files: null }, { changedFiles: 2 }]) expect(ask(9, more)).toBe(true);
+    expect(ask(9, {}, "tests/e2e/specs/42-ikebukuro-central.spec.ts")).toBe(true);
+    expect(ask(9, {}, "tests/e2e/specs/11-overview.spec.ts")).toBe(false);
+  });
+
+  it("counts only the newer runs that wait, a re-run from its latest start", () => {
+    const run = (id, minute, status) => ({ id, status, run_started_at: `2026-12-28T00:${minute}:00Z` });
+    const runs = [run(5, "50", "pending"), run(4, "40", "queued"), run(3, "30", "in_progress"), run(2, "20", "in_progress"), run(1, "10", "queued")];
+    expect(countWaiting(runs, 2)).toBe(2);
+    expect(countWaiting(runs, 5)).toBe(0);
+    expect(countWaiting([...runs.slice(0, 4), run(1, "45", "in_progress")], 1)).toBe(1);
+    expect(countWaiting(runs, 99)).toBe(null);
+  });
+
+  it("leaves every spec of the extra rows on a core desktop row", () => {
+    const core = ROWS.filter((row) => !row.extra);
+    expect(core.length).toBe(9);
+    const shards = (field, project) => core.filter((row) => row[field] && (field === "search" ? row.searchProject : row.project) === project).map((row) => row[field]).sort();
+    expect(shards("central", "desktop-chromium")).toEqual(["1/3", "2/3", "3/3"]);
+    expect(shards("search", "desktop-chromium")).toEqual(["1/2", "2/2"]);
+    expect(core.filter((row) => row.face || row.round).length).toBe(1);
   });
 });
 
