@@ -110,9 +110,6 @@ export const buildScene: BuildScene = async ctx => {
   });
 
   // ---- the two dome halls: cream octagon, white ribs, arched openings, a ring of reliefs
-  const domes = new T.Group();
-  domes.name = "Marunouchi-domes";
-  g.add(domes);
   const plaster = neutral(new T.MeshStandardMaterial({ color: 0xead9a8, roughness: 0.85, side: T.DoubleSide, flatShading: true }), 0.3); extras.push(plaster);
   // An eight-point stone rose for the floor: GTEki's own drawing.
   const rose = document.createElement("canvas"); rose.width = rose.height = low ? 512 : 1024;
@@ -126,7 +123,7 @@ export const buildScene: BuildScene = async ctx => {
   for (const d of DOMES) {
     const R = (DOME_R + 0.2) / Math.cos(Math.PI / 8);
     const profile = [[R, 7.4], [R, 17.2], [R + 0.25, 17.3], [R + 0.25, 17.9], [R - 0.3, 18], [R * 0.93, 21], [R * 0.76, 24.2], [R * 0.48, 26.8], [R * 0.2, 27.9], [0.01, 28.1]].map(([x, y]) => new T.Vector2(x, y));
-    const shell = new T.Mesh(new T.LatheGeometry(profile, 8, Math.PI / 8), plaster); shell.position.set(d.x, 0, d.z); shell.name = "dome-hall"; shell.userData.gteki_shadow = "none"; domes.add(shell); extras.push(shell.geometry); cameraBlockers.push(shell);
+    const shell = new T.Mesh(new T.LatheGeometry(profile, 8, Math.PI / 8), plaster); shell.position.set(d.x, 0, d.z); shell.name = "dome-hall"; shell.userData.gteki_shadow = "none"; g.add(shell); extras.push(shell.geometry); cameraBlockers.push(shell);
     for (let i = 0; i < 8; i++) {
       const a = i * Math.PI / 4;
       over.at(d.x, 0, d.z, a, () => {
@@ -150,8 +147,8 @@ export const buildScene: BuildScene = async ctx => {
     // Soffit closing the square hall's corners under the octagon.
     const soffit = new T.Shape(), q = DOME_R + 0.3; soffit.moveTo(-q, -q); soffit.lineTo(q, -q); soffit.lineTo(q, q); soffit.lineTo(-q, q); soffit.closePath();
     const eye = new T.Path(); for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; if (i) eye.lineTo(Math.cos(a) * R, Math.sin(a) * R); else eye.moveTo(Math.cos(a) * R, Math.sin(a) * R); } eye.closePath(); soffit.holes.push(eye);
-    const ring = new T.Mesh(new T.ShapeGeometry(soffit), plaster); ring.rotation.x = -Math.PI / 2; ring.position.set(d.x, 7.55, d.z); ring.name = "dome-soffit"; ring.userData.gteki_shadow = "none"; domes.add(ring); extras.push(ring.geometry); cameraBlockers.push(ring);
-    const inlay = new T.Mesh(new T.CircleGeometry(DOME_R - 0.1, 8, Math.PI / 8), domeFloor); inlay.rotation.x = -Math.PI / 2; inlay.position.set(d.x, FLOOR + 0.012, d.z); inlay.name = "dome-floor"; domes.add(inlay); extras.push(inlay.geometry);
+    const ring = new T.Mesh(new T.ShapeGeometry(soffit), plaster); ring.rotation.x = -Math.PI / 2; ring.position.set(d.x, 7.55, d.z); ring.name = "dome-soffit"; ring.userData.gteki_shadow = "none"; g.add(ring); extras.push(ring.geometry); cameraBlockers.push(ring);
+    const inlay = new T.Mesh(new T.CircleGeometry(DOME_R - 0.1, 8, Math.PI / 8), domeFloor); inlay.rotation.x = -Math.PI / 2; inlay.position.set(d.x, FLOOR + 0.012, d.z); inlay.name = "dome-floor"; g.add(inlay); extras.push(inlay.geometry);
     // Street front: canopy, three doors' lamps and a clock face on the dome.
     b.box(-114.6, 7.6, d.z, 5.4, 0.28, 11, 0x3b4a45, "metal"); for (const e of [-1, 1]) { b.rod(-116.6, 5.5, d.z + e * 4.9, 0.14, 4.2, 0x3b4a45); b.ball(-112.6, 6.1, d.z + e * 4.7, 0.5, 0.7, 0.5, 0xfff0c8, "lit"); }
     signs.add(`dome-${d.id}`, 6.4, 0.62, -117.4, 7.62, d.z, -Math.PI / 2, 120, (c, W, H) => { c.fillStyle = "#24302c"; c.fillRect(0, 0, W, H); text(c, `東京駅　${d.ja}`, W / 2, H * 0.4, H * 0.5, "#f3ead0", "center", W * 0.94, 800); text(c, `Tokyo Station  ${d.en} Exit`, W / 2, H * 0.8, H * 0.24, "#d8cfb4", "center", W * 0.9, 600); });
@@ -175,21 +172,5 @@ export const buildScene: BuildScene = async ctx => {
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
   await Promise.all([addE5(s), addExpress(s, "E7", e7), addExpress(s, "N700S", n700s)]);
-  const station = s.finish(150);
-  if (low) {
-    // In portrait the south dome first enters the frustum partway down the E5
-    // platform. Start linking its two shaders alongside the opening draw. The
-    // overview switches the plaster to FrontSide and removes the walking fog.
-    const prepared = new Set<THREE.Side>();
-    station.beforeRender = (renderer, camera) => {
-      if (!renderer || prepared.has(plaster.side)) return;
-      station.root.traverseAncestors(parent => {
-        if (parent instanceof T.Scene) {
-          renderer.compile(domes, camera, parent);
-          prepared.add(plaster.side);
-        }
-      });
-    };
-  }
-  return station;
+  return s.finish(150);
 };

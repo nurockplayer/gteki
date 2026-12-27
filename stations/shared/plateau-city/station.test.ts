@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { WALKER_BODY, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { parseStationFiles } from "../../../packages/schema/src/index.ts";
 import { bodyBlock, hitNormal, type CastFn } from "../../../apps/web/src/explorer/bodyCollision.ts";
+import { OverviewLook } from "../../../apps/web/src/explorer/overviewLook.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
@@ -96,22 +97,28 @@ it("Tokyo phone prepares the two dome finishes once each for walking and overvie
   world.add(scene.root);
   const shell = scene.root.getObjectByName("dome-hall") as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   const floor = scene.root.getObjectByName("dome-floor") as THREE.Mesh;
-  const compile = vi.fn((group: THREE.Object3D) => {
-    const materials = new Set<THREE.Material>();
-    group.traverse(o => { if (o instanceof THREE.Mesh) materials.add(o.material); });
-    expect(materials).toEqual(new Set([shell.material, floor.material]));
-  });
-  const renderer = { compile } as unknown as THREE.WebGLRenderer;
-  try {
-    scene.beforeRender?.(null, camera);
-    for (const side of [THREE.DoubleSide, THREE.FrontSide, THREE.DoubleSide] as const) {
-      shell.material.side = side;
-      world.fog = side === THREE.FrontSide ? null : new THREE.Fog(0xffffff, 260, 900);
-      scene.beforeRender?.(renderer, camera);
-      scene.beforeRender?.(renderer, camera);
+  const look = new OverviewLook();
+  const fog = world.fog = new THREE.Fog(0xffffff, 260, 900);
+  const views: [string, THREE.Side, boolean][] = [];
+  const compile = vi.fn((group: THREE.Object3D, lens: THREE.Camera, target: THREE.Scene) => {
+    expect(lens).toBe(camera);
+    expect(target).toBe(world);
+    if (group === scene.root) {
+      expect(group.getObjectByName("dome-hall")).toBe(shell);
+      expect(group.getObjectByName("dome-floor")).toBe(floor);
     }
-    expect(compile).toHaveBeenCalledTimes(2);
-    expect(compile).toHaveBeenCalledWith(expect.anything(), camera, world);
+    views.push([group.name, shell.material.side, target.fog === fog]);
+  });
+  try {
+    look.prepareStation({ compile } as unknown as THREE.WebGLRenderer, world, scene.root, camera);
+    expect(views).toEqual([
+      ["tokyo", THREE.FrontSide, false],
+      ["overview-metric-grid", THREE.FrontSide, false],
+      ["tokyo", THREE.DoubleSide, true],
+    ]);
+    expect(world.children).toEqual([scene.root]);
+    expect(world.fog).toBe(fog);
+    expect(look.isActive).toBe(false);
   } finally { scene.dispose(); vi.unstubAllGlobals(); }
 }, 60_000);
 
