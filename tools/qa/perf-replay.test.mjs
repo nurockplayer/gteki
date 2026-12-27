@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it } from "vitest";
-import { compare, exitCode, parseList, checkRenderer, resultRows } from "./perf-replay.mjs";
+import { compare, comparison, exitCode, parseList, checkRenderer, resultRows } from "./perf-replay.mjs";
 
 const list = { commits: ["main", "HEAD"], devices: ["desktop"], repeats: 3 };
 const runs = (commit, scenario, values) => values.map((p95, i) => ({
@@ -12,6 +12,18 @@ describe("perf-replay", () => {
   it("refuses an unknown scenario by name", () => {
     expect(() => parseList({ ...list, scenarios: ["movement", "teleport"] })).toThrow(/unknown scenario "teleport"/);
     expect(parseList({ ...list, scenarios: ["movement"] }).scenarios).toEqual(["movement"]);
+  });
+
+  it("takes the Ikebukuro walk and a list with one commit, and gives its numbers without a verdict", () => {
+    const report = (commits) => {
+      const plan = parseList({ ...list, commits, scenarios: ["movement-ikebukuro"] });
+      const rows = resultRows(plan, commits.flatMap((c) => runs(c, "movement-ikebukuro", [18, 19, 20])));
+      expect(rows.map((r) => r.status)).toEqual(commits.map(() => "ok"));
+      return comparison(plan, rows, {});
+    };
+    expect(report(["main"])).toContain("| | main |\n|---|---:|\n| frame p95, ms | 19 (18–20) |\n");
+    expect(report(["main", "HEAD"])).toContain("| | main | HEAD | against main |\n|---|---:|---:|---|\n| frame p95, ms | 19 (18–20) | 19 (18–20) | no clear difference |\n");
+    expect(() => parseList({ ...list, commits: [] })).toThrow(/one or more commits/);
   });
 
   it("refuses a software renderer without --trial", () => {
