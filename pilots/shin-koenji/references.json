@@ -17,7 +17,7 @@
       "taken": "2023-08-06",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Warm narrow ceiling panels, continuous edge light, tile mosaic, silver half-height barriers with red leaves.",
-      "decision": "Longitudinal lights, narrower end bays, warm tile and shared half-height metal gate. Cabinet pitch and height illustrative."
+      "decision": "Longitudinal lights, muted warm ceiling, tile and a silver half-height gate with red edges on a 6 m pitch. Pitch and height illustrative."
     },
     {
       "name": "P2",
@@ -32,6 +32,18 @@
       "decision": "Reuse poster lightboxes and tactile bars. Reduce the depth behind seats. Poster count and lighting are illustrative. Replace glass screen with metal cabinets and two-tone leaves, corroborated by V01 16:44."
     },
     {
+      "name": "T",
+      "area": "platform 1, east end",
+      "angle": "across the tracks to the tunnel and support row",
+      "link": "http://127.0.0.1:5257/?station=shin-koenji&qaCrowd=off&inspect=1&view=first,40,-2.4,6.4,0,-0.5372996083468239,0,0.8433914458128857,65,40,-4,6.4,-1.1344640137963142,-1.1344640137963142,0,2.3",
+      "source": "https://www.youtube.com/watch?v=y_fB4YBN2oc&t=118s",
+      "author": "丸窓電車",
+      "taken": null,
+      "license": "reference only, no copying or redistribution",
+      "seen": "Published 2019-02-03, approx. 1:58-2:34. Grey-white square supports widened at the head under a continuous beam, closely spaced, trains seen in slices between them.",
+      "decision": "One row at 5 m with haunches and beam. Pitch, tunnel shape and bend invented. Train itself waits for the 2000 series model."
+    },
+    {
       "name": "G1",
       "area": "Umezato gate",
       "angle": "unpaid side looking through gates",
@@ -41,7 +53,7 @@
       "taken": "2023-08-06",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Pale overhead sign, cool grey tile, bright gate flaps, platform doors directly beyond.",
-      "decision": "Light sign face and grey tile. Retain accessible-width game aisle. Flaps, setback and gate count differ."
+      "decision": "Light sign face and grey tile. Numbered column at the wall, notice board, ticket-wall staff window and leaflets. Accessible-width game aisle kept. Positions and wording are ours."
     },
     {
       "name": "G2",
@@ -53,7 +65,7 @@
       "taken": "2023-08-06",
       "license": "https://creativecommons.org/licenses/by-sa/4.0/",
       "seen": "Split white fascia and a station-number column within gate row.",
-      "decision": "Use the light sign treatment. Single bank and no central column remain an approximation."
+      "decision": "Use the light sign treatment. Numbered column and lit staff window in the closed strip beside the lanes. A single bank remains an approximation."
     },
     {
       "name": "E1",

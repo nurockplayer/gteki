@@ -63,6 +63,7 @@ export function choicesOf(manifest: StationManifestFile, pois: Poi[]): StationCh
 async function loadStations(): Promise<StationEntry[]> {
   const entries: StationEntry[] = [];
   for (const s of discovered) {
+    if (s.trial) continue;
     // A station whose files cannot be read is left out of the form rather than listed with no floors.
     try {
       const manifest = (await s.manifest()) as StationManifestFile;

@@ -6,7 +6,7 @@ def put(name,c):
 def speed(G): return stride(G)/G["T"]/1000
 def go(name,G,n=48): motion.SHORT.clear(); put(name,loop(G,n)); N[name]=G; print(name,"stride",round(stride(G)),"mm",round(G["T"],3),"s",round(speed(G),3),"m/s short",{k[0]+k[1]:round(float(v[0]),1) for k,v in motion.SHORT.items()})
 go("walk",walk(),56); go("trot",trot()); go("run",gallop(T=.25,stride_=800,dh=.29,df=.24),60)
-go("trot_a",trot(T=.30,rf=96,rb=110,hf=102,hb=104)); go("trot_b",trot(T=.295,rf=90,rb=102,hf=96,hb=98,low=10,bob=5.5))
+go("trot_a",trot(T=.30,rf=94,rb=94,hf=86,hb=102)); go("trot_b",trot(T=.295,rf=88,rb=88,hf=80,hb=96,low=10,bob=5.5))
 go("run_a",gallop(T=.25,stride_=870,dh=.275,df=.222,flx=1.1),60); go("run_b",gallop(T=.245,stride_=860,dh=.275,df=.222,off=.09),60)
 W=N["walk"]; sm=lambda x:x*x*(3-2*x); n=36
 put("start",pack(np.array([frame((1-(1-k/n)*.4/W["T"])%1,W,sm(min(1,k/n*1.15))) for k in range(n+1)]),.4)); put("stop",pack(np.array([frame((k/n*.4/W["T"])%1,W,1-sm(max(0,min(1,k/n*1.15-.1)))) for k in range(n+1)]),.4))

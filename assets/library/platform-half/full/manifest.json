@@ -9,19 +9,20 @@
   "attribution": "GTEki contributors",
   "assets": [
     {
-      "id": "gteki_platform_half_gate_l5600",
+      "id": "gteki_platform_half_gate_l6000",
       "family": "platform",
-      "variant": "half_gate_l5600",
-      "file": "glb/gteki_platform_half_gate_l5600.glb",
-      "sha256": "9d09e19b7d7be2daa27507fffe3f40b7171cc363f9f0c4558edc5a73fed8be63",
-      "bytes": 197104,
-      "triangles": 1146,
+      "variant": "half_gate_l6000",
+      "file": "glb/gteki_platform_half_gate_l6000.glb",
+      "sha256": "33e4cdacbe9417032b2662b94b8b71a5b305e63c203115a5c2359da641f0436f",
+      "bytes": 206520,
+      "triangles": 1234,
       "materials": [
         "gteki_steel_painted_dark",
         "gteki_steel_brushed",
+        "gteki_platform_silver",
         "gteki_gate_top",
-        "gteki_aluminium_anodised",
         "gteki_platform_leaf_red",
+        "gteki_aluminium_anodised",
         "gteki_gate_body"
       ],
       "textures": {
@@ -43,6 +44,13 @@
           ],
           "occlusion_res": 512
         },
+        "gteki_platform_silver": {
+          "res": 0,
+          "maps": [
+            "occlusion"
+          ],
+          "occlusion_res": 512
+        },
         "gteki_gate_top": {
           "res": 0,
           "maps": [
@@ -50,14 +58,14 @@
           ],
           "occlusion_res": 512
         },
-        "gteki_aluminium_anodised": {
+        "gteki_platform_leaf_red": {
           "res": 0,
           "maps": [
             "occlusion"
           ],
           "occlusion_res": 512
         },
-        "gteki_platform_leaf_red": {
+        "gteki_aluminium_anodised": {
           "res": 0,
           "maps": [
             "occlusion"
@@ -77,7 +85,7 @@
         "min": [
           0.055,
           0.0,
-          -5.6
+          -5.998
         ],
         "max": [
           0.245,
@@ -88,7 +96,7 @@
       "dimension_basis": "synthetic",
       "placement": "linear",
       "params": {
-        "length_mm": 5600,
+        "length_mm": 5998,
         "height_mm": 1300,
         "header_h_mm": 400,
         "inset_mm": 60,
@@ -115,7 +123,7 @@
           "position_gltf": [
             0.0,
             0.0,
-            -5.6
+            -5.998
           ],
           "yaw_deg": 0.0,
           "width": 0.245,
