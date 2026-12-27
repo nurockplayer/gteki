@@ -30,7 +30,7 @@ type Harness = {
   combo: { to: { count: number } };
   stationReady: boolean;
   layout(): void;
-  openStation(entry: StationEntry, fromId: null, toId: string): Promise<void>;
+  openStation(entry: StationEntry, fromId: string | null, toId: string): Promise<void>;
   explorer: unknown;
 };
 
@@ -362,6 +362,36 @@ describe("public brand search across stations", () => {
       expect(card(a)).not.toBeNull();
       a.setDestination(poi("toei-sjk-locker-a1"));
       expect(card(a)?.querySelector("button")).toBeNull();
+    });
+
+    it("restores the onward destination from the B1 walk URL and clears it on return", async () => {
+      const a = swapped();
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector("button")!.click();
+      const params = new URLSearchParams(location.search);
+      const fresh = mounted("shinjuku").a as unknown as Planner;
+      Object.assign(fresh.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null });
+      await fresh.openStation(fresh.s.entry, params.get("from"), params.get("to")!);
+      const back = fresh.ui.sheet.querySelector<HTMLButtonElement>(".resume-directions");
+      expect(back?.textContent).toContain("JR南口");
+      back!.click();
+      expect(fresh.s.destination?.id).toBe("poi:jreast-gate:7");
+      expect(new URLSearchParams(location.search).has("beyondGate")).toBe(false);
+    });
+
+    it("starts the guide and announces the visible onward notice at the gate", () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-platform:14"));
+      card(a)!.querySelector("button")!.click();
+      const startGuide = vi.fn(() => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      Object.assign(a.explorer as object, { startGuide, setArrivalBeacon: vi.fn() });
+      a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      expect(startGuide).toHaveBeenCalledOnce();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
+      const notice = document.querySelector(".hud-line .guide-provisional-note")?.textContent;
+      expect(notice).toMatch(/案内はここまで。14.*現地の表示/);
+      expect(announce).toHaveBeenCalledWith(expect.stringContaining(notice!));
     });
 
     it.each(["before", "after"])("shows the fare conflict, not JR directions, when outside gates only is set %s picking", (when) => {
