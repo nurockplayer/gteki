@@ -3367,14 +3367,22 @@ export class App {
     this.ui.tripBack.append(button);
   }
 
+  private gateLeg: { origin: Origin; onward: Poi } | null = null;
+
+  private beyondGate(): Poi | null {
+    return this.gateLeg && this.s.origin === this.gateLeg.origin && this.s.destination?.id === "poi:gate:1"
+      ? this.gateLeg.onward : null;
+  }
+
   /** `tenant` is set only when the destination was picked through a store's brand directory (#419). */
-  private setDestination(p: Poi, tenant: Tenant | null = null, auto = false): void {
+  private setDestination(p: Poi, tenant: Tenant | null = null, auto = false, gateLeg: App["gateLeg"] = null): void {
     if (!this.ownsPoi(p)) return;
     if (!auto) {
       this.firstRunDismissed = true;
       markFirstRunDone(safeStorage());
       this.coldOpenSampleDestination = null;
     }
+    this.gateLeg = gateLeg;
     this.s.destination = p;
     this.s.onward = null;
     this.previewPoi = null;
@@ -3686,13 +3694,29 @@ export class App {
       const card = el("div", "card first-direction");
       card.append(el("h2", undefined, direction.title), el("p", "direction-step", direction.first),
         el("p", "direction-step", direction.next), el("p", "direction-limit", direction.limit));
+      // The mapped northwest gate is an optional stopping point, not an identified Keio entrance.
+      const { origin, destination, router, lang } = this.s;
+      const gate = b.pois.find(p => p.id === "poi:gate:1");
+      if (origin && destination && router && gate && destination.id !== "toei-sjk-locker-a1"
+        && routeBetween(router, origin, gate, this.profile()).ok) {
+        const walk = el("button", "primary", lang === "ja" ? "B1北西側の改札まで案内" : "Route to B1 northwest gates only");
+        walk.addEventListener("click", () => this.setDestination(gate, null, false, { origin, onward: destination }));
+        card.append(el("p", "direction-limit", lang === "ja"
+          ? "別の区間案内です。改札を出ます。京王新線口との対応は未確認です。"
+          : "This separate walk exits the gates. Their match to the Keio New Line Gate is unconfirmed."), walk);
+      }
       const note = poiNoteText(this.s.destination, this.s.lang);
       if (note) card.append(el("p", "muted", note));
       sheet.append(card);
       return;
     }
+    const onward = this.beyondGate();
+    const resume = onward && el("button", "resume-directions", this.s.lang === "ja"
+      ? `${this.poiName(onward)}の案内に戻る` : `Back to directions for ${this.poiName(onward)}`);
+    if (resume && onward) resume.addEventListener("click", () => this.setDestination(onward));
     if (!r.ok) {
       const card = el("div", "card no-route");
+      if (resume) card.append(resume);
       const view = farePassThroughView(t, this.s.lang, r, this.s.noPath)
         ?? (r.reason === "no_path" && this.s.noPath ? noPathView(t, this.s.noPath) : null);
       const tieStatus = this.stepFreeTieStatus();
@@ -3735,6 +3759,9 @@ export class App {
       return;
     }
     const card = el("div", "card route");
+    if (resume) {
+      card.append(el("h2", "route-title", this.destinationLabel()), resume);
+    }
     if (this.onPreview) card.append(el("p", "guide-provisional-note", t.routePreview));
     const destTenant = this.s.destinationTenant;
     // A tenant destination names the brand on the store's card; the route still ends at the store's entrances.
@@ -4262,6 +4289,10 @@ export class App {
         if (info) { box.append(info); return box; }
       }
     }
+    const onward = this.arrived && this.beyondGate();
+    if (onward) box.append(el("p", "guide-provisional-note", lang === "ja"
+      ? `案内はここまで。${this.poiName(onward)}までは現地の表示をご確認ください。`
+      : `Guidance ends here. Check local signs for ${this.poiName(onward)}.`));
     const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && this.seibuGuide) ? { line: ins.text, detail: null }
       : exit && this.arrived ? { line: this.t.arrivedAt(this.poiName(exit)), detail: null }
