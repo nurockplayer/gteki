@@ -5558,7 +5558,10 @@ export class Explorer {
     const ride = this.escalatorWeight;
     const rideYaw = Math.atan2(-this.escalatorAxis.x, -this.escalatorAxis.z);
     yaw += angleDelta(yaw, rideYaw) * ride;
-    const downhill = THREE.MathUtils.clamp(Math.max(-this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
+    // The treads behind the cat still obstruct the lens after the walker stops.
+    const flight = this.mode === "walk" && !ride ? this.stationScene?.catStairAt?.(this.pos) : null;
+    const descent = flight ? -flight.grade(this.pos.x, this.pos.z, yaw) : 0;
+    const downhill = THREE.MathUtils.clamp(Math.max(descent * 2, -this.slope.velocity / 0.35, ride * -this.escalatorAxis.y * 2), 0, 1) * (1 - walkStart);
     const release = 1 - ride;
     const followBoom = THREE.MathUtils.lerp(distance, 1.5, walkStart) * THREE.MathUtils.lerp(1, 0.55, downhill * ride) + 0.04 * ride;
     const crest = crestOn && ride > 0 ? this.escalatorCrest(followBoom) : null;
@@ -6050,11 +6053,7 @@ export class Explorer {
       back.normalize();
       pose.target.lerp(ride.target, this.escalatorWeight);
     }
-    // A stopped walker has no vertical velocity, but a tread can still hide the cat.
-    const flight = this.mode === "walk" && this.catAvatar && !this.firstPerson && !pinned
-      ? this.stationScene?.catStairAt?.(this.pos) : null;
-    const downhill = flight ? -flight.grade(this.pos.x, this.pos.z, yaw) : 0;
-    const walkDescent = this.mode === "walk" && !this.firstPerson && (this.descentDrop > 0 || downhill > 0);
+    const walkDescent = this.mode === "walk" && !this.firstPerson && this.descentDrop > 0;
     if (!walkDescent || resetSlope) this.walkStairAngle = 0;
     let stairAngle = 0;
     let catCentre: THREE.Vector3 | undefined;
@@ -6071,19 +6070,14 @@ export class Explorer {
         break;
       }
     }
-    if (walkDescent && (flight || !this.previewNext) && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
+    if (walkDescent && !this.previewNext && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
       const run = Math.hypot(this.pos.x - this.lastAvatarPos.x, this.pos.z - this.lastAvatarPos.z);
       if (dt > 0 && run > 0 && this.slope.velocity < -SLOPE.exit) {
         this.walkStairAngle = Math.atan2(-this.slope.velocity * dt, Math.max(run, WALKER_SPEED.walkMps * dt)) + THREE.MathUtils.degToRad(8);
       }
-      if (flight) this.walkStairAngle = Math.atan(Math.max(0, downhill)) * 1.32;
       if (this.walkStairAngle > 0) {
         stairAngle = this.walkStairAngle;
-        // The animated rig still has the previous frame's transform at this point.
-        if (flight) {
-          catCentre = this.pos.clone();
-          catCentre.y += CAT_AVATAR_HEIGHT_M * 0.75;
-        } else catCentre = this.catWorldBox().getCenter(new THREE.Vector3());
+        catCentre = this.catWorldBox().getCenter(new THREE.Vector3());
       }
     }
     const cast = (b: THREE.Vector3, length = wantedDistance) => {
@@ -6111,11 +6105,9 @@ export class Explorer {
       }
       const atElevation = (angle: number) => new THREE.Vector3(x * Math.cos(angle), Math.sin(angle), z * Math.cos(angle));
       if (walkDescent && !stairsOn) {
-        if (!flight && this.previewNext && followDistance(length, cast(atElevation(high), length)) < length) return direction;
+        if (this.previewNext && followDistance(length, cast(atElevation(high), length)) < length) return direction;
         const base = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
-        // On a known flight let the final cast shorten the boom under a low
-        // ceiling instead of lowering the lens back into the visible steps.
-        if (!this.previewNext && !flight) {
+        if (!this.previewNext) {
           const clear = (angle: number) => followDistance(length, cast(atElevation(angle), length)) >= length;
           high = clearWalkElevation(base, high, clear);
         }
