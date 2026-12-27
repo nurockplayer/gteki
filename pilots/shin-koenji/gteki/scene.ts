@@ -1,3 +1,6 @@
+import { platformBay, gateReader, queueMark } from "../../../stations/shared/plateau-city/platform-finish.ts";
+import { buildWallVentGrilles, buildOverheadConduitRun } from "../../../stations/shared/station-wear-kit.ts";
+import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
 import { Blocks, Signs, SignSheet, text, shopfront, tree, rng, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
@@ -18,7 +21,7 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, bed = TRACK.railTop - 0.265, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const [{ root, parts }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  const [{ root, parts, updateRelief }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
   city.root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
@@ -126,13 +129,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   function floor(x: number, y: number, z: number, w: number, d: number) {
     // Overlap adjoining collision surfaces by 1 cm across float32 kit seams.
     volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
-    box(x, y - 0.106, z, w, 0.2, d, 0x777873);
-    const nx = Math.ceil(w / 0.75), nz = Math.ceil(d / 0.75), dx = w / nx, dz = d / nz;
+    box(x, y - 0.106, z, w, 0.2, d, 0x535557);
+    const nx = Math.ceil(w / 0.56), nz = Math.ceil(d / 0.56), dx = w / nx, dz = d / nz;
     const platform = y === -4 && d === 6.4;
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
       const X = x - w / 2 + (i + 0.5) * dx, Z = z - d / 2 + (j + 0.5) * dz;
       const rim = !i || !j || i === nx - 1 || j === nz - 1;
-      let shade = 0.84 + random() * 0.09 + 0.12 * Math.cos((X + 1) * pi / 2);
+      let shade = 0.84 + random() * 0.09 + 0.065 * Math.cos((X + 1) * pi / 2);
       if (platform) {
         // Darker in front of the doors and along the walking line, and dimmer towards both ends.
         const door = Math.min(...DOORS.map(c => Math.abs(X - c)));
@@ -140,8 +143,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
           + 0.05 * Math.max(0, 1 - Math.abs(Z - 7.4) / 0.9) + 0.16 * Math.max(0, (Math.abs(X) - 38) / 22);
         if (random() < 0.04) shade -= 0.06;
       }
-      const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0x98999b : 0xc4c4c2).multiplyScalar(shade);
-      box(X, y - 0.01, Z, dx - 0.006, 0.02, dz - 0.006, tint.getHex(), "stone");
+      const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0x858689 : 0xadafb2).multiplyScalar(shade);
+      box(X, y - 0.01, Z, dx - 0.009, 0.02, dz - 0.009, tint.getHex(), "stone");
     }
   }
   function roof(x: number, y: number, z: number, w: number, d: number, finish = 0xb9b8ae, lit = d) {
@@ -287,6 +290,18 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Both staffed edges stay inside the closed strip beside the last cabinet, or flat on a side wall.
   function gateEdge(south: boolean) {
     const x = south ? -5.42 : -7.7;
+    for (const [i, centre] of [-1.79, -0.97, -0.15, 0.67, 1.79].entries()) {
+      const cx = -10.722 + centre * 1.4;
+      b.at(cx, -4, 21, 0, () => gateReader(b, i === 1 || i === 4));
+      box(cx, -3.997, 21, 0.38, 0.006, 1.37, 0x34353a, "stone");
+    }
+    b.rod(x, -3.42, 21, 0.322, 1.08, 0x172f52, "paint");
+    b.rod(x, -2.87, 21, 0.325, 0.045, steel);
+    b.rod(x, -0.96, 21, 0.322, 0.3, 0x172f52, "paint");
+    for (const z of [20.76, 21.24]) {
+      box(-10.72, -0.965, z, 4.78, 0.092, 0.22, steel, "metal");
+      box(-10.72, -1.016, z, 4.67, 0.02, 0.16, 0xfffdf5, "lit");
+    }
     b.rod(x, -0.65, 21, 0.3, 0.3, 0xd9d9d3, "paint");
     for (const e of [0, pi]) b.at(x, -2, 21, e, () => {
       box(0, 0, 0.31, 0.46, 1.1, 0.04, 0xf7f7f2);
@@ -327,16 +342,32 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     ceramic(e * 1.334, -6.7, 0, -e * pi / 2, 10, 2.06);
     for (const y of [-5.7, -5.78]) b.rod(e * 1.3, y, 0, 0.022, 10, steel, "metal", pi / 2);
   }
+  // The shared hanger kit spans the link and follows the high edges of the stair enclosures.
+  const runs = [], vents = [];
+  for (const e of [-1, 1]) {
+    for (let i = 0; i < 6; i++) {
+      runs.push({ x: e * 1.01, y: -5.64, z: (i - 2.5) * 1.5, yaw: pi / 2 });
+      runs.push({ x: -8.04 * e, y: 3.13, z: e * (28.5 + i * 1.5), yaw: pi / 2 });
+    }
+    vents.push({ x: e * 1.28, y: -6.02, z: e * 2.8, yaw: -e * pi / 2 });
+    panel("link-info", e * 1.25, -6.58, e * 1.3, -e * pi / 2, 0.85, 1.04,
+      notice("街の掲示板", "Local arts · illustration", "#22675e", 3));
+    for (const x of [-46, -34, -20, 5, 19, 36, 50])
+      vents.push({ x: e * x, y: -1.41, z: e * 10.22, yaw: e > 0 ? pi : 0 });
+  }
+  root.add(buildWallVentGrilles(vents), buildOverheadConduitRun(runs));
   // Track bed, open from end to end. Nothing here can be reached on foot.
   const deck = 2 * TRACK.deckHalf;
   track.box(0, bed - 0.03, 0, deck, 0.06, 8.1, 0x33302e);
   volume("camera_blocker", 0, -0.42, 0, deck, 0.16, 8);
-  track.box(0, -0.42, 0, deck, 0.16, 8, 0x58554f);
+  track.box(0, -0.42, 0, deck, 0.16, 8, 0x393b40);
   // Continuous beam over one row of square supports, each widened to a haunch under it.
-  track.box(0, -0.85, 0, deck, 0.7, 0.66, 0x85827b);
+  track.box(0, -0.85, 0, deck, 0.7, 0.66, 0x646567);
   for (let x = -57.5; x < 60; x += 5) {
     track.box(x, (bed - 4) / 2, 0, 0.72, -4 - bed, 0.72, 0x5c5a56);
-    for (const e of [-1, 1]) track.box(x + e * 0.3, -1.2, 0, 0.6, 0.6, 0.58, 0x85827b, "paint", 0, 0, pi / 4);
+    for (const e of [-1, 1]) track.box(x + e * 0.3, -1.2, 0, 0.6, 0.6, 0.58, 0x646567, "paint", 0, 0, pi / 4);
+    track.box(x, -0.51, 0, 0.83, 0.022, 8, 0x25262b);
+    track.box(x, -0.826, 0, 0.34, 0.014, 8, 0x28292e);
     track.box(x, -0.66, 0, 0.34, 0.32, 8, 0x4c4a46);
   }
   for (const side of [1, -1]) b.at(0, 0, 0, side === 1 ? 0 : pi, () => {
@@ -350,7 +381,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       // Recessed under the coping, clear of a 2.78 m wide car.
       track.box(0, (bed - 4.1) / 2, 4.13, deck, -4.1 - bed, 0.16, 0x4a4946);
       for (const y of [-1.34, -1.46]) track.box(0, y, 3.72, deck, 0.06, 0.06, 0x35383a, "metal");
-      track.box(0, -0.87, 2.9, deck, 0.74, 1.4, 0x4d4b48);
+      track.box(0, -0.87, 2.9, deck, 0.74, 1.4, 0x36383c);
       tunnel();
     });
     barrier(0, -2.8, 4.15, deck, 2.4, 0.2);
@@ -364,13 +395,17 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       box(x, -3.9, 4.15, 2, 0.2, 0.18, 0x30363b, "metal");
     }
     // Longitudinal fluorescent rows and warm ceiling panels (P1/P2).
-    const warm = 0x9f8e71;
-    b.at(0, 0, 7.2, pi / 2, () => roof(0, -0.5, 0, 6.4, deck, warm));
+    const warm = 0xcac2ac;
+    volume("camera_blocker", 0, -0.42, 7.2, deck, 0.16, 6.4);
+    box(0, -0.42, 7.2, deck, 0.16, 6.4, warm);
+    for (const x of [-57, -45, -27, -9, 9, 27, 45, 57])
+      b.at(x, -0.5, 7.2, 0, () => platformBay(b, 6.4, Math.abs(x) === 57 ? 6 : 18));
     b.at(-5.5, 0, 12.9, pi / 2, () => roof(0, -0.5, 0, 5, 17, warm));
-    // Waiting marks either side of each door, and a drain along the wall.
-    for (const c of DOORS) for (const e of [-1, 1]) {
-      box(c + e * 0.95, -3.998, 5.72, 0.42, 0.01, 0.42, 0xe9e9e4, "stone");
-      box(c + e * 0.95, -3.996, 5.72, 0.36, 0.01, 0.36, 0x27406e, "stone");
+    for (const c of DOORS) for (const e of [-1, 1])
+      b.at(c + e * 1.48, -4, 5.41, 0, () => queueMark(b));
+    for (const e of [-1, 1]) {
+      box(e * 30.75, -3.997, 4.38, 58.5, 0.006, 0.55, 0x626367, "stone");
+      box(e * 30.75, -3.996, 4.26, 58.5, 0.009, 0.24, 0x35373b, "stone");
     }
     for (const x of [-50, -35, -20, -10, 7, 17, 30, 45]) {
       for (const direction of [-1, 1])
@@ -409,6 +444,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (let i = 0; i < bays; i++) ceramic(x - w / 2 + (i + 0.5) * w / bays, -2.3, 10.29, pi, w / bays, 2.85);
       box(x, -0.86, 10.26, w, 0.22, 0.1, red);
     }
+    for (const x of [-56, -41, -30.5, 10.8, 25.5, 40, 55])
+      panel("arts", x, -2.24, 10.19, pi, 1.27, 1.58, notice("高円寺の音楽", "Live music · illustration", "#a33750", 3));
+    panel("stair-info", -7.74, -0.61, 32.17, -pi / 2, 1.12, 1.25,
+      notice("まちの便り", "Community · illustration", "#346789", 4));
     for (const x of [-28, 28]) panel("line-map", x, -2.25, 10.2, pi, 3.4, 1.05, lineMap);
     for (const x of [-52, -38, -24, -18, 9, 15, 21, 33, 48]) {
       board(x, -2.18, 10.18, pi, 3.5, 0.8, "M03", "新高円寺", "Shin-koenji   ·   " + en);
@@ -470,7 +509,22 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     box(-9, 3.1, 37.42, 3.24, 0.72, 0.2, 0xa3a6a4);
     // Flat canopy at 2.55 m. The plaque stands on it, close enough to the front edge to be read from below.
     box(-9, 2.65, 38.3, 4.1, 0.2, 2.2, 0x8b9092, "metal");
-    box(-9, 2.52, 39.22, 2.4, 0.05, 0.07, 0xfff4dc, "lit");
+    box(-9, 2.64, 39.41, 4.13, 0.23, 0.06, 0x39414b, "metal");
+    for (const z of [37.92, 38.59, 39.22]) {
+      box(-9, 2.524, z, 2.87, 0.055, 0.23, steel, "metal");
+      box(-9, 2.49, z, 2.76, 0.018, 0.17, 0xfff7df, "lit");
+    }
+    for (const e of [-1, 1]) {
+      const x = -9 + e * 4.32;
+      box(x, 3.23, 37.63, 4.5, 0.18, 1.36, 0x414750, "metal");
+      box(x, 3.12, 38.16, 4.25, 0.04, 0.11, 0xfff2cf, "lit");
+      for (let i = 0; i < 10; i++)
+        box(-9 + e * 7.07, 0.003, 37.88 + i * 0.96, 0.16, 0.095, 0.95, 0x909092, "stone");
+      box(-9 + e * 6.48, 1.56, 37.49, 1.03, 3.12, 0.92, 0x242d36, "metal");
+      for (let j = 0; j < 32; j++)
+        box(-9 + e * 6.48, 0.18 + j * 0.09, 38, 0.94, 0.045, 0.14, 0x59636b, "metal", 0.3);
+    }
+    for (let i = 0; i < 14; i++) box(-15.5 + i, 0.004, 47.11, 0.99, 0.1, 0.22, 0x929398, "stone");
     for (const e of [-0.8, 0.8]) box(-9 + e, 2.79, 39.04, 0.06, 0.1, 0.06, steel, "metal");
     panel("name-plaque", -9, 3.2, 39.04, 0, 2.3, 0.74, namePlaque);
     // Side by side in one plane, so neither covers the other from an angle.
@@ -561,6 +615,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(group);
     return group;
   });
+  const staff = buildShopkeepers(T, [1, -1].map(e => [{
+    position: new T.Vector3(-4.04 * e, 0, 37.86 * e), yaw: e > 0 ? -0.46 : pi + 0.4, accent: e > 0 ? "#783844" : "#244560",
+  }]));
+  staff.meshes.forEach((mesh, i) => streets[i]!.add(mesh));
   // Track and platform ends split east and west, so the half behind the camera is never drawn.
   track.build();
   root.add(track.root);
@@ -638,6 +696,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
     update(dt, elapsed, camera) {
+      staff.update(dt);
       const pass = passAt(elapsed);
       if (pass) lamp.value.set(pass.x, pass.y, pass.z, pass.power);
       else lamp.value.w = 0;
@@ -651,6 +710,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       // Hide only what solid walls or floors already cover from this whole area. The limits sit clear of
       // each doorway because the camera still holds the previous frame's pose.
       const { x, y, z } = camera.position, along = Math.abs(z), high = y > 4;
+      updateRelief(x, y, z);
       const passage = y < -4.3 && along < 10.5;
       const enclosed = y < -3 && along < 15 && Math.abs(x) < 1.5;
       // Each stair mouth is a 10 m tunnel, so the street shows only inside the cone through both its ends,
