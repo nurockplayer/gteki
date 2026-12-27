@@ -94,6 +94,13 @@ describe("corners of a drawn line", () => {
       .toEqual([{ side: "left", walked: 20, notice: 6 }]);
   });
 
+  it("says bear, not turn, for a bend of 35 to 45 degrees", () => {
+    const turns = [{ side: "left" as const, at: 40, from: 65, slight: true }];
+    expect(turnText(turns[0]!, 51, false)).toBe("Bear left in about 10 m ↖");
+    expect(turnText(turns[0]!, 41, true)).toBe("ここを斜め左へ ↖");
+    expect(turnText({ ...turns[0]!, side: "right" }, 41, false)).toBe("Bear right here ↗");
+  });
+
   it("rounds the distance and drops the corner once reached", () => {
     const turns = [{ side: "left" as const, at: 40, from: 65 }];
     const text = (left: number, ja = false) => { const t = turnAhead(turns, left); return t && turnText(t, left, ja); };
@@ -109,7 +116,7 @@ function corners(id: string, back = false) {
   return centralTurns(points, route.steps, meters).map(t => {
     const i = meters.findIndex(m => m <= t.at + 1e-6), a = points[Math.max(0, i - 1)]!, b = points[i]!;
     const f = (t.at - meters[i]!) / (meters[i - 1]! - meters[i]! || 1);
-    return { side: t.side, x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f };
+    return { side: t.side, slight: t.slight, x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f };
   });
 }
 
@@ -120,11 +127,14 @@ describe("corners from Central 2", () => {
   };
   it("turns right then left into the east passage, and the same coming back", () => {
     for (const [back, a, b] of [[false, [4.5, 63], [4.33, 56.5]], [true, [4.33, 56.5], [4.5, 63]]] as const) {
-      const found = corners("exit-35", back);
+      const found = corners("exit-35", back).filter(c => !c.slight);
       expect(found).toHaveLength(2);
       near(found[0]!, "right", a[0], a[1]);
       near(found[1]!, "left", b[0], b[1]);
     }
+  });
+  it("tells the walker to Exit 35 about the four gentle bends in the east hall", () => {
+    expect(corners("exit-35").filter(c => c.slight).map(c => c.side)).toEqual(["left", "right", "left", "right"]);
   });
   it("turns left at the North Passage junction and right on the way back", () => {
     near(corners("north-passage")[2]!, "left", 46, 42);
