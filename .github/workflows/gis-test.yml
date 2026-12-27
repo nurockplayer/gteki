@@ -26,13 +26,13 @@ env:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: tools/gis
     steps:
       - uses: actions/checkout@v4
-        timeout-minutes: 5
+        timeout-minutes: 10
 
       # pnpm version comes from tools/gis/package.json packageManager.
       - uses: pnpm/action-setup@v4

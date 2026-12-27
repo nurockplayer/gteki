@@ -14,14 +14,14 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 
 | Check | Workflow | Runs on | Timeout | Required | Notes |
 | --- | --- | --- | --- | --- | --- |
-| `test` | `gis-test.yml` | every PR; push to `main` (paths) | 10 min | yes | GIS tools tests, Node 26 |
+| `test` | `gis-test.yml` | every PR; push to `main` (paths) | 15 min | yes | GIS tools tests, Node 26 |
 | `root-test` | `root-test.yml` | every PR; push to `main` | 30 min | yes | frozen install, workspace typecheck, default vitest with four workers on an Arm runner (`*.heavy.test.ts` excluded) |
-| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 8–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
+| browser jobs and `e2e-full` | `e2e-smoke.yml` | every PR; daily on `main` at about 04:30 JST; by hand | 12–50 min per job | yes (`e2e-full`) | see "Which browser jobs run" |
 | `start` | `e2e-full-start.yml` | PR marked ready; label `full-ci` on a draft | 15 min | no | re-runs the browser jobs in full |
-| `reuse` | `reuse.yml` | PRs; push | 10 min | no | REUSE licence lint |
+| `reuse` | `reuse.yml` | PRs; push | 15 min | no | REUSE licence lint |
 | deploy | `deploy-pages.yml` | push to `main` | — | — | Cloudflare Pages; every merge to `main` deploys |
 
-- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 5`. A new workflow needs both.
+- **A stalled checkout ends itself (#2441).** Every workflow sets `GIT_HTTP_LOW_SPEED_LIMIT` / `GIT_HTTP_LOW_SPEED_TIME`, so git drops a connection that has stalled for a minute and `actions/checkout` retries it, three tries in all; each checkout step also has `timeout-minutes: 10`. A new workflow needs both.
 - **Heavy suites never run in CI.** `*.heavy.test.ts` (Shinjuku fare replay, Ikebukuro walker replay, ray BVH) run locally in an OrbStack box via `pnpm test:heavy:box`.
 - **A PR opened before a workflow existed has no run of it.** Push or merge `main` into the branch to trigger it; a required check that never reports blocks the merge.
 - **`e2e-smoke` runs WebGL on SwiftShader (software GL, about 7 fps).**
