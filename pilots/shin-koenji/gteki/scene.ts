@@ -21,7 +21,7 @@ export const openingPose: OpeningPose = {
 const pi = Math.PI, bed = TRACK.railTop - 0.265, ink = 0x202e3a, steel = 0x879198, red = 0xc92940;
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { THREE: T } = ctx;
-  const [{ root, parts, updateRelief }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
+  const [{ root, parts, updateRelief, catStairAt }, city] = await Promise.all([stationKit(ctx), loadCityBackdrop(ctx)]);
   city.root.userData.gteki_street_surface = true;
   root.name = "M03 · 新高円寺";
   const b = new Blocks(T, "M03 architecture"), random = rng(2527);
@@ -125,11 +125,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     g.beginPath(); g.arc(x + s * 0.57, s * 0.62, s * 0.15, 0.1 * pi, 1.3 * pi); g.stroke();
   };
 
-  // Recessed grout, alternating stone and the falloff from the overhead strip lights.
+  // Filtered grout, alternating stone and the falloff from the overhead strip lights.
   function floor(x: number, y: number, z: number, w: number, d: number) {
     // Overlap adjoining collision surfaces by 1 cm across float32 kit seams.
     volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
-    box(x, y - 0.106, z, w, 0.2, d, 0x535557);
+    box(x, y - 0.12, z, w, 0.2, d, 0x535557);
     const nx = Math.ceil(w / 0.56), nz = Math.ceil(d / 0.56), dx = w / nx, dz = d / nz;
     const platform = y === -4 && d === 6.4;
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) {
@@ -144,7 +144,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         if (random() < 0.04) shade -= 0.06;
       }
       const tint = new T.Color(y === 0 ? 0xb2afa7 : rim ? 0x858689 : 0xadafb2).multiplyScalar(shade);
-      box(X, y - 0.01, Z, dx - 0.009, 0.02, dz - 0.009, tint.getHex(), "stone");
+      box(X, y - 0.01, Z, dx, 0.02, dz, tint.getHex(), "paving");
     }
   }
   function roof(x: number, y: number, z: number, w: number, d: number, finish = 0xb9b8ae, lit = d) {
@@ -168,13 +168,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   function wall(x: number, y: number, z: number, w: number, h = 3.5, yaw = 0) {
     b.at(x, y, z, yaw, () => {
       barrier(0, h / 2, 0, w, h, 0.18);
-      box(0, h / 2, 0, w, h, 0.18, 0xe0ded5);
-      for (let i = 0.6; i < w; i += 0.6) box(i - w / 2, h / 2, 0, 0.009, h, 0.185, 0xabaea8);
-      for (let j = 0.3; j < h; j += 0.3) box(0, j, 0, w, 0.009, 0.186, 0xabaea8);
-      box(0, 0.13, 0, w, 0.26, 0.21, 0x445365, "stone");
-      box(0, 1.13, 0, w, 0.15, 0.2, red);
-      box(0, 0.99, 0, w, 0.045, 0.2, 0x9e2236);
-      box(0, h - 0.14, 0, w, 0.28, 0.21, ink);
+      box(0, h / 2, 0, w, h, 0.18, 0xe0ded5, "wallTiles");
+      box(0, 0.13, 0, w - 0.008, 0.254, 0.21, 0x445365, "stone");
+      box(0, 1.13, 0, w - 0.008, 0.15, 0.2, red);
+      box(0, 0.99, 0, w - 0.008, 0.045, 0.2, 0x9e2236);
+      box(0, h - 0.14, 0, w - 0.008, 0.274, 0.21, ink);
     });
   }
 
@@ -434,7 +432,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     wall(0, -5.55, 5, 2.9, 5.05);
     box(0, -4.05, 4.5, 2.9, 0.1, 1, ink);
     barrier(0, -2.25, 4.5, 2.9, 3.5, 1);
-    box(0, -2.25, 4.5, 2.9, 3.5, 0.98, 0x526171);
+    box(0, -2.25, 4.5, 2.88, 3.5, 0.98, 0x526171);
     board(0, -2.12, 5.18, 0, 2.35, 0.56, other, "連絡通路 ↓", "Other platform");
     // A shallow sign against the low ceiling, and the other on the lintel above the stairs.
     board(0, -5.75, 4.8, pi, 2.4, 0.32, num, dest, en);
@@ -498,7 +496,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       box(-9 + e * 1.46, 2.18, 32.2, 0.08, 2.47, 10.4, 0x9cbed3, "glass");
       for (let i = 0; i <= 5; i++) box(-9 + e * 1.46, 2.18, 27 + i * 2.08, 0.14, 2.5, 0.14, ink, "metal");
       box(-9 + e * 1.46, 1, 32.2, 0.23, 0.1, 10.4, steel, "metal");
-      box(-9 + e * 1.51, 1.28, 37.39, 0.28, 2.56, 0.34, 0xdddcd4, "stone");
+      box(-9 + e * 1.51, 1.28, 37.39, 0.29, 2.56, 0.34, 0xdddcd4, "stone");
       ceramic(-9 + e * 1.51, 1.28, 37.565, 0, 0.28, 2.54, true);
     }
     wall(-9, -0.5, 27, 3, 3.9);
@@ -562,7 +560,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       // E2 street photo, 2022. Massing guided by the north LAS band, not a measured facade.
       box(-9, 7.45, 32, 12, 7.9, 10, 0xbdb5a6, "stone");
       for (const x of [-12.85, -5.15]) {
-        box(x, 1.76, 32, 4.3, 3.52, 10, 0x978e7c, "stone");
+        box(x, 1.75, 32, 4.3, 3.5, 10, 0x978e7c, "stone");
         if (typeof document !== "undefined") shopfront(b, signs, {x, y: 0, z: 37.04, w: 4.25, yaw: 0}, x < -9 ? 9 : 14);
         box(x, 3.07, 37.62, 4.3, 0.15, 1.25, 0xf1e8d0, "metal");
       }
@@ -582,7 +580,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         box(-9, y - 1.14, 37.18, 12, 0.14, 0.49, 0xc2b7a8, "stone");
       }
       for (const x of [-12.85, -5.15]) {
-        box(x, 1.76, 32, 4.3, 3.52, 10, 0xb5a998, "stone");
+        box(x, 1.75, 32, 4.3, 3.5, 10, 0xb5a998, "stone");
         if (x > -9 && typeof document !== "undefined") shopfront(b, signs, {x, y: 0, z: 37.04, w: 4.25, yaw: 0}, 5);
       }
     }
@@ -692,7 +690,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const roles = sceneFromGlbRoles(root);
   root.add(city.root);
   return {
-    root, ...roles, startAudio,
+    root, ...roles, startAudio, catStairAt,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
     update(dt, elapsed, camera) {

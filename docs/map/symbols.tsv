@@ -320,6 +320,7 @@ loadGlbAvatar	function	apps/web/src/explorer/avatarGlb.ts
 CAT_BODY_PITCH	const	apps/web/src/explorer/avatarMotion.ts
 CAT_TURN_RATE	const	apps/web/src/explorer/avatarMotion.ts
 avatarMotion	function	apps/web/src/explorer/avatarMotion.ts
+fitCatToTreads	function	apps/web/src/explorer/avatarMotion.ts
 stepCatBodyPitch	function	apps/web/src/explorer/avatarMotion.ts
 AvatarKind	type	apps/web/src/explorer/avatarSelection.ts
 AvatarSelection	interface	apps/web/src/explorer/avatarSelection.ts
@@ -2665,6 +2666,7 @@ persistSelectedCatId	function	stations/shared/cat-roster.ts
 resolveSelectedCatId	function	stations/shared/cat-roster.ts
 catalogPart	function	stations/shared/catalog-placement.ts
 disposePlacement	function	stations/shared/catalog-placement.ts
+landingStairs	function	stations/shared/catalog-placement.ts
 placeCatalogPart	function	stations/shared/catalog-placement.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
