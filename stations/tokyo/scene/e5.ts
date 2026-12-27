@@ -326,34 +326,5 @@ export async function addE5({ T, low, ctx, g, b }: StationKit) {
       car.addLevel(model, i === 0 ? 0 : far ? 48 : 22, .1);
     }
   }
-
-  // Three uploads vertex and index buffers on the first draw, not at shader
-  // compile time. Touch one triangle per distinct closer mesh while loading.
-  const renderer = ctx.renderer;
-  if (renderer instanceof T.WebGLRenderer) {
-    const upload = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
-    const material = new T.MeshBasicMaterial();
-    const ranges = new Map<THREE.BufferGeometry, { start: number; count: number }>();
-    const previous = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
-    try {
-      for (const car of cars) for (const { object } of car.levels.slice(0, -1)) {
-        object.traverse(o => {
-          const geometry = (o as Part).geometry;
-          if (!geometry || ranges.has(geometry)) return;
-          ranges.set(geometry, { ...geometry.drawRange });
-          geometry.setDrawRange(0, 3);
-          const mesh = new T.Mesh(geometry, material);
-          mesh.frustumCulled = false;
-          upload.add(mesh);
-        });
-      }
-      renderer.setRenderTarget(target);
-      renderer.render(upload, new T.OrthographicCamera());
-    } finally {
-      for (const [geometry, range] of ranges) geometry.setDrawRange(range.start, range.count);
-      renderer.setRenderTarget(previous, face, mip);
-      material.dispose();
-      target.dispose();
-    }
-  }
+  return cars;
 }

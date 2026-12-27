@@ -45,7 +45,7 @@ const stations = {
 const context = new Proxy({}, { get: () => () => ({ width: 0, addColorStop() {} }) });
 class Environment { fromScene() { return { texture: new THREE.Texture(), dispose() {} }; } dispose() {} }
 
-async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean) {
+async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean, renderer: Partial<THREE.WebGLRenderer> = {}) {
   vi.stubGlobal("self", globalThis);
   vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close() {} }));
   const file = (f: string) => new URL(`../../${id}/gteki/${f}`, import.meta.url), json = (f: string): unknown => JSON.parse(fs.readFileSync(file(f), "utf8"));
@@ -53,7 +53,7 @@ async function load(id: keyof typeof stations, quality: "low" | "high" = "low", 
   const loaded: string[] = [];
   const scene = await stations[id].build({
     THREE: { ...THREE, PMREMGenerator: Environment }, bundle,
-    quality, previewNext, renderer: {}, assetUrl: () => null,
+    quality, previewNext, renderer, assetUrl: () => null,
     enuToRenderer: p => [p.x, p.z, -p.y],
     loadTexture: () => Promise.resolve(new THREE.Texture()),
     loadGlb: uri => { loaded.push(uri); const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
@@ -89,6 +89,72 @@ function e5Profile(model: THREE.Object3D) {
   expect(section(24.88).y).toBeCloseTo(3.6, 2);
   return bill.x;
 }
+
+it.each([false, true])("Tokyo warms shared phone resources and restores the previous cube face on render failure=%s", async fail => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const previous = new THREE.WebGLCubeRenderTarget(16);
+  const setRenderTarget = vi.fn(), initTexture = vi.fn();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const instances = new Set<THREE.InstancedBufferAttribute>();
+  const disposeTarget = vi.fn(), disposeMaterial = vi.fn();
+  const render = vi.fn((upload: THREE.Scene) => {
+    const target = setRenderTarget.mock.calls[0]![0] as THREE.WebGLRenderTarget;
+    expect([target.width, target.height]).toEqual([1, 1]);
+    target.addEventListener("dispose", disposeTarget);
+    const meshes = upload.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+    meshes[0]!.material.addEventListener("dispose", disposeMaterial);
+    for (const mesh of meshes) {
+      expect(mesh.frustumCulled).toBe(false);
+      expect(mesh.geometry.drawRange).toEqual({ start: 0, count: 3 });
+      geometries.add(mesh.geometry);
+      if (mesh instanceof THREE.InstancedMesh) {
+        expect(mesh.count).toBe(1);
+        instances.add(mesh.instanceMatrix);
+        if (mesh.instanceColor) instances.add(mesh.instanceColor);
+      }
+    }
+    expect(geometries.size).toBe(meshes.length);
+    if (fail) throw new Error("upload failed");
+  });
+  const renderer = Object.assign(Object.create(THREE.WebGLRenderer.prototype), {
+    getRenderTarget: () => previous, getActiveCubeFace: () => 4, getActiveMipmapLevel: () => 2,
+    setRenderTarget, render, initTexture,
+  });
+  let scene: StationScene | undefined;
+  try {
+    const building = load("tokyo", "low", false, renderer);
+    if (fail) await expect(building).rejects.toThrow("upload failed");
+    else scene = (await building).scene;
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(setRenderTarget).toHaveBeenLastCalledWith(previous, 4, 2);
+    expect(disposeTarget).toHaveBeenCalledTimes(1);
+    expect(disposeMaterial).toHaveBeenCalledTimes(1);
+    for (const g of geometries) expect(g.drawRange).toEqual({ start: 0, count: Infinity });
+    if (scene) {
+      const structure = scene.root.getObjectByName("tokyo-structure")!;
+      expect(structure.children.length).toBeGreaterThan(0);
+      for (const batch of structure.children as THREE.InstancedMesh[]) {
+        expect(instances.has(batch.instanceMatrix)).toBe(true);
+        expect(instances.has(batch.instanceColor!)).toBe(true);
+      }
+      const cab = scene.root.getObjectByName("E5-10") as THREE.LOD;
+      for (const level of cab.levels) {
+        const paint = e5Mesh(level.object, "E5 pearl + trim");
+        expect(geometries.has(paint.geometry)).toBe(true);
+        expect(initTexture).toHaveBeenCalledWith(paint.material.map);
+      }
+      const e7 = scene.root.getObjectByName("E7-12") as THREE.LOD;
+      e7.levels.forEach(({ object }, i) => object.traverse(o => {
+        if (o instanceof THREE.Mesh) expect(geometries.has(o.geometry)).toBe(i === 1);
+      }));
+      expect(e7.children.map(o => o.visible)).toEqual([true, false]);
+      expect(geometries.has((scene.root.getObjectByName("dome-hall") as THREE.Mesh).geometry)).toBe(true);
+      const textures = initTexture.mock.calls.map(([t]) => t as THREE.Texture);
+      expect(textures.some(t => t.isRenderTargetTexture)).toBe(false);
+      expect(new Set(textures).size).toBe(textures.length);
+    }
+  } finally { scene?.dispose(); previous.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
 
 it("Tokyo phone prepares the two dome finishes once each for walking and overview, before they enter the frustum", async () => {
   vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });

@@ -5,7 +5,7 @@
  * the surveyed B1 passages, over the PLATEAU city. Interiors above B1 are authored (stations/tokyo/scene/layout.ts).
  */
 import type * as THREE from "three";
-import type { BuildScene, OpeningPose } from "@gteki/scene-api";
+import type { BuildScene, OpeningPose, SceneContext } from "@gteki/scene-api";
 import { addExpress } from "../scene/express.ts";
 import { addE5 } from "../scene/e5.ts";
 import { coaches, lamp, neutral, rng, text, tree } from "../../shared/plateau-city/parts.ts";
@@ -171,6 +171,72 @@ export const buildScene: BuildScene = async ctx => {
   // ---- street doors of the buildings, each with a facts-only floor guide
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
-  await Promise.all([addE5(s), addExpress(s, "E7", e7), addExpress(s, "N700S", n700s)]);
-  return s.finish(150);
+  const [cars] = await Promise.all([addE5(s), addExpress(s, "E7", e7), addExpress(s, "N700S", n700s)]);
+  const scene = s.finish(150);
+  try {
+    if (ctx.renderer instanceof T.WebGLRenderer) uploadStation(ctx, scene.root, cars);
+    return scene;
+  } catch (error) {
+    scene.dispose();
+    throw error;
+  }
 };
+
+// Shader compilation leaves buffer and texture uploads until the first draw.
+// Use one offscreen pass for E5 approach detail and the phone's opening view.
+function uploadStation({ THREE: T, renderer, quality }: SceneContext, root: THREE.Object3D, cars: THREE.LOD[]) {
+  const upload = new T.Scene(), target = new T.WebGLRenderTarget(1, 1);
+  const material = new T.MeshBasicMaterial();
+  const ranges = new Map<THREE.BufferGeometry, { start: number; count: number }>();
+  const textures = new Set<THREE.Texture>();
+  const previous = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
+  function collect(o: THREE.Object3D) {
+    if (!(o instanceof T.Mesh)) return;
+    const geometry = o.geometry;
+    if (quality === "low") {
+      for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+        const m = mat as THREE.MeshPhysicalMaterial;
+        for (const map of [m.map, m.normalMap, m.roughnessMap, m.metalnessMap, m.clearcoatMap, m.clearcoatRoughnessMap]) {
+          if (map && !map.isRenderTargetTexture) textures.add(map);
+        }
+      }
+    }
+    const instanced = o instanceof T.InstancedMesh;
+    if (!ranges.has(geometry)) {
+      ranges.set(geometry, { ...geometry.drawRange });
+      geometry.setDrawRange(0, 3);
+    } else if (!instanced) return;
+    // The instance buffers belong to the batch, not its geometry. Borrow
+    // them for a single instance, leaving the live count and transforms alone.
+    const mesh = instanced ? new T.InstancedMesh(geometry, material, 1) : new T.Mesh(geometry, material);
+    if (mesh instanceof T.InstancedMesh && instanced) {
+      mesh.instanceMatrix = o.instanceMatrix;
+      mesh.instanceColor = o.instanceColor;
+    }
+    mesh.frustumCulled = false;
+    upload.add(mesh);
+  }
+  function opening(o: THREE.Object3D) {
+    if (!o.visible) return;
+    // LOD starts on its closest model until the first camera update. Read
+    // the distant tier directly without mutating visibility or hysteresis.
+    if (o instanceof T.LOD) {
+      o.levels.at(-1)!.object.traverse(collect);
+      return;
+    }
+    collect(o);
+    for (const child of o.children) opening(child);
+  }
+  try {
+    for (const car of cars) for (const { object } of car.levels.slice(0, -1)) object.traverse(collect);
+    if (quality === "low") opening(root);
+    for (const texture of textures) renderer.initTexture(texture);
+    renderer.setRenderTarget(target);
+    renderer.render(upload, new T.OrthographicCamera());
+  } finally {
+    for (const [geometry, range] of ranges) geometry.setDrawRange(range.start, range.count);
+    renderer.setRenderTarget(previous, face, mip);
+    material.dispose();
+    target.dispose();
+  }
+}
