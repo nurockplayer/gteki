@@ -12,6 +12,7 @@ import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../.
 import * as crowd from "../../ikebukuro/scene/crowd.ts";
 import { buildScene as shibuya } from "../../shibuya/gteki/scene.ts";
 import { DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
+import { Blocks, guideBoard, Signs, SignSheet } from "./parts.ts";
 import { buildScene as tokyo } from "../../tokyo/gteki/scene.ts";
 import { DECK, DOMES, FLOOR, PLATFORMS, STAIR_RUN, STAIR_W } from "../../tokyo/scene/layout.ts";
 
@@ -90,7 +91,30 @@ function e5Profile(model: THREE.Object3D) {
   return bill.x;
 }
 
-it("Tokyo starts exactly the mobile fleet while the city is pending and propagates load errors", async () => {
+it("fits the largest guide lettering without measuring every name at every size", () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    floor: String(i + 1), names: Array.from({ length: 40 }, (_, j) => String(1000 + 40 * i + j)),
+  }));
+  const lines: string[] = [], sizes = new Set<number>();
+  let measured = 0;
+  const canvas = {
+    font: "", save() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, restore() {}, fillRect() {},
+    measureText(value: string) { measured++; return { width: value.length * parseFloat(this.font.split(" ")[1]!) }; },
+    fillText(value: string) {
+      if (this.font.startsWith("600 ")) { lines.push(value); sizes.add(parseFloat(this.font.split(" ")[1]!)); }
+    },
+  };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => canvas }) });
+  const blocks = new Blocks(THREE, "street"), sheet = new SignSheet(THREE, 1024, 1);
+  try {
+    guideBoard(blocks, new Signs(sheet, blocks), 0, 0, 0, 0, "test", { ja: "店", en: "Store" }, rows, "note");
+    expect(lines).toEqual(rows.flatMap(({ names }) => [0, 18, 36].map(i => names.slice(i, i + 18).join("　"))));
+    expect([...sizes]).toEqual([expect.closeTo(9.263276, 5)]);
+    expect(measured).toBeLessThanOrEqual(7 * 14 * 40);
+  } finally { sheet.dispose(); vi.unstubAllGlobals(); }
+});
+
+it("Tokyo prioritizes the city and avoids train requests when the city fails", async () => {
   const pending = new Promise<never>(() => {});
   const requests: string[] = [];
   const failed = new Error("city unavailable");
@@ -103,11 +127,7 @@ it("Tokyo starts exactly the mobile fleet while the city is pending and propagat
     },
   } as unknown as SceneContext);
   await expect(building).rejects.toBe(failed);
-  expect(requests.filter(uri => /-(near|mid|far)\.glb$/.test(uri)).sort()).toEqual([
-    "assets/E5-far.glb", "assets/E5-mid.glb",
-    "kit/express/E7-far.glb", "kit/express/E7-mid.glb",
-    "kit/express/N700S-far.glb", "kit/express/N700S-mid.glb",
-  ]);
+  expect(requests).toEqual(["assets/city.glb", "assets/under.glb"]);
 });
 
 it.each([false, true])("Tokyo warms shared phone resources and restores the previous cube face on render failure=%s", async fail => {

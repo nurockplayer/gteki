@@ -10,7 +10,7 @@ import { addExpress } from "../scene/express.ts";
 import { addE5 } from "../scene/e5.ts";
 import { coaches, lamp, neutral, rng, text, tree } from "../../shared/plateau-city/parts.ts";
 import type { Rect } from "../../shared/plateau-city/plan.ts";
-import { startStation } from "../../shared/plateau-city/station.ts";
+import { startStation, type StationKit } from "../../shared/plateau-city/station.ts";
 import city from "../data/city.json" with { type: "json" };
 import directory from "../data/directory.json" with { type: "json" };
 import { AXIS_DEG, CEILING, DECK, DOMES, DOME_R, FLOOR, GATES, HALLS, hallBays, ISLANDS, PLATFORM_LENGTH, PLATFORMS, sides, STAIR_RUN, STAIR_W, VIADUCT } from "../scene/layout.ts";
@@ -25,7 +25,7 @@ export const openingPose: OpeningPose = {
 };
 
 export const buildScene: BuildScene = async ctx => {
-  const station = startStation(ctx, "tokyo", { axisDeg: AXIS_DEG }, f => {
+  const s = await startStation(ctx, "tokyo", { axisDeg: AXIS_DEG }, f => {
     // Stone floors: every hall, the station square, the avenue to the palace and the Yaesu forecourt.
     const plaza = (x0: number, z0: number, x1: number, z1: number) => { const [x, z] = f.world((x0 + x1) / 2, (z0 + z1) / 2); return [x, z, (x1 - x0) / 2, (z1 - z0) / 2, f.yaw] as const; };
     const cut = (x0: number, z0: number, x1: number, z1: number, y0: number, y1: number) => [...plaza(x0, z0, x1, z1), y0, y1] as const;
@@ -45,13 +45,29 @@ export const buildScene: BuildScene = async ctx => {
       ],
     };
   });
-  // Fetch each selected tier once, alongside the city. Keep assembly ordered
-  // so network completion order cannot change the scene or the rail batches.
+  // Give the city the full connection first. Start the fleet requests before
+  // building the halls and directory boards, then attach trains in a fixed order.
   const tiers = ctx.quality === "low" ? ["mid", "far"] : ["near", "mid", "far"];
   const train = (base: string) => Promise.all(tiers.map(async tier => (await ctx.loadGlb(`${base}-${tier}.glb`)).scene));
-  const [s, e5Models, e7Models, n700sModels] = await Promise.all([
-    station, train("assets/E5"), train("kit/express/E7"), train("kit/express/N700S"),
+  const [e5Models, e7Models, n700sModels, { e7, n700s }] = await Promise.all([
+    train("assets/E5"), train("kit/express/E7"), train("kit/express/N700S"),
+    // loadGlb resolves the station asset URL in a microtask before fetching.
+    Promise.resolve().then(() => buildHalls(s)),
   ]);
+  const cars = addE5(s, e5Models);
+  addExpress(s, "E7", e7, e7Models);
+  addExpress(s, "N700S", n700s, n700sModels);
+  const scene = s.finish(150);
+  try {
+    if (ctx.renderer instanceof s.T.WebGLRenderer) uploadStation(ctx, scene.root, cars);
+    return scene;
+  } catch (error) {
+    scene.dispose();
+    throw error;
+  }
+};
+
+function buildHalls(s: StationKit) {
   const { T, low, g, b, over, signs, extras, slab, cameraBlockers } = s;
 
   // ---- ground-floor halls
@@ -178,18 +194,8 @@ export const buildScene: BuildScene = async ctx => {
   // ---- street doors of the buildings, each with a facts-only floor guide
   s.storeDoors(directory.stores, city.doors);
   s.trees(city.trees, r, Object.values(city.doors));
-  const cars = addE5(s, e5Models);
-  addExpress(s, "E7", e7, e7Models);
-  addExpress(s, "N700S", n700s, n700sModels);
-  const scene = s.finish(150);
-  try {
-    if (ctx.renderer instanceof T.WebGLRenderer) uploadStation(ctx, scene.root, cars);
-    return scene;
-  } catch (error) {
-    scene.dispose();
-    throw error;
-  }
-};
+  return { e7, n700s };
+}
 
 // Shader compilation leaves buffer and texture uploads until the first draw.
 // Use one offscreen pass for E5 approach detail and the phone's opening view.
