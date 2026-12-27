@@ -242,6 +242,7 @@ jobs:
         with:
           name: ${{ matrix.group }}
           path: |
+            tests/e2e/artifacts/results.json
             tests/e2e/artifacts/evidence/
             tests/e2e/artifacts/test-results/
           retention-days: 7
