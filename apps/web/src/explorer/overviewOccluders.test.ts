@@ -51,6 +51,7 @@ it("keeps exits clear of the phone planner and ride buttons without moving the c
 
 it.each([
   { site: "Shibuya East exit without Store floors", w: 375, h: 667, id: "exit-east", x: 183, y: 586, width: 160, expected: 547 },
+  { site: "exit between the planner and Levels without Store floors", w: 375, h: 667, id: "exit-east", x: 337, y: 365, width: 60, expected: 423 },
   { site: "Shibuya East exit panned onto Store floors", w: 390, h: 844, id: "exit-east", x: 117, y: 456, width: 160, expected: 494 },
   { site: "Tokyo Central exit panned onto Store floors", w: 390, h: 844, id: "exit-marunouchi-central", x: 98, y: 456, width: 180, expected: 494 },
   { site: "Tokyo iiyo!! on a short screen", w: 375, h: 667, id: "shop-tyo-iiyo-marunouchi", x: 212, y: 339, width: 61, expected: 375 },

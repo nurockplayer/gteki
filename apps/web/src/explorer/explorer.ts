@@ -3848,15 +3848,12 @@ export class Explorer {
       this.declutterDirty = true;
       this.declutterControl = control;
     }
-    // Only the open phone planner covers the map; its paired entry row needs a visible directory.
     const root = this.mode === "overview" && vw <= 720 ? this.host.parentElement : undefined;
     const open = root?.dataset?.panel === "open" ? root : undefined;
-    const store = open?.querySelector(".store-atlas-entry")?.getBoundingClientRect();
-    const entries = store?.width
-      ? [store, open!.querySelector(".station-levels-entry")!.getBoundingClientRect()] : [];
-    // The tighter station framing can put an exit behind the ride button below the map.
-    const ride = open?.querySelector(".rail-launch")?.getBoundingClientRect();
-    if (ride?.width) entries.push(ride);
+    // Levels and Ride can remain visible on short phones without Store floors.
+    const entries = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"]
+      .map(selector => open.querySelector(selector)?.getBoundingClientRect())
+      .filter((r): r is DOMRect => !!r?.width) : [];
     // The compact toolbar remains visible after the route planner collapses.
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
