@@ -6071,7 +6071,7 @@ export class Explorer {
         break;
       }
     }
-    if (walkDescent && !this.previewNext && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
+    if (walkDescent && (flight || !this.previewNext) && this.catAvatar && this.escalatorWeight === 0 && !pinned) {
       const run = Math.hypot(this.pos.x - this.lastAvatarPos.x, this.pos.z - this.lastAvatarPos.z);
       if (dt > 0 && run > 0 && this.slope.velocity < -SLOPE.exit) {
         this.walkStairAngle = Math.atan2(-this.slope.velocity * dt, Math.max(run, WALKER_SPEED.walkMps * dt)) + THREE.MathUtils.degToRad(8);
@@ -6111,7 +6111,7 @@ export class Explorer {
       }
       const atElevation = (angle: number) => new THREE.Vector3(x * Math.cos(angle), Math.sin(angle), z * Math.cos(angle));
       if (walkDescent && !stairsOn) {
-        if (this.previewNext && followDistance(length, cast(atElevation(high), length)) < length) return direction;
+        if (!flight && this.previewNext && followDistance(length, cast(atElevation(high), length)) < length) return direction;
         const base = Math.asin(THREE.MathUtils.clamp(direction.y, -1, 1));
         // On a known flight let the final cast shorten the boom under a low
         // ceiling instead of lowering the lens back into the visible steps.
