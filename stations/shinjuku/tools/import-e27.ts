@@ -1007,7 +1007,10 @@ const liftCrossCheck: { poi: string; e27Floors: number[]; gsiLevels: number[]; m
 const claimedLifts = new Set<(typeof liftPoints)[number]>();
 shafts.forEach((s, i) => {
   const fl = [...new Set([...s.nodeIds].map((id) => rawNodes.get(id)!.properties.floor))].sort((a, b) => b - a);
-  const label = fl.map((f) => (f > 0 ? `${f}F` : f === 0 ? "地上" : `B${Math.abs(f)}`)).join("・");
+  // Only the platform shaft has this signature. Keep the GSI/NWD cross-check in source levels.
+  // Toei E27 lift 2, page 2: https://www.kotsu.metro.tokyo.jp/subway/kanren/inspection/pdf/inspection202606_04.pdf
+  const platformLift = fl.join(",") === "-2,-3,-6";
+  const label = platformLift ? "B3・B4・B7" : fl.map((f) => (f > 0 ? `${f}F` : f === 0 ? "地上" : `B${Math.abs(f)}`)).join("・");
   const near = liftPoints.filter((f) => Math.hypot(f.p.x - s.p.x, f.p.y - s.p.y) <= 4);
   near.forEach((f) => claimedLifts.add(f));
   const e27Floors = [...new Set(fl.map(mapOrdinalOfFloor))].sort((a, b) => b - a);
@@ -1022,8 +1025,8 @@ shafts.forEach((s, i) => {
   const enCheck = agree
     ? `Cross-checked against the GSI station-map lift points (F012): they agree with the E27 stops (${e27Floors.map(lvl).join(", ")}).`
     : `Cross-check against the GSI station-map lift points (F012): E27 stops at ${e27Floors.map(lvl).join(", ")}; F012 points on ${gsiLevels.length ? gsiLevels.map(lvl).join(", ") : "no level"}. ${missingInGsi.length ? `No F012 point on ${missingInGsi.map(lvl).join(", ")} (mismatch). ` : ""}${missingInE27.length ? `F012 on ${missingInE27.map(lvl).join(", ")} has no E27 stop (mismatch).` : ""}`.trim();
-  const jaNote = `停止階：${e27Floors.map(lvl).join("・")}${missingInGsi.length ? `（${missingInGsi.map(lvl).join("・")}の停止は構内地図で確認できません）` : ""}${missingInE27.length ? `（${missingInE27.map(lvl).join("・")}は構内地図にありますが、歩行ネットワークに停止がありません）` : ""}。`;
-  const enNote = `Stops: ${e27Floors.map(lvl).join(", ")}${missingInGsi.length ? ` (the ${missingInGsi.map(lvl).join(", ")} stop is not confirmed by the station map)` : ""}${missingInE27.length ? ` (the station map shows the lift on ${missingInE27.map(lvl).join(", ")}, but the walking network has no stop there)` : ""}.`;
+  const jaNote = platformLift ? "B7 ホーム・B4 連絡ホール・B3 改札口（経路図ではB2と表示。階の対応は未確認）。現地の案内と運転状況をご確認ください。" : `停止階：${e27Floors.map(lvl).join("・")}${missingInGsi.length ? `（${missingInGsi.map(lvl).join("・")}の停止は構内地図で確認できません）` : ""}${missingInE27.length ? `（${missingInE27.map(lvl).join("・")}は構内地図にありますが、歩行ネットワークに停止がありません）` : ""}。`;
+  const enNote = platformLift ? "B7 platform, B4 transfer hall, B3 gates (shown as B2 on the route map, correspondence unconfirmed). Check signs and service on site." : `Stops: ${e27Floors.map(lvl).join(", ")}${missingInGsi.length ? ` (the ${missingInGsi.map(lvl).join(", ")} stop is not confirmed by the station map)` : ""}${missingInE27.length ? ` (the station map shows the lift on ${missingInE27.map(lvl).join(", ")}, but the walking network has no stop there)` : ""}.`;
   liftCrossCheck.push({ poi: `poi:elevator:${i + 1}`, e27Floors, gsiLevels, missingInGsi, missingInE27 });
   pois.push({
     id: `poi:elevator:${i + 1}`,
@@ -1036,6 +1039,7 @@ shafts.forEach((s, i) => {
       { lang: "ja-Hrkt", text: "えれべーたー" },
       { lang: "ja-Latn", text: "erebeta" },
       { lang: "en", text: "lift" },
+      ...(platformLift ? [{ lang: "ja", text: "B7 エレベーター" }] : []),
       { lang: "zh-Hant", text: "電梯" },
     ],
     floorId: null,
@@ -1068,13 +1072,15 @@ for (const { level, f, p } of allFacilities) {
     anomalies.push(`toilet ${f.properties.id} has no same-floor node within 20 m`);
     continue;
   }
+  const display = floorById.get(floorId(level.ordinal))!.displayNames!;
+  const paid = nodeToll.get(best.id) === "paid" ? true : nodeToll.get(best.id) === "free" ? false : null;
   pois.push({
     id: `poi:toilet:${++ti}`,
     category: "toilet",
     names: [
-      { lang: "ja", text: `${t[0]}（${level.label === "1" ? "1階" : `地下${level.label.slice(1)}階`}）` },
+      { lang: "ja", text: `${t[0]}（${display.find(n => n.lang === "ja")!.text}）` },
     ],
-    descriptions: [{ lang: "en", text: `${t[1]} (${level.label})` }],
+    descriptions: [{ lang: "en", text: `${t[1]} (${display.find(n => n.lang === "en")!.text})` }],
     aliases: [
       { lang: "ja-Hrkt", text: "といれ" },
       { lang: "ja", text: "お手洗い" },
@@ -1082,14 +1088,15 @@ for (const { level, f, p } of allFacilities) {
       { lang: "en", text: "restroom" },
       { lang: "en", text: "wc" },
       { lang: "zh-Hant", text: "廁所" },
+      { lang: "zh-Hant", text: "洗手間" },
     ],
     floorId: floorId(level.ordinal),
     displayPosition: { ...p, z: null },
     connectorNodeIds: [`n:${best.id}`],
-    paid: nodeToll.get(best.id) === "paid" ? true : nodeToll.get(best.id) === "free" ? false : null,
+    paid,
     notes: [
-      { lang: "ja", text: "位置はトイレ空間の代表点で、出入口の位置ではありません。" },
-      { lang: "en", text: "Position is a representative point of the toilet space, not the door." },
+      { lang: "ja", text: (paid === null ? "" : paid ? "改札内。" : "改札外。") + "位置はトイレ空間の代表点で、出入口の位置ではありません。" },
+      { lang: "en", text: (paid === null ? "" : paid ? "Inside the gates. " : "Outside the gates. ") + "Position is a representative point of the toilet space, not the door." },
     ],
     evidence: vEv(`GSI facility ${f.properties.category} → nearest same-floor NWD node (${best.d.toFixed(1)} m); GSI ${f.properties.category} space representative point`, "Connector is the nearest walkway node, not a surveyed doorway"),
   });
@@ -1350,7 +1357,7 @@ if (usedApprox.size !== s03ApproxById.size) throw new Error(`S03 positions: ${s0
 // LUMINE 2, LUMINE EST, NEWoMan and the three 新宿マルイ buildings. It cites the LUMINE floor-guide sources the
 // batch files already registered, so it declares only its own Marui source; the check below catches a typo.
 type MerchantFile = { sources: Source[]; pois: Poi[] };
-const MERCHANT_POI_FILES = ["shinjuku-merchants-batch1.json", "shinjuku-merchants-batch2.json", "shinjuku-odakyu-dept.json", "shinjuku-dept-stores.json", "shinjuku-recovery-batch1.json"];
+const MERCHANT_POI_FILES = ["shinjuku-merchants-batch1.json", "shinjuku-merchants-batch2.json", "shinjuku-odakyu-dept.json", "shinjuku-dept-stores.json", "shinjuku-recovery-batch1.json", "shinjuku-toei-facilities.json"];
 // A file may cite sources another file registered only when the pair is listed here, so a POI cannot
 // borrow an unrelated merchant source and pass the check below. The store POIs reuse the LUMINE /
 // NEWoMan floor-guide sources that batch2 already declares.
@@ -1586,6 +1593,12 @@ for (const [id, name, source] of [
   const poi = pois.find((p) => p.id === id)!;
   poi.aliases.push({ lang: "ja", text: name }, { lang: "ja", text: `JR${name}` });
   poi.evidence = { ...poi.evidence, sourceIds: [...poi.evidence.sourceIds, source], checkedDate: "2026-12-26" };
+}
+
+// Combine the S03 operator, line and directions without dropping the original platform number.
+for (const [number, directions] of [[14, ["渋谷", "品川"]], [15, ["池袋", "上野"]]] as const) {
+  const platform = pois.find(p => p.id === `poi:jreast-platform:${number}`)!;
+  for (const direction of directions) platform.aliases.push({ lang: "ja", text: `JR山手線 ${direction}方面` });
 }
 
 const coverage = {
