@@ -7,7 +7,7 @@ s3=lambda x:(lambda q:q*q*(3-2*q))(np.clip(x,0,1)); ramp=lambda t,a,b:s3((t-a)/(
 def hold(keys):      # stay, then glide to the next value: (time, value), a move takes the time between two different neighbours
     p,v=zip(*keys); f=PchipInterpolator(p,v); return lambda t:float(f(np.clip(t,p[0],p[-1])))
 STAND=dict(tip=0,s2=0,s3=0,nk=0,hd=0,y=205.,z=90.); SIT=dict(tip=67,s2=-17,s3=-25,nk=-22,hd=-5,y=87.,z=47+24.+12)
-FS={}; HF=[0,-11,-5]; HP=[.2,.6]; HG=[1,3,0]; HK=[.25,-.01]; DZ=24.
+FS={}; HF=[0,-11,-5]; HP=[.45,.6]; HG=[6,4,0]; HK=[.25,-.01]; DZ=24.
 for s,q in(("L",-1),("R",1)):
     a_=P[idx["forepaw_"+s]]; FS["fore"+s]=(a_.copy(),np.array([a_[0]*.85,a_[1],a_[2]+DZ])); FS["hind"+s]=(P[idx["hindpaw_"+s]].copy(),np.array([q*36,12.5,-33+DZ+12]))
 def leg2(M,a,b,c,d,goal,low,paw,pole,kp,glide=0.,ka=1.,kb=1.):
