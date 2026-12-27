@@ -73,7 +73,7 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
-import { hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
+import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
@@ -714,7 +714,7 @@ export class App {
     const firstRunSteps = el("ol", "first-run-steps");
     this.ui.firstRun.append(this.ui.firstRunClose, firstRunSteps, this.ui.firstRunTry);
     this.ui.tripBack.hidden = true;
-    panel.append(this.identityView.overview, this.ui.banner, fields, this.ui.tripBack, filterRow, this.ui.firstRun, this.ui.spawnChips, this.ui.profile, this.ui.more);
+    panel.append(this.identityView.overview, this.ui.banner, fields, this.ui.tripBack, filterRow, this.ui.firstRun, this.ui.spawnChips, this.ui.profile, el("a", "directory-link"), this.ui.more);
 
     const cold = el("div", "cold-open");
     cold.setAttribute("role", "group");
@@ -1025,6 +1025,10 @@ export class App {
       a.href = "./?" + new URLSearchParams({ play, lang, ...old }) + rallyFragment();
     }
     for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.logo")) a.href = homeHref(this.s.lang, next) + rallyFragment();
+    for (const a of this.root.querySelectorAll<HTMLAnchorElement>("a.directory-link")) {
+      a.href = directoryHref(this.s.entry?.key ?? params.get("station") ?? this.coldStation ?? "ikebukuro", this.s.lang, next, rallyFragment());
+      a.textContent = this.s.lang === "en" ? "Search without 3D" : "3Dなしで検索";
+    }
     this.renderStationSwitch();
   }
 

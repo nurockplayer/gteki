@@ -28,6 +28,7 @@ rightsLabel	function	apps/web/src/credits.ts
 safeHref	function	apps/web/src/credits.ts
 sourceCredit	function	apps/web/src/credits.ts
 createDemoFiles	function	apps/web/src/demo.ts
+startDirectory	function	apps/web/src/directorySearch.ts
 aisles	const	apps/web/src/explorer/annexRide.ts
 ease	function	apps/web/src/explorer/annexRide.ts
 flightPath	function	apps/web/src/explorer/annexRide.ts
@@ -1424,6 +1425,7 @@ LANDING_STATIONS	const	apps/web/src/ui/stationLinks.ts
 LandingStation	type	apps/web/src/ui/stationLinks.ts
 SWITCH_STATIONS	const	apps/web/src/ui/stationLinks.ts
 SwitchStation	type	apps/web/src/ui/stationLinks.ts
+directoryHref	function	apps/web/src/ui/stationLinks.ts
 hasGameContext	function	apps/web/src/ui/stationLinks.ts
 homeHref	function	apps/web/src/ui/stationLinks.ts
 isLandingStation	function	apps/web/src/ui/stationLinks.ts
