@@ -2861,6 +2861,7 @@ export class Explorer {
     this.catPose = null;
     this.stopGuide();
     this.setMode("walk");
+    this.updateSouthWalk(0);
     if (framing === "platform") {
       // Keep the platform heading and walking pitch instead of looking up at an overhead sign.
       this.identityPlaced = true;
@@ -3396,7 +3397,40 @@ export class Explorer {
   }
 
   /** Removing the route also ends any guidance along it: a recomputed or failed route never keeps the old guide. */
+  private southWalk?: {
+    leg: ReturnType<ReturnType<typeof import("../grand/southWalk.ts").southWalk>["build"]>;
+    entry: number;
+    stationCamera: THREE.Object3D[];
+  };
+
+  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
+    const leg = walk.build();
+    this.scene.add(leg.group);
+    this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+  }
+
+  // A restart or seek can hand control to the walker before the next animation frame.
+  private updateSouthWalk(dt: number) {
+    if (this.southWalk) {
+      const { leg, entry, stationCamera } = this.southWalk;
+      const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
+      const inHall = leg.update(this.pos, dt, active);
+      if (this.mode === "overview") leg.group.visible = false;
+      this.world.visible = !inHall;
+      if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";
+      this.cameraTargets = inHall ? leg.camera : stationCamera;
+    }
+  }
+
   clearRoute(): void {
+    if (this.southWalk) {
+      if (this.southWalk.leg.inside) this.setMode("overview");
+      this.world.visible = true;
+      if (this.minimapEl) this.minimapEl.style.visibility = "";
+      this.cameraTargets = this.southWalk.stationCamera;
+      this.southWalk.leg.dispose();
+      this.southWalk = undefined;
+    }
     this.stopGuide();
     if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
@@ -3625,7 +3659,7 @@ export class Explorer {
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
+      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
@@ -4167,7 +4201,7 @@ export class Explorer {
     this.setOpeningShot(null);
     const cum = cumulativeLengths(pts);
     const stops = stopAtPoints.map((point, index) => ({ s: cum[point] ?? 0, index })).filter((x) => x.s >= fromS).sort((a, b) => a.s - b.s || a.index - b.index);
-    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: rideCuts(paceSpans), routeNodes, modeledEndDestination };
+    this.guide = { pts, cum, steps: polyline.map((p) => p.stepIndex), s: fromS, paused: false, stops, holding: false, spans: paceSpans, cuts: this.southWalk ? [] : rideCuts(paceSpans), routeNodes, modeledEndDestination };
     // J5: the first Shinjuku ride has an authored boarding aim.
     this.firstEscalatorStep = this.station?.key === "shinjuku" ? routeNodes.findIndex((id, i) =>
       id === "n:e4365ef27b14448eb770343c8a024f80" && routeNodes[i + 1] === "n:ea71c5f746934d0a934c43782d861da5") : -1;
@@ -4185,6 +4219,7 @@ export class Explorer {
     this.lastAvatarPos.copy(this.pos);
     this.bodyYaw = this.yaw;
     this.setMode("guide");
+    this.updateSouthWalk(0);
     this.arrivalState = "waiting";
     this.arrivalRearm = false;
     this.arrivalDestination = destination;
@@ -4209,7 +4244,8 @@ export class Explorer {
     }
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
-    this.stationScene?.carryWalker?.(this.pos, 0, true);
+    this.updateSouthWalk(0);
+    if (!this.southWalk?.leg.inside) this.stationScene?.carryWalker?.(this.pos, 0, true);
     this.teleported = true;
     if (p.tx || p.tz) this.yaw = Math.atan2(-p.tx, -p.tz);
     this.guideYawRate = 0;
@@ -4692,6 +4728,7 @@ export class Explorer {
       if (this.mode === "walk") this.stepWalk(dt);
       else this.stepGuide(dt);
     }
+    this.updateSouthWalk(dt);
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateLiftPrompt();
     this.updateLiftRouteClip();
@@ -5065,7 +5102,7 @@ export class Explorer {
       this.moving = false;
       return;
     }
-    if (this.stationScene?.carryWalker?.(this.pos, dt)) return;
+    if (!this.southWalk?.leg.inside && this.stationScene?.carryWalker?.(this.pos, dt)) return;
     const look = this.input.consumeLook();
     const mv = this.input.move();
     if (this.openingState === "active" && (look.dx || look.dy || look.zoom || mv.x || mv.y)) {
@@ -5079,7 +5116,10 @@ export class Explorer {
     if (moving && !this.moving) this.events?.onWalkStart?.();
     this.moving = moving;
     this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving, mode: this.mode }));
-    if (!moving) return;
+    if (!moving) {
+      this.southWalk?.leg.move(this.pos, 0, 0, dt);
+      return;
+    }
     const speed = mv.run ? RUN : WALK;
     // Camera-relative: forward = -Z rotated by yaw.
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
@@ -5087,6 +5127,7 @@ export class Explorer {
     const step = speed * dt;
     const nx = this.pos.x + (fx * mv.y + rx * mv.x) * step;
     const nz = this.pos.z + (fz * mv.y + rz * mv.x) * step;
+    if (this.southWalk?.leg.move(this.pos, nx - this.pos.x, nz - this.pos.z, dt)) return;
     const pushed = resolveWalls(nx, nz, RADIUS, this.pos.y, WALKER_BODY.bodyTopM, this.walls);
     let target = new THREE.Vector3(pushed.x, this.pos.y, pushed.z);
     const block = this.blockedByColliders(this.pos, target);
@@ -5305,7 +5346,7 @@ export class Explorer {
     if (stopped !== null) g.paused = g.holding = true;
     const p = samplePolyline(g.pts, g.cum, g.s);
     this.pos.set(p.x, p.y, p.z);
-    this.stationScene?.carryWalker?.(this.pos, dt, true);
+    if (!this.southWalk || g.s < this.southWalk.entry) this.stationScene?.carryWalker?.(this.pos, dt, true);
     // During the hold the look follows the framed board instead of the route; the rest of the frame steers as usual.
     const holdDt = Math.min(dt, this.guideIdentityHoldS);
     const steeringDt = holdDt > 0 && this.trackGuideIdentity(p, holdDt) ? dt - holdDt : dt;

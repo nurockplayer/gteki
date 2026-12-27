@@ -76,14 +76,14 @@ export const SOUTH_APPROACH = [
   { id: "odakyu-front", a: -28, b: HALL.u0, low: Y.south, high: Y.south },
 ];
 
-function southApproach(nav: Nav) {
+export function southApproach(nav: Nav, open = false, speed = 0.62) {
   for (const {id, a, b, low, high} of SOUTH_APPROACH) {
     if (low === high) nav.slab(id, "transfer", S, a, b, 137, 143, low);
     else if (low > high) nav.ramp(id, "transfer", S, a, b, 137, 143, low, high, true);
     else {
       nav.ramp(id + "-stairs", "transfer", S, a, b, 140, 143, low, high, true);
-      nav.ramp(id + "-belt", "transfer", S, a, b, 138.35, 139.65, low, high, true, 0.62 / Math.hypot(1, (high - low) / (b - a)));
-      nav.ramp(id + "-down", "transfer", S, a, b, 137, 138.25, low, high, true, -0.62 / Math.hypot(1, (high - low) / (b - a)));
+      nav.ramp(id + "-belt", "transfer", S, a, b, 138.35, 139.65, low, high, true, speed / Math.hypot(1, (high - low) / (b - a)));
+      nav.ramp(id + "-down", "transfer", S, a, b, 137, 138.25, low, high, true, -speed / Math.hypot(1, (high - low) / (b - a)));
       for (const w of [138.3, 139.85]) nav.line(S, a - 0.35, w, b + 0.35, w, low, high + 1);
     }
     for (const w of [137, 143]) {
@@ -91,7 +91,7 @@ function southApproach(nav: Nav) {
       nav.line(S, a, w, b, w, Math.min(low,high), Math.max(low,high) + 3);
     }
   }
-  nav.line(S, -87, 137, -87, 143, Y.b1, Y.b1 + 4);
+  if (!open) nav.line(S, -87, 137, -87, 143, Y.b1, Y.b1 + 4);
   // Recess for the Odakyu gates. The private side is outside this walk.
   nav.slab("odakyu-apron", "transfer", S, -22, -7, 133, 137, Y.south);
   for (const [a,b] of [[-28,-22],[-7,8]] as const) nav.line(S, a, 137, b, 137, 7, 11);

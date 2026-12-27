@@ -379,6 +379,24 @@ describe("public brand search across stations", () => {
       expect(new URLSearchParams(location.search).has("beyondGate")).toBe(false);
     });
 
+    it("keeps the Oedo walk through B1 and finishes outside JR South Gate in one preview", async () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      const startGuide = vi.fn((points: { z: number; floorId: string }[]) => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      Object.assign(a.explorer as object, { startGuide, setArrivalBeacon: vi.fn(), mountSouthWalk: vi.fn() });
+      const through = card(a)!.querySelector<HTMLButtonElement>(".south-through");
+      expect(through?.textContent).toContain("3D");
+      through!.click();
+      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      const line = startGuide.mock.calls[0]![0];
+      expect(line[0]!.floorId).toBe("toei-nwd-m6");
+      const gate = line.findLast(p => p.floorId === "toei-nwd-m1")!;
+      expect(line.at(-1)!.z - gate.z).toBeCloseTo(12.4);
+      a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/JR南改札.*改札外/);
+      expect(document.querySelector(".hud-line a")).toBeNull();
+    });
+
     it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
       const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
       a.setDestination(poi("poi:jreast-gate:7"));

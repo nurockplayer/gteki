@@ -139,7 +139,7 @@ export function movingSteps(speed = 0.62): THREE.InstancedMesh {
   mat.onBeforeCompile = s => {
     s.uniforms.uT = clock;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 aStart;attribute vec3 aDir;attribute vec2 aPhase;uniform float uT;varying float vL;")
-      .replace("#include <project_vertex>", `float k=fract(aPhase.x+uT*aPhase.y);vL=position.x*1.;vec4 q=instanceMatrix*vec4(transformed,1.);q.xyz+=aStart+aDir*k;vec4 mvPosition=viewMatrix*q;gl_Position=projectionMatrix*mvPosition;`);
+      .replace("#include <project_vertex>", `float k=fract(aPhase.x+uT*aPhase.y);vL=position.x*1.;vec4 q=instanceMatrix*vec4(transformed,1.);q.xyz+=aStart+aDir*k;vec4 mvPosition=modelViewMatrix*q;gl_Position=projectionMatrix*mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vL;").replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb*=.55+.45*step(.35,fract(vL*42.));if(abs(vL)>.46)diffuseColor.rgb=vec3(.85,.62,.06);");
   };
   mesh.frustumCulled = false; mesh.userData.noAO = true; mesh.name = "escalator-steps";
@@ -255,8 +255,9 @@ function staffedWindow(k: Kit, u: number, y: number, w: number) {
     k.in(u, y, w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
 }
 
-function gates(k: Kit) {
+function gates(k: Kit, southOnly = false) {
   for (const g of GATES) {
+    if (southOnly && g.id !== "south") continue;
     gateMachines(k, g.u0, g.u1, g.y, g.w, 0x6fb23c);
     const mid = (g.u0 + g.u1) / 2, out = g.out, ceil = g.id === "south" ? Y.southCeil : Y.b1Ceil;
     k.in(mid, g.y + 2.72, g.w + out * 1.4, out > 0 ? 0 : Math.PI, () => {
@@ -351,7 +352,7 @@ export function mediaWall(): THREE.Mesh {
 }
 
 /** An indoor rehearsal. Local +z runs east toward JR. */
-function southApproach(k: Kit) {
+function southApproach(k: Kit, open: boolean) {
   const turn = Math.PI / 2;
   const world = (x: number, y: number, z: number) => {
     const [wx, wz] = S.to(z, 140 - x);
@@ -359,7 +360,8 @@ function southApproach(k: Kit) {
   };
   k.in(0, 0, 140, turn, () => {
     for (const { id, a, b, low, high } of SOUTH_APPROACH) {
-      const z = (a + b) / 2, y = (low + high) / 2;
+      // The Explorer landing overlaps an existing tiled floor. Keep the finish above it.
+      const z = (a + b) / 2, y = (low + high) / 2 + (open && id === "south-b1" ? 0.025 : 0);
       const pitch = -Math.atan2(high - low, b - a), len = Math.hypot(b - a, high - low);
       if (low === high) {
         k.span(M.granite, 0xd1d0c7, -3, 3, y - 0.28, y, a, b);
@@ -388,7 +390,7 @@ function southApproach(k: Kit) {
         }
       }
     }
-    k.box(M.panel, 0xd8dad7, 0, Y.b1 + 2, -87, 6, 4.5, 0.2);
+    if (!open) k.box(M.panel, 0xd8dad7, 0, Y.b1 + 2, -87, 6, 4.5, 0.2);
     for (const [z, y] of [[-78, Y.b1], [-57.5, 1.6], [-36, 8.65], [-24, 7], [5, 7]] as const) {
       hang(k, 0, y + 3.05, z, 4.8, 0.68, 0, "transfer-west",
         jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }]), y + 4.2,
@@ -408,8 +410,21 @@ function southApproach(k: Kit) {
     jr([{ ja: "JR線 南改札", en: "JR South Gate", arrow: "←", tag: "JR", color: "#39883c" }]));
 }
 
-function southHall(k: Kit) {
-  southApproach(k);
+/** Only the public approach and its backdrop are needed in the Explorer. */
+export function buildSouthHall(speed: number) {
+  const kit = new Kit("south-transfer");
+  kit.in(S.x, 0, S.z, A, () => {
+    southHall(kit, true);
+    gates(kit, true);
+    kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2);
+  });
+  const group = kit.build(false);
+  group.add(movingSteps(speed));
+  return group;
+}
+
+function southHall(k: Kit, open = false) {
+  southApproach(k, open);
   const y = Y.south, c = Y.southCeil, U = SOUTH, blocked = (u: number) => [0, 1, 2, 3, 4].some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2);
   k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, U.w1, HALL.w1);
   k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, U.w1, 153);
