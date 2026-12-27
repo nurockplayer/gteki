@@ -13,6 +13,8 @@ export interface StationEntry {
   key: string;
   label: string;
   synthetic: boolean;
+  /** Link-only: the app opens it from its exact address and never lists or searches it. */
+  trial?: true;
   identity?: StationIdentity;
   load(previewNext?: boolean, look?: StationLook): Promise<LoadedStation>;
   loadDirectory(): Promise<StationBundle>;
@@ -74,7 +76,7 @@ export async function listStations(): Promise<StationEntry[]> {
         head = await readManifest();
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        entries.push({ key: s.dir, label: `⚠ ${s.dir}`, synthetic: false, loadDirectory: () => Promise.reject(new Error(message)), load: () => Promise.reject(new Error(message)) });
+        entries.push({ key: s.dir, label: `⚠ ${s.dir}`, synthetic: false, ...(s.trial ? { trial: true as const } : {}), loadDirectory: () => Promise.reject(new Error(message)), load: () => Promise.reject(new Error(message)) });
         continue;
       }
     }
@@ -83,6 +85,7 @@ export async function listStations(): Promise<StationEntry[]> {
       key: s.dir,
       label,
       synthetic,
+      ...(s.trial ? { trial: true as const } : {}),
       identity: identityNamesOf(head),
       async loadDirectory() {
         const [manifest, graph, pois, tenants] = await Promise.all([

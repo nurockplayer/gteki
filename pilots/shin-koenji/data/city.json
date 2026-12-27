@@ -1,0 +1,31 @@
+{
+  "mode": "exterior-only",
+  "origin": [
+    35.69786,
+    139.64851
+  ],
+  "radiusM": 150,
+  "excludeHalfExtentsM": [
+    32,
+    52
+  ],
+  "credit": "国土交通省 Project PLATEAU 東京都杉並区 3D都市モデル（加工）",
+  "tiles": [
+    {
+      "file": "udx/bldg/53394531_bldg_6697_op.gml",
+      "sha256": "e3ffa6f16ae3c437ea90255e3032ff972cb7139d33d491b05cdc82884f514e9b"
+    },
+    {
+      "file": "udx/bldg/53394532_bldg_6697_op.gml",
+      "sha256": "aa10c389c2cf4f82730793e09e7fc6b18ed673e72fc75a0e460b9c86fca483a9"
+    }
+  ],
+  "derivation": "Visual backdrop only. LOD1 solid minimum height subtracted per building (base y=0); original height retained. No terrain or underground.",
+  "buildings": 328,
+  "excluded": 31,
+  "triangles": {
+    "walls": 3708,
+    "roofs": 1200
+  },
+  "sha256": "01468ec7a09c45ba72b728ec3bf74c57d25afef11c2fb3bf7c08e183b126172f"
+}

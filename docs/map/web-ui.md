@@ -14,6 +14,8 @@ West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the pub
 
 ## What it does
 
+- Text directory (2026-12-27 JST). `apps/web/index.html` sends `?directory=1` to `startDirectory` in `apps/web/src/directorySearch.ts` before the App is imported. It loads the chosen station with `loadDirectory` and searches it with `createSearchIndex`, so it must never import the App, three or a scene. `#boot-directory` in the same page links to it during boot and on the startup error; the search panel's `.directory-link` does so afterwards, including when a station fails to load.
+
 - Aquarium walk (2026-12-22 JST). `planAquarium` in `apps/web/src/ui/centralWalk.ts` joins the illustrative B1 and rooftop paths to the Mart's existing directed escalators and dedicated 1F lift. `exit35Walk.ts` stops the walking guide at the lift and continues from the destination landing. Only the preview minimap receives the two additional paths.
 
 - ALPA B1 (2026-12-22 JST). `planPassage` checks the illustrated entry and original plaza links in both directions. `exit35Walk.ts` continues from the west desk to the audience floor, then returns to the desk and underground passage. The rehearsal adds nothing to public search.
@@ -78,13 +80,15 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - `apps/web/src/ui/merchantCard.ts:19-26` — merchantPrecision() (point, area or search); `45-60` merchantCardModel(); `70-96` merchantCardEl().
 - `apps/web/src/ui/railTravel.ts` — hasRailRides(), railStationName(), platformRide(). `railRoutes.ts` lists every ride of a station (`railRides()`) and `ridePicker.ts` chooses one; both load on request, as do `feedback.ts` and `approxAreaDraw.ts`, to keep the first page load within 6 MB ([[station-tokyo-shibuya]]).
 - `apps/web/src/ui/railRideDemo.ts:13-313` — class RailRideDemo: the rail ride modal; `114-169` buildCabin(); `171-202` setStage(); `210-219` arrive(); `289-312` dispose().
-- `apps/web/src/ui/labels.ts:13-16` — poiLabel(); `22-25` nodeLabel().
+- `apps/web/src/ui/labels.ts` — poiLabel(); createLabelSearch(), the station search that also knows those labels (#2570); nodeLabel().
 - `apps/web/src/ui/live.ts:25-36` — routeLiveMessage(); `39-41` searchLiveMessage(); `49-71` class LiveRegion, announce().
 - `apps/web/src/ui/mascot.ts:51-82` — mascotLine(); `141-224` class MascotSlot.
 - `apps/web/src/ui/categoryFilter.ts:13-16` — categoriesIn(), the shop category filter's options.
 - `apps/web/src/ui/emptySuggestions.ts:3-8` — SuggestGroup types and from/to category order; `11-41` emptySuggestions(); `44-58` pushRecent(), readRecent(), writeRecent(); `64-69` exampleQueries().
 - `apps/web/src/ui/tenantDisplay.ts:11-27` — tenantLabel(), tenantResultTags().
 - `apps/web/src/ui/noRouteText.ts:6-28` — isUnlocatedShop(), poiNoteText(), noRouteText().
+- `apps/web/src/ui/firstDirection.ts` (2026-12-27 JST) — firstDirection(): signs to start with from the Oedo platform to five search-only places in Shinjuku, never a route.
+- `apps/web/src/ui/onwardTrip.ts` (2026-12-27 JST) — onwardTrip(): the card for a destination at another station, with signs to JR platform 15 only from the Oedo platform to Ikebukuro. `setOnward`, `openOtherStation` and `returnToDeparture` in `apps/web/src/ui/app.ts` keep the departure and the way back; the state is not in the URL. With 改札外のみ on, both first directions and this card give the fare conflict instead of signs.
 - `apps/web/src/ui/unverifiedSteps.ts` — `unverifiedSources()`: source titles for unverified edges in a route or instruction.
 - `apps/web/src/ui/motion.ts:11` — watchReducedMotion(), the reduced-motion query.
 - `apps/web/src/hours.ts:15-23` — printedHours(): a shop's printed hours, hidden when older than 180 days.

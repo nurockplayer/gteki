@@ -5,6 +5,12 @@ type PaceReadout = ReturnType<typeof paceReadout>;
 
 export type Lang = "ja" | "en";
 
+/** The app has no Chinese labels yet; `zh` is searchable only. */
+export const STAIR_FOOT = {
+  ja: (name: string) => `${name}（階段下）`,
+  en: (name: string) => `${name} (stair foot)`,
+  zh: (name: string) => `${name}（樓梯下）`,
+};
 const MAPPED_AREA = { ja: "地図の表示範囲", en: "Mapped area", zh: "地圖涵蓋範圍" };
 
 const STRINGS = {
@@ -15,6 +21,7 @@ const STRINGS = {
     interactionSimulated: "模擬店（実在の店舗ではありません）", interactionSimulatedVending: "模擬の自動販売機（実在の設備ではありません）",
     interactionInterrupted: "中断しました", interactionBag: "持ち物：紙袋",
     greyboxLegend: "概略表示・非実測",
+    trialNote: "試験公開・模式図です。実際の経路案内やバリアフリーの確認には使えません。",
     startupError: {
       title: "GTEki を起動できませんでした",
       hint: "ハードウェアアクセラレーションを有効にするか、別のブラウザーをお試しください。",
@@ -120,6 +127,8 @@ const STRINGS = {
     noResults: "該当なし",
     otherCategoryHits: (n: string) => `他の種類に ${n} 件：すべての種類で探す`,
     otherStationHeader: (label: string) => `${label}にもあります`,
+    showOtherStation: (station: string) => `${station}を表示`,
+    backToDeparture: (station: string, origin: string) => `← ${station}の出発地「${origin}」に戻る`,
     suggestRecent: "最近選んだ場所",
     suggestPopularFrom: "よく使う出発地（改札など）",
     suggestPopularTo: "人気の目的地",
@@ -229,7 +238,7 @@ const STRINGS = {
     seibuPreviewEnd: "西武B1 · 参考プレビュー",
     /** A graph node with no POI is never shown by its raw id (#203 B11). */
     unnamedPoint: "名称未登録の地点",
-    stairFootLabel: (name: string) => `${name}（階段下）`,
+    stairFootLabel: STAIR_FOOT.ja,
     /** GTEki-made wayfinding signs are generated from the graph, not surveyed positions (#203 B14). */
     generatedSigns: "看板は経路データから自動配置しています（実際の現地の看板位置ではありません）",
     sources: "出典",
@@ -308,6 +317,7 @@ const STRINGS = {
     interactionSimulated: "Simulated shop (not a real store)", interactionSimulatedVending: "Simulated vending machine (not a real one)",
     interactionInterrupted: "Interrupted", interactionBag: "Held: paper bag",
     greyboxLegend: "Approximate, not surveyed",
+    trialNote: "Trial · Illustrative model. Not for real directions or step-free access.",
     startupError: {
       title: "GTEki failed to start",
       hint: "Enable hardware acceleration or try another browser.",
@@ -411,6 +421,8 @@ const STRINGS = {
     noResults: "No matches",
     otherCategoryHits: (n: string) => `${n} in other categories: search all categories`,
     otherStationHeader: (label: string) => `Also at ${label}`,
+    showOtherStation: (station: string) => `Show ${station}`,
+    backToDeparture: (station: string, origin: string) => `← Back to your departure at ${station}: ${origin}`,
     suggestRecent: "Recent",
     suggestPopularFrom: "Common starting points (gates)",
     suggestPopularTo: "Popular destinations",
@@ -514,7 +526,7 @@ const STRINGS = {
     seibuPreviewLeg: "Illustrative leg into Seibu B1",
     seibuPreviewEnd: "Illustrative preview · Seibu B1",
     unnamedPoint: "Unnamed point",
-    stairFootLabel: (name: string) => `${name} (stair foot)`,
+    stairFootLabel: STAIR_FOOT.en,
     generatedSigns: "Signs are placed from the route data, not at the real sign positions",
     sources: "Sources",
     nameEvidence: "POI name evidence (not route evidence)",

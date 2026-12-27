@@ -228,17 +228,21 @@ def platform_screen_door(asset_id, params, tex_res):
     if half:
         # Waist-high cabinets, inset service panels, cap extrusion and two overlapping leaves.
         # Same sill, travel, sockets and framing convention as the glass assembly.
-        accent = "gteki_platform_leaf_red"
+        accent, silver = "gteki_platform_leaf_red", "gteki_platform_silver"
         materials.register(accent, color=(0.68, 0.018, 0.042), rough=0.37, metal=0.27)
+        materials.register(silver, color=(0.56, 0.57, 0.58), rough=0.36, metal=0.35)
         shell = K(a, "cabinet", bevel=0.008, bevel_segments=2)
         for start, end in ((0, lo), (hi, L)):
-            shell.box((x0, start, BASE_H), (x0 + D - 0.015, end, H - 0.045), FRAME)
+            shell.box((x0, start, BASE_H), (x0 + D - 0.015, end, H - 0.045), silver)
             for i in range(n_fixed):
                 y = start + i * side / n_fixed
                 frame.box((x0 + D - 0.015, y + 0.004, BASE_H + 0.01),
-                          (x0 + D, y + side / n_fixed - 0.004, H - 0.05), SILL)
+                          (x0 + D, y + side / n_fixed - 0.004, H - 0.05), silver)
                 for bolt in (y + 0.05, y + side / n_fixed - 0.05):
                     frame.box((x0 + D, bolt - 0.009, H - 0.116), (x0 + D + 0.004, bolt + 0.009, H - 0.098), CAP)
+            # red edge beside the opening, on the end face and both sides of the cabinet
+            edge = lo if start == 0 else hi
+            frame.box((x0 - 0.003, edge - 0.07, BASE_H), (x0 + D + 0.005, edge + 0.07, H - 0.045), accent)
             cap.box((x0 - 0.005, start, H - 0.045), (x0 + D + 0.005, end, H), ALU)
         op = _mm(p["open_mm"])
         for x, start, end in ((xa, lo - op, lo + leaf_w - op), (xb, hi - leaf_w + op, hi + op)):

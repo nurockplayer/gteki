@@ -1,6 +1,7 @@
 import "./play.css";
 import { canonicalizeWalk, nextRequested } from "../next.ts";
 import { crossingHref } from "../ui/stationCrossing.ts";
+import { rallyTrip } from "../ui/stationLinks.ts";
 import stage from "./stage.html?raw";
 import { CAT_MODEL_CREDIT } from "../credits.ts";
 import { initialLang, strings } from "../i18n.ts";
@@ -463,12 +464,13 @@ link("cross").href = exploreUrl(
 );
 link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
 link("connect").href = exploreUrl({ open: "search" });
-link("route").textContent = day
-  ? t("中央 1 改札往 6 番線 ↗", "中央1改札から6番線へ ↗", "Central Gate 1 to track 6 ↗")
-  : t("都營改札往大江戶線月台 ↗", "都営改札から大江戸線ホームへ ↗", "Toei gate to Oedo platform ↗");
-const from = day ? "jr-central-gate-1" : "poi:gate:1";
-const to = day ? face.id : "poi:platform:oedo";
-link("route").href = exploreUrl({ from, to, open: "search" });
+const shortcut = rallyTrip(station, next);
+if (shortcut) {
+  link("route").textContent = day
+    ? t("中央 1 改札往 6 番線 ↗", "中央1改札から6番線へ ↗", "Central Gate 1 to track 6 ↗")
+    : t("都營改札往大江戶線月台 ↗", "都営改札から大江戸線ホームへ ↗", "Toei gate to Oedo platform ↗");
+  link("route").href = exploreUrl({ ...shortcut, open: "search" });
+} else link("route").remove();
 
 const credit = CAT_MODEL_CREDIT;
 el("credits").querySelector("summary")!.textContent = t(

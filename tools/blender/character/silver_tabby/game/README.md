@@ -14,6 +14,8 @@ It takes about 20 seconds and writes `cat.glb` and `cat-motion-preview.html` to 
 | Walk, trot, run, turns | `gaits.py`, `build_gaits.py` |
 | Sitting, idle | `sit_motion.py`, `sit_clips.py` |
 | Triangle budget and where detail stays | `reduce_mesh.py` |
+| Fullness of the thigh and the back of the haunch | `round_haunch.py` |
+| How far haunch and shoulder skin follow the legs | `join_legs.py` |
 | Mouth opening | `add_jaw.py` |
 | File size: JPEG quality, motion error in mm | the last line of `build.py`, `encode_glb.py` |
 | Preview page text and languages | `preview.html` |

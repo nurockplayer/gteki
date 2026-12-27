@@ -67,6 +67,26 @@ describe("production build publication allowlist", () => {
     await expect(run(p)).rejects.toThrow(/refusing to publish undeclared files.*traced\.png/);
   }, 30_000);
 
+  it("lets a scene emit library models only when REUSE records them as project art", async () => {
+    // The gate reads REUSE.toml two folders above the app, as in this repository.
+    const p = project(`export const buildScene = () => new URL("../../../assets/library/glb/seat.glb", import.meta.url).href;`);
+    const app = path.join(p.root, "repo", "apps", "web"), repo = path.join(p.root, "repo");
+    fs.mkdirSync(path.dirname(app), { recursive: true });
+    fs.renameSync(p.app, app);
+    fs.renameSync(path.join(p.root, "stations"), path.join(repo, "stations"));
+    const library = path.join(repo, "assets", "library", "glb");
+    fs.mkdirSync(library, { recursive: true });
+    fs.writeFileSync(path.join(library, "seat.glb"), "glTF-library");
+    const reuse = (owner: string) => fs.writeFileSync(path.join(repo, "REUSE.toml"),
+      `version = 1\n\n[[annotations]]\npath = "assets/library/**"\nprecedence = "override"\nSPDX-FileCopyrightText = "${owner}"\nSPDX-License-Identifier = "CC-BY-4.0"\n`);
+    const moved = { root: repo, app };
+    await expect(run(moved)).rejects.toThrow(/refusing to publish undeclared files.*seat\.glb/);
+    reuse("Somebody else");
+    await expect(run(moved)).rejects.toThrow(/refusing to publish undeclared files.*seat\.glb/);
+    reuse("GTEki contributors");
+    expect((await emitted(moved)).some(f => /seat-.*\.glb$/.test(f))).toBe(true);
+  }, 30_000);
+
   it("refuses a declared name whose symlink target contains ? or #", async () => {
     const p = project(`export const buildScene = () => null;`, ["assets/west.png"]);
     fs.writeFileSync(path.join(p.station, "private", "roof#west.png"), "png");

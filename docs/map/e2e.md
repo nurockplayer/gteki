@@ -1,7 +1,7 @@
 ---
 area: e2e
 owner: gteki-fa
-updated: 2026-12-26 JST
+updated: 2026-12-27 JST
 ---
 # Browser e2e harness (tests/e2e)
 
@@ -27,7 +27,7 @@ Standalone Lane F Playwright harness (@gteki/e2e, @playwright/test 1.64.1). It i
 
 ## Data flow
 - Config reads GTEKI_ROOT → serves the built apps/web → specs open each station through lib/gteki.ts openStation → the explorer reports state through hooks and the probe script → specs compare it with stationData (station JSON on disk) and the goldens.
-- Output: artifacts/results.json (JSON reporter), artifacts/html (HTML report, local only), artifacts/evidence and artifacts/test-results (per-test JSON, screenshots). Ikebukuro runners upload evidence and test-results even on success. Other smoke runners upload failure evidence only.
+- Output: artifacts/results.json (JSON reporter), artifacts/html (HTML report, local only), artifacts/evidence and artifacts/test-results (per-test JSON, screenshots). Ikebukuro runners and those with a ride or search shard upload evidence and test-results even on success. Other smoke runners upload failure evidence only.
 
 ## Tests CI runs
 .github/workflows/e2e-smoke.yml, job e2e-smoke (ubuntu, Node 24, 50 min timeout). Triggers: pull_request with no path filter, daily on main at about 04:30 JST, and workflow_dispatch. `tools/ci-scope.mjs` picks the jobs: a plain draft gets only the golden cameras (`docs/ci-limits.md`). `e2e-full`, which reports whether the jobs passed, is a required check on `main` since 2026-12-25 JST. Steps in order:
@@ -56,7 +56,7 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 12-wayfinding-cues — wayfinding cues (signs, junctions, fences) along guided legs, sampled.
 - 13-follow-camera — follow-camera acceptance (#49, #70, #94, #136 lens trial).
 - 13-ikebukuro-vantage-shots — vantage shots of gates, rails and street exits (#94, #181).
-- 14-rail-ride — JR ride demo from the Ride train button: Ikebukuro to Shinjuku and back (#240), from a Central 2 platform, and around the four stations in both directions. CI runs one direction on `ikebukuro-central-desktop-2` and `ikebukuro-central-phone`. The reverse direction shares `ikebukuro-central-desktop-3` and `ikebukuro-central-phone-2` with the platform rides, using separate output directories.
+- 14-rail-ride — JR ride demo from the Ride train button: Ikebukuro to Shinjuku and back (#240), from a Central 2 platform, and around the four stations in both directions. CI runs one direction on `ikebukuro-central-desktop-2` and `smoke` (phone), the other on `ikebukuro-central-desktop-3` and `ikebukuro-central-phone-2`. The platform rides run on `ikebukuro-central-desktop-3` and `ikebukuro-central-phone`. Each uses a separate output directory.
 - 15-credit-bar — the persistent credit line (#187) at 375 px in English and Japanese.
 - 16-webkit-gpu-repro — minimal repro for the WebKit GPU-process spike, idle 20 s, phone-webkit.
 - 17-shinjuku-sign-read — Shinjuku hanging-sign readability on the phone tier after the atlas was halved (#276, #279).
@@ -69,8 +69,8 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 35-store-atlas — Store floors: pick a store and floor, close, reopen, route to an exit, and search after closing. (CI: daily and store directory PRs, phone)
 - 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview`, `ikebukuro-central-desktop-2` and `ikebukuro-central-desktop-3`, phone on `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
 - 44-grand — board at Shinjuku, visit the Tokyo and Ikebukuro Explorer pages and ride back. Walk to Marui Men and Takashimaya South, enter Isetan and use its escalator and floor directory. CI runs one desktop-chromium worker with software WebGL, with 12 minutes for the spec step and 18 minutes for the `grand` job.
-- 43-search-route-walk and 44-gate-notice — two shards across both projects on `ikebukuro-central-desktop-3` and `ikebukuro-central-phone-2`. The runner name indicates the Central 2 project only. Look in both artifacts for search and gate evidence.
-- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs.
+- 43-search-route-walk and 44-gate-notice — four shards across both projects on `cold-open-phone-2`, `ikebukuro-central-desktop-2`, `walk-hud` and `ikebukuro-central-phone-2`. The runner name says nothing about the search project. Look in all four artifacts for search and gate evidence.
+- journey (shinjuku) CI job — runs the reel on desktop and phone Chromium and uploads it whenever the full set runs. PRs run the current walk (`next`); the old walk behind `next=0` runs daily and by hand.
 - walkscan — opt-in GPU route-wide player-view floor scan, with ray measurements and contact sheets (#1032).
 
 ## Pitfalls

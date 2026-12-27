@@ -2,11 +2,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { URL as NodeURL } from "node:url";
-import { parseStationFiles, type Poi } from "@gteki/schema";
+import { parseStationFiles, type Poi, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
 import { createRouter, type Router } from "@gteki/navigation";
 import { createSyntheticBundle } from "../../../../packages/navigation/src/fixtures.ts";
 import { strings, type Lang } from "../i18n.ts";
+import { publicBundle } from "../publicBundle.ts";
 import sjkStation from "../../../../stations/shinjuku/gteki/station.json" with { type: "json" };
 import sjkGraph from "../../../../stations/shinjuku/gteki/graph.json" with { type: "json" };
 import sjkPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
@@ -15,6 +16,7 @@ import sjkTenants from "../../../../stations/shinjuku/gteki/tenants.json" with {
 vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
+import { createLabelSearch, poiLabel } from "./labels.ts";
 
 type Harness = {
   s: {
@@ -628,5 +630,50 @@ describe("printed shop hours on the destination card (OD-32)", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("a shown place label typed into search (#2570)", () => {
+  /** The bundle the default page searches: the public record of the walk with the preview (`load` in registry.ts). */
+  async function station(key: string) {
+    const read = (file: string) => JSON.parse(readFileSync(new NodeURL(`../../../../stations/${key}/gteki/${file}.json`, import.meta.url), "utf8"));
+    const parsed = parseStationFiles(read("station"), read("graph"), read("pois"), key === "shibuya" ? undefined : read("tenants"));
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.issues));
+    const scene: { previewBundle?: (bundle: StationBundle) => Promise<StationBundle> } = await import(`../../../../stations/${key}/gteki/scene.ts`);
+    const bundle = scene.previewBundle ? publicBundle(await scene.previewBundle(parsed.bundle), parsed.bundle) : parsed.bundle;
+    return { base: parsed.bundle, bundle, search: createLabelSearch(bundle).search };
+  }
+
+  it.each(["ikebukuro", "shinjuku", "tokyo", "shibuya"])("finds every labelled place of %s first", async (key) => {
+    const { base, bundle } = await station(key);
+    const missed: string[] = [];
+    // The old walk (next=0) searches the base bundle.
+    for (const [walk, searched] of new Map([["old", base], ["default", bundle]])) {
+      if (walk === "old" && base === bundle) continue;
+      const { search } = createLabelSearch(searched);
+      for (const lang of ["ja", "en"] as const) {
+        const label = (poi: Poi) => poiLabel(searched, poi, lang, strings(lang));
+        for (const poi of searched.pois) {
+          // Places that show the same label may answer for each other.
+          const first = search(label(poi), { lang, limit: 1 })[0]?.poi;
+          if (!first || label(first) !== label(poi)) missed.push(`${walk} ${lang} ${label(poi)} -> ${first?.id}`);
+        }
+      }
+    }
+    expect(missed).toEqual([]);
+  }, 30_000); // loads the preview scene and searches every label
+
+  it("finds the Ikebukuro stair-foot exits by their English, Japanese and Chinese labels", async () => {
+    const { search } = await station("ikebukuro");
+    for (const n of ["4", "13", "20c", "36"])
+      for (const label of [`Exit ${n} (stair foot)`, `${n}番出口（階段下）`, `${n}號出口（樓梯下）`])
+        expect(search(label)[0]?.poi.id, label).toBe(`exit-${n}`);
+  });
+
+  it("keeps the first results of the shorter forms", async () => {
+    const { search } = await station("ikebukuro");
+    for (const query of ["Exit 13", "13", "13番出口", "13號出口"]) expect(search(query)[0]?.poi.id, query).toBe("exit-13");
+    expect(search("Exit 2a")[0]?.poi.id).toBe("exit-2a");
+    expect((await station("tokyo")).search("ハンズ 10F")[0]?.tenant?.name).toBe("ハンズ");
   });
 });

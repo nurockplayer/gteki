@@ -112,6 +112,18 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        re-encoded as glTF, PNG and JSON. Facades, station halls, gates,
        platforms and shops are drawn by GTEki and are not PLATEAU data.
 
+       Shin-koenji link-only trial (2026-12-27 JST), Suginami 2025, 13115 bldg
+       https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025
+       出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成
+       ships pilots/shin-koenji/gteki/assets/city.glb and data/city.json, LOD1
+       building shells within 150 m, each levelled to its own base, with the
+       central 64 x 104 m left out. station.json takes the station centre from
+       the same release. No textures, terrain, roads or underground. The street,
+       entrances, gates and platforms are drawn by GTEki and are not PLATEAU data.
+       The two street height bands follow 東京都 2024 airborne LiDAR, CC BY 4.0
+       (https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024). No points ship.
+       https://www.mlit.go.jp/plateau/site-policy/ (CC BY 4.0)
+
        Ueno-hirokoji west (2026-12-26 JST), Taito 2025, 13106-ubld-14
        https://www.geospatial.jp/ckan/dataset/plateau-13106-taito-ku-2025
        出典：国土交通省 Project PLATEAU（3D都市モデル）を加工して作成

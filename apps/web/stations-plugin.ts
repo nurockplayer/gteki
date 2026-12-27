@@ -11,6 +11,7 @@ import { isProjectArtModule, loadReuseAnnotations } from "./reuseResolve.ts";
  *   <root>/<dir>/gteki/station.json (+ graph.json, pois.json, optional scene.ts, assets/**)
  * Default root: <repo>/stations. Extra read-only roots for local cross-worktree integration
  * can be given with GTEKI_STATION_ROOTS (path-delimited); the first root wins per folder name.
+ * Link-only trials are named one by one (trials.ts) and come last.
  */
 
 export interface DiscoveredStation {
@@ -25,6 +26,8 @@ export interface DiscoveredStation {
   tenants: string | null;
   privateShops?: string;
   privateRegions?: string;
+  /** Opens only from its exact address; never listed or searched. */
+  trial?: true;
   assets: string[];
 }
 
@@ -53,12 +56,14 @@ function walk(dir: string, fence: string, base = dir, depth = 0): string[] {
   });
 }
 
-export function discoverStations(roots: string[], overlay: string | null = null): DiscoveredStation[] {
+export function discoverStations(roots: string[], overlay: string | null = null, trials: readonly string[] = []): DiscoveredStation[] {
   const seen = new Set<string>();
   const found: DiscoveredStation[] = [];
-  for (const root of roots) {
+  const sources = [...roots.map((root) => ({ root, dirs: null as string[] | null })),
+    ...trials.map((folder) => ({ root: path.dirname(folder), dirs: [path.basename(folder)] }))];
+  for (const { root, dirs } of sources) {
     if (!fs.existsSync(root)) continue;
-    for (const dir of fs.readdirSync(root).sort()) {
+    for (const dir of dirs ?? fs.readdirSync(root).sort()) {
       const gtekiDir = path.join(root, dir, "gteki");
       if (seen.has(dir) || !fs.existsSync(path.join(gtekiDir, "station.json"))) continue;
       const folder = fs.realpathSync(path.join(root, dir));
@@ -70,6 +75,7 @@ export function discoverStations(roots: string[], overlay: string | null = null)
       const privateShops = overlayDir && fs.existsSync(path.join(overlayDir, "station.json")) ? path.join(dataDir, "private_shops.json") : null;
       const privateRegions = privateShops ? path.join(dataDir, "private_regions.json") : null;
       found.push({ dir, folder, gtekiDir, dataDir, scene, tenants: fs.existsSync(tenants) ? tenants : null,
+        ...(dirs ? { trial: true as const } : {}),
         ...(privateRegions && fs.existsSync(privateRegions) ? { privateRegions } : {}),
         ...(privateShops && fs.existsSync(privateShops) ? { privateShops } : {}), assets: walk(gtekiDir, folder) });
     }
@@ -386,9 +392,11 @@ export function inlineDataGateMode(env: Record<string, string | undefined> = pro
 const VIRTUAL = "virtual:gteki-stations";
 const RESOLVED = "\0" + VIRTUAL;
 
-export function gtekiStations(roots: string[], opts: { overlay?: string | null } = {}): Plugin {
+export function gtekiStations(roots: string[], opts: { overlay?: string | null; trials?: readonly string[] } = {}): Plugin {
   const overlay = opts.overlay ?? null;
   const privateBuild = Boolean(overlay);
+  // A private build routes unverified edges, and a trial has nothing else.
+  const trials = privateBuild ? [] : opts.trials ?? [];
   const fsPath = (p: string) => JSON.stringify(p.split(path.sep).join("/"));
   let serve = false;
   let appRoot = "";
@@ -414,14 +422,14 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
     /** Audit trail: which declared data files cite facts-only sources, once per build. */
     buildStart() {
       if (serve) return;
-      for (const line of factsOnlyDataLines(discoverStations(roots, overlay), privateBuild)) info(line);
+      for (const line of factsOnlyDataLines(discoverStations(roots, overlay, trials), privateBuild)) info(line);
     },
     resolveId(id) {
       return id === VIRTUAL ? RESOLVED : null;
     },
     load(id) {
       if (id !== RESOLVED) return null;
-      const stations = discoverStations(roots, overlay);
+      const stations = discoverStations(roots, overlay, trials);
       // A production build publishes what it emits: only valid stations, and only their declared files.
       const published = serve ? null : publishableAssets(stations, { privateBuild });
       if (published) {
@@ -436,7 +444,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
           ? `() => Promise.all([import(${fsPath(s.scene)}), import(${fsPath(s.privateShops)})]).then(([scene, { default: privateShops }]) => ({ ...scene, buildScene: (ctx) => scene.buildScene({ ...ctx, privateShops }) }))`
           : `() => import(${fsPath(s.scene)})` : "null";
         lines.push(`  {
-    dir: ${JSON.stringify(s.dir)},
+    dir: ${JSON.stringify(s.dir)},${s.trial ? "\n    trial: true," : ""}
     label: ${JSON.stringify(stationListLabel(path.join(s.dataDir, "station.json")))},
     manifest: () => import(${f("station.json")}).then((m) => m.default),
     graph: () => import(${f("graph.json")}).then((m) => m.default),
@@ -471,7 +479,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null }
      */
     buildEnd(error) {
       if (serve || error) return;
-      const stations = discoverStations(roots, overlay);
+      const stations = discoverStations(roots, overlay, trials);
       const ids = [...this.getModuleIds()];
       const graph = new Map<string, readonly string[]>();
       for (const id of ids) {
@@ -568,6 +576,9 @@ if (coldStation === "shinjuku") {
       if (serve) return;
       if (privateBuild) this.emitFile({ type: "asset", fileName: "private-build.txt", source: "GTEki private build (OD-35). Do not deploy.\n" });
       const refused = new Set<string>();
+      // Shared library models are published only on the same REUSE record that exempts them in buildEnd.
+      const repoRoot = path.resolve(appRoot, "../..");
+      const reuse = loadReuseAnnotations(repoRoot);
       for (const output of Object.values(bundle)) {
         if (output.fileName === "private-build.txt") continue;
         // Everything but code and stylesheets is data (svg, gif, avif, fonts, wasm, …), whatever its extension.
@@ -577,7 +588,8 @@ if (coldStation === "shinjuku") {
         for (const original of originals) {
           const file = path.resolve(appRoot, original.split("?")[0]!);
           const real = fs.existsSync(file) ? fs.realpathSync(file) : file;
-          if (!declaredReal.has(real) && !real.startsWith(appRoot + path.sep)) refused.add(real);
+          if (!declaredReal.has(real) && !real.startsWith(appRoot + path.sep) &&
+              !(file.endsWith(".glb") && isProjectArtModule(reuse, repoRoot, file))) refused.add(real);
         }
       }
       if (refused.size) this.error(`gteki-stations: refusing to publish undeclared files (declare them in a station's assets[].files): ${[...refused].join(", ")}`);
@@ -593,10 +605,10 @@ if (coldStation === "shinjuku") {
       }
     },
     configureServer(server) {
-      for (const root of roots) if (fs.existsSync(root)) server.watcher.add(root);
+      for (const root of [...roots, ...trials]) if (fs.existsSync(root)) server.watcher.add(root);
       if (overlay && fs.existsSync(overlay)) server.watcher.add(overlay);
       const invalidate = (file: string) => {
-        const watched = roots.some((r) => file.startsWith(r)) || Boolean(overlay && file.startsWith(overlay));
+        const watched = [...roots, ...trials].some((r) => file.startsWith(r)) || Boolean(overlay && file.startsWith(overlay));
         if (!watched || !/station\.json$|graph\.json$|pois\.json$|tenants\.json$|private_shops\.json$|private_regions\.json$|scene\.[jt]s$|assets/.test(file)) return;
         const mod = server.moduleGraph.getModuleById(RESOLVED);
         if (mod) server.moduleGraph.invalidateModule(mod);

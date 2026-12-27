@@ -90,7 +90,8 @@ async function heldShot(page: Page, info: TestInfo, name: string) {
     return;
   }
   const cdp = await page.context().newCDPSession(page);
-  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
+  // Without a clip this captures the native window, not the emulated viewport (#2570).
+  const png = await cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: false, clip: { x: 0, y: 0, ...page.viewportSize()!, scale: 1 } });
   await cdp.detach();
   fs.writeFileSync(shotPath(info, name), Buffer.from(png.data, "base64"));
 }
@@ -128,6 +129,9 @@ test("ikebukuro: closing Store floors from the first panel returns to the walk @
   await search.fill("35");
   await expect(search).toHaveValue("35");
   await expect(page.locator(".field-to .results button.result").first()).toBeVisible();
+  // #2570: the label the map shows finds its place when typed as it reads.
+  await search.fill("Exit 13 (stair foot)");
+  await expect(page.locator(".field-to .results button.result").first()).toContainText("Exit 13 (stair foot)");
 
   const walked = await hooks.simulate(page, 1, ["KeyW"]);
   expect(Math.hypot(walked.x - back.x, walked.y - back.y)).toBeGreaterThan(0.5);
