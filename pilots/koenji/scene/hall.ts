@@ -139,6 +139,8 @@ export function hall(stage: Drawing) {
   }
   board(-11, 3, 0, east, 2.86, 0.51, "↑", "1–4　ホーム", "Platforms via M2F");
   hang(-11, 3, 0, 2.86, 3.71, east);
+  // Read both directions through the stair opening. Suspend the stack beyond the landing rail.
+  hang(-26.8, 5.49, 0, 2.12, 6.25, east);
   for (const s of [-1, 1]) {
     const local = s > 0, yaw = local ? east : west, color = local ? yellow : 0xed651b;
     const x = local ? -26 : -21.4, z = 7.5 * s;
@@ -148,8 +150,7 @@ export function hall(stage: Drawing) {
     // The deck underside is at 6.43 m. Keep the entire sign below it, including its frame.
     board(x, 6.14, z, yaw, 2.88, 0.43, no, name + " ↑", en, color);
     hang(x, 6.14, z, 2.88, 6.44, yaw);
-    board(-25.89, 5.85, s * 1.44, east, 2.76, 0.57, no, (local ? "← " : "→ ") + name, en, color);
-    hang(-25.89, 5.85, s * 1.44, 2.76, 6.25, east);
+    board(-26.8, local ? 5.99 : 5.49, 0, east, 2.12, 0.43, no, local ? "← 各駅停車" : "→ 快速", en, color);
     board(-23.7, 6.14, s * 4.7, local ? 0 : pi, 3.12, 0.43, "改", local ? "改札口 →" : "← 改札口", "Ticket gates   ·   1F", yellow, "#ffda48");
     // Facing south the local stair is west. Facing north the rapid stair is east.
     board(-23.7, 6.14, s * 4.6, local ? pi : 0, 3.12, 0.43, no, "→ " + name, en, color);
