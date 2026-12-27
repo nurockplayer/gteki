@@ -223,6 +223,30 @@
    "notes": "56 listings."
   },
   {
+   "id": "gteki-express",
+   "title": "Tokyo E7 and N700S modular rolling stock",
+   "publisher": "GTEki contributors",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki contributors, CC BY 4.0. E7 and N700S Blender models.",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-27",
+   "notes": "Original geometry with illustrative markings. No photograph textures.",
+   "sha256": {
+    "E7-near.glb": "0e84de341361df33f62a5dc7021a50fd2d98eea3897a438c51f52349ed4bf65d",
+    "E7-mid.glb": "b854afdc11d72e82118118df4c489bd37295b059204569a65fdc7b8c0acbf887",
+    "E7-far.glb": "f2e48a28bb4ff9f2bce329728344403d9928ab2aa084575a5051e5048e43db04",
+    "N700S-near.glb": "9e27f8de1d81555f9e1a5ffe6d53add6e372b4d7b2d8e84141d723e7ee7a8c8b",
+    "N700S-mid.glb": "0b95fbe6ee0714098872c1b431c76eb50712b0d981cc7f8f6a88e641a7b7e7bc",
+    "N700S-far.glb": "c733dd6dd79f19b640e83d6f3fd5baf3cb2e254a09ca2b8122a354ffe15d84c8"
+   }
+  },
+  {
    "id": "gteki-e5",
    "title": "GTEki E5 Game — E514 end car",
    "publisher": "GTEki",
@@ -602,6 +626,60 @@
   "b1-ichibangai": 197
  },
  "assets": [
+  {
+   "id": "tokyo-e7",
+   "uri": "kit/express/E7-near.glb",
+   "uriMobile": "kit/express/E7-mid.glb",
+   "files": [
+    "kit/express/E7-far.glb"
+   ],
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "gteki-express"
+   ],
+   "derivation": "Blender parts library assembled by stations/tokyo/scene/express.ts",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "E7 新幹線（イメージ）"
+    },
+    {
+     "lang": "en",
+     "text": "Illustrative E7 Shinkansen"
+    }
+   ]
+  },
+  {
+   "id": "tokyo-n700s",
+   "uri": "kit/express/N700S-near.glb",
+   "uriMobile": "kit/express/N700S-mid.glb",
+   "files": [
+    "kit/express/N700S-far.glb"
+   ],
+   "format": "glb",
+   "floorIds": [
+    "street"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "gteki-express"
+   ],
+   "derivation": "Blender parts library assembled by stations/tokyo/scene/express.ts",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "N700S 新幹線（イメージ）"
+    },
+    {
+     "lang": "en",
+     "text": "Illustrative N700S Shinkansen"
+    }
+   ]
+  },
   {
    "id": "tokyo-e5",
    "uri": "assets/E5-near.glb",
