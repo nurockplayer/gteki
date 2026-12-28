@@ -224,9 +224,15 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     }
     root.updateMatrixWorld(true);
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw), uphill = Math.sign(grade);
-    // Up the flight, where the next riser is. Turned across it, the side of a paw meets the lip instead of its toe or heel.
-    const slope = Math.hypot(grade, side), along = Math.abs(grade) / slope;
-    const upX = (grade * dx - side * dz) / slope, upZ = (grade * dz + side * dx) / slope;
+    // Where a paw looks for the next riser. A walking stride meets it with the toe or heel, along the body.
+    let along = 1, upX = uphill * dx, upZ = uphill * dz;
+    if (stop && (stop.stepping || stop.stopped > 0)) {
+      // Turning out of a sideways rest or standing at a slant, the side of a paw meets the lip: look up the slope.
+      const slope = Math.hypot(grade, side);
+      along = Math.abs(grade) / slope;
+      upX = (grade * dx - side * dz) / slope;
+      upZ = (grade * dz + side * dx) / slope;
+    }
     for (const { paw, target, orientation, saved, front } of state.legs) {
       for (const { bone, rotation } of saved) rotation.copy(bone.quaternion);
       paw.getWorldPosition(target);

@@ -256,3 +256,33 @@ it.each([[90, 1, 4], [90, 1, 8], [-90, 1, 6], [70, 1, 10], [110, 1, 2], [90, -1,
     }
     rig.dispose();
   });
+
+it.each([30, 60])("does not jump when the turn out of a sideways rest ends uphill (%i Hz)", async hz => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  let yaw = Math.PI / 2, height: number | undefined;
+  const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
+  const last = to(34.98).clone();
+  for (let i = -Math.round(0.75 * hz); i < 0.5 * hz; i++) {
+    if (i >= 0) to(p.z + 1.45 / hz);
+    const motion = avatarMotion(last, p, 1 / hz, yaw, Math.PI, CAT_TURN_RATE);
+    yaw = body.rotation.y = motion.yaw;
+    last.copy(p);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / hz, motion.speed, stair, p, yaw);
+    const soles = fitCatToTreads(rig.root, stair, p, yaw)!.map(c => c.gap);
+    const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+    height = y;
+    // Not covered: at 30 Hz the first step itself rises 66 mm, with paws on the treads.
+    if (i < 1) continue;
+    const where = `frame ${i}, yaw ${(yaw * 180 / Math.PI).toFixed(0)}, soles ${soles.map(gap => (gap * 1000).toFixed(0))}`;
+    expect(moved, where).toBeLessThan(0.06);
+    body.updateMatrixWorld(true);
+    let low = Infinity;
+    for (let j = 0; j < cat.geometry.getAttribute("position").count; j++) {
+      cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
+      low = Math.min(low, v.y - stair.height(v.x, v.z));
+    }
+    expect(low, where).toBeGreaterThan(-0.002);
+  }
+  rig.dispose();
+});
