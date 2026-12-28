@@ -44,7 +44,7 @@ export function containmentShift(start: number, size: number, viewport: number, 
   return Math.max(margin, Math.min(start, viewport - margin - size)) - start;
 }
 
-/** How far a chip behind the open planner may move to clear its lower edge; deeper chips stay covered. */
+/** How far a chip behind the open planner may move to clear its lower edge; deeper unselected chips yield to the panel. */
 const PLANNER_NUDGE_MAX_PX = 40;
 
 /** Place a chip inside the viewport and protect identity boards after moving it. */
@@ -69,7 +69,10 @@ export function placeOverviewChip(
   const planner = opts.planner;
   if (bays.length || planner) {
     const placed = { x0: rect.x0 + dx, x1: rect.x1 + dx, y0: rect.y0 + dy, y1: rect.y1 + dy };
-    const atPlannerEdge = planner && intersectsRect(placed, planner) && planner.y1 + 2 - placed.y0 <= PLANNER_NUDGE_MAX_PX;
+    const behindPlanner = planner && intersectsRect(placed, planner);
+    const atPlannerEdge = behindPlanner && planner.y1 + 2 - placed.y0 <= PLANNER_NUDGE_MAX_PX;
+    // A covered button cannot be tapped. Selected endpoints have their own placement pass.
+    if (behindPlanner && !atPlannerEdge && !opts.selected) return { hidden: true };
     if (atPlannerEdge || bays.some((region) => intersectsRect(placed, region))) {
       const obstacles = [...bays, ...(planner ? [planner] : []), ...opts.identityRegions, ...(opts.blocked ?? [])]
         .filter((region) => placed.x0 < region.x1 && placed.x1 > region.x0);
