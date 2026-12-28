@@ -3923,8 +3923,11 @@ export class Explorer {
     const open = root?.dataset?.panel === "open" ? root : undefined;
     const planner = open ? this.panelEl?.getBoundingClientRect() : undefined;
     // Levels and Ride can remain visible on short phones without Store floors.
-    const entries = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"].flatMap(selector => {
-      const r = open.querySelector(selector)?.getBoundingClientRect();
+    // Wider overviews show Store floors and Levels beside the planner, over the map (#2615).
+    const wide = this.mode === "overview" && vw > 720 ? this.host.parentElement : undefined;
+    const entrySelectors = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"] : wide ? [".store-atlas-entry", ".station-levels-entry"] : [];
+    const entries = entrySelectors.flatMap(selector => {
+      const r = (open ?? wide)?.querySelector(selector)?.getBoundingClientRect();
       if (!r?.width) return [];
       // Before the resize callback publishes --panel-bottom, the entry row can still be
       // inside the planner. Reserve its landing position (stationLevelPanel.css) now.
@@ -3933,7 +3936,7 @@ export class Explorer {
         return [{ left: r.left, right: r.right, top, bottom: top + r.height }];
       }
       return [r];
-    }) : [];
+    });
     // The compact toolbar remains visible after the route planner collapses.
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
