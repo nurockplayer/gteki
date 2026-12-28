@@ -39,6 +39,10 @@ async function sideStage(page, { viewport: { width, height } }) {
   const k = width < height ? 2 : 1, view = { width: width * k, height: height * k };
   await page.addStyleTag({ content: sceneOnly });
   await page.setViewportSize(view);
+  // That sizes the window with its top bar, which cuts the bottom 81 px off the screencast. Size the contents instead.
+  const c = await page.context().newCDPSession(page), { windowId } = await c.send("Browser.getWindowForTarget");
+  await c.send("Browser.setContentsSize", { windowId, ...view });
+  await c.detach();
   await page.waitForFunction(({ width, height }) => {
     const { renderer } = __gteki.scanProbe().explorer, c = renderer.domElement, r = renderer.getPixelRatio();
     return c.clientWidth === width && c.clientHeight === height &&
