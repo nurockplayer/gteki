@@ -1,5 +1,6 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
 import { centralStart, jrWalkGates, seibuAnnex, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { exit35GuideLabel } from "./labels.ts";
 import { platformRide } from "./railTravel.ts";
 import { CentralTrail } from "./centralTrail.ts";
 import { centralRetrace } from "./centralRetrace.ts";
@@ -45,7 +46,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string) {
   return e;
 }
 
-const exit35: CentralStop = { poiId: "exit-35", exit: "top", label: { ja: "35番出口", en: "Exit 35 · 35番出口" } };
+const exit35: CentralStop = { poiId: "exit-35", exit: "top", label: exit35GuideLabel };
 
 function passageCue(ja: boolean, back: boolean, step?: RouteResult["steps"][number]) {
   if (step?.mode === "escalator") return back
@@ -71,6 +72,7 @@ export class Exit35Walk {
   private action = element("button", "exit35-action");
   private manual = element("button", "exit35-manual");
   private close = element("button", "exit35-close");
+  private selected = false;
   private back = false;
   private resumeAfterRide = false;
   private trail: Point[] = [];
@@ -134,6 +136,10 @@ export class Exit35Walk {
       else if (stop) pick(this.more);
     };
     this.action.onclick = () => {
+      if (!this.selected && !this.arrived) {
+        this.selected = true;
+        this.draw(this.leg);
+      }
       if (this.boarding) {
         // The car temporarily switches a guide into walk mode. A free walker
         // keeps control at the landing, including when boarding with E.
@@ -145,6 +151,7 @@ export class Exit35Walk {
         if (!reverse) { this.failedAt = this.explorer.avatarEnu; this.error = "route"; this.update(); return; }
         const path = this.rejoin(reverse, []);
         if (!path) { this.update(); return; }
+        this.selected = true;
         this.leg = reverse;
         this.meters = remaining(reverse.points);
         this.turns = centralTurns(reverse.points, reverse.route.steps, this.meters);
@@ -183,7 +190,10 @@ export class Exit35Walk {
   open(auto: boolean) {
     this.root.classList.add("on-exit35");
     this.root.append(this.card);
-    this.draw(this.leg);
+    // A first step or “Walk freely” leaves Exit 35 as an offer. A picked
+    // destination stays selected on manual takeover and after the floor guide.
+    this.selected ||= auto || !!this.stop;
+    if (this.selected) this.draw(this.leg);
     if (auto) this.follow();
     this.update();
   }
@@ -291,6 +301,19 @@ export class Exit35Walk {
       this.trail.pop();
     }
     const ja = this.lang() === "ja", paused = this.explorer.guidePaused;
+    // Keep the walked trail above so a later request can start at these feet.
+    if (!this.selected && !this.arrived) {
+      const key = "free-" + this.lang();
+      if (key === this.last) return;
+      this.last = key;
+      const { coldOpen } = strings(this.lang());
+      this.label.textContent = ja ? "自由に歩く" : "Walk freely";
+      this.action.textContent = ja ? "35番出口へ案内 →" : "Guide to Exit 35 →";
+      this.close.setAttribute("aria-label", ja ? "閉じる" : "Close");
+      this.note.textContent = matchMedia("(pointer: coarse)").matches ? coldOpen.hintTouch : coldOpen.hintKeys;
+      this.cue.hidden = this.meter.hidden = this.manual.hidden = this.more.hidden = this.onward.hidden = true;
+      return;
+    }
     const step = route.steps[point.stepIndex];
     // Do not drop the prompt on manual takeover in the last 1.5 m.
     // A new detour still needs to cross the normal threshold to trigger it.
@@ -308,6 +331,9 @@ export class Exit35Walk {
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
     const rejoining = !walking && ((track?.length ?? this.trail.length) > 0 || off || this.backwards);
+    // The default Exit 35 walk can start away from the line. Once it is
+    // leading the visitor back, they no longer need to retrace it by hand.
+    const guidingBack = !this.stop && !walking && off;
     const retracing = track && this.recovering && !this.arrived && !this.error;
     const mode = track && this.error === "path" && !this.arrived ? "blocked" : retracing ? (walking ? "off" : paused ? "paused" : "return")
       : track && walking && !this.arrived && !this.error && this.backwards ? "away" : null;
@@ -319,6 +345,7 @@ export class Exit35Walk {
     const key = [ja, walking, paused, mode, this.arrived, this.back, this.backwards, rejoining, this.error, off, stairs, meters, point.stepIndex, turn].join();
     if (this.last === key) return;
     this.last = key;
+    this.cue.hidden = this.meter.hidden = false;
     const target = this.destination, dest = target.label[this.lang()];
     const ticket = route.profile.fare === "ticketed";
     const gate = jrWalkGates.get(route.steps.find(s => s.mode === "gate")?.edgeId ?? "");
@@ -366,8 +393,8 @@ export class Exit35Walk {
     this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
-      : mode === "paused" ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
-      : mode === "return" || (street && rejoining) ? (ja ? "案内線に戻っています" : "Returning to the route")
+      : mode === "paused" || (guidingBack && paused) ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
+      : mode === "return" || guidingBack || (street && rejoining) ? (ja ? "案内線に戻っています" : "Returning to the route")
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")

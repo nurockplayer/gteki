@@ -670,6 +670,14 @@ describe("a shown place label typed into search (#2570)", () => {
         expect(search(label)[0]?.poi.id, label).toBe(`exit-${n}`);
   });
 
+  it("finds the bilingual Exit 35 guide label without diverting searches for exits 3 and 5", async () => {
+    const { search } = await station("ikebukuro");
+    expect(search("Exit 35 · 35番出口")[0]).toMatchObject({ poi: { id: "exit-35" }, routable: true });
+    for (const n of [3, 5]) {
+      expect(search(`${n} Exit`)[0]).toMatchObject({ poi: { id: `exit-${n}` }, routable: false });
+    }
+  }, 30_000); // A focused run loads the full preview scene here.
+
   it("keeps the first results of the shorter forms", async () => {
     const { search } = await station("ikebukuro");
     for (const query of ["Exit 13", "13", "13番出口", "13號出口"]) expect(search(query)[0]?.poi.id, query).toBe("exit-13");

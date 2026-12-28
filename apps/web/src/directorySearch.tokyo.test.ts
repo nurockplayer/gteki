@@ -29,7 +29,8 @@ it("keeps Tokyo access advice with the right 1F tenant, origin and language", as
     query.dispatchEvent(new Event("input"));
   };
   type("Starbucks Coffee 1F");
-  await vi.waitFor(() => expect(root.querySelectorAll(".directory-results li")).toHaveLength(2), 10_000);
+  await vi.waitFor(() => expect(root.querySelectorAll(".directory-results li")).toHaveLength(3), 10_000);
+  expect(root.querySelectorAll(".directory-results button")).toHaveLength(2);
   const west = '[data-poi="shop-tyo-kitte-marunouchi"]';
   const east = '[data-poi="shop-tyo-tokyo-ichibangai"]';
   expect(at(west).textContent).toContain("Marunouchi");
@@ -88,4 +89,68 @@ it("keeps Tokyo access advice with the right 1F tenant, origin and language", as
   at(".directory-sheet .directory-ask").click();
   expect(phrase.showModal).toHaveBeenCalledOnce();
   expect(phrase.textContent).toContain("東京ギフトパレットのスターバックス");
+}, 20_000);
+
+async function openDirectory() {
+  history.replaceState(null, "", "?directory=1&station=tokyo&lang=en");
+  Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
+  const { startDirectory } = await import("./directorySearch.ts");
+  const root = document.body.appendChild(document.createElement("div"));
+  await startDirectory(root);
+  const at = <T extends HTMLElement>(selector: string) => root.querySelector<T>(selector)!;
+  const type = (term: string) => {
+    const query = at<HTMLInputElement>("#directory-query");
+    query.value = term;
+    query.dispatchEvent(new Event("input"));
+  };
+  const rows = () => Array.from(root.querySelectorAll<HTMLElement>(".directory-results li"), (row) => row.dataset.poi!);
+  type("Starbucks");
+  await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0), 10_000);
+  return { root, at, type, rows };
+}
+
+it("keeps the OAZO Starbucks when 1F is typed or chosen", async () => {
+  const { root, at, type, rows } = await openDirectory();
+  const firstFloor = ["shop-tyo-kitte-marunouchi", "shop-tyo-marunouchi-oazo", "shop-tyo-tokyo-ichibangai"];
+  const otherFloors = ["shop-tyo-marunouchi-building", "shop-tyo-shin-marunouchi-building",
+    "shop-tyo-marunouchi-brick-square", "shop-tyo-tokyo-midtown-yaesu"];
+  const checkFirstFloor = () => {
+    expect(rows().sort()).toEqual(firstFloor);
+    const oazo = at('[data-poi="shop-tyo-marunouchi-oazo"]');
+    expect(oazo.textContent).toContain("in Marunouchi OAZO");
+    expect(oazo.textContent).toContain("1F");
+    // Only the two malls with checked access advice are guided.
+    expect(oazo.querySelector("button")).toBeNull();
+    expect(root.querySelectorAll(".directory-results button")).toHaveLength(2);
+  };
+  expect(rows()).toEqual(expect.arrayContaining([...firstFloor, ...otherFloors]));
+  type("Starbucks 1F");
+  checkFirstFloor();
+  type("Starbucks");
+  expect(rows()).toEqual(expect.arrayContaining([...firstFloor, ...otherFloors]));
+  Array.from(root.querySelectorAll<HTMLButtonElement>(".directory-suggestions button"))
+    .find((chip) => chip.textContent === "Starbucks 1F")!.click();
+  checkFirstFloor();
+}, 20_000);
+
+it("asks staff about re-entry only when changing from the Tokaido Shinkansen", async () => {
+  const { at } = await openDirectory();
+  const phrase = at<HTMLDialogElement>(".directory-phrase");
+  phrase.showModal = vi.fn();
+  const origin = at<HTMLSelectElement>("#directory-origin");
+  const transfer = "乗り換えの予定です。このきっぷで一度改札を出て、また入れますか？";
+  for (const lang of ["en", "ja"]) {
+    expect(document.documentElement.lang).toBe(lang);
+    for (const [poi, mall] of [["shop-tyo-kitte-marunouchi", "KITTE 丸の内"], ["shop-tyo-tokyo-ichibangai", "東京ギフトパレット"]]) {
+      const directions = `すみません。${mall}のスターバックスへは、どう行けばいいですか？`;
+      at(`[data-poi="${poi}"] button`).click();
+      for (const value of ["train", "unknown", "jr", "outside", "metro", "train", "unknown"]) {
+        origin.value = value;
+        origin.dispatchEvent(new Event("change"));
+        at(".directory-ask").click();
+        expect(phrase.querySelector("p")!.textContent).toBe(value === "train" ? directions + transfer : directions);
+      }
+    }
+    at(".directory-lang").click();
+  }
 }, 20_000);

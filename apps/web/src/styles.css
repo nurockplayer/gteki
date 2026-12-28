@@ -1288,6 +1288,17 @@ button.ghost:hover { background: #ffffff1c; }
   /* The card takes the toast's band here, so a message sits just below it. */
   .on-exit35 .toast { top: calc(var(--exit35-bottom, 250px) + 8px); width: max-content; max-width: calc(100% - 20px); }
 }
+/* While the guide walks, the overhead signs need the top of the screen and no thumb steers, so a tall phone gets a
+   low card under the cat's feet. Walking by hand puts it back on top. */
+@media (max-width: 720px) and (min-height: 651px) {
+  .app[data-mode="guide"] .exit35 {
+    top: auto; bottom: calc(6px + env(safe-area-inset-bottom) + var(--credit-extra)); padding: 7px 10px 6px; row-gap: 2px;
+  }
+  .app[data-mode="guide"] .exit35 .exit35-cue { line-height: 1.25; }
+  .app[data-mode="guide"] .exit35 .exit35-meter { position: absolute; top: 0; left: 16px; width: calc(100% - 32px); height: 4px; margin: 0; }
+  .app[data-mode="guide"] .exit35 .exit35-close { top: 4px; }
+  .app[data-mode="guide"].on-exit35 .toast { top: calc(var(--topbar-bottom, 85px) + 8px); }
+}
 @media (max-height: 650px) {
   .cold-open:has(.exit35-entry) { display: grid; grid-template-columns: 1fr 1fr 1fr; width: min(390px,calc(100% - 20px)); }
   .cold-open:has(.exit35-entry) .cold-open-title,.exit35-entry { grid-column: 1 / -1; }

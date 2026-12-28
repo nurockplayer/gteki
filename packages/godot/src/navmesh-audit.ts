@@ -337,7 +337,9 @@ async function main() {
     const pathDiagnostics = { straightLimit:false };
     let path = a && b ? queryPathWithLinks(nav,query,a,b,pathDiagnostics,walking) : null;
     // Detour's polygon search can take the longer side of a wall in one direction only (#2410): both ways use the shorter line.
-    if (station === "shinjuku" && path && step.mode === "walk") {
+    // On Ikebukuro's Exit 35 walk this happens at the two B1 pillars col_263 and col_276 (E10).
+    const exit35Pillar = station === "ikebukuro" && (step.edgeId === "c_e2__e_27j" || step.edgeId === "e_hall__e_hall_stair_top");
+    if ((station === "shinjuku" || exit35Pillar) && path && step.mode === "walk") {
       const back = queryPathWithLinks(nav,query,b!,a!,{ straightLimit:false },walking);
       if (back && length(back.map((p) => p.point)) < length(path.map((p) => p.point)) - 0.05) path = back.reverse();
     }

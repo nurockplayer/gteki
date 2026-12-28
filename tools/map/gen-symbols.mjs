@@ -97,20 +97,37 @@ function sourceRows(root, relPath) {
   const plugins = relPath.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"];
   let ast;
   try {
-    ast = parse(source, { sourceType: "module", plugins });
+    ast = parse(source, { sourceType: "module", plugins, createImportExpressions: true });
   } catch (error) {
     throw new Error(`failed to parse ${relPath}: ${error.message}`);
   }
   const rows = [];
+  const grandTrains = specifier => specifier?.startsWith(".") && relPath !== "apps/web/src/grand/ride.ts" &&
+    path.posix.join(path.posix.dirname(relPath), specifier).replace(/\.(ts|js)$/, "") === "apps/web/src/grand/trains";
+  function rejectFallback() {
+    throw new Error(relPath + ": buildTrain may use a simplified body. For JY use stations/shared/yamanote/train.ts (parkedTrain or train). Check docs/assets/reuse.md for other fleets.");
+  }
+  // A template literal without substitutions is a plain string; interpolated paths are not evaluated.
+  const literalPath = node => node.type === "TemplateLiteral" && !node.expressions.length ? node.quasis[0].value.cooked : node.value;
+  // Dynamic import exposes the namespace, including inside lazy callbacks.
+  function checkDynamic(node) {
+    if (node.type === "ImportExpression" && grandTrains(literalPath(node.source))) rejectFallback();
+    for (const value of Object.values(node)) {
+      if (Array.isArray(value)) {
+        for (const child of value) if (child?.type) checkDynamic(child);
+      } else if (value?.type) checkDynamic(value);
+    }
+  }
+  // Skip files that cannot name the module. An escaped spelling always has a backslash.
+  if (source.includes("import") && (source.includes("trains") || source.includes("\\"))) checkDynamic(ast.program);
   for (const node of ast.program.body) {
     // Grand's legacy traffic and ride can draw a box when no fleet shell is loaded.
     // Check the original import name so renaming it does not hide new placements.
-    if (node.source?.value?.startsWith(".") && relPath !== "apps/web/src/grand/ride.ts" &&
-        path.posix.join(path.posix.dirname(relPath), node.source.value).replace(/\.(ts|js)$/, "") === "apps/web/src/grand/trains" &&
+    if (grandTrains(node.source?.value) &&
         (node.type === "ExportAllDeclaration" || node.specifiers?.some(s =>
           s.type === "ImportNamespaceSpecifier" || s.type === "ExportNamespaceSpecifier" ||
           (s.imported ?? s.local)?.name === "buildTrain"))) {
-      throw new Error(relPath + ": buildTrain may use a simplified body. For JY use stations/shared/yamanote/train.ts (parkedTrain or train). Check docs/assets/reuse.md for other fleets.");
+      rejectFallback();
     }
     if (node.type === "ExportNamedDeclaration") {
       rows.push(...rowsForDeclaration(node.declaration, relPath));

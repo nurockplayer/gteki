@@ -120,12 +120,16 @@ export function poiLabel(bundle: StationBundle, poi: Poi, lang: Lang, t: Strings
   return isStairFoot(bundle, poi) ? t.stairFootLabel(name) : name;
 }
 
-/** The station's search, which also finds each POI by the labels `poiLabel` shows for it. */
+export const exit35GuideLabel = { ja: "35番出口", en: "Exit 35 · 35番出口" };
+
+/** Also index the labels shown by the app, including composed guide text. */
 export function createLabelSearch(bundle: StationBundle): SearchIndex {
   return createSearchIndex(bundle, (poi) => [
     poiLabel(bundle, poi, "ja", strings("ja")),
     poiLabel(bundle, poi, "en", strings("en")),
     ...(isStairFoot(bundle, poi) ? [STAIR_FOOT.zh(pick(poi.names, "ja"))] : []),
+    // A regular alias would let “3 Exit” and “5 Exit” match parts of this bilingual label.
+    ...(poi.id === "exit-35" && bundle.station.id === "ikebukuro" ? [exit35GuideLabel.en] : []),
   ]);
 }
 

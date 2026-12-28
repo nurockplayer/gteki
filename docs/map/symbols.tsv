@@ -1356,6 +1356,7 @@ identityNamesOf	function	apps/web/src/ui/identityCard.ts
 ikebukuroTrips	function	apps/web/src/ui/ikebukuroTrips.ts
 InteractionPrompt	class	apps/web/src/ui/interactionPrompt.ts
 createLabelSearch	function	apps/web/src/ui/labels.ts
+exit35GuideLabel	const	apps/web/src/ui/labels.ts
 nodeLabel	function	apps/web/src/ui/labels.ts
 poiLabel	function	apps/web/src/ui/labels.ts
 LevelChange	interface	apps/web/src/ui/levelChanges.ts
