@@ -121,10 +121,12 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
         if (c % 3 === 1) { kit.box(steel, 0x596066, 0, TOP + 0.75, 5.6, 0.07, 0.07, 2.2, 0, 0.62); kit.box(steel, 0x596066, 0, TOP + 1.42, 5.1, 1.7, 0.05, 0.12); kit.box(steel, 0x596066, 0, TOP + 0.95, 6.2, 0.07, 0.07, 1.5, 0, -0.75); }
       }
       kit.box(material("tile", { rough: 0.55, local: true }), 0x9b9a95, 0, FLOOR - 0.01, 0, 2.76, 0.03, L);
-      kit.box(paint, 0xf2f2ee, 0, 3.42, 0, 2.7, 0.05, L);
+      // The ceiling, lights and grab rail of a car body stop at the wall behind its cab: the leaning face would cut through them.
+      const room = body ? cab : 0, mid = -end * room / 2;
+      kit.box(paint, 0xf2f2ee, 0, 3.42, mid, 2.7, 0.05, L - room);
       for (const s of [-1, 1]) {
         // A passenger in the doorway is directly under this diffuser. Keep it below the platform bloom threshold.
-        kit.box(boards ? light : diffuser, 0xfff6e6, s * 0.62, 3.38, 0, 0.13, 0.05, L - 0.8);
+        kit.box(boards ? light : diffuser, 0xfff6e6, s * 0.62, 3.38, mid, 0.13, 0.05, L - 0.8 - room);
         if (skin) {
           kit.box(steel, st.body, s * 1.38, 3.45, 0, 0.22, 0.32, L, 0, 0, s * 0.42);
           kit.box(steel, st.body, s * H, 3.16, 0, 0.07, 0.42, L);
@@ -171,7 +173,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
             }
           }
         }
-        kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, 0, 0.016, L - 1, Math.PI / 2);
+        kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, mid, 0.016, L - 1 - room, Math.PI / 2);
         for (const d of doorsAt) {
           for (const k of [-1, 1]) {
             const slide = s === near ? k * DOOR / 2 : 0, z = zc + d + k * DOOR / 4;
@@ -195,7 +197,8 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
             kit.box(steel, st.body, 0, 3.3, e * L / 2, 1, 0.42, 0.08);
           }
           kit.box(rubber, 0x34393d, 0, 1.12, e * (L / 2 + 0.12), 1, 0.05, 0.3);
-          for (const s of [-1, 1]) kit.box(rubber, 0x2b3034, s * 0.55, 2.15, e * (L / 2 + 0.12), 0.07, 2.1, 0.28);
+          // A car body brings its own bellows.
+          if (!body) for (const s of [-1, 1]) kit.box(rubber, 0x2b3034, s * 0.55, 2.15, e * (L / 2 + 0.12), 0.07, 2.1, 0.28);
         } else if (body) {
           // The wall behind the cab, and the destination in the body's own display.
           kit.box(paint, 0xe9e7e0, 0, (FLOOR + 3.42) / 2, e * (L / 2 - cab), 2.8, 3.42 - FLOOR, 0.06);
