@@ -133,11 +133,37 @@ describe("corners from Central 2", () => {
       near(found[1]!, "left", b[0], b[1]);
     }
   });
-  it("bears right at the North Passage fork before the four later bends to Exit 35", () => {
-    const [fork, ...later] = corners("exit-35").filter(c => c.slight);
-    near(fork!, "right", 46, 42);
-    expect(later.map(c => c.side)).toEqual(["left", "right", "left", "right"]);
-    expect(corners("exit-35", true).filter(c => c.slight).map(c => c.side)).toEqual(["left"]);
+  it("keeps the four bearings at the actual choices on the way to 35 and back", () => {
+    const forks = [["right", 46, 42], ["left", 60, 34], ["left", 92, 27], ["right", 131, 34.5]] as const;
+    for (const back of [false, true]) {
+      const found = corners("exit-35", back).filter(c => c.slight);
+      expect(found).toHaveLength(forks.length);
+      forks.forEach(([side, x, y], i) => {
+        const reverse = side === "right" ? "left" : "right";
+        near(found[back ? forks.length - 1 - i : i]!, back ? reverse : side, x, y);
+      });
+    }
+  });
+  it.each(["exit-27", "exit-34", "exit-42", "exit-43"])("keeps the shared forks in both directions for %s", id => {
+    for (const back of [false, true]) {
+      const found = corners(id, back);
+      const fork = (x: number, y: number, side: string) => {
+        const here = found.filter(c => Math.hypot(c.x - x, c.y - y) < 1);
+        expect(here.map(c => c.side)).toEqual([side]);
+      };
+      fork(46, 42, back ? "left" : "right");
+      fork(60, 34, back ? "right" : "left");
+      if (id === "exit-34") fork(92, 27, back ? "right" : "left");
+      if (id === "exit-42" || id === "exit-43") fork(92, 27, back ? "left" : "right");
+    }
+  });
+  it("keeps the turn toward 36 and the direct walk to East Exit B1", () => {
+    for (const back of [false, true]) {
+      const to36 = corners("exit-36", back);
+      expect(to36).toHaveLength(3);
+      near(to36[back ? 0 : 2]!, back ? "left" : "right", 60, 34);
+      expect(corners("east-exit-b1", back)).toHaveLength(2);
+    }
   });
   it("turns left at the North Passage junction and right on the way back", () => {
     near(corners("north-passage")[2]!, "left", 46, 42);
@@ -195,12 +221,21 @@ describe("the walk card", () => {
     expect(at(legs.back, 78)).toBe("Follow the highlighted path");
   });
 
-  it("waits until the walker passes the fork before announcing the next left", () => {
-    const { at, legs, lang } = mount("exit-35");
-    expect(at(legs.out, 71)).toBe("Bear right here ↗");
-    lang.now = "ja";
-    expect(at(legs.out, 71)).toBe("ここを斜め右へ ↗");
-    expect(at(legs.out, 74)).toBe("約20m先を斜め左へ ↖");
+  it.each(["en", "ja"] as const)("announces the next choice, never the column detour, in %s", locale => {
+    const { at, legs, lang, action } = mount("exit-35");
+    lang.now = locale;
+    const right = locale === "ja" ? "ここを斜め右へ ↗" : "Bear right here ↗";
+    const left = locale === "ja" ? "ここを斜め左へ ↖" : "Bear left here ↖";
+    expect(at(legs.out, 71)).toBe(right);
+    expect(at(legs.out, 74)).toBe(locale === "ja" ? "約15m先を斜め左へ ↖" : "Bear left in about 15 m ↖");
+    expect(at(legs.out, 87)).toBe(left);
+    for (const m of [91.97, 92.75, 95.75]) expect(at(legs.out, m)).not.toMatch(/[↖↗←→]/);
+    expect(at(legs.out, 121)).toBe(left);
+    at(legs.out, 1000);
+    action.click();
+    expect(at(legs.back, 71.8)).toBe(right);
+    expect(at(legs.back, 105.5)).toBe(right);
+    expect(at(legs.back, 122.46)).toBe(left);
   });
 
   it("gives no side off the route or to someone walking back along it", () => {

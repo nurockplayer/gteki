@@ -4,7 +4,7 @@ import type { PolylinePoint, RouteStep } from "@gteki/navigation";
 
 /** One corner to announce. `at` and `from` are metres still to walk: the cue shows while from >= left > at. */
 export type CentralTurn = { side: "left" | "right"; at: number; from: number;
-  /** A bend of 35 to 45 degrees: "bear", not "turn". */
+  /** Use “bear” for a gentle bend or a shallow fork. */
   slight?: boolean };
 
 /** Announce a corner this far ahead, unless a stair, gate or earlier corner comes first. */
@@ -87,18 +87,33 @@ export function centralTurns(points: readonly PolylinePoint[], steps: readonly T
     if (group && i - group.last < span) group.last = i;
     else groups.push({ first: i, last: i });
   }
-  // The eastbound fork at North Passage is a real choice. The 8 m chord
-  // smooths out the bend around the column and would announce the next left here.
-  const fork = steps[0]?.fromNodeId === "c_g2" && steps.at(-1)?.toNodeId === "x35"
-    ? steps.findIndex((step, i) => step.toNodeId === "c_n" && steps[i + 1]?.toNodeId === "c_e2") : -1;
-  const forkAt = fork < 0 ? undefined : plan[points.findLastIndex(p => p.stepIndex === fork)];
   const sides = new Map<number, Pick<CentralTurn, "side" | "slight">>();
   groups.forEach(({ first, last }, g) => {
     const deg = turned(first, last, span), wide = turned(first, last, check);
     const near = first - (groups[g - 1]?.last ?? -Infinity) < check || (groups[g + 1]?.first ?? Infinity) - last < check;
-    const atFork = forkAt !== undefined && Math.abs(first * SAMPLE_M - forkAt) <= SAMPLE_M && deg < 0 && wide < 0;
-    if (isTurn(deg) && (near || atFork || (isTurn(wide, Math.abs(deg) < TURN_DEG ? BEAR_DEG : TURN_DEG) && wide * deg > 0)))
+    if (isTurn(deg) && (near || (isTurn(wide, Math.abs(deg) < TURN_DEG ? BEAR_DEG : TURN_DEG) && wide * deg > 0)))
       sides.set(first, { side: deg > 0 ? "left" : "right", ...(Math.abs(deg) < TURN_DEG && { slight: true }) });
+  });
+  // At the forks in the east passage a column can smooth the bend below the
+  // threshold or shift its peak. Announce the choice at the junction itself.
+  // Both the local line and its longer chord must agree on which side to take.
+  const fork = (step: number) => {
+    const at = plan[points.findLastIndex(p => p.stepIndex === step)];
+    if (at === undefined) return;
+    const i = Math.ceil(at / SAMPLE_M);
+    const deg = turned(i, i, span), wide = turned(i, i, check);
+    if (deg * wide > 0 && Math.abs(deg) <= BACK_DEG && Math.abs(wide) <= BACK_DEG)
+      sides.set(i, { side: deg > 0 ? "left" : "right", ...(Math.abs(wide) < TURN_DEG && { slight: true }) });
+  };
+  steps.forEach(({ fromNodeId: from, toNodeId: to }, i) => {
+    const before = steps[i - 1]?.fromNodeId, after = steps[i + 1]?.toNodeId;
+    if ((before === "c_e1" && from === "c_n" && to === "c_e2" && after === "e_27j")
+      || (before === "e_27j" && from === "c_e2" && to === "c_n" && after === "c_e1")) {
+      fork(i - 1);
+      fork(i);
+    }
+    if (to === "e_hall" && ((from === "e_27j" && after === "e_hall_stair_top")
+      || (from === "e_hall_stair_top" && after === "e_27j"))) fork(i);
   });
   const blocked = connectors(points, steps), turns: CentralTurn[] = [];
   let open = meters[0] ?? 0;
