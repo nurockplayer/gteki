@@ -121,3 +121,58 @@ it("plants each sole when stopped facing up or down, then restores the flat-floo
   }
   rig.dispose();
 });
+
+it.each([["M03", Math.PI], ["JR", Math.PI / 2]])("rests all four paws on one tread when stopped sideways after a walk (%s)", async (_, turn) => {
+  const { rig, body, p, v, cat } = await catOnStairs();
+  const place = new THREE.Matrix4().makeRotationY(turn).setPosition(-9, -4, 27);
+  const flight = landingStairs([place]);
+  const index = cat.geometry.getAttribute("skinIndex"), weight = cat.geometry.getAttribute("skinWeight");
+  const paws = ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"].map(name => cat.skeleton.bones.findIndex(b => b.name === name));
+  const shadows = paws.map(() => new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial()));
+  for (const side of [1, -1]) for (const d of [9.45, 9.5, 9.55, 9.65, 9.75, 7.03, 4.38]) {
+    const yaw = turn + side * Math.PI / 2;
+    const where = `${side} at ${d}`;
+    body.rotation.y = yaw;
+    const ramp = (Math.min(3.6, d - 0.8) + Math.max(0, d - 5.9)) * 0.16 / 0.3;
+    p.set(0, ramp, -d).applyMatrix4(place);
+    const stair = flight(p)!;
+    const player = p.toArray();
+    let contacts: ReturnType<typeof fitCatToTreads>, last = 0, jump = 0;
+    const frame = (dt: number, speed: number) => {
+      updateCatRig(rig, dt, speed, stair, p, yaw);
+      contacts = fitCatToTreads(rig.root, stair, p, yaw);
+      jump = Math.max(jump, Math.abs(rig.root.position.y - last));
+      last = rig.root.position.y;
+    };
+    // Turn onto the flight, then watch the stop itself for a snap.
+    for (let i = 0; i < 20; i++) frame(1 / 60, 1.45);
+    jump = 0;
+    for (let i = 0; i < 60; i++) frame(1 / 60, 0);
+    expect(jump, where).toBeLessThan(0.03);
+    for (let i = 0; i < 30; i++) frame(1 / 6, 0);
+    body.updateMatrixWorld(true);
+    placePawShadows(shadows, rig.root, body, p.y, stair.height, contacts);
+    const gaps = paws.map(() => Infinity);
+    let low = Infinity;
+    for (let i = 0; i < index.count; i++) {
+      cat.getVertexPosition(i, v).applyMatrix4(cat.matrixWorld);
+      const gap = v.y - stair.height(v.x, v.z);
+      low = Math.min(low, gap);
+      for (let j = 0; j < 4; j++) {
+        const foot = paws.indexOf(index.getComponent(i, j));
+        if (foot >= 0 && weight.getComponent(i, j) > 0.5) gaps[foot] = Math.min(gaps[foot]!, gap);
+      }
+    }
+    expect(low, where).toBeGreaterThan(-0.002);
+    expect(Math.max(...gaps), `${where}: ${gaps}`).toBeLessThan(0.015);
+    expect(Math.min(...shadows.map(s => s.material.opacity)), where).toBeGreaterThan(0.25);
+    expect(p.toArray()).toEqual(player);
+    // Setting off again must not pop back over the lip either.
+    jump = 0;
+    for (let i = 0; i < 20; i++) frame(1 / 60, 1.45);
+    expect(jump, `${where} setting off`).toBeLessThan(0.06);
+    updateCatRig(rig, 0, 0, null, p, yaw);
+    expect([rig.root.position.x, rig.root.position.z]).toEqual([0, 0]);
+  }
+  rig.dispose();
+});

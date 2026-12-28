@@ -82,7 +82,12 @@ function restoreTreadPose(root: THREE.Object3D) {
 
 /** Longer than the rig's 0.4 s stop clip and shorter than its 4 s wait before sitting. */
 const STAIR_STOP_SECONDS = 0.5;
-const stairStops = new WeakMap<THREE.Object3D, number>();
+/** Seconds to ease a cat standing across the slope off the lip, then down onto one tread. */
+const SIDE_REST_SECONDS = 0.6;
+/** Half width and half length of the cat below the height of a riser, metres. */
+const LOW_BODY = { width: 0.065, length: 0.14 };
+interface StairStop { stopped: number; rest: number; at: THREE.Vector3; y: number }
+const stairStops = new WeakMap<THREE.Object3D, StairStop>();
 
 /**
  * One ordinary rig frame around `fitCatToTreads`: call it every frame in place of `rig.update`, with a null
@@ -96,14 +101,34 @@ export function updateCatRig(rig: AvatarRig, dt: number, speed: number, stair: C
   const sloped = stair && (stair.grade(position.x, position.z, yaw) || stair.grade(position.x, position.z, yaw - Math.PI / 2));
   let stand = false;
   if (sloped) {
-    const stopped = speed > 0.05 ? 0 : (stairStops.get(root) ?? Infinity) + dt;
-    stairStops.set(root, stopped);
-    stand = !posed && stopped >= STAIR_STOP_SECONDS;
-  } else stairStops.delete(root);
+    let stop = stairStops.get(root);
+    if (!stop) {
+      stop = { stopped: Infinity, rest: 0, at: new THREE.Vector3(Infinity), y: 0 };
+      stairStops.set(root, stop);
+    }
+    stop.stopped = speed > 0.05 ? 0 : stop.stopped + dt;
+    const still = speed <= 0.05 && stop.at.equals(position);
+    stop.rest = THREE.MathUtils.clamp(stop.rest + (still ? dt : -4 * dt), 0, SIDE_REST_SECONDS);
+    stop.at.copy(position);
+    stand = !posed && stop.stopped >= STAIR_STOP_SECONDS;
+  } else if (stairStops.delete(root)) root.position.x = root.position.z = 0;
   // A sniff at its first instant is the rig's plain standing pose. Hold it for this update only.
   if (stand) rig.setCatPose?.("sniff", 0);
   rig.update(dt, speed);
   if (stand) rig.setCatPose?.(null, 0);
+}
+
+/** How far up the slope (negative: down) the low body must move to stand on the tread under `position`. */
+function treadSlide(stair: CatStair, { x, z }: THREE.Vector3, upX: number, upZ: number, half: number): number {
+  const tread = stair.height(x, z);
+  const clear = (sign: number) => {
+    let d = 0;
+    // Half a riser tells the next tread from the lip strip.
+    while (d < half && Math.abs(stair.height(x + upX * sign * (d + 0.004), z + upZ * sign * (d + 0.004)) - tread) < 0.08) d += 0.004;
+    return Math.min(d, half);
+  };
+  const above = clear(1), below = clear(-1);
+  return above < half && below < half ? (above - below) / 2 : above - below;
 }
 const point = new THREE.Vector3();
 const bind = new THREE.Vector3(), part = new THREE.Vector3();
@@ -133,8 +158,12 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   const side = stair.grade(position.x, position.z, yaw - Math.PI / 2);
   // A broadside turn or a level landing uses the existing whole-body support.
   const climbing = Math.abs(grade) > Math.abs(side);
-  root.rotation.set(0, 0, -0.72 * Math.atan(side));
-  root.position.y = 0;
+  const stop = stairStops.get(root);
+  if (stop && climbing) stop.rest = 0;
+  const rest = stop?.rest ?? 0;
+  const slide = THREE.MathUtils.smoothstep(rest, 0, SIDE_REST_SECONDS / 2);
+  root.rotation.set(0, 0, -0.72 * Math.atan(side) * (1 - slide));
+  root.position.set(0, 0, 0);
   root.parent?.updateWorldMatrix(true, false);
   if (climbing) {
     let state = supports.get(root);
@@ -178,7 +207,15 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
     }
   } else {
-    root.rotation.x = Math.atan(grade);
+    root.rotation.x = Math.atan(grade) * (1 - slide);
+    if (slide) {
+      // Move the drawn cat only. The player and its collision stay where they stopped.
+      const slope = Math.hypot(grade, side), ahead = grade / slope, right = side / slope;
+      const sin = Math.sin(yaw), cos = Math.cos(yaw);
+      const offset = slide * treadSlide(stair, position, cos * right - sin * ahead, -sin * right - cos * ahead,
+        LOW_BODY.width * Math.abs(right) + LOW_BODY.length * Math.abs(ahead));
+      root.position.set(offset * right, 0, -offset * ahead);
+    }
   }
   root.updateMatrixWorld(true);
   // The head and belly can approach the next step when crouching. Check the entire skin.
@@ -211,8 +248,14 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     }
     if (!climbing) approach = Math.max(approach, stair.height(point.x, point.z, true) - point.y);
   }
-  const correction = climbing ? lift : Math.min(approach, lift + 0.042);
+  let correction = climbing ? lift : Math.min(approach, lift + 0.042);
+  if (rest && stop) {
+    // Keep the height it stopped at until the paws clear the lip, then lower them. Setting off runs it backwards.
+    const drop = THREE.MathUtils.smoothstep(rest, SIDE_REST_SECONDS / 2, SIDE_REST_SECONDS);
+    correction = Math.max(lift, THREE.MathUtils.lerp(stop.y, lift, drop));
+  }
   root.position.y += correction;
+  if (stop && !rest) stop.y = root.position.y;
   for (const c of contacts) { c.point.y += correction; c.gap += correction; }
   return contacts;
 }
