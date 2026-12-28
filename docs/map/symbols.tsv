@@ -1179,6 +1179,7 @@ storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
 Consist	interface	apps/web/src/grand/trains.ts
+LeafSkin	type	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
 doorMaterial	function	apps/web/src/grand/trains.ts
