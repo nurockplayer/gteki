@@ -257,11 +257,13 @@ it.each([[90, 1, 4], [90, 1, 8], [-90, 1, 6], [70, 1, 10], [110, 1, 2], [90, -1,
     rig.dispose();
   });
 
-it.each([30, 60])("does not jump when the turn out of a sideways rest ends uphill (%i Hz)", async hz => {
+/** Stand at 90° for 0.75 s, then walk straight uphill for 0.5 s: rise, sole gaps and clearance of each walking frame. */
+async function turnUphill(hz: number) {
   const { rig, body, p, v, cat, flight } = await catOnStairs();
   let yaw = Math.PI / 2, height: number | undefined;
   const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
   const last = to(34.98).clone();
+  const frames: { where: string; moved: number; nearest: number; low: number }[] = [];
   for (let i = -Math.round(0.75 * hz); i < 0.5 * hz; i++) {
     if (i >= 0) to(p.z + 1.45 / hz);
     const motion = avatarMotion(last, p, 1 / hz, yaw, Math.PI, CAT_TURN_RATE);
@@ -272,17 +274,33 @@ it.each([30, 60])("does not jump when the turn out of a sideways rest ends uphil
     const soles = fitCatToTreads(rig.root, stair, p, yaw)!.map(c => c.gap);
     const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
     height = y;
-    // Not covered: at 30 Hz the first step itself rises 66 mm, with paws on the treads.
-    if (i < 1) continue;
-    const where = `frame ${i}, yaw ${(yaw * 180 / Math.PI).toFixed(0)}, soles ${soles.map(gap => (gap * 1000).toFixed(0))}`;
-    expect(moved, where).toBeLessThan(0.06);
+    if (i < 0) continue;
     body.updateMatrixWorld(true);
     let low = Infinity;
     for (let j = 0; j < cat.geometry.getAttribute("position").count; j++) {
       cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
       low = Math.min(low, v.y - stair.height(v.x, v.z));
     }
-    expect(low, where).toBeGreaterThan(-0.002);
+    frames.push({ where: `frame ${i}, yaw ${(yaw * 180 / Math.PI).toFixed(0)}, soles ${soles.map(gap => (gap * 1000).toFixed(0))}`,
+      moved, nearest: Math.min(...soles), low });
   }
   rig.dispose();
+  return frames;
+}
+
+it.each([30, 60])("does not jump when the turn out of a sideways rest ends uphill (%i Hz)", async hz => {
+  const frames = await turnUphill(hz);
+  for (const { where, low } of frames) expect(low, where).toBeGreaterThan(-0.002);
+  // The first 30 Hz step is the known failure below.
+  for (const { where, moved } of frames.slice(hz === 30 ? 1 : 0)) expect(moved, where).toBeLessThan(0.06);
+});
+
+// Known failures of the #2658 acceptance, not passes. Each turns red once it is fixed: then make it a plain test.
+it.fails("KNOWN FAILURE: the first 30 Hz step out of a sideways rest rises less than 60 mm", async () => {
+  const [first] = await turnUphill(30);
+  expect(first!.moved, first!.where).toBeLessThan(0.06);
+});
+// The hip meets the next step and holds the whole cat up, also when it never stopped.
+it.fails.each([30, 60])("KNOWN FAILURE: a sole stays on the treads through the turn uphill (%i Hz)", async hz => {
+  for (const { where, nearest } of await turnUphill(hz)) expect(nearest, where).toBeLessThan(0.015);
 });
