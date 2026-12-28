@@ -291,16 +291,13 @@ async function turnUphill(hz: number) {
 it.each([30, 60])("does not jump when the turn out of a sideways rest ends uphill (%i Hz)", async hz => {
   const frames = await turnUphill(hz);
   for (const { where, low } of frames) expect(low, where).toBeGreaterThan(-0.002);
-  // The first 30 Hz step is the known failure below.
-  for (const { where, moved } of frames.slice(hz === 30 ? 1 : 0)) expect(moved, where).toBeLessThan(0.06);
+  for (const { where, moved } of frames) expect(moved, where).toBeLessThan(0.06);
 });
 
-// Known failures of the #2658 acceptance, not passes. Each turns red once it is fixed: then make it a plain test.
-it.fails("KNOWN FAILURE: the first 30 Hz step out of a sideways rest rises less than 60 mm", async () => {
+it("the first 30 Hz step out of a sideways rest rises less than 60 mm", async () => {
   const [first] = await turnUphill(30);
   expect(first!.moved, first!.where).toBeLessThan(0.06);
 });
-// The hip meets the next step and holds the whole cat up, also when it never stopped.
-it.fails.each([30, 60])("KNOWN FAILURE: a sole stays on the treads through the turn uphill (%i Hz)", async hz => {
+it.each([30, 60])("a sole stays on the treads through the turn uphill (%i Hz)", async hz => {
   for (const { where, nearest } of await turnUphill(hz)) expect(nearest, where).toBeLessThan(0.015);
 });
