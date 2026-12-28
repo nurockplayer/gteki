@@ -2877,6 +2877,18 @@ export class Explorer {
     return true;
   }
 
+  /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
+  async walkFromTrain(bundle: StationBundle, nodeId: string, headingDeg: number): Promise<boolean> {
+    const node = bundle.nodes.find(n => n.id === nodeId);
+    if (!node) return false;
+    const generation = this.loadGeneration;
+    const z = nodeDisplayZ(node, bundle.floors.find(f => f.id === node.floorId)).z;
+    const pending = new Set(this.latePieces);
+    this.stationScene?.approach?.(R(node.position.x, node.position.y, z));
+    await Promise.all([...this.latePieces].filter(piece => !pending.has(piece)));
+    return generation === this.loadGeneration && !this.disposed && this.walkFromNode(bundle, nodeId, headingDeg, "railArrival");
+  }
+
   walkFromNode(bundle: StationBundle, nodeId: string, headingDeg: number, source?: "railArrival"): boolean {
     const n = bundle.nodes.find((x) => x.id === nodeId);
     if (!n) return false;
@@ -3145,8 +3157,9 @@ export class Explorer {
     return this.previewNext ? 0.65 : 0.45;
   }
 
-  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = [], approximateApproach = false): void {
-    this.clearRoute();
+  showRoute(polyline: PolylinePoint[], escalators: readonly { fromS: number; toS: number }[] = [], approximateApproach = false, continueSouth = false): void {
+    if (continueSouth) this.clearRouteInk();
+    else this.clearRoute();
     const pts = polyline.map((p) => R(p.x, p.y, p.z));
     if (pts.length < 2) return;
     const routeGround = this.stationScene ? this.sceneGroundTargets : this.groundTargets;
@@ -3416,6 +3429,8 @@ export class Explorer {
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.
+  get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
+
   private updateSouthWalk(dt: number) {
     if (this.southWalk) {
       const { leg, entry, stationCamera } = this.southWalk;
@@ -3438,6 +3453,10 @@ export class Explorer {
       this.southWalk = undefined;
     }
     this.stopGuide();
+    this.clearRouteInk();
+  }
+
+  private clearRouteInk() {
     if (this.previewNext) this.renderer.setOpaqueSort(null);
     for (const child of [...this.routeGroup.children]) {
       this.routeGroup.remove(child);
@@ -4230,9 +4249,12 @@ export class Explorer {
       return sign && pointIndex >= 0 ? [{ s: cum[pointIndex]!, anchor: Object.assign(sign.getWorldPosition(new THREE.Vector3()), { halfWidthX: sign.userData.signHalfWidthX as number, halfWidthZ: sign.userData.signHalfWidthZ as number, halfHeight: sign.userData.signHalfHeight as number }) }] : [];
     });
     const first = samplePolyline(pts, this.guide.cum, fromS);
+    const continuing = fromS > 0 && this.southWalk?.leg.inside && this.mode === "guide";
     this.pos.set(first.x, first.y, first.z);
-    this.teleported = true;
-    if (first.tx || first.tz) this.yaw = Math.atan2(-first.tx, -first.tz);
+    if (!continuing) {
+      this.teleported = true;
+      if (first.tx || first.tz) this.yaw = Math.atan2(-first.tx, -first.tz);
+    }
     this.guideYawRate = 0;
     this.lastAvatarPos.copy(this.pos);
     this.bodyYaw = this.yaw;

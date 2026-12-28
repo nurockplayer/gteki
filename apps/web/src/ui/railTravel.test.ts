@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railDemoLink, railRides } from "./railRoutes.ts";
+import { railDemoLink, railRides, southPlatformRide } from "./railRoutes.ts";
 import { hasRailRides, platformRide, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
@@ -74,4 +74,14 @@ describe("four-station rides", () => {
       expect(JSON.stringify(r)).not.toMatch(/\d+\s*(?:分|min)/u);
     }
   });
+});
+
+it("boards the Yamanote service at the chosen Shinjuku South platform", () => {
+  const inner = southPlatformRide(14), outer = southPlatformRide(15);
+  expect(inner).toMatchObject({ lineId: "jr-yamanote", to: "tokyo", arrivalNode: "platform-4" });
+  expect(inner.platformJa).toContain("14 番線");
+  expect(inner.via?.map(s => s.ja)).toEqual(["代々木","原宿","渋谷","恵比寿","目黒","五反田","大崎","品川","高輪ゲートウェイ","田町","浜松町","新橋","有楽町"]);
+  expect(outer).toMatchObject({ lineId: "jr-yamanote", to: "ikebukuro", arrivalNode: "jr-island-7-8" });
+  expect(outer.platformJa).toContain("15 番線");
+  expect(outer.via?.map(s => s.ja)).toEqual(["新大久保","高田馬場","目白"]);
 });

@@ -18,14 +18,14 @@ const info = (name: string) => header(name).nodes.find(n => n.extras?.gteki)!.ex
 const cost = (g: THREE.Object3D) => { let draws = 0, triangles = 0; g.traverse(o => { if (!(o instanceof THREE.Mesh)) return; const n = o instanceof THREE.InstancedMesh ? o.count : 1, geo = o.geometry as THREE.BufferGeometry; draws++; triangles += n * (geo.index ? geo.index.count : geo.attributes.position!.count) / 3; }); return { draws, triangles }; };
 const track = { line: "saikyo", ja: "池袋・大宮方面", en: "for Ikebukuro", side: 1 } as const;
 
-describe("E233 car bodies", () => {
-  beforeAll(() => {
-    // Signs and the door skin draw on a canvas; nothing here looks at them.
-    vi.spyOn(Kit.prototype, "sign").mockImplementation(() => {});
-    const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
-    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
-  });
+beforeAll(() => {
+  // Signs and the door skin draw on a canvas; nothing here looks at them.
+  vi.spyOn(Kit.prototype, "sign").mockImplementation(() => {});
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
+});
 
+describe("E233 car bodies", () => {
   it("records the door positions the platform plans with", () => {
     const lead = info("e233-lead.glb"), mid = info("e233-mid.glb");
     // The GLB's cab faces +z; the plan writes the lead car with its cab toward −w.
@@ -59,4 +59,29 @@ describe("E233 car bodies", () => {
     expect(body.draws).toBeLessThanOrEqual(classic.draws + 8);
     expect(body.triangles).toBeLessThan(120_000);
   });
+});
+
+it("places the shared JY formation with the open face at every South boarding point", async () => {
+  const { buildSouthHall } = await import("./station.ts");
+  const { southFlight, Y } = await import("./plan.ts");
+  const hall = buildSouthHall(.5);
+  for (const no of [14, 15] as const) {
+    const { t, doors } = southFlight(no);
+    const train = hall.getObjectByName("jy-boarding-" + no)!;
+    expect(train).toBeDefined();
+    train.updateMatrixWorld(true);
+    expect(train.getObjectByName("JR · alloy-round")).toBeInstanceOf(THREE.InstancedMesh);
+    // Cab light sprites face the camera and do not obstruct a doorway.
+    const meshes: THREE.Mesh[] = [];
+    train.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const ray = new THREE.Raycaster();
+    for (const w of doors) {
+      const hits = (at: number) => {
+        ray.set(new THREE.Vector3(t.u - t.side * 2, Y.platform + 1.1, at), new THREE.Vector3(t.side, 0, 0));
+        return ray.intersectObjects(meshes, false)[0]?.distance ?? Infinity;
+      };
+      expect(hits(w)).toBeGreaterThan(1);
+      expect(hits(w + 1)).toBeLessThan(1);
+    }
+  }
 });
