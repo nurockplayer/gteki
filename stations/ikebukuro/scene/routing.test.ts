@@ -16,6 +16,9 @@ import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseStationFiles, type Edge, type StationBundle } from "@gteki/schema";
 import { createRouter, describeRoute, routeBetween } from "../../../packages/navigation/src/index.ts";
+import { WALKER_BODY } from "@gteki/scene-api";
+import navmesh from "../navmesh-paths.json";
+import columns from "./columns.json";
 import { createSearchIndex } from "../../../packages/search/src/index.ts";
 
 const read = (f: string): unknown => JSON.parse(fs.readFileSync(new URL(`../gteki/${f}`, import.meta.url), "utf8"));
@@ -136,6 +139,36 @@ describe("shortest path", () => {
     if (!fwd.ok || !back.ok) throw new Error("expected both routes");
     expect(back.nodeIds).toEqual([...fwd.nodeIds].reverse());
     expect(back.totalLengthM).toBeCloseTo(fwd.totalLengthM, 6);
+  });
+
+  // Exit 35 (E10): reversing the graph nodes alone can still send the walker round another side of a pillar.
+  it.each([
+    { edge: "c_e2__e_27j", pillar: "col_263", side: "north" },
+    { edge: "e_hall__e_hall_stair_top", pillar: "col_276", side: "south" },
+  ] as const)("retraces the shorter $side side of $pillar on $edge with room for the walker", ({ edge, pillar, side }) => {
+    const { forward, reverse } = navmesh.edges[edge];
+    expect(reverse).toEqual([...forward].reverse());
+
+    const col = columns.columns.find(c => c.id === pillar)!;
+    const [cx, cy] = col.centre;
+    const angle = col.rotation_deg * Math.PI / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    const crossings: string[] = [];
+    let clearance = Infinity;
+    for (let i = 1; i < forward.length; i++) {
+      const a = forward[i - 1]!, b = forward[i]!;
+      const dx = b[0]! - a[0]!, dy = b[1]! - a[1]!;
+      if (a[0]! <= cx! && b[0]! > cx!) crossings.push(a[1]! + (cx! - a[0]!) * dy / dx > cy! ? "north" : "south");
+      // Every point is within 5 mm of a sample. Subtract that bound from distance to the rotated footprint.
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / 0.01));
+      for (let j = 0; j <= steps; j++) {
+        const x = a[0]! + dx * j / steps - cx!, y = a[1]! + dy * j / steps - cy!;
+        const u = Math.abs(x * cos + y * sin) - col.width / 2;
+        const v = Math.abs(y * cos - x * sin) - col.depth / 2;
+        clearance = Math.min(clearance, Math.hypot(Math.max(0, u), Math.max(0, v)) - 0.005);
+      }
+    }
+    expect(crossings).toEqual([side]);
+    expect(clearance).toBeGreaterThanOrEqual(WALKER_BODY.radiusM);
   });
 });
 

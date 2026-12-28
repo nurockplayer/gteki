@@ -29,6 +29,7 @@ import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
+import { EXIT35_FRAME } from "./exit35-finish.ts";
 import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { addStreetMatte } from "./street-matte.ts";
@@ -982,6 +983,11 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   // The wider side also covers the escalators parallel to these flights.
   const x35 = (along: number, across: number, height: number) =>
     toRenderer(154 - 0.792 * along + 0.611 * across, 18.5 + 0.611 * along + 0.792 * across, height);
+  // Exit 35: the sloping ceiling drops below the road before the cut ends (#2488).
+  // The solid base in the street photos is about a third of the opening height.
+  // Follow the grade from the landing (31.265 m) to the road at the back (31.64 m).
+  const plinth = wall.clone().lerp(stoneEdge, 0.65);
+  const rimTop = (along: number) => 32.21 + (along + 3.4) * 0.028;
   const profile = [[-3.4, 34.05, 31], [0, 34.05, 31], [4.6, 32.2, 28.8], [10.4, 29.43, 26.8]] as const;
   for (let i = 1; i < profile.length; i++) {
     const [a, topA, baseA] = profile[i - 1]!;
@@ -989,12 +995,38 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
     panel(x35(a, -4.15, topA), x35(b, -4.15, topB), x35(b, 1.7, topB), x35(a, 1.7, topA), roof);
     for (const side of [-4.15, 1.7]) {
       panel(x35(a, side, baseA), x35(b, side, baseB), x35(b, side, topB), x35(a, side, topA), wall);
+      // Close the inside of the low wall down to the roof, starting exactly where they meet.
+      const riseA = rimTop(a) - topA, riseB = rimTop(b) - topB;
+      if (riseA > 0) {
+        panel(x35(a, side, topA), x35(b, side, topB), x35(b, side, rimTop(b)), x35(a, side, rimTop(a)), plinth);
+      } else if (riseB > 0) {
+        const meet = a + (b - a) * -riseA / (riseB - riseA);
+        triangle(x35(meet, side, rimTop(meet)), x35(b, side, topB), x35(b, side, rimTop(b)), plinth);
+      }
     }
     for (const offset of [-0.78, 0.78]) {
       panel(x35(a, offset - 0.045, topA - 0.025), x35(b, offset - 0.045, topB - 0.025),
         x35(b, offset + 0.045, topB - 0.025), x35(a, offset + 0.045, topA - 0.025), lamp);
     }
   }
+  // Mitred corners join both sides to the back, leaving the street mouth clear.
+  const rim = (along: number, side: number, rear: boolean) => {
+    const top = rimTop(along);
+    const at = (out: number, h: number) => x35(along + (rear ? out : 0), side + Math.sign(side) * out, h);
+    const points = [at(0.22, 31.15), at(0.22, top - 0.045), at(0.175, top), at(0, top)] as const;
+    if (!rear) {
+      panel(points[0], points[1], points[3], at(0, 31.15), plinth);
+      triangle(points[1], points[2], points[3], wall);
+    }
+    return points;
+  };
+  const [end, depth] = profile.at(-1)!;
+  const border = [rim(-3.4, -4.15, false), rim(end, -4.15, true), rim(end, 1.7, true), rim(-3.4, 1.7, false)] as const;
+  for (let i = 1; i < border.length; i++) {
+    const a = border[i - 1]!, b = border[i]!;
+    for (const [j, tint] of [plinth, wall, slab].entries()) panel(a[j]!, b[j]!, b[j + 1]!, a[j + 1]!, tint);
+  }
+  panel(border[1][3], border[2][3], x35(end, 1.7, depth), x35(end, -4.15, depth), plinth);
   // Close the strip uncovered by the road cut. Tuck the inner edge under the treads
   // and follow both flights and the intermediate landing out to the right wall.
   const x35Apron = [[-0.035, 31.265], [4.28, 29.25], [4.6, 29.08], [5.35, 29.08], [10, 27], [10.4, 26.88]] as const;
@@ -1234,22 +1266,37 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls };
 }
 
+// The open end of the canopy is in view from both flights, well before the camera reaches
+// street height. Use the walker's feet in the same plan frame as the canopy and its road cut.
+function onExit35Flight(position: THREE_NS.Vector3) {
+  const { origin, along, across, landingEnd, floor } = EXIT35_FRAME;
+  if (position.y <= 26.88 || position.y > floor) return false;
+  const east = position.x - origin[0], north = -position.z - origin[1];
+  const a = east * along[0] + north * along[1], b = east * across[0] + north * across[1];
+  // Stay between the two edges of the stair slab. The parallel escalator is also under the canopy.
+  return a >= landingEnd && a <= 10.4 && b >= -0.94 && b <= 0.96;
+}
+
 // The walker has already moved on an exit spawn or jump. The host places its camera after update(),
-// and the floor probe can lag by a whole render (or be skipped by a cut). Seed only the actual exit
-// tread for that step, so the street and its camera blockers are present before the first boom cast.
+// and the floor probe can lag by a whole render (or be skipped by a cut). Use the walker for this step
+// so the street and its camera blockers are present before the first boom cast.
 export function createStreetContextGate(
   root: THREE_NS.Object3D,
   exitTops: readonly THREE_NS.Vector3[],
   probe: Pick<ReturnType<typeof trackCamera>, "read"> | null,
 ) {
   let exitEye: number | undefined;
+  let flight = false;
   return {
     approach(position: THREE_NS.Vector3) {
+      flight = onExit35Flight(position);
       exitEye = atStreetTop(position, exitTops) ? position.y + WALKER_BODY.eyeM : undefined;
     },
     visible(camera: THREE_NS.Camera | undefined, grade: number | null) {
       const y = exitEye ?? camera?.position.y;
+      const onFlight = flight;
       exitEye = undefined;
+      flight = false;
       if (y === undefined) {
         const seen = probe?.read();
         return seen != null && contextVisibleAt(seen.y, grade, seen.fogged);
@@ -1257,7 +1304,8 @@ export function createStreetContextGate(
       // Overview disables host fog. Auxiliary desktop passes may draw without fog during a walk.
       let host = root;
       while (host.parent) host = host.parent;
-      return contextVisibleAt(y, grade, (host as THREE_NS.Scene).fog != null);
+      const fogged = (host as THREE_NS.Scene).fog != null;
+      return onFlight ? grade !== null && fogged : contextVisibleAt(y, grade, fogged);
     },
   };
 }
@@ -1746,6 +1794,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
       return !disposed && context ? surveyCity(context) : null;
     } } : {}),
+    daylightAt: onExit35Flight,
     approach: streetGate.approach,
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),

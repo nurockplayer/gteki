@@ -618,6 +618,8 @@ export class Explorer {
   private proxies = new Set<THREE.Object3D>();
   private labelSweepDoneAt = -Infinity;
   private labelSweepDirty = false;
+  /** Set only during a held goldenFrame: this frame checks every label from its own camera, without a budget. */
+  private labelSweepFull = false;
   /** Scratch for a label's world position each frame. */
   private readonly labelAt = new THREE.Vector3();
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
@@ -875,10 +877,14 @@ export class Explorer {
     this.compass?.sync();
   }
 
-  /** QA-only: render exactly one displayed frame while automatic frames are held. */
+  /**
+   * QA-only: render exactly one displayed frame while automatic frames are held. Its labels never reuse
+   * occlusion results from an earlier camera.
+   */
   goldenFrame() {
     const before = this.goldenRenderState(), started = performance.now();
-    this.frame();
+    this.labelSweepFull = this.framesHeld;
+    try { this.frame(); } finally { this.labelSweepFull = false; }
     return { before, after: this.goldenRenderState(), ms: performance.now() - started };
   }
 
@@ -2883,9 +2889,9 @@ export class Explorer {
     if (!node) return false;
     const generation = this.loadGeneration;
     const z = nodeDisplayZ(node, bundle.floors.find(f => f.id === node.floorId)).z;
-    const pending = new Set(this.latePieces);
-    this.stationScene?.approach?.(R(node.position.x, node.position.y, z));
-    await Promise.all([...this.latePieces].filter(piece => !pending.has(piece)));
+    const position = R(node.position.x, node.position.y, z);
+    this.stationScene?.approach?.(position);
+    await this.stationScene?.railLoadingAt?.(position);
     return generation === this.loadGeneration && !this.disposed && this.walkFromNode(bundle, nodeId, headingDeg, "railArrival");
   }
 
@@ -3648,7 +3654,7 @@ export class Explorer {
     const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
     const labelRange = overview ? null : this.stationScene?.labelRangeAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
-    const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
+    const recheck = this.labelSweepFull || modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
       this.labelSweep.invalidate(labels.length);
       this.labelSweepDirty = false;
@@ -3658,8 +3664,8 @@ export class Explorer {
     if (camMoved || recheck || this.identityLabelsDirty) this.updateIdentityLabels(sweeping);
     if (sweeping) {
       const budget = LABEL_RAYS[this.quality];
-      const rayLimit = overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
-      const deadline = now + budget.ms;
+      const rayLimit = this.labelSweepFull ? Infinity : overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
+      const deadline = this.labelSweepFull ? Infinity : now + budget.ms;
       const { w: vw, h: vh } = this.viewSize;
       cam.updateMatrixWorld();
       let rays = 0;
@@ -3917,8 +3923,11 @@ export class Explorer {
     const open = root?.dataset?.panel === "open" ? root : undefined;
     const planner = open ? this.panelEl?.getBoundingClientRect() : undefined;
     // Levels and Ride can remain visible on short phones without Store floors.
-    const entries = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"].flatMap(selector => {
-      const r = open.querySelector(selector)?.getBoundingClientRect();
+    // Wider overviews show Store floors and Levels beside the planner, over the map (#2615).
+    const wide = this.mode === "overview" && vw > 720 ? this.host.parentElement : undefined;
+    const entrySelectors = open ? [".store-atlas-entry", ".station-levels-entry", ".rail-launch"] : wide ? [".store-atlas-entry", ".station-levels-entry"] : [];
+    const entries = entrySelectors.flatMap(selector => {
+      const r = (open ?? wide)?.querySelector(selector)?.getBoundingClientRect();
       if (!r?.width) return [];
       // Before the resize callback publishes --panel-bottom, the entry row can still be
       // inside the planner. Reserve its landing position (stationLevelPanel.css) now.
@@ -3927,7 +3936,7 @@ export class Explorer {
         return [{ left: r.left, right: r.right, top, bottom: top + r.height }];
       }
       return [r];
-    }) : [];
+    });
     // The compact toolbar remains visible after the route planner collapses.
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
@@ -5468,7 +5477,8 @@ export class Explorer {
       this.pos.y + EYE >= this.streetY! - STREET.maxBelowStreet &&
       this.stationScene?.labelFloorsAt?.(this.pos)?.has("jr-1f");
     if (this.streetY === null || (below && !well) || !this.skyTargets.length) {
-      p.daylight = false;
+      // A stair can frame the sky long before the walk reaches street height.
+      p.daylight = below && !!this.stationScene?.daylightAt?.(this.pos);
       p.outdoors = false;
       p.level = false;
       p.at.set(Infinity, 0, 0);
@@ -6053,6 +6063,7 @@ export class Explorer {
       const fov = lens();
       const guide = this.mode === "guide" && !pinned && this.guide;
       const trail = 0.78;
+      let anchorTrail = trail;
       const blend = 0.85;
       let closeWeight = 0;
       let stairRise: number | null = null;
@@ -6068,12 +6079,20 @@ export class Explorer {
             }
             continue;
           }
+          // On Ikebukuro’s short B1 descent the risers consume much of the close
+          // trail. Keep the normal follow distance so the lower hall stays in view.
+          if (this.station?.key === "ikebukuro") {
+            const step = guide.steps[end.segment + 1]!;
+            if (guide.routeNodes?.[step] === "e_hall_stair_top" && guide.routeNodes[step + 1] === "e_hall_stair_foot") {
+              anchorTrail = CAT_SCALE.distance;
+            }
+          }
           // Stay over the guide centerline until the trailing lens has crossed the landing.
           closeWeight = Math.max(closeWeight, THREE.MathUtils.smoothstep(guide.s, fromS - blend, fromS)
             * (1 - THREE.MathUtils.smoothstep(guide.s, toS + trail, toS + trail + blend)));
         }
         if (closeWeight > 0) {
-          const behind = samplePolyline(guide.pts, guide.cum, guide.s - trail);
+          const behind = samplePolyline(guide.pts, guide.cum, guide.s - anchorTrail);
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }

@@ -115,6 +115,60 @@ it("keeps Oazo clear while Levels still has the initial CSS position (#2645)", (
   expect(481 + parseFloat(style.translate.split(" ")[1]!) - 14).toBeGreaterThanOrEqual(478);
 });
 
+describe("labels beside Store floors and Levels on a wide overview (#2615)", () => {
+  // Measured from the 960×600 capture.
+  const atlas = [426, 51, 571, 92] as const, levels = [580, 51, 670, 86] as const;
+  const box = ([left, top, right, bottom]: readonly number[]) => ({
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right! - left!, height: bottom! - top! }),
+  });
+  const setup = (chips: { id: string; klass: number; x: number; y: number; w: number }[]) => {
+    const e = runtime(960, 600);
+    const controls = new Map([[".store-atlas-entry", box(atlas)], [".station-levels-entry", box(levels)]]);
+    e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => controls.get(s) };
+    e.camera = new THREE.OrthographicCamera(0, 960, 600, 0, 0, 10);
+    e.identityRegions = [];
+    e.poiLabels = chips.map(({ id, klass, x, y, w }) => ({
+      poiId: id, klass, selected: klass === 0, identityOffsetY: 0, size: { w, h: 28 },
+      obj: { visible: true, matrixWorld: new THREE.Matrix4().makeTranslation(x, 600 - y, -1), element: { style: { translate: "" } } },
+    }));
+    const place = () => {
+      e.updateDeclutter(0);
+      return e.poiLabels.map((l: any, i: number) => {
+        const [dx, dy] = l.obj.element.style.translate.split(" ").map(parseFloat);
+        return { hidden: l.decluttered, x: chips[i]!.x + dx, y: chips[i]!.y + dy, w: chips[i]!.w };
+      });
+    };
+    return { controls, place };
+  };
+  const overlaps = (c: { x: number; y: number; w: number }, [x0, y0, x1, y1]: readonly number[]) =>
+    c.x - c.w / 2 < x1! && c.x + c.w / 2 > x0! && c.y - 14 < y1! && c.y + 14 > y0!;
+
+  it("keeps a shop chip off both controls and lets the exit below keep its place", () => {
+    const { place } = setup([{ id: "tobu-14f", klass: 4, x: 660, y: 79, w: 248 }, { id: "exit-10", klass: 2, x: 578, y: 111, w: 76 }]);
+    const [shop, exit] = place();
+    expect(exit).toMatchObject({ hidden: false, x: 578, y: 111 });
+    expect(shop.hidden || ![atlas, levels].some(r => overlaps(shop, r))).toBe(true);
+  });
+
+  it("moves a selected destination clear instead of dropping it", () => {
+    const [chip] = setup([{ id: "tobu-14f", klass: 0, x: 660, y: 79, w: 248 }]).place();
+    expect(chip.hidden).toBe(false);
+    expect([atlas, levels].some(r => overlaps(chip, r))).toBe(false);
+  });
+
+  it("follows the controls when they move under a still camera", () => {
+    const { controls, place } = setup([{ id: "tobu-14f", klass: 4, x: 700, y: 300, w: 248 }]);
+    expect(place()[0]).toMatchObject({ hidden: false, x: 700, y: 300 });
+    const moved = [580, 280, 670, 315] as const;
+    controls.set(".station-levels-entry", box(moved));
+    const [chip] = place();
+    expect(chip.hidden).toBe(false);
+    expect(overlaps(chip, moved)).toBe(false);
+    controls.set(".station-levels-entry", box([0, 0, 0, 0]));
+    expect(place()[0]).toMatchObject({ hidden: false, x: 700, y: 300 });
+  });
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();

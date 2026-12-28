@@ -94,6 +94,13 @@ describe("corners of a drawn line", () => {
       .toEqual([{ side: "left", walked: 20, notice: 6 }]);
   });
 
+  it("says bear, not turn, for a bend of 35 to 45 degrees", () => {
+    const turns = [{ side: "left" as const, at: 40, from: 65, slight: true }];
+    expect(turnText(turns[0]!, 51, false)).toBe("Bear left in about 10 m ↖");
+    expect(turnText(turns[0]!, 41, true)).toBe("ここを斜め左へ ↖");
+    expect(turnText({ ...turns[0]!, side: "right" }, 41, false)).toBe("Bear right here ↗");
+  });
+
   it("rounds the distance and drops the corner once reached", () => {
     const turns = [{ side: "left" as const, at: 40, from: 65 }];
     const text = (left: number, ja = false) => { const t = turnAhead(turns, left); return t && turnText(t, left, ja); };
@@ -109,7 +116,7 @@ function corners(id: string, back = false) {
   return centralTurns(points, route.steps, meters).map(t => {
     const i = meters.findIndex(m => m <= t.at + 1e-6), a = points[Math.max(0, i - 1)]!, b = points[i]!;
     const f = (t.at - meters[i]!) / (meters[i - 1]! - meters[i]! || 1);
-    return { side: t.side, x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f };
+    return { side: t.side, slight: t.slight, x: b.x + (a.x - b.x) * f, y: b.y + (a.y - b.y) * f };
   });
 }
 
@@ -120,10 +127,42 @@ describe("corners from Central 2", () => {
   };
   it("turns right then left into the east passage, and the same coming back", () => {
     for (const [back, a, b] of [[false, [4.5, 63], [4.33, 56.5]], [true, [4.33, 56.5], [4.5, 63]]] as const) {
-      const found = corners("exit-35", back);
+      const found = corners("exit-35", back).filter(c => !c.slight);
       expect(found).toHaveLength(2);
       near(found[0]!, "right", a[0], a[1]);
       near(found[1]!, "left", b[0], b[1]);
+    }
+  });
+  it("keeps the four bearings at the actual choices on the way to 35 and back", () => {
+    const forks = [["right", 46, 42], ["left", 60, 34], ["left", 92, 27], ["right", 131, 34.5]] as const;
+    for (const back of [false, true]) {
+      const found = corners("exit-35", back).filter(c => c.slight);
+      expect(found).toHaveLength(forks.length);
+      forks.forEach(([side, x, y], i) => {
+        const reverse = side === "right" ? "left" : "right";
+        near(found[back ? forks.length - 1 - i : i]!, back ? reverse : side, x, y);
+      });
+    }
+  });
+  it.each(["exit-27", "exit-34", "exit-42", "exit-43"])("keeps the shared forks in both directions for %s", id => {
+    for (const back of [false, true]) {
+      const found = corners(id, back);
+      const fork = (x: number, y: number, side: string) => {
+        const here = found.filter(c => Math.hypot(c.x - x, c.y - y) < 1);
+        expect(here.map(c => c.side)).toEqual([side]);
+      };
+      fork(46, 42, back ? "left" : "right");
+      fork(60, 34, back ? "right" : "left");
+      if (id === "exit-34") fork(92, 27, back ? "right" : "left");
+      if (id === "exit-42" || id === "exit-43") fork(92, 27, back ? "left" : "right");
+    }
+  });
+  it("keeps the turn toward 36 and the direct walk to East Exit B1", () => {
+    for (const back of [false, true]) {
+      const to36 = corners("exit-36", back);
+      expect(to36).toHaveLength(3);
+      near(to36[back ? 0 : 2]!, back ? "left" : "right", 60, 34);
+      expect(corners("east-exit-b1", back)).toHaveLength(2);
     }
   });
   it("turns left at the North Passage junction and right on the way back", () => {
@@ -180,6 +219,28 @@ describe("the walk card", () => {
     action.click();
     expect(at(legs.back, 66)).toBe("Turn right in about 10 m →");
     expect(at(legs.back, 78)).toBe("Follow the highlighted path");
+  });
+
+  it.each(["en", "ja"] as const)("announces the next choice, never the column detour, in %s", locale => {
+    const { at, legs, lang, action } = mount("exit-35");
+    lang.now = locale;
+    // Exit 35 is only an offer until the visitor asks for the guide.
+    const cue = document.querySelector<HTMLElement>(".exit35-cue")!;
+    expect(cue.hidden).toBe(true);
+    action.click();
+    expect(cue.hidden).toBe(false);
+    const right = locale === "ja" ? "ここを斜め右へ ↗" : "Bear right here ↗";
+    const left = locale === "ja" ? "ここを斜め左へ ↖" : "Bear left here ↖";
+    expect(at(legs.out, 71)).toBe(right);
+    expect(at(legs.out, 74)).toBe(locale === "ja" ? "約15m先を斜め左へ ↖" : "Bear left in about 15 m ↖");
+    expect(at(legs.out, 87)).toBe(left);
+    for (const m of [91.97, 92.75, 95.75]) expect(at(legs.out, m)).not.toMatch(/[↖↗←→]/);
+    expect(at(legs.out, 121)).toBe(left);
+    at(legs.out, 1000);
+    action.click();
+    expect(at(legs.back, 71.8)).toBe(right);
+    expect(at(legs.back, 105.5)).toBe(right);
+    expect(at(legs.back, 122.46)).toBe(left);
   });
 
   it("gives no side off the route or to someone walking back along it", () => {
