@@ -100,8 +100,8 @@ const SIDE_REST_SECONDS = 0.6;
 const HAND_BACK_SECONDS = 0.2;
 /** How fast a knee or elbow swings aside from a lip (rad/s), and how far (rad). */
 const SWIVEL = { rate: 10, max: Math.PI / 3 };
-/** How much higher a leg still caught on a lip draws up its paw, metres. */
-const TUCK = 0.02;
+/** How far a leg still caught on a lip draws up its paw at a time, and at most in the ordinary climb, metres. */
+const TUCK = { step: 0.02, max: 0.06 };
 /** Half width and half length of the cat below the height of a riser, metres. */
 const LOW_BODY = { width: 0.065, length: 0.14 };
 interface StairStop {
@@ -250,12 +250,14 @@ function skinPoint(skin: THREE.SkinnedMesh, matrices: THREE.Matrix4[], i: number
 
 /**
  * Swing the knee or elbow of a leg that meets a step higher than `support`, the depth of the trunk and paws, to
- * the side that clears it, and back into the stride once that is clear. A leg still caught draws up its paw if that
- * helps. Returns whether a leg moved.
+ * the side that clears it, and back into the stride once that is clear. A leg still caught draws up its paw: once in the
+ * turn out of a sideways rest, as long as that helps in the ordinary climb. Returns whether a leg moved.
  */
 function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, stop: StairStop, support: number): boolean {
   const { matrices, limb, legs: skins } = samples.get(skin)!;
   const { bones, boneInverses } = skin.skeleton;
+  // A cat standing on the climb keeps its paws down.
+  const highest = stop.stepping || stop.turned < Infinity ? TUCK.step : stop.stopped ? 0 : TUCK.max;
   let moved = false;
   stop.tucked = false;
   for (const [k, leg] of legs.entries()) {
@@ -293,17 +295,22 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
     if (at !== best) deep = swing(best);
     stop.swivels[k] = best;
     moved ||= best !== from;
-    if (!caught || deep <= support + 0.002) continue;
+    if (!caught) continue;
     const { shoulder, elbow, paw, orientation, saved, lifted } = leg;
-    for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
     const goal = paw.getWorldPosition(new THREE.Vector3());
-    goal.y += TUCK;
-    reachPaw(shoulder, elbow, paw, goal, 1);
-    paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
-    if (depth() < deep - 0.001) moved = stop.tucked = true;
-    else {
-      for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
-      depth();
+    for (let up = TUCK.step; up <= highest && deep > support + 0.002; up += TUCK.step) {
+      for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
+      goal.y += TUCK.step;
+      reachPaw(shoulder, elbow, paw, goal, 1);
+      paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+      const d = depth();
+      if (d >= deep - 0.001) {
+        for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+        depth();
+        break;
+      }
+      deep = d;
+      moved = stop.tucked = true;
     }
   }
   return moved;
@@ -484,8 +491,10 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     }
   };
   measure();
-  const turning = climbing && stop && (stop.stepping || stop.turned < Infinity) ? stop : null;
-  if (turning && swingLegs(supports.get(root)!.legs, skin, stair, turning, support)) {
+  // Uphill, or turning out of a sideways rest, a leg that meets a lip clears it by itself instead of lifting the cat.
+  const fitting = climbing && stop && (grade > 0 || stop.stepping || stop.turned < Infinity) ? stop : null;
+  if (stop && !fitting) stop.swivels.fill(0);
+  if (fitting && swingLegs(supports.get(root)!.legs, skin, stair, fitting, support)) {
     root.updateMatrixWorld(true);
     measure();
   }
@@ -502,13 +511,13 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     stop.tilt.copy(root.rotation);
   }
   for (const c of contacts) { c.point.y += correction; c.gap += correction; }
-  if (turning) {
+  if (fitting) {
     root.updateMatrixWorld(true);
     for (let i = 0; i < bones.length; i++) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
     const lowered = lowerPaws(supports.get(root)!.legs, skin, stair, correction);
-    // Facing the slope, the ordinary walk takes the legs over on a frame that would draw them the same.
-    if (turning.follow === 1 && Math.abs(side) < Math.abs(grade) * 0.05 && lowered < 0.004 && !turning.tucked && turning.swivels.every(angle => !angle)) {
-      turning.turned = Infinity;
+    // Facing the slope, the turn ends on a frame that the ordinary walk would draw the same.
+    if (fitting.follow === 1 && Math.abs(side) < Math.abs(grade) * 0.05 && lowered < 0.004 && !fitting.tucked && fitting.swivels.every(angle => !angle)) {
+      fitting.turned = Infinity;
     }
   }
   return contacts;

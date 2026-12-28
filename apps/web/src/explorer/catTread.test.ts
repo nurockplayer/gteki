@@ -321,3 +321,14 @@ it.each([[34.98, 90, 30, 21], [34.98, 90, 60, 42], [34.98, -90, 30, 21], [34.98,
       expect.soft(low, where).toBeGreaterThan(-0.002);
     }
   });
+// The ordinary climb after that turn, and three straight climbs of the upper flight from a stop facing it.
+it.each([[34.98, 90, 1], [34.98, -90, 1], [34.82, 90, 1], [33.15, 180, 2.3], [33.22, 180, 2.3], [33.3, 180, 2.2]].flatMap(([start, degrees, seconds]) => [30, 60].map(hz => [start!, degrees!, seconds!, hz] as const)))(
+  "keeps a sole on the treads walking uphill from %f at %i° for %f s (%i Hz)", async (start, degrees, seconds, hz) => {
+    const frames = await turnUphill(hz, start, degrees, Math.round(seconds * hz));
+    expect(frames).toHaveLength(Math.round(seconds * hz));
+    for (const { where, moved, nearest, low } of frames) {
+      expect.soft(moved, where).toBeLessThan(0.06);
+      expect.soft(nearest, where).toBeLessThan(0.015);
+      expect.soft(low, where).toBeGreaterThan(-0.002);
+    }
+  });
