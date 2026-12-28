@@ -42,8 +42,11 @@ function carDoor() {
 }
 
 /** The instance carries its full travel in metres. The shared opening is a fraction in [0, 1]. */
-export function doorMaterial(open: { value: number }, car = true): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ metalness: car ? 0.35 : 0.6, roughness: 0.38 });
+export type LeafSkin = "car" | "plain" | "band";
+/** `band` is the painted line colour on a car body's doors: the body's own paint finish, so the two read as one stripe. */
+export function doorMaterial(open: { value: number }, skin: LeafSkin = "car"): THREE.MeshStandardMaterial {
+  const car = skin === "car";
+  const m = new THREE.MeshStandardMaterial(skin === "band" ? { metalness: 0, roughness: 0.44 } : { metalness: car ? 0.35 : 0.6, roughness: 0.38 });
   if (car) m.map = (doorSkin ??= carDoor());
   m.onBeforeCompile = s => {
     s.uniforms.uOpen = open;
@@ -212,9 +215,9 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
   }
   const group = kit.build();
   body?.add(group, placed);
-  for (const [part, car] of [[bands, false], [list, true]] as const) {
+  for (const [part, leaf] of [[bands, "band"], [list, "car"]] as const) {
     if (!part.length) continue;
-    const mesh = leaves(part, doorMaterial(open, car)); mesh.userData.leaf = car ? "car" : "plain"; group.add(mesh);
+    const mesh = leaves(part, doorMaterial(open, leaf)); mesh.userData.leaf = leaf; group.add(mesh);
   }
   return { group, open };
 }
@@ -230,7 +233,7 @@ export function platformScreens(t: Track, open: { value: number }): THREE.Group 
     from = d + 0.95;
   }
   kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, (from + t.wc + 111) / 2, 0.24, 1.24, t.wc + 111 - from);
-  const g = kit.build(); g.add(leaves(list, doorMaterial(open, false)));
+  const g = kit.build(); g.add(leaves(list, doorMaterial(open, "plain")));
   return g;
 }
 
@@ -254,7 +257,7 @@ export class Traffic {
       else {
         // Same livery, own doors.
         const open = { value: 0 }, group = c.group.clone();
-        for (const o of group.children) if (o.userData.leaf) (o as THREE.InstancedMesh).material = doorMaterial(open, o.userData.leaf === "car");
+        for (const o of group.children) if (o.userData.leaf) (o as THREE.InstancedMesh).material = doorMaterial(open, o.userData.leaf as LeafSkin);
         c = { group, open };
       }
       c.group.position.x = t.u; this.group.add(c.group); this.trains.set(t.no, c);

@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { Kit } from "./kit.ts";
+import { Kit, dispose } from "./kit.ts";
 import { LINES, SERIES, doorOffsets } from "./plan.ts";
 import { LIVERIES, loadShells, shell, type LiveryId } from "./rolling.ts";
 import { buildTrain } from "./trains.ts";
@@ -47,9 +47,11 @@ describe("E233 car bodies", () => {
     const load = async (name: string) => { const b = file(name); return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene; };
     const band = async (as: LiveryId) => {
       await loadShells({ saikyo: as }, load);
-      const mesh = buildTrain("saikyo", track).group.getObjectByName("shell-mid-paint") as THREE.InstancedMesh, c = mesh.geometry.attributes.color!, want = new THREE.Color(LIVERIES[as].band), seen = new Set<string>();
-      for (let i = 0; i < c.count; i++) seen.add(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString());
-      return seen.has(want.getHexString());
+      // Both cars carry the band, and the lead car every colour of its face.
+      const group = buildTrain("saikyo", track).group, hex = (n: number) => new THREE.Color(n).getHexString();
+      const seen = (name: string) => { const c = (group.getObjectByName(name) as THREE.InstancedMesh).geometry.attributes.color!, set = new Set<string>(); for (let i = 0; i < c.count; i++) set.add(new THREE.Color(c.getX(i), c.getY(i), c.getZ(i)).getHexString()); return set; };
+      const mid = seen("shell-mid-paint"), lead = seen("shell-lead-paint");
+      return mid.has(hex(LIVERIES[as].band)) && Object.values(LIVERIES[as]).every(n => lead.has(hex(n)));
     };
     for (const id of Object.keys(LIVERIES) as LiveryId[]) expect(await band(id), id).toBe(true);
     await loadShells({}, load);
@@ -58,6 +60,20 @@ describe("E233 car bodies", () => {
     console.info(`saikyo ${LINES.saikyo.cars} cars: built-in ${classic.draws} draws / ${classic.triangles} triangles; car body ${body.draws} draws / ${body.triangles} triangles`);
     expect(body.draws).toBeLessThanOrEqual(classic.draws + 8);
     expect(body.triangles).toBeLessThan(120_000);
+  });
+  it("points both cabs outward and keeps the shared geometry when a train is disposed", async () => {
+    const load = async (name: string) => { const b = file(name); return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene; };
+    await loadShells({}, load);
+    const group = buildTrain("saikyo", track).group, lamps = group.getObjectByName("shell-lead-lit") as THREE.InstancedMesh, m = new THREE.Matrix4(), at = new THREE.Vector3();
+    lamps.geometry.computeBoundingBox();
+    const z = [0, 1].map(i => { lamps.getMatrixAt(i, m); return lamps.geometry.boundingBox!.getCenter(at).applyMatrix4(m).z; }).sort((a, b) => a - b);
+    // The lamps of each lead car lie beyond its own centre, at the two ends of the train.
+    const end = (LINES.saikyo.cars - 1) / 2 * 20;
+    expect(z[0]).toBeLessThan(-end - 5); expect(z[1]).toBeGreaterThan(end + 5);
+    let freed = 0;
+    lamps.geometry.addEventListener("dispose", () => freed++);
+    dispose(group);
+    expect(freed).toBe(0);
   });
 });
 
