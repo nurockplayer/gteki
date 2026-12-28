@@ -361,3 +361,38 @@ it.each([30, 60])("keeps a sole on the treads all the way up both flights (%i Hz
   rig.dispose();
   expect(checked).toBeGreaterThan(4 * hz);
 }, 20_000);
+// The same walk with nothing left out, from the approach to the top landing, and one that meets every step at another point of the stride.
+it.each([[0.3, 1, 30], [0.3, 1, 60], [0.35, 0, 30], [0.35, 0, 60]])(
+  "keeps a sole on the treads from the floor to the top landing, from %f (first frame %i, %i Hz)", async (start, first, hz) => {
+    const { rig, body, p, v, cat, flight } = await catOnStairs();
+    const index = cat.geometry.getAttribute("skinIndex"), weight = cat.geometry.getAttribute("skinWeight");
+    const sole = Array.from({ length: index.count }, (_, i) => {
+      const main = [0, 1, 2, 3].reduce((a, b) => weight.getComponent(i, b) > weight.getComponent(i, a) ? b : a);
+      return /^(fore|hind)paw_/.test(cat.skeleton.bones[index.getComponent(i, main)]!.name);
+    });
+    let height: number | undefined;
+    body.rotation.y = Math.PI;
+    const frames = Math.floor(9.9 * hz / 1.45);
+    for (let i = first; i < first + frames; i++) {
+      const d = start + i * 1.45 / hz;
+      p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
+      const stair = flight(p)!;
+      updateCatRig(rig, 1 / hz, 1.45, stair, p, Math.PI);
+      fitCatToTreads(rig.root, stair, p, Math.PI);
+      const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+      height = y;
+      body.updateMatrixWorld(true);
+      let low = Infinity, nearest = Infinity;
+      for (let j = 0; j < index.count; j++) {
+        cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
+        const gap = v.y - stair.height(v.x, v.z);
+        low = Math.min(low, gap);
+        if (sole[j]) nearest = Math.min(nearest, gap);
+      }
+      const where = `frame ${i - first + 1}, run ${d.toFixed(3)}`;
+      expect.soft(moved, `${where} height`).toBeLessThan(0.06);
+      expect.soft(nearest, `${where} sole`).toBeLessThan(0.015);
+      expect.soft(low, `${where} skin`).toBeGreaterThan(-0.002);
+    }
+    rig.dispose();
+  }, 20_000);

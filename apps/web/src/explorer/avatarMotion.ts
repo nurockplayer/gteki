@@ -35,8 +35,9 @@ export function stepCatBodyPitch(prev: number, verticalSpeed: number, horizontal
   return prev + (target - prev) * (1 - Math.exp(-dt / CAT_BODY_PITCH.settle));
 }
 
-/** Two-link IK for stair placement. Keep bone lengths and the clip’s bend plane. */
-function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number): void {
+/** Two-link IK for stair placement. Keep bone lengths and the clip’s bend plane. `turnBend` turns the bend with the leg, so
+ * a knee ahead of the leg stays above it when the paw reaches far forward. */
+function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number, turnBend = false): void {
   const shoulder = upper.getWorldPosition(new THREE.Vector3());
   const elbow = lower.getWorldPosition(new THREE.Vector3());
   const wrist = paw.getWorldPosition(new THREE.Vector3());
@@ -46,6 +47,10 @@ function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Objec
   const direction = reach.normalize();
   const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
   const bend = elbow.sub(shoulder);
+  if (turnBend) {
+    const from = wrist.sub(shoulder).normalize();
+    bend.addScaledVector(from, -bend.dot(from)).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, direction));
+  }
   bend.addScaledVector(direction, -bend.dot(direction)).normalize();
   const elbowGoal = shoulder.clone().addScaledVector(direction, along)
     .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
@@ -373,6 +378,9 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   // A broadside turn or a level landing uses the existing whole-body support.
   const stop = stairStops.get(root);
   const climbing = Math.abs(grade) > Math.abs(side) || !!stop?.stepping;
+  const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+  // The ordinary walk up the flight, not a stand or the turn out of a sideways rest.
+  const ascending = climbing && grade > 0 && !!stop && !stop.stopped && !stop.stepping && stop.turned === Infinity;
   const rest = stop?.rest ?? 0;
   const slide = THREE.MathUtils.smoothstep(rest, 0, SIDE_REST_SECONDS / 2);
   root.rotation.set(0, 0, -0.72 * Math.atan(side) * (1 - slide));
@@ -400,7 +408,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       supports.set(root, state);
     }
     root.updateMatrixWorld(true);
-    const dx = -Math.sin(yaw), dz = -Math.cos(yaw), uphill = Math.sign(grade);
+    const uphill = Math.sign(grade);
     // Where a paw looks for the next riser. A walking stride meets it with the toe or heel, along the body.
     let along = 1, upX = uphill * dx, upZ = uphill * dz;
     if (stop && (stop.stepping || stop.stopped > 0)) {
@@ -453,8 +461,8 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       root.position.y = THREE.MathUtils.lerp(root.position.y, stop.drawnY, from);
     }
     root.position.z -= Math.sin(root.rotation.x) * 0.12;
-    for (const { shoulder, elbow, paw, target, orientation } of state.legs) {
-      reachPaw(shoulder, elbow, paw, target, 1);
+    for (const { shoulder, elbow, paw, target, orientation, front } of state.legs) {
+      reachPaw(shoulder, elbow, paw, target, 1, ascending && !front);
       paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
     }
     if (stop) for (const [k, leg] of state.legs.entries()) if (stop.swivels[k]) swivelLeg(leg, stop.swivels[k]!);
@@ -498,7 +506,10 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     root.updateMatrixWorld(true);
     measure();
   }
-  let correction = climbing ? lift : Math.min(approach, lift + 0.042);
+  // Walking up to the first step the paws stay on the floor. The climb takes them over before the head meets the step.
+  const x = position.x + dx * 0.25, z = position.z + dz * 0.25;
+  const entering = !grade && !side && stair.grade(x, z, yaw) > Math.abs(stair.grade(x, z, yaw - Math.PI / 2));
+  let correction = climbing || entering ? lift : Math.min(approach, lift + 0.042);
   if (rest && stop && !climbing) {
     // Keep the height it stopped at until the paws clear the lip, then lower them. Setting off runs it backwards.
     const drop = THREE.MathUtils.smoothstep(rest, SIDE_REST_SECONDS / 2, SIDE_REST_SECONDS);
