@@ -362,7 +362,8 @@ it.each([30, 60])("keeps a sole on the treads all the way up both flights (%i Hz
   expect(checked).toBeGreaterThan(4 * hz);
 }, 20_000);
 // The same walk with nothing left out, from the approach to the top landing, and one that meets every step at another point of the stride.
-it.each([[0.3, 1, 30], [0.3, 1, 60], [0.35, 0, 30], [0.35, 0, 60]])(
+// The last three meet the first step of a flight with a front elbow or a drawn-up forepaw.
+it.each([[0.3, 1, 30], [0.3, 1, 60], [0.35, 0, 30], [0.35, 0, 60], [0.3, 0, 30], [0.3 + 0.29 / 3, 0, 30], [0.3725, 0, 60]])(
   "keeps a sole on the treads from the floor to the top landing, from %f (first frame %i, %i Hz)", async (start, first, hz) => {
     const { rig, body, p, v, cat, flight } = await catOnStairs();
     const index = cat.geometry.getAttribute("skinIndex"), weight = cat.geometry.getAttribute("skinWeight");
@@ -396,3 +397,23 @@ it.each([[0.3, 1, 30], [0.3, 1, 60], [0.35, 0, 30], [0.35, 0, 60]])(
     }
     rig.dispose();
   }, 20_000);
+// Run distance of the first frame, then the frames in which the right forepaw goes over the first lip of a flight.
+it.each([[0.3 + 1.45 / 60, 60, 12, 18], [0.3 + 1.45 / 60, 60, 222, 228]])(
+  "carries the right elbow over the first lip instead of dropping it into the step, from %f (%i Hz, frames %i to %i)", async (start, hz, from, to) => {
+    const { rig, body, p, flight } = await catOnStairs();
+    const lower = rig.root.getObjectByName("forepaw_R")!.parent!.parent!;
+    const bend = new THREE.Vector3(), last = new THREE.Vector3(), shoulder = new THREE.Vector3();
+    body.rotation.y = Math.PI;
+    for (let i = 0; i < to; i++) {
+      const d = start + i * 1.45 / hz;
+      p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
+      const stair = flight(p)!;
+      updateCatRig(rig, 1 / hz, 1.45, stair, p, Math.PI);
+      fitCatToTreads(rig.root, stair, p, Math.PI);
+      body.updateMatrixWorld(true);
+      last.copy(bend);
+      lower.getWorldPosition(bend).sub(lower.parent!.getWorldPosition(shoulder));
+      if (i + 1 >= from) expect.soft(bend.angleTo(last) * 180 / Math.PI, `frame ${i + 1}, run ${d.toFixed(3)}`).toBeLessThan(90);
+    }
+    rig.dispose();
+  });

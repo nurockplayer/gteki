@@ -75,12 +75,24 @@ function swivelLeg({ shoulder, paw, orientation }: ReturnType<typeof stairLegs>[
   paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
 }
 
+const bendAxis = new THREE.Vector3(), bendNow = new THREE.Vector3(), bendLast = new THREE.Vector3();
+/** How far to swing an elbow about the line from shoulder to paw to bring it back to `last`, its last drawn offset from the shoulder. */
+function swingBack({ shoulder, elbow, paw }: ReturnType<typeof stairLegs>[number], last: THREE.Vector3): number {
+  shoulder.getWorldPosition(swivelFrom);
+  paw.getWorldPosition(bendAxis).sub(swivelFrom).normalize();
+  elbow.getWorldPosition(bendNow).sub(swivelFrom).projectOnPlane(bendAxis);
+  bendLast.copy(last).projectOnPlane(bendAxis);
+  return Math.atan2(swivelAxis.crossVectors(bendNow, bendLast).dot(bendAxis), bendNow.dot(bendLast));
+}
+
 function stairLegs(root: THREE.Object3D) {
   return ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"].map(name => {
     const paw = root.getObjectByName(name)!;
     // The wrist and ankle retain their animated angle. Bend the shoulder/hip and elbow/knee.
     const elbow = paw.parent!.parent!, shoulder = elbow.parent!;
     return { paw, elbow, shoulder, front: name.startsWith("fore"), target: new THREE.Vector3(), orientation: new THREE.Quaternion(),
+      /** How far the paw is drawn up out of its stride this frame of the ordinary climb, metres. */
+      tuck: 0,
       saved: [shoulder, elbow, paw].map(bone => ({ bone, rotation: new THREE.Quaternion() })),
       lifted: [shoulder, elbow, paw].map(() => new THREE.Quaternion()) };
   });
@@ -119,6 +131,8 @@ interface StairStop {
   turned: number;
   /** Swing of each knee and elbow out of its stride, radians, and how much it may change this frame. */
   swivels: number[]; swivel: number;
+  /** Shoulder to elbow of each foreleg as last drawn in the ordinary climb, else zero. While `held` it turns at the swivel rate only. */
+  elbows: THREE.Vector3[]; held: boolean[];
   /** A paw is drawn up out of its stride this frame. */
   tucked: boolean;
   /** Seconds into going back to a sideways rest, and the slide it started from. */
@@ -146,7 +160,7 @@ export function updateCatRig(rig: AvatarRig, dt: number, speed: number, stair: C
   if (grade || side) {
     let stop = stairStops.get(root);
     if (!stop) {
-      stop = { stopped: Infinity, at: new THREE.Vector3(Infinity), rest: 0, settling: false, stepping: false, turned: Infinity, swivels: [0, 0, 0, 0], swivel: 0, tucked: false, back: 0,
+      stop = { stopped: Infinity, at: new THREE.Vector3(Infinity), rest: 0, settling: false, stepping: false, turned: Infinity, swivels: [0, 0, 0, 0], swivel: 0, elbows: [new THREE.Vector3(), new THREE.Vector3()], held: [false, false], tucked: false, back: 0,
         from: new THREE.Vector3(), follow: 1, slide: new THREE.Vector3(), y: 0, drawn: new THREE.Vector3(), drawnY: 0, tilt: new THREE.Euler() };
       stairStops.set(root, stop);
     }
@@ -256,9 +270,11 @@ function skinPoint(skin: THREE.SkinnedMesh, matrices: THREE.Matrix4[], i: number
 /**
  * Swing the knee or elbow of a leg that meets a step higher than `support`, the depth of the trunk and paws, to
  * the side that clears it, and back into the stride once that is clear. A leg still caught draws up its paw: once in the
- * turn out of a sideways rest, as long as that helps in the ordinary climb. Returns whether a leg moved.
+ * turn out of a sideways rest, as long as that helps in the ordinary climb. Coming on to a flight (`entering`) the body
+ * is still low, and a forepaw going over the lip turns its elbow down into the step: carry the elbow over where it was,
+ * then ease it back. Returns whether a leg moved.
  */
-function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, stop: StairStop, support: number): boolean {
+function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, stop: StairStop, support: number, entering: boolean): boolean {
   const { matrices, limb, legs: skins } = samples.get(skin)!;
   const { bones, boneInverses } = skin.skeleton;
   // A cat standing on the climb keeps its paws down.
@@ -278,6 +294,8 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
       return deep;
     };
     const from = stop.swivels[k]!;
+    leg.tuck = 0;
+    const carried = leg.front && stop.elbows[k]!.lengthSq() && (entering || stop.held[k]) ? from + swingBack(leg, stop.elbows[k]!) : null;
     let at = from, best = from, deep = depth();
     const caught = deep > support + 0.002;
     const swing = (angle: number) => {
@@ -285,13 +303,21 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
       at = angle;
       return depth();
     };
-    if (caught) for (const angle of [from + stop.swivel, from - stop.swivel]) {
-      if (Math.abs(angle) > SWIVEL.max) continue;
-      const d = swing(angle);
-      if (d < deep - 0.001) {
-        deep = d;
-        best = angle;
+    if (caught) {
+      for (const angle of [carried, from + stop.swivel, from - stop.swivel]) {
+        if (angle === null || (angle !== carried && Math.abs(angle) > SWIVEL.max)) continue;
+        const d = swing(angle);
+        if (d < deep - 0.001) {
+          deep = d;
+          best = angle;
+          stop.held[k] = angle === carried;
+        }
       }
+    } else if (stop.held[k] && carried !== null) {
+      for (const angle of [carried, Math.sign(carried) * Math.max(0, Math.abs(carried) - stop.swivel)]) {
+        if (swing(angle) <= support + 0.002) best = angle;
+      }
+      stop.held[k] = best !== 0;
     } else if (from) {
       const angle = Math.sign(from) * Math.max(0, Math.abs(from) - stop.swivel);
       if (swing(angle) <= support + 0.002) best = angle;
@@ -315,6 +341,7 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
         break;
       }
       deep = d;
+      if (highest === TUCK.max) leg.tuck = up;
       moved = stop.tucked = true;
     }
   }
@@ -322,17 +349,17 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
 }
 
 /**
- * One leg over a lip lifts the whole cat. Stretch each leg from that clear pose back toward its own tread, as far
- * as its skin stays out of the steps. The body keeps its height. Returns the furthest a paw went down.
+ * One leg over a lip lifts the whole cat, and a leg caught on one draws its paw up in coarse steps. Stretch each leg
+ * from that clear pose back toward its own tread, as far as its skin stays out of the steps. The body keeps its height. Returns the furthest a paw went down.
  */
 function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, lift: number): number {
   const { matrices, foot, contacts, legs: skins } = samples.get(skin)!;
   const { bones, boneInverses } = skin.skeleton;
   const wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   let furthest = 0;
-  for (const [k, { shoulder, elbow, paw, orientation, saved, lifted }] of legs.entries()) {
+  for (const [k, { shoulder, elbow, paw, orientation, saved, lifted, tuck }] of legs.entries()) {
     const contact = contacts[k]!, { chain, vertices } = skins[k]!;
-    const full = Math.min(lift, contact.gap);
+    const full = Math.min(lift + tuck, contact.gap);
     if (full < 0.001) continue;
     paw.getWorldPosition(wrist);
     for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
@@ -499,16 +526,16 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     }
   };
   measure();
+  const x = position.x + dx * 0.25, z = position.z + dz * 0.25, ahead = stair.grade(x, z, yaw);
   // Uphill, or turning out of a sideways rest, a leg that meets a lip clears it by itself instead of lifting the cat.
   const fitting = climbing && stop && (grade > 0 || stop.stepping || stop.turned < Infinity) ? stop : null;
   if (stop && !fitting) stop.swivels.fill(0);
-  if (fitting && swingLegs(supports.get(root)!.legs, skin, stair, fitting, support)) {
+  if (fitting && swingLegs(supports.get(root)!.legs, skin, stair, fitting, support, ahead > grade + 0.01)) {
     root.updateMatrixWorld(true);
     measure();
   }
   // Walking up to the first step the paws stay on the floor. The climb takes them over before the head meets the step.
-  const x = position.x + dx * 0.25, z = position.z + dz * 0.25;
-  const entering = !grade && !side && stair.grade(x, z, yaw) > Math.abs(stair.grade(x, z, yaw - Math.PI / 2));
+  const entering = !grade && !side && ahead > Math.abs(stair.grade(x, z, yaw - Math.PI / 2));
   let correction = climbing || entering ? lift : Math.min(approach, lift + 0.042);
   if (rest && stop && !climbing) {
     // Keep the height it stopped at until the paws clear the lip, then lower them. Setting off runs it backwards.
@@ -529,6 +556,15 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     // Facing the slope, the turn ends on a frame that the ordinary walk would draw the same.
     if (fitting.follow === 1 && Math.abs(side) < Math.abs(grade) * 0.05 && lowered < 0.004 && !fitting.tucked && fitting.swivels.every(angle => !angle)) {
       fitting.turned = Infinity;
+    }
+  }
+  if (stop) for (const [k, last] of stop.elbows.entries()) {
+    if (ascending) {
+      const { shoulder, elbow } = supports.get(root)!.legs[k]!;
+      elbow.getWorldPosition(last).sub(shoulder.getWorldPosition(swivelFrom));
+    } else {
+      last.set(0, 0, 0);
+      stop.held[k] = false;
     }
   }
   return contacts;
