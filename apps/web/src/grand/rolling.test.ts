@@ -40,6 +40,9 @@ describe("E233 car bodies", () => {
     for (const name of ["e233-lead.glb", "e233-mid.glb"]) expect(file(name).byteLength, name).toBeLessThan(1_000_000);
     const roles = new Set(header("e233-lead.glb").materials.map(m => m.extras.role));
     for (const [id, livery] of Object.entries(LIVERIES)) for (const role of Object.keys(livery)) expect(roles.has(role), `${id}: ${role}`).toBe(true);
+    // The view into the cab and the bellows between cars come with the body.
+    for (const role of ["cab", "gangway"]) expect(roles.has(role), role).toBe(true);
+    expect(header("e233-mid.glb").materials.some(m => m.extras.role === "gangway")).toBe(true);
   });
 
   it("dresses the same two cars in each livery and stays within the draw budget", async () => {
