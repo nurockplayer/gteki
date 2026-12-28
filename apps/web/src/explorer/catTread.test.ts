@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { landingStairs } from "../../../../stations/shared/catalog-placement.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
-import { fitCatToTreads, updateCatRig } from "./avatarMotion.ts";
+import { avatarMotion, CAT_TURN_RATE, fitCatToTreads, updateCatRig } from "./avatarMotion.ts";
 import { placePawShadows } from "./contactShadow.ts";
 
 async function catOnStairs() {
@@ -174,5 +174,44 @@ it.each([["M03", Math.PI], ["JR", Math.PI / 2]])("rests all four paws on one tre
     updateCatRig(rig, 0, 0, null, p, yaw);
     expect([rig.root.position.x, rig.root.position.z]).toEqual([0, 0]);
   }
+  rig.dispose();
+});
+
+// Heading at the stop (degrees), then frames walked uphill before stopping again.
+it.each([[130, 24], [130, 4], [90, 24]])("turns from a sideways rest at %i° up the flight without a pop (%i frames)", async (degrees, walked) => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  let yaw = degrees * Math.PI / 180;
+  const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
+  to(34.965);
+  const last = p.clone();
+  let height: number | undefined;
+  const frame = (speed?: number) => {
+    const motion = avatarMotion(last, p, 1 / 60, yaw, yaw, CAT_TURN_RATE);
+    yaw = body.rotation.y = motion.yaw;
+    last.copy(p);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / 60, speed ?? motion.speed, stair, p, yaw);
+    fitCatToTreads(rig.root, stair, p, yaw);
+    const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+    height = y;
+    return moved;
+  };
+  frame(1.45);
+  for (let i = 0; i < 45; i++) frame();
+  for (let i = 0; i < 24; i++) {
+    if (i < walked) to(p.z + 1.45 / 60);
+    const where = `frame ${i}, yaw ${(yaw * 180 / Math.PI).toFixed(0)}`;
+    expect(frame(), where).toBeLessThan(0.06);
+    body.updateMatrixWorld(true);
+    const stair = flight(p)!;
+    let low = Infinity;
+    for (let j = 0; j < cat.geometry.getAttribute("position").count; j++) {
+      cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
+      low = Math.min(low, v.y - stair.height(v.x, v.z));
+    }
+    expect(low, where).toBeGreaterThan(-0.002);
+  }
+  updateCatRig(rig, 0, 0, null, p, yaw);
+  expect([rig.root.position.x, rig.root.position.z]).toEqual([0, 0]);
   rig.dispose();
 });
