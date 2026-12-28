@@ -54,11 +54,14 @@ async function sideStage(page, { viewport: { width, height } }) {
 export async function walkClips({ origin, dir, sha, devices, station = "shin-koenji", side = false,
   legs = side ? flights : follow }) {
   const plan = parseDevices(devices);
-  const refOf = (name, label) => path.join(dir, [name, side && "side", label].filter(Boolean).join("-"));
+  const refOf = (name, label) => [name, side && "side", label].filter(Boolean).join("-");
+  const files = plan.flatMap(({ name }) => legs.flatMap(([label]) => [".jpg", ".mp4", ".json"].map(ext => refOf(name, label) + ext)));
   // Names carry no build, so a reused directory would lose the earlier clips or mix two builds.
-  const taken = plan.flatMap(({ name }) => legs.flatMap(([label]) => [".jpg", ".mp4", ".json"].map(ext => refOf(name, label) + ext)))
-    .filter(file => fs.existsSync(file));
-  assert.equal(taken.length, 0, "output already exists: " + taken.join(", "));
+  const checkFree = () => {
+    const taken = files.map(file => path.join(dir, file)).filter(file => fs.existsSync(file));
+    assert.equal(taken.length, 0, "output already exists: " + taken.join(", "));
+  };
+  checkFree();
   const version = async () => {
     const r = await fetch(origin + "/version.txt", { cache: "no-store" });
     assert.ok(r.ok, "version unavailable");
@@ -66,6 +69,10 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
   };
   await version();
   fs.mkdirSync(dir, { recursive: true });
+  // tachi-run stops a GPU job when the Owner is back and reruns the same command: only a finished run may leave its names.
+  const staging = fs.mkdtempSync(path.join(dir, ".walk-clips-"));
+  process.on("exit", code => { if (code === 143) fs.rmSync(staging, { recursive: true, force: true }); });
+  log("recording in", staging);
   await withBrowser(false, async browser => {
     for (const device of plan) {
       const { name } = device, { page, context } = await openPage(browser, device, false);
@@ -102,7 +109,7 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
             for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame);
             return e.pos.toArray();
           }, { x, y, z, h });
-          const ref = refOf(name, label);
+          const ref = path.join(staging, refOf(name, label));
           frames = [];
           await page.screenshot({ path: ref + ".jpg", quality: 90, timeout: 8000 });
           await c.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1280, maxHeight: 1688, everyNthFrame: 1 });
@@ -143,6 +150,9 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
     }
   });
   await version();
+  checkFree();
+  for (const file of files) fs.renameSync(path.join(staging, file), path.join(dir, file));
+  fs.rmdirSync(staging);
 }
 
 if (import.meta.main) {
