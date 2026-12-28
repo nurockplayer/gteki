@@ -316,6 +316,7 @@ const brandAliases = new Map<string, string[]>([
   ["スターバックス", ["Starbucks", "Starbucks Coffee"]],
   ["スターバックス コーヒー", ["Starbucks", "Starbucks Coffee"]],
   ["スターバックスコーヒー", ["Starbucks", "Starbucks Coffee"]],
+  ["スターバックス コーヒー 丸の内オアゾ店", ["スターバックス", "Starbucks", "Starbucks Coffee"]],
   ["タリーズコーヒー", ["Tully's", "Tully's Coffee"]],
   ["ゴディバ", ["Godiva"]],
   ["ヨックモック", ["Yoku Moku"]],

@@ -87,10 +87,10 @@ describe("search-only brand aliases on public directories", () => {
     expect(ikebukuro.search("紀ノ国屋")[0]?.tenant).toMatchObject({ name: "紀ノ国屋", floorLabel: "B2F" });
   });
 
-  it("finds both first-floor Starbucks branches by the full name", () => {
+  it("finds all three first-floor Starbucks branches by the brand name", () => {
     for (const query of ["Starbucks Coffee 1F", "Starbucks 1F"]) {
       expect(tokyo.search(query).map((hit) => hit.poi.id).sort()).toEqual([
-        "shop-tyo-kitte-marunouchi", "shop-tyo-tokyo-ichibangai",
+        "shop-tyo-kitte-marunouchi", "shop-tyo-marunouchi-oazo", "shop-tyo-tokyo-ichibangai",
       ]);
     }
   });
