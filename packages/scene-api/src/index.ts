@@ -189,6 +189,8 @@ export interface StationScene {
   openings?: { center: THREE.Vector3; along: THREE.Vector3; across: THREE.Vector3; width: number; depth: number; height: number }[];
   /** Called with the walker position in renderer coordinates to load nearby extensions. */
   approach?(position: THREE.Vector3): void;
+  /** A rail floor already streaming at the passenger's arrival point. */
+  railLoadingAt?(position: THREE.Vector3): Promise<void> | undefined;
   /** Start optional presentation downloads after the host renders its first controllable walk frame. */
   startPlayablePresentation?(): void;
   /** The reachable prop's world position; null outside its interaction window. */

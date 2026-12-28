@@ -2883,9 +2883,9 @@ export class Explorer {
     if (!node) return false;
     const generation = this.loadGeneration;
     const z = nodeDisplayZ(node, bundle.floors.find(f => f.id === node.floorId)).z;
-    const pending = new Set(this.latePieces);
-    this.stationScene?.approach?.(R(node.position.x, node.position.y, z));
-    await Promise.all([...this.latePieces].filter(piece => !pending.has(piece)));
+    const position = R(node.position.x, node.position.y, z);
+    this.stationScene?.approach?.(position);
+    await this.stationScene?.railLoadingAt?.(position);
     return generation === this.loadGeneration && !this.disposed && this.walkFromNode(bundle, nodeId, headingDeg, "railArrival");
   }
 

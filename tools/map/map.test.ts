@@ -62,3 +62,12 @@ it("rejects new consumers of the Grand fallback, even under a local alias", () =
     expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+it("rejects a nested dynamic import of the Grand fallback under an alias", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gteki-dynamic-"));
+  try {
+    for (const dir of ["stations", "packages", "tools", "apps/web/src/grand"]) fs.mkdirSync(path.join(root, dir), { recursive: true });
+    fs.writeFileSync(path.join(root, "apps/web/src/grand/other.ts"), 'async function load() { const { buildTrain: train } = await import("./trains.ts"); }');
+    expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
