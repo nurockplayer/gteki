@@ -144,6 +144,8 @@ export function updateCatRig(rig: AvatarRig, dt: number, speed: number, stair: C
       stop.rest = THREE.MathUtils.clamp(stop.rest + (stop.settling ? dt : -4 * dt), 0, SIDE_REST_SECONDS);
       if (!stop.rest && !sideways) stop.stepping = false;
     }
+    // A resting body belongs to its tread, not to the player: take up the player's rise only as the rest runs out.
+    if (stop.stepping) stop.drawnY -= (position.y - stop.at.y) * THREE.MathUtils.smoothstep(stop.rest, 0, SIDE_REST_SECONDS / 2);
     stop.follow = 1 - Math.exp(-21 * dt);
     stop.at.copy(position);
     stand = !posed && stop.stopped >= STAIR_STOP_SECONDS;
