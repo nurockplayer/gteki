@@ -285,15 +285,20 @@ function shopFloorQuery(query: string, brands: Set<string>) {
   return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
 
-// Keep the entire label anchored: a range, roof or mezzanine can also end in "2F".
-function printedLevel(label: string): string | undefined {
+// Match whole labels. Only expand explicit above-ground ranges such as 南館 1F～5F.
+function matchesPrintedLevel(label: string, requested: string): boolean {
   const text = label.normalize("NFKC").toLowerCase().trim();
-  if (text === "地下一階") return "b1";
-  if (/屋上|中二階|中階|roof|mezzanine/.test(text)) return undefined;
+  if (text === "地下一階") return requested === "b1";
+  if (/屋上|中二階|中階|roof|mezzanine/.test(text)) return false;
   const level = text.replace(/^(?:[\p{L}・]+館\s*|[a-z]+'[a-z]+\s+)/u, "")
     .replace(/\([\p{L}ー・]+\)$/u, "").replace(/^地下/, "b");
-  if (/^b[1-9]\d*$/.test(level)) return level;
-  return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1];
+  if (/^b[1-9]\d*$/.test(level)) return level === requested;
+  const range = /^([1-9]\d*)f[~〜]([1-9]\d*)f$/.exec(level);
+  if (range) {
+    const floor = Number(requested);
+    return Number(range[1]) <= floor && floor <= Number(range[2]);
+  }
+  return /^(b?[1-9]\d*)[f階樓]$/.exec(level)?.[1] === requested;
 }
 
 // Search-only keys for the three public directories. Match the full printed name,
@@ -308,9 +313,10 @@ const brandAliases = new Map<string, string[]>([
   ["サンリオ", ["Sanrio"]],
   ["ユザワヤ", ["Yuzawaya"]],
   ["伊東屋", ["Itoya"]],
-  ["スターバックス", ["Starbucks"]],
+  ["スターバックス", ["Starbucks", "Starbucks Coffee"]],
   ["スターバックス コーヒー", ["Starbucks", "Starbucks Coffee"]],
   ["スターバックスコーヒー", ["Starbucks", "Starbucks Coffee"]],
+  ["スターバックス コーヒー 丸の内オアゾ店", ["スターバックス", "Starbucks", "Starbucks Coffee"]],
   ["タリーズコーヒー", ["Tully's", "Tully's Coffee"]],
   ["ゴディバ", ["Godiva"]],
   ["ヨックモック", ["Yoku Moku"]],
@@ -391,7 +397,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
         const matchedTenants = new Set<string>();
         for (const text of entry.texts) {
           if (shop && (text.normalized !== shop.brand || !text.tenant ||
-            !text.tenant.floorLabel.some(({ text }) => printedLevel(text) === shop.level))) continue;
+            !text.tenant.floorLabel.some(({ text }) => matchesPrintedLevel(text, shop.level)))) continue;
           for (const form of forms) {
             let raw = scoreText(form, text.normalized, text.original);
             // A part of a composed label (60 and up: a literal part) never outranks a match on a real name.

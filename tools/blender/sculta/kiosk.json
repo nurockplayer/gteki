@@ -1,0 +1,7 @@
+{
+  "catalog": "gteki-rally-kiosk",
+  "version": "0.1.0",
+  "assets": [
+    {"id": "gteki_ticket_kiosk_funnel", "generator": "ticket_kiosk", "params": {"coin_funnel": true}, "tags": ["prop", "rally"]}
+  ]
+}

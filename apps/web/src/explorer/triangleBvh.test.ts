@@ -15,6 +15,23 @@ const mergeFloors = () => {
 const bvhOf = (g: THREE.BufferGeometry) => TriangleBvh.build(g.getAttribute("position"), g.getIndex());
 
 describe("triangle BVH", () => {
+  it("keeps every face, side and range in ordered visual meshes, including a partial last leaf", () => {
+    const geometry = new THREE.PlaneGeometry(30, 2, 15, 1);
+    for (const mesh of [geometry, geometry.toNonIndexed()]) {
+      const ordered = TriangleBvh.buildOrdered(mesh.getAttribute("position"), mesh.index);
+      const spatial = bvhOf(mesh);
+      expect(ordered.triangleCount).toBe(30);
+      for (let x = -16; x <= 16; x += 0.5) {
+        for (const side of ["front-only", "back-only", "both"] as const) {
+          for (const [start, count] of [[0, 90], [0, 24], [24, 48], [72, 18]] as const) {
+            expect(ordered.anyHit(x, 0, 1, 0, 0, -2, side, start, count))
+              .toBe(spatial.anyHit(x, 0, 1, 0, 0, -2, side, start, count));
+          }
+        }
+      }
+    }
+  });
+
   it("finds a floor between the segment ends and nothing short of it", () => {
     const bvh = bvhOf(floor());
     expect(bvh.triangleCount).toBe(2);

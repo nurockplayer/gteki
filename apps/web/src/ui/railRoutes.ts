@@ -28,6 +28,23 @@ function yamanote(from: RailStationKey, to: RailStationKey, loop: Loop, via: rea
     via, ...boardAt(from, TRACKS[from][loop], via[0] ?? NAMES[to]), ...(abridged && { abridged }), ...(node && { arrivalNode: node }),
   };
 }
+/** A boarded South Gate train overrides the general picker’s faster line for this pair.
+ * JR East loop order: https://media.jreast.co.jp/articles/1214 */
+export function southPlatformRide(no: 14 | 15): RailDemoLink {
+  if (no === 15) return {
+    ...yamanote("shinjuku", "ikebukuro", "outer", [stop("新大久保", "Shin-Okubo"), stop("高田馬場", "Takadanobaba"), stop("目白", "Mejiro")]),
+    ...boardAt("shinjuku", "15", stop("池袋・上野", "Ikebukuro and Ueno")), arrivalNode: "jr-island-7-8",
+  };
+  return {
+    ...yamanote("shinjuku", "tokyo", "inner", [
+      YOYOGI, HARAJUKU, NAMES.shibuya, stop("恵比寿", "Ebisu"), stop("目黒", "Meguro"), stop("五反田", "Gotanda"),
+      stop("大崎", "Osaki"), SHINAGAWA, stop("高輪ゲートウェイ", "Takanawa Gateway"), stop("田町", "Tamachi"),
+      stop("浜松町", "Hamamatsucho"), stop("新橋", "Shimbashi"), stop("有楽町", "Yurakucho"),
+    ]),
+    ...boardAt("shinjuku", "14", stop("渋谷・品川", "Shibuya and Shinagawa")),
+  };
+}
+
 const chuo = (from: "tokyo" | "shinjuku", to: "tokyo" | "shinjuku", via: readonly { ja: string; en: string }[], track: string): RailDemoLink => ({
   from, to, lineId: "jr-chuo-rapid", lineJa: "JR 中央線快速", lineEn: "JR Chuo Line Rapid", via, ...boardAt(from, track, NAMES[to]), ...(to === "tokyo" && { arrivalNode: "west-c" }),
 });

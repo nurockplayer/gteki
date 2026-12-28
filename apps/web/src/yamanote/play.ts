@@ -65,6 +65,7 @@ import {
   remoteRadius,
   remoteRoute,
   remoteStops,
+  ticketBank,
   transferSpot,
   type Spot,
 } from "./remote.ts";
@@ -73,6 +74,8 @@ import { type Platform } from "../../../../stations/shared/yamanote/kit.ts";
 import { loadGlbAvatar } from "../explorer/avatarGlb.ts";
 import { CAT_AVATAR_GLB_URL, CAT_AVATAR_HEIGHT_M } from "../explorer/avatarSelection.ts";
 import { contactShadow } from "../explorer/contactShadow.ts";
+import kioskFull from "../../../../assets/library/rally/full/glb/gteki_ticket_kiosk_funnel.glb?url";
+import kioskMobile from "../../../../assets/library/rally/mobile/glb/gteki_ticket_kiosk_funnel.glb?url";
 import { fetchGlb } from "../explorer/fetchGlb.ts";
 import { variants } from "../../../../tools/blender/character/commuter-variants.provenance.json";
 
@@ -898,11 +901,35 @@ async function play() {
   const service = subway.service;
   const stopsNow = () => service.line.stops;
   const builds = (n: Node) => !hubs[codeOf(n)];
+  // One bank rides with the platform, outside the per-stop release() tree.
+  // Start loading on the first away build, while the train is still in transit.
+  let kiosks: T.Group | undefined;
+  function mountKiosks() {
+    const bank = new T.Group();
+    bank.position.y = 2 * wing.rise;
+    subway.platform.add(bank);
+    const url = low ? kioskMobile : kioskFull;
+    void fetchGlb(loader, import.meta.env.PROD ? url + ".gz" : url).then(({ scene }) => {
+      scene.updateMatrixWorld(true);
+      scene.traverse((part) => {
+        if (!(part instanceof T.Mesh) || part.name.endsWith("-colonly")) return;
+        const row = new T.InstancedMesh(part.geometry, part.material, ticketBank.centres.length);
+        row.name = "kiosk · " + part.name;
+        ticketBank.centres.forEach((x, i) => {
+          const placement = new T.Matrix4().makeRotationY(Math.PI).setPosition(x, 0, -ticketBank.back);
+          row.setMatrixAt(i, placement.multiply(part.matrixWorld));
+        });
+        bank.add(row);
+      });
+    }).catch((err) => console.error("Rally ticket machines", err));
+    return bank;
+  }
   function remoteAt(n: Node) {
     if (!builds(n)) return undefined;
     const k = nodeKey(n);
     let remote = remotes.get(k);
     if (!remote) {
+      kiosks ??= mountKiosks();
       remote = awayStation(spec, low, n.line, n.index);
       subway.platform.add(remote.root);
       remotes.set(k, remote);
@@ -1967,6 +1994,7 @@ async function play() {
     const shown: Node = { line: service.line.id, index: service.shown };
     const shownKey = nodeKey(shown);
     remoteAt(shown);
+    if (kiosks) kiosks.visible = builds(shown);
     if (service.away && !service.riding) remoteAt(service.node)?.open();
     for (const [k, remote] of remotes) {
       remote.root.visible = k === shownKey;

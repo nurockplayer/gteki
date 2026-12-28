@@ -89,9 +89,10 @@ export class RailRideDemo {
     route.textContent = from + "  →  " + to;
     const hint = document.createElement("p");
     hint.className = "rail-ride-demo-note";
+    const onPlatform = link.arrivalNode?.startsWith("platform") || link.arrivalNode === "jr-island-7-8";
     hint.textContent = ja
-      ? `乗車体験 · ホーム・車窓は未測量のイメージです。下車後は${link.arrivalNode?.startsWith("platform") ? "到着ホーム" : "駅の探索開始地点"}から歩けます。`
-      : `Preview · Platforms and scenery are unsurveyed. ${link.arrivalNode?.startsWith("platform") ? "Get off and walk from the arrival platform." : "Exit at the station’s exploration start."}`;
+      ? `乗車体験 · ホーム・車窓は未測量のイメージです。下車後は${onPlatform ? "到着ホーム" : "駅の探索開始地点"}から歩けます。`
+      : `Preview · Platforms and scenery are unsurveyed. ${onPlatform ? "Get off and walk from the arrival platform." : "Exit at the station’s exploration start."}`;
     if (link.abridged) hint.textContent += ja ? " 途中駅は一部だけを再現しています。" : " Only some of the stops on the way are shown.";
     banner.append(title, route, hint);
 
@@ -140,7 +141,11 @@ export class RailRideDemo {
     const ja = this.lang === "ja";
     const to = railStationName(this.link.to, this.lang);
     const next = this.link.via?.[this.leg]?.[this.lang] ?? to;
-    const exit = EXITS[this.link.to][this.lang];
+    const exit = this.link.arrivalNode === "jr-island-7-8"
+      ? ja ? "池袋駅の7・8番線ホームから歩けます（イメージ）。" : "Explore from the shared platform for tracks 7 and 8 (illustrative)."
+      : this.link.arrivalNode === "platform-4"
+        ? ja ? "東京駅の4番線から歩けます（イメージ）。" : "Explore from Tokyo Station platform 4 (illustrative)."
+        : EXITS[this.link.to][this.lang];
     const copy: Record<Stage, [string, string, string]> = {
       boarding: ja
         ? ["まもなく発車します", this.link.platformJa + "｜乗車して出発", "乗車する"]

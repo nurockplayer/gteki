@@ -598,6 +598,34 @@ def barrier_rail(asset_id, params, tex_res):
 # ---------------------------------------------------------------------------
 
 
+def _coin_funnel(asset, cx, front):
+    """Opt-in study. Import only the solid, leaving finish and export to the kit."""
+    import struct
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[2] / "sculta" / "coin.sculta"
+    program = source.read_text(encoding="utf8")
+    if asset.profile == "mobile":
+        program += "\nframe = frame | decimate(faces=64)\nassert section_loops(frame,4) == 2\n"
+    with tempfile.TemporaryDirectory() as tmp:
+        stl = Path(tmp) / "frame.stl"
+        subprocess.run(["sculta", "eval", "--strict", "--no-fs", "--scene",
+                        "--out", str(stl), "-"], input=program, text=True, check=True)
+        data = stl.read_bytes()
+
+    # Sculta binary STL in mm. Local +Z faces forward (-Y in Blender).
+    frame = asset.part("details")
+    for tri in struct.iter_unpack("<12x9f2x", data[84:]):
+        frame.poly([(cx + x / 1000, front - z / 1000, 0.65 + y / 1000)
+                    for x, y, z in zip(tri[::3], tri[1::3], tri[2::3])], STEEL)
+    # A dark stop just inside the throat and a status strip above the rim.
+    frame.box((cx - 0.046, front - 0.002, 0.633), (cx - 0.032, front, 0.667), DARK)
+    frame.box((cx - 0.065, front - 0.037, 0.679), (cx + 0.065, front - 0.035, 0.685),
+              "gteki_emissive_amber")
+
+
 def ticket_kiosk(asset_id, params, tex_res):
     """Generic ticket / fare machine. Back at y = 0, front toward -Y. No text."""
     p = _merge(dict(width=0.7, depth=0.6, height=1.75, accent=True), params)
@@ -647,8 +675,11 @@ def ticket_kiosk(asset_id, params, tex_res):
     sl = K(a, "details", bevel=0.0015, bevel_segments=1)
     sl.box((xl + 0.12, -D - 0.008, 0.62), (xl + 0.28, -D, 0.68), STEEL)
     sl.box((xl + 0.135, -D - 0.0105, 0.640), (xl + 0.265, -D - 0.008, 0.655), DARK)
-    sl.box((xr - 0.30, -D - 0.008, 0.62), (xr - 0.14, -D, 0.68), STEEL)
-    sl.box((xr - 0.285, -D - 0.0105, 0.640), (xr - 0.155, -D - 0.008, 0.655), DARK)
+    if p.get("coin_funnel"):
+        _coin_funnel(a, xr - 0.22, -D)
+    else:
+        sl.box((xr - 0.30, -D - 0.008, 0.62), (xr - 0.14, -D, 0.68), STEEL)
+        sl.box((xr - 0.285, -D - 0.0105, 0.640), (xr - 0.155, -D - 0.008, 0.655), DARK)
     # status lamp + speaker slits on the upper front, between slope and fascia
     sl.box((xl + 0.09, -D - 0.004, 1.14), (xl + 0.21, -D, 1.16), "gteki_emissive_amber", skip=("+y",))
     for k in range(4):

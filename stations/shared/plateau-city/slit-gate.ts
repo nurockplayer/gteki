@@ -11,18 +11,23 @@ import type { Blocks } from "./parts.ts";
 export function slitCabinets(source: THREE.Group) {
   source.traverse(node => {
     const mesh = node as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
-    if (!mesh.isMesh) return;
-    const g = mesh.geometry, pos = g.getAttribute("position"), index = g.index!;
+    if (!mesh.isMesh || node.name.startsWith("COL_")) return;
+    const g = mesh.geometry, pos = g.getAttribute("position");
+    if (!pos) return;
+    const index = g.index;
+    const count = index ? index.count : pos.count;
     const keep: number[] = [];
-    for (let i = 0; i < index.count; i += 3) {
-      const a = index.getX(i), b = index.getX(i + 1), c = index.getX(i + 2);
+    for (let i = 0; i + 2 < count; i += 3) {
+      const a = index ? index.getX(i) : i;
+      const b = index ? index.getX(i + 1) : i + 1;
+      const c = index ? index.getX(i + 2) : i + 2;
       const along = -(pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3;
       if (along > 2.01 && along < 3.988 && Math.max(pos.getY(a), pos.getY(b), pos.getY(c)) > 0.02) continue;
       keep.push(a, b, c);
     }
     g.setIndex(keep);
     const m = mesh.material;
-    if (/palette|platform_silver|platform_leaf_red/.test(m.name)) {
+    if (m && !Array.isArray(m) && /palette|platform_silver|platform_leaf_red/.test(m.name)) {
       m.map?.dispose();
       m.map = null;
       m.color.setHex(0xf5f6f2);

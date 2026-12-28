@@ -7,7 +7,7 @@ import { WALKER_BODY, WALKER_SPEED } from "@gteki/scene-api";
 import { clearWalkElevation, Explorer } from "./explorer.ts";
 import { CAT_SCALE, ESCALATOR_SHOT, FOLLOW, FOLLOW_CAT, FOLLOW_CAT_NEXT, NO_SLOPE, SLOPE, catShoulder, descentAimDrop, followPose, type CameraHold } from "./followCamera.ts";
 import { guidePaceSpans, type PaceSpan } from "./guidePace.ts";
-import { samplePolyline } from "./walker.ts";
+import { cumulativeLengths, samplePolyline } from "./walker.ts";
 import type { IdentityBoard } from "./identityBoards.ts";
 import { castAll, explorerTargets } from "./raycast.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
@@ -789,6 +789,35 @@ describe("Explorer guide stair lens", () => {
     expect(state.camera.position.y - state.pos.y).toBeCloseTo(0.95, 3);
     expect(state.camera.position.z - state.pos.z).toBeCloseTo(1.9, 3);
     expect(state.setFov.mock.lastCall?.[0]).toBe(55);
+  });
+
+  it.each([1280 / 800, 390 / 844])("keeps the lower hall in view over the cat on stair016 at aspect %s", (aspect) => {
+    // Central 2 → Exit 35 at 148.1 m, including the risers under the trailing camera (57ce06ed1).
+    const pts = [
+      [114, 27.79, -30.556], [115, 27.79, -30.5], [115.701, 27.79, -31.201],
+      [115.708, 27.64, -31.208], [115.978, 27.64, -31.478], [115.985, 27.49, -31.485],
+      [116.08, 27.49, -31.58], [117.5, 26.88, -32.5],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+    const cum = cumulativeLengths(pts);
+    const state = Object.assign(cameraStand(), {
+      station: { key: "ikebukuro", bundle: { pois: [] } }, mode: "guide", previewNext: true, catAvatar: true,
+      camDistance: CAT_SCALE.distance, pitch: CAT_SCALE.pitch, yaw: -Math.PI / 4,
+      setFov: Explorer.prototype["setFov"],
+      guide: { s: cum[6]!, pts, cum, steps: [-1, 0, 1, 1, 1, 1, 1, 1],
+        routeNodes: ["e_hall", "e_hall_stair_top", "e_hall_stair_foot"],
+        spans: cum.slice(2).map((toS, i) => ({ fromS: cum[i + 1]!, toS, mode: "stairs" as const, maxMps: 0.9, scales: true })),
+      },
+    });
+    state.camera.aspect = aspect;
+    state.pos.copy(pts[6]!);
+    place(state, true);
+    state.camera.updateMatrixWorld();
+    // At the turn the visitor needs to see into the passage at normal follow height, not just the treads.
+    const hall = pts[7]!.clone().setY(26.88 + CAT_SCALE.levelHeight);
+    for (const p of [hall, state.pos.clone(), state.pos.clone().setY(state.pos.y + CAT_AVATAR_HEIGHT_M)]) {
+      const ndc = p.project(state.camera);
+      expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y), Math.abs(ndc.z))).toBeLessThan(1);
+    }
   });
 
   it("keeps the escalator shoulder inside a nearby right wall", () => {

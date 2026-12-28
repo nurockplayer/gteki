@@ -3,7 +3,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import { GUIDE_REACH, Nav, type Spot } from "./nav.ts";
-import { S, TRACKS, buildNav, places, storeDoors, trackNo } from "./plan.ts";
+import { CAR, LINES, S, TRACKS, Y, buildNav, cabDepth, places, storeDoors, trackNo } from "./plan.ts";
 import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
@@ -24,6 +24,28 @@ function walk(from: string, to: string, reach = 0.12, step = 0.2): number | null
 }
 
 describe("grand Shinjuku plan", () => {
+  it("walks across the public south hall to the outside of the JR gates", () => {
+    const end = spots.get("south-meeting")!.at;
+    expect(S.from(end.x, end.z)[1]).toBeGreaterThan(119);
+    expect(walk("south-hall", "south-meeting", GUIDE_REACH)).toBeLessThan(1.5);
+  });
+  it("walks the south approach both ways between B1 and the public JR meeting point", () => {
+    expect(walk("south-b1", "south-meeting", GUIDE_REACH)).toBeLessThan(1.5);
+    expect(walk("south-meeting", "south-b1", GUIDE_REACH)).toBeLessThan(1.5);
+  });
+  it.each([139, 142])("walks the south approach through both climbs at w=%i without entering a gate", w => {
+    const [x, z] = S.to(-81, w), p = { x, z, y: -5.4 };
+    const seen = new Set<string>();
+    for (let i = 0; i < 460; i++) {
+      const f = nav.move(p, 0.2 * S.cos, -0.2 * S.sin);
+      expect(f).toBeTruthy();
+      seen.add(f!.id);
+      if (f!.flow) expect(f!.flow[0]).toBeGreaterThan(0);
+    }
+    expect([...seen]).toEqual(["south-b1", "south-rise-1-" + (w === 139 ? "belt" : "stairs"), "south-landing",
+      "south-rise-2-" + (w === 139 ? "belt" : "stairs"), "south-top", "south-short", "odakyu-front", "south-hall"]);
+    expect(p.y).toBeCloseTo(7);
+  });
   it("numbers sixteen tracks once each", () => {
     expect(TRACKS.map(t => t.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
   });
@@ -55,6 +77,21 @@ describe("grand Shinjuku plan", () => {
     t.state.open = true;
     try { expect(walkForward()).toBe(`train-${no}`); }
     finally { t.state.open = false; }
+  });
+
+  it.each(TRACKS.filter(t => t.dest && cabDepth(t.line)).map(t => t.no))("keeps a passenger of the train at track %i out of both cabs", no => {
+    const t = trackNo(no), half = (LINES[t.line].cars * CAR) / 2, cab = cabDepth(t.line);
+    t.state.open = true;
+    try {
+      for (const e of [-1, 1]) {
+        // Start in the aisle 2 m inside the cab wall and walk 4 m toward the end of the train.
+        const wall = t.wc + e * (half - 0.25 - cab), [x, z] = S.to(t.u, wall - e * 2), p = { x, y: Y.train, z };
+        expect(nav.at(p.x, p.z, p.y)?.floor.zone).toBe(`train-${no}`);
+        const [tx, tz] = S.to(t.u, wall + e * 2), k = 0.1 / Math.hypot(tx - x, tz - z);
+        for (let i = 0; i < 40; i++) nav.move(p, (tx - x) * k, (tz - z) * k);
+        expect((S.from(p.x, p.z)[1] - wall) * e, `end ${e}`).toBeLessThan(0);
+      }
+    } finally { t.state.open = false; }
   });
 
   it("rounds the edge of the south deck on the walk to and from Lumine 2", () => {

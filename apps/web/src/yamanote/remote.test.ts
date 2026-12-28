@@ -40,6 +40,18 @@ describe("away station floors", () => {
     expect(remoteLevel(levels.street)).toBe("1F");
   });
 
+  it("keeps the cat and camera clear of all four ticket machines without closing the gaps", () => {
+    for (const x of [-2.7, -0.9, 0.9, 2.7]) {
+      expect(remoteFree(x, crossing + 0.60, 0)).toBe(false);
+      expect(remoteFree(x, crossing + 0.64, 0)).toBe(true);
+      expect(remoteFree(x, crossing + 0.48, 0, 0.077)).toBe(false);
+      expect(remoteFree(x + 0.53, crossing + 0.4, 0)).toBe(false);
+    }
+    for (const x of [-1.8, 0, 1.8]) expect(remoteFree(x, crossing + 0.3, 0)).toBe(true);
+    expect(remoteClear(spot(-4, crossing + 0.65, 0), spot(4, crossing + 0.65, 0))).toBe(true);
+    expect(remoteClear(spot(-4, crossing + 0.45, 0), spot(4, crossing + 0.45, 0))).toBe(false);
+  });
+
   it("climbs both flights on the shared stair profile", () => {
     expect(remoteHeight(lane, 100, levels.b2)).toBeCloseTo(wingHeight(1, 100));
     expect(remoteHeight(-lane, 100, 0)).toBeCloseTo(wingHeight(-1, 100));
