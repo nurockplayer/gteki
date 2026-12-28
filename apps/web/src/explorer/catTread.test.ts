@@ -257,12 +257,12 @@ it.each([[90, 1, 4], [90, 1, 8], [-90, 1, 6], [70, 1, 10], [110, 1, 2], [90, -1,
     rig.dispose();
   });
 
-/** Stand at 90° for 0.75 s, then walk straight uphill for 0.5 s: rise, sole gaps and clearance of each walking frame. */
-async function turnUphill(hz: number) {
+/** Stand sideways for 0.75 s, then walk straight uphill for 0.5 s: rise, sole gaps and clearance of each walking frame. */
+async function turnUphill(hz: number, start = 34.98, degrees = 90) {
   const { rig, body, p, v, cat, flight } = await catOnStairs();
-  let yaw = Math.PI / 2, height: number | undefined;
+  let yaw = degrees * Math.PI / 180, height: number | undefined;
   const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
-  const last = to(34.98).clone();
+  const last = to(start).clone();
   const frames: { where: string; moved: number; nearest: number; low: number }[] = [];
   for (let i = -Math.round(0.75 * hz); i < 0.5 * hz; i++) {
     if (i >= 0) to(p.z + 1.45 / hz);
@@ -301,3 +301,12 @@ it("the first 30 Hz step out of a sideways rest rises less than 60 mm", async ()
 it.each([30, 60])("a sole stays on the treads through the turn uphill (%i Hz)", async hz => {
   for (const { where, nearest } of await turnUphill(hz)) expect(nearest, where).toBeLessThan(0.015);
 });
+it.each([[34.82, 90, 30], [34.82, 90, 60], [34.98, -90, 30], [34.98, -90, 60]])(
+  "keeps its height, soles and skin on the treads turning uphill from %f at %i° (%i Hz)", async (start, degrees, hz) => {
+    const frames = await turnUphill(hz, start, degrees);
+    const worst = (of: (f: typeof frames[number]) => number) => frames.reduce((a, b) => of(b) > of(a) ? b : a);
+    const jump = worst(f => f.moved), gap = worst(f => f.nearest), dip = worst(f => -f.low);
+    expect.soft(jump.moved, jump.where).toBeLessThan(0.06);
+    expect.soft(gap.nearest, gap.where).toBeLessThan(0.015);
+    expect.soft(dip.low, dip.where).toBeGreaterThan(-0.002);
+  });
