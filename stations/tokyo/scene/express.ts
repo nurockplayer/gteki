@@ -59,11 +59,8 @@ function tailLights(cab: THREE.Object3D) {
 }
 
 // The parts in each GLB overlap at the origin. Only attach the selected body and roof kit.
-export async function addExpress({ T, ctx, g, low, b }: StationKit, series: Series, tracks: number[]) {
+export function addExpress({ T, g, b }: StationKit, series: Series, tracks: number[], parts: THREE.Group[]) {
   const east = series === "E7", count = east ? 12 : 16;
-  const tiers = low ? ["mid", "far"] : ["near", "mid", "far"];
-  const parts = await Promise.all(tiers.map(async tier =>
-    (await ctx.loadGlb(`kit/express/${series}-${tier}.glb`)).scene));
   const number = numbers(T);
   const formation = new T.Group();
   formation.name = series;
@@ -88,9 +85,10 @@ export async function addExpress({ T, ctx, g, low, b }: StationKit, series: Seri
         if (n === 12) equipment.rotation.y = Math.PI;
         level.add(equipment);
       }
-      if (tiers[k] !== "far") level.add(plate.clone());
+      const far = k === parts.length - 1;
+      if (!far) level.add(plate.clone());
       level.visible = k === 0;
-      car.addLevel(level, k === 0 ? 0 : tiers[k] === "far" ? 48 : 22, .1);
+      car.addLevel(level, k === 0 ? 0 : far ? 48 : 22, .1);
     }
     formation.add(car);
   }

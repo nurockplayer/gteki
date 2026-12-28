@@ -71,6 +71,19 @@ function rayHitsPaddedBox(ox: number, oy: number, oz: number, dx: number, dy: nu
   return true;
 }
 
+function unionBounds(nodes: Int32Array | number[], bounds: Float32Array | number[]): void {
+  // Children are allocated after their parent. Union their bounds instead of scanning every triangle again.
+  for (let node = nodes.length / 3 - 1; node >= 0; node--) {
+    const child = nodes[node * 3]!;
+    if (child < 0) continue;
+    const at = node * 6, left = child * 6, right = left + 6;
+    for (let axis = 0; axis < 3; axis++) {
+      bounds[at + axis] = Math.min(bounds[left + axis]!, bounds[right + axis]!);
+      bounds[at + axis + 3] = Math.max(bounds[left + axis + 3]!, bounds[right + axis + 3]!);
+    }
+  }
+}
+
 export class TriangleBvh {
   private constructor(
     /** 9 floats per triangle, in leaf order. */
@@ -85,6 +98,46 @@ export class TriangleBvh {
 
   get triangleCount(): number {
     return this.tris.length / 9;
+  }
+
+  /**
+   * Linear build for visual meshes whose nearby faces already follow each other
+   * in the asset. Pack consecutive faces in leaves, then union sibling bounds.
+   * Triangle IDs, winding, draw ranges and the exact intersection test are unchanged.
+   */
+  static buildOrdered(position: Vec3Accessor, index: IndexAccessor | null): TriangleBvh {
+    const n = Math.floor((index?.count ?? position.count) / 3);
+    const leaves = Math.max(1, Math.ceil(n / LEAF));
+    const tris = new Float32Array(n * 9), ids = new Uint32Array(n);
+    const bounds = new Float32Array((2 * leaves - 1) * 6);
+    const nodes = new Int32Array((2 * leaves - 1) * 3);
+    for (let leaf = 0; leaf < leaves; leaf++) {
+      const node = leaves - 1 + leaf, start = leaf * LEAF, end = Math.min(start + LEAF, n);
+      nodes[node * 3] = -1;
+      nodes[node * 3 + 1] = start;
+      nodes[node * 3 + 2] = end - start;
+      const at = node * 6;
+      bounds.fill(Infinity, at, at + 3);
+      bounds.fill(-Infinity, at + 3, at + 6);
+      for (let t = start; t < end; t++) {
+        ids[t] = t;
+        for (let i = 3 * t; i < 3 * t + 3; i++) {
+          const v = index ? index.getX(i) : i;
+          const x = tris[i * 3] = position.getX(v);
+          const y = tris[i * 3 + 1] = position.getY(v);
+          const z = tris[i * 3 + 2] = position.getZ(v);
+          bounds[at] = Math.min(bounds[at]!, x);
+          bounds[at + 1] = Math.min(bounds[at + 1]!, y);
+          bounds[at + 2] = Math.min(bounds[at + 2]!, z);
+          bounds[at + 3] = Math.max(bounds[at + 3]!, x);
+          bounds[at + 4] = Math.max(bounds[at + 4]!, y);
+          bounds[at + 5] = Math.max(bounds[at + 5]!, z);
+        }
+      }
+    }
+    for (let i = 0; i < leaves - 1; i++) nodes[i * 3] = 2 * i + 1;
+    unionBounds(nodes, bounds);
+    return new TriangleBvh(tris, ids, bounds, nodes);
   }
 
   /** One tree over all of a geometry's triangles; groups and draw ranges are applied per query. */
@@ -156,16 +209,7 @@ export class TriangleBvh {
       stack.push([left, start, split], [left + 1, split, end]);
     }
 
-    // Children are allocated after their parent. Union their bounds instead of scanning every triangle again.
-    for (let node = nodes.length / 3 - 1; node >= 0; node--) {
-      const child = nodes[node * 3]!;
-      if (child < 0) continue;
-      const at = node * 6, left = child * 6, right = left + 6;
-      for (let axis = 0; axis < 3; axis++) {
-        bounds[at + axis] = Math.min(bounds[left + axis]!, bounds[right + axis]!);
-        bounds[at + axis + 3] = Math.max(bounds[left + axis + 3]!, bounds[right + axis + 3]!);
-      }
-    }
+    unionBounds(nodes, bounds);
 
     const tris = new Float32Array(n * 9);
     for (let i = 0; i < n; i++) {

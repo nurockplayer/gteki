@@ -12,6 +12,48 @@ const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0): THREE.Mesh =
 };
 
 describe("overview look", () => {
+  it.each([
+    { active: false, failAt: 2 }, { active: true, failAt: 3 }, { active: true, failAt: 0 },
+  ])("restores the incoming look after compilation (overview=$active, failure at $failAt)", ({ active, failAt }) => {
+    const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), look = new OverviewLook();
+    const fog = scene.fog = new THREE.Fog(0xffffff, 10, 200);
+    const sky = scene.background = new THREE.Color(0x123456);
+    const root = new THREE.Group(), station = box(1, 1, 1), sibling = box(2, 2, 2);
+    const material = station.material as THREE.Material;
+    material.side = THREE.DoubleSide;
+    sibling.name = "greybox-lights";
+    sibling.userData.greybox = true;
+    root.add(station, sibling);
+    scene.add(root);
+    look.set(scene, root, active);
+    const grid = gridOf(scene), background = scene.background;
+    const calls: string[] = [];
+    const compile = (o: THREE.Object3D, lens: THREE.Camera, target: THREE.Scene) => {
+      expect(lens).toBe(camera);
+      expect(target).toBe(scene);
+      const overview = calls.length < 2;
+      expect(scene.fog).toBe(overview ? null : fog);
+      expect(material.side).toBe(overview ? THREE.FrontSide : THREE.DoubleSide);
+      calls.push(o === station ? "station" : o.name);
+      if (calls.length === failAt) throw new Error("compile failed");
+    };
+    const prepare = () => look.prepareStation({ compile } as unknown as THREE.WebGLRenderer, scene, station, camera);
+    if (failAt) expect(prepare).toThrow("compile failed");
+    else prepare();
+    expect(calls).toEqual(["station", GRID, "station"].slice(0, failAt || 3));
+    expect(look.isActive).toBe(active);
+    expect(gridOf(scene)).toBe(grid);
+    expect(scene.background).toBe(background);
+    expect(scene.fog).toBe(active ? null : fog);
+    expect(material.side).toBe(active ? THREE.FrontSide : THREE.DoubleSide);
+    expect(sibling.visible).toBe(!active);
+    look.set(scene, root, false);
+    expect(scene.background).toBe(sky);
+    expect(scene.fog).toBe(fog);
+    expect(material.side).toBe(THREE.DoubleSide);
+    expect(sibling.visible).toBe(true);
+  });
+
   it("drops fog and back faces in overview and restores both exactly", () => {
     const scene = new THREE.Scene();
     const fog = new THREE.Fog(0x111111, 25, 180);

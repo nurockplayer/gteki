@@ -72,10 +72,10 @@ export function currentBvh(g: THREE.BufferGeometry): TriangleBvh | null {
   return entry && position && unchanged(entry, position, g.index) ? entry.bvh : null;
 }
 
-export function cacheBvh(g: THREE.BufferGeometry): void {
+export function cacheBvh(g: THREE.BufferGeometry, build = TriangleBvh.build): void {
   if (currentBvh(g)) return;
   const position = g.getAttribute("position");
-  bvhCache.set(g, { ...sourceOf(position, g.getIndex()), bvh: TriangleBvh.build(position, g.getIndex()) });
+  bvhCache.set(g, { ...sourceOf(position, g.getIndex()), bvh: build(position, g.getIndex()) });
 }
 
 type ComputeIntersections = (this: THREE.Mesh, raycaster: THREE.Raycaster, intersects: THREE.Intersection[], rayLocalSpace: THREE.Ray) => void;

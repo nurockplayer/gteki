@@ -336,23 +336,36 @@ export function guideBoard(b: Blocks, s: Signs, x: number, y: number, z: number,
     for (const side of [0, Math.PI]) s.add(`guide:${key}`, w, h, 0, 1.35, side ? -0.056 : 0.056, side, 380, (g, W, H) => {
       g.fillStyle = "#f7f5ef"; g.fillRect(0, 0, W, H); g.fillStyle = "#1f2a33"; g.fillRect(0, 0, W, H * 0.12);
       text(g, title.ja, W * 0.02, H * 0.06, H * 0.066, "#fff", "left", W * 0.62, 800); text(g, title.en, W * 0.98, H * 0.064, H * 0.036, "#cfd8de", "right", W * 0.34);
-      // Fit every name: the type size shrinks until all floors fit the board.
-      const top = H * 0.145, bottom = H * 0.945;
-      for (let size = H * 0.034; size > 5; size *= 0.95) {
+      // Search the same 5% size steps. A smaller font fits at least as many
+      // names per line and needs less height. Small directories usually fit at once.
+      const top = H * 0.145, bottom = H * 0.945, sizes: number[] = [];
+      for (let size = H * 0.034; size > 5; size *= 0.95) sizes.push(size);
+      function layout(size: number) {
         const line = size * 1.34; let yy = top; const out: [string, number, number, boolean][] = [];
+        g.font = `600 ${size}px ${FONT}`;
         for (const row of rows) {
           out.push([row.floor, W * 0.02, yy, true]);
-          let cur = ""; g.font = `600 ${size}px ${FONT}`;
+          let cur = "";
           for (const name of row.names) {
             const next = cur ? `${cur}　${name}` : name;
             if (g.measureText(next).width > W * 0.84 && cur) { out.push([cur, W * 0.13, yy, false]); yy += line; cur = name; } else cur = next;
           }
           out.push([cur, W * 0.13, yy, false]); yy += line * 1.3;
         }
-        if (yy > bottom && size * 0.95 > 5) continue;
-        for (const [t, px, py, head] of out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
-        break;
+        return { out, fits: yy <= bottom };
       }
+      let i = 0, result = layout(sizes[0]!);
+      if (!result.fits) {
+        let lo = 1, hi = sizes.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1, trial = layout(sizes[mid]!);
+          if (trial.fits) { hi = mid; result = trial; } else lo = mid + 1;
+        }
+        i = lo;
+        if (!result.fits) result = layout(sizes[i]!);
+      }
+      const size = sizes[i]!;
+      for (const [t, px, py, head] of result.out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
       text(g, note, W * 0.02, H * 0.972, H * 0.02, "#6a6f73", "left", W * 0.96, 500);
     });
   });

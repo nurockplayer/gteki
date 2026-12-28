@@ -2175,17 +2175,16 @@ export class Explorer {
       });
       // After the cut: shadows read the materials as they will be drawn. Frustum fit runs in the next step().
       this.attachShadows(this.stationScene.root);
-      // Signs now have their camera-cut shaders. Link the phone programs in
-      // parallel with occluder setup, before the E5 approach exposes the dome.
-      if (station.key === "tokyo" && this.quality === "low") {
-        lap("signsShadows");
-        this.overviewLook.prepareStation(this.renderer, this.scene, this.stationScene.root, this.camera);
-        lap("stationPrograms");
-      }
     }
-    this.buildOccluders(this.stationScene?.root ?? this.graph.root);
     // Baked aoMaps (kit GLBs and stations' own): per-tier intensity, once per attach (idempotent per material).
     this.bakedAo = this.stationScene ? applyBakedAo(this.stationScene.root, this.quality) : { materials: 0, scaled: 0, disabled: 0, textureBytes: 0 };
+    // Compile the final sign and AO variants while the CPU builds the occluders.
+    if (this.stationScene && station.key === "tokyo" && this.quality === "low") {
+      lap("signsShadows");
+      this.overviewLook.prepareStation(this.renderer, this.scene, this.stationScene.root, this.camera);
+      lap("stationPrograms");
+    }
+    this.buildOccluders(this.stationScene?.root ?? this.graph.root);
     this.loadedAssets = [];
     this.stationScene?.root.traverse((o) => { if (o.userData.gtekiAsset) this.loadedAssets.push(o.userData.gtekiAsset as LoadedAsset); });
     lap("signsShadowsAo");
@@ -3538,7 +3537,13 @@ export class Explorer {
       if (!mesh.isMesh || seen.has(mesh) || !mesh.geometry?.getAttribute("position") || deforming(mesh)) return;
       seen.add(mesh);
       if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-      cacheBvh(mesh.geometry);
+      // Tokyo's train LODs have spatially grouped faces. Keep every tier
+      // queryable from frame one, reusing any existing collision tree.
+      let train = false;
+      if (this.station?.key === "tokyo" && this.quality === "low") {
+        mesh.traverseAncestors(parent => { if (parent instanceof THREE.LOD) train = true; });
+      }
+      cacheBvh(mesh.geometry, train ? TriangleBvh.buildOrdered : TriangleBvh.build);
       this.occluders.push({
         mesh, geometry: mesh.geometry,
         box: new THREE.Box3(), localBox: new THREE.Box3(), instanceBoxes: null,
