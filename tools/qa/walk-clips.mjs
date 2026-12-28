@@ -53,6 +53,12 @@ async function sideStage(page, { viewport: { width, height } }) {
 /** Shared by station checks. Set the start once, then measure actual keyboard travel. */
 export async function walkClips({ origin, dir, sha, devices, station = "shin-koenji", side = false,
   legs = side ? flights : follow }) {
+  const plan = parseDevices(devices);
+  const refOf = (name, label) => path.join(dir, [name, side && "side", label].filter(Boolean).join("-"));
+  // Names carry no build, so a reused directory would lose the earlier clips or mix two builds.
+  const taken = plan.flatMap(({ name }) => legs.flatMap(([label]) => [".jpg", ".mp4", ".json"].map(ext => refOf(name, label) + ext)))
+    .filter(file => fs.existsSync(file));
+  assert.equal(taken.length, 0, "output already exists: " + taken.join(", "));
   const version = async () => {
     const r = await fetch(origin + "/version.txt", { cache: "no-store" });
     assert.ok(r.ok, "version unavailable");
@@ -61,7 +67,7 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
   await version();
   fs.mkdirSync(dir, { recursive: true });
   await withBrowser(false, async browser => {
-    for (const device of parseDevices(devices)) {
+    for (const device of plan) {
       const { name } = device, { page, context } = await openPage(browser, device, false);
       const errs = [];
       page.on("pageerror", e => errs.push(e.message));
@@ -96,7 +102,7 @@ export async function walkClips({ origin, dir, sha, devices, station = "shin-koe
             for (let i = 0; i < 16; i++) await new Promise(requestAnimationFrame);
             return e.pos.toArray();
           }, { x, y, z, h });
-          const ref = path.join(dir, [name, side && "side", label].filter(Boolean).join("-"));
+          const ref = refOf(name, label);
           frames = [];
           await page.screenshot({ path: ref + ".jpg", quality: 90, timeout: 8000 });
           await c.send("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1280, maxHeight: 1688, everyNthFrame: 1 });
