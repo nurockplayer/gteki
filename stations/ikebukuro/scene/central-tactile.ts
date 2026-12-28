@@ -48,7 +48,7 @@ export function buildTactile(
     chunk.indices.push(start, start + 2, start + 1, start, start + 3, start + 2);
   };
 
-  const { trunk, branches, axisDeg } = placements.tactile;
+  const { trunk, branches, axisDeg, exit35 } = placements.tactile;
   const rows = [trunk, ...branches].map(line => line.map(([x, y, z]): Point => [x!, y!, z!]));
   const grid = axisDeg * Math.PI / 180;
   const dots = new Map<string, Point>();
@@ -67,6 +67,21 @@ export function buildTactile(
     }
   }
   for (const [x, y, z] of dots.values()) tile(x, y, z, Math.cos(grid), Math.sin(grid), .30, true);
+
+  // Exit 35 stair foot (#2665), after JR East's photo of it: bars along the flight to a band of dots across it.
+  // The band centre is .45 m before the first surveyed nosing (stair017). Lengths and that gap are design choices.
+  const [start, end] = exit35.approach.map(([x, y, z]): Point => [x!, y!, z!]) as [Point, Point];
+  const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const ux = (end[0] - start[0]) / run, uy = (end[1] - start[1]) / run;
+  const bars = Math.round((run - .15) / .30), barLength = (run - .15) / bars;
+  for (let n = 0; n < bars; n++) {
+    const along = (n + .5) * barLength;
+    tile(start[0] + ux * along, start[1] + uy * along, start[2], ux, uy, barLength, false);
+  }
+  for (let n = 0; n < exit35.bandTiles; n++) {
+    const across = (n - (exit35.bandTiles - 1) / 2) * .30;
+    tile(end[0] - uy * across, end[1] + ux * across, end[2], ux, uy, .30, true);
+  }
 
   const zones = new Map<string, Three.BufferGeometry>();
   for (const [key, { positions, uvs, indices }] of chunks) {
