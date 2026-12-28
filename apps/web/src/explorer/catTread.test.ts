@@ -175,7 +175,8 @@ it.each([["M03", Math.PI], ["JR", Math.PI / 2]])("rests all four paws on one tre
     expect([rig.root.position.x, rig.root.position.z]).toEqual([0, 0]);
   }
   rig.dispose();
-});
+  // Fourteen stops take over a second of CPU, and longer than the default 5 s on a busy host.
+}, 20_000);
 
 // Heading at the stop (degrees), then frames walked uphill before stopping again.
 it.each([[130, 24], [130, 4], [90, 24]])("turns from a sideways rest at %i° up the flight without a pop (%i frames)", async (degrees, walked) => {
