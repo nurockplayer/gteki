@@ -3,13 +3,9 @@
 // Check the CI matrix against Playwright's own collection, without building or launching a browser.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { parse } from "yaml";
+import { ROWS as rows } from "../ci-scope.mjs";
 
 const root = new URL("../../", import.meta.url);
-const workflow = parse(readFileSync(new URL(".github/workflows/e2e-smoke.yml", root), "utf8"));
-const rows = workflow.jobs["e2e-smoke"].strategy.matrix.include;
-assert.ok(rows?.length, "Expected explicit e2e-smoke matrix rows");
 assert.equal(new Set(rows.map(row => row.group)).size, rows.length, "Duplicate runner name");
 
 function list(specs, projects, shard) {
@@ -31,7 +27,7 @@ for (const [field, specs] of [
 ]) {
   const expected = list(specs, both);
   const actual = rows.filter(row => row[field]).flatMap(row => {
-    const cases = list(specs, field === "search" ? both : [row.project], row[field]);
+    const cases = list(specs, [field === "search" ? row.searchProject : row.project], row[field]);
     console.log(`${row.group} ${field} ${row[field]}: ${cases.length}`);
     return cases;
   });

@@ -34,7 +34,7 @@ const pawBones = new WeakMap<THREE.Object3D, (THREE.Object3D | undefined)[]>();
 const pawPosition = new THREE.Vector3();
 
 /** Place each paw shadow beneath its bone in avatar-local coordinates. */
-export function placePawShadows(shadows: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[], rigRoot: THREE.Object3D, avatar: THREE.Object3D, floorY: number): void {
+export function placePawShadows(shadows: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>[], rigRoot: THREE.Object3D, avatar: THREE.Object3D, floorY: number, tread?: (x: number, z: number) => number): void {
   let paws = pawBones.get(rigRoot);
   if (!paws) {
     paws = pawNames.map((name) => rigRoot.getObjectByName(name));
@@ -45,8 +45,9 @@ export function placePawShadows(shadows: THREE.Mesh<THREE.PlaneGeometry, THREE.M
     if (!paw) continue;
     const shadow = shadows[i]!;
     paw.getWorldPosition(pawPosition);
-    shadow.material.opacity = pawShadowState(pawPosition.y, floorY);
+    const ground = tread ? tread(pawPosition.x, pawPosition.z) : floorY;
+    shadow.material.opacity = pawShadowState(pawPosition.y, ground);
     avatar.worldToLocal(pawPosition);
-    shadow.position.set(pawPosition.x, 0.012, pawPosition.z);
+    shadow.position.set(pawPosition.x, ground - floorY + 0.012, pawPosition.z);
   }
 }

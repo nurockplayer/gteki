@@ -9,7 +9,7 @@ import { junctionAt, lines, type LineId, type MetroStop } from "./network.ts";
 import { higashiShinjuku, shinjukuNishiguchi, wakamatsuKawada } from "./northSquares.ts";
 import { nakanoSakaue, nishiShinjuku } from "./oedoSquares.ts";
 import { wing, wingHeight } from "./passage.ts";
-import { corridor, gateBank, gateDepth, gateLanes, levels, square, transferSpot } from "./remote.ts";
+import { corridor, gateBank, gateDepth, gateLanes, levels, square, ticketBank, transferSpot } from "./remote.ts";
 import { platformX, queueDepth } from "./service.ts";
 import { edogawabashi, gokokuji } from "./yurakuchoSquares.ts";
 
@@ -1068,12 +1068,10 @@ export function destination(gameSpec: Platform, low: boolean, line: LineId, inde
     const from = lane + corridor;
     b.box((s * (from + outer + 0.3)) / 2, 1.65, -(split + 0.15), outer + 0.3 - from, 3.5, 0.3, wall);
   }
-  // Recessed ticket machines in the end wall.
-  for (let i = 0; i < 4; i++) {
-    const x = -2.7 + i * 1.8;
-    b.box(x, 0.85, -(crossing - 0.12), 1.1, 1.7, 0.36, 0x3b4b55, "alloy");
-    b.box(x, 1.18, -(crossing - 0.32), 0.62, 0.42, 0.02, 0x9bd7ff, "lit");
-    b.box(x, 1.82, -(crossing - 0.1), 1.1, 0.12, 0.4, color);
+  // Platform-wide kiosks share geometry across stops. Only the headers
+  // belong to this hall, so they keep the correct line colour at junctions.
+  for (const x of ticketBank.centres) {
+    b.box(x, 1.82, -(crossing + 0.15), 1.1, 0.12, 0.4, color);
   }
 
   // Corridor walls run from the hall to the platform or the street.

@@ -1,0 +1,8 @@
+{
+  "mode": "studio",
+  "items": [{"glb": "glb/gteki_ticket_kiosk_funnel.glb"}],
+  "cameras": {
+    "approach": {"pos": [0.58, -2.65, 1.52], "look_at": [0, -0.32, 0.90], "lens": 39},
+    "detail": {"pos": [0.23, -1.09, 0.80], "look_at": [0.12, -0.625, 0.65], "lens": 58}
+  }
+}

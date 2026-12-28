@@ -1976,7 +1976,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
     return null;
   }
-  function update(_dt: number, t: number) {
+  function update(dt: number, t: number) {
     trainClock.value = t;
     for (const tr of platformTracks) {
       const tt = (t + tr.phase) % headway;
@@ -2021,9 +2021,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         mesh.computeBoundingSphere();
       }
     }
-    stepTime = t;
+    // The rider advances by capped simulation time. Trains keep elapsed time.
+    stepTime += dt;
     if (!sharedSteps) for (const esc of escalators) {
-      writeSteps(esc, t);
+      writeSteps(esc, stepTime);
       esc.steps.instanceMatrix.needsUpdate = true;
     }
   }

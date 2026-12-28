@@ -430,6 +430,11 @@ button.on { border-color: var(--accent); color: var(--accent); }
     --entry-row: 56px;
     --sheet-foot: calc(env(safe-area-inset-bottom) + var(--credit-extra));
   }
+  /* On reopening Search, keep a map band taller than the top bar, with room for
+     the Levels row and two 28px endpoint labels clear of the route sheet. */
+  .app[data-mode="overview"][data-panel="open"]:has(.sheet.open):has(.panel .results[role="listbox"]) {
+    --entry-row: 120px;
+  }
   .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"] .sheet.open {
     max-height: max(var(--sheet-min), min(38vh, calc(100% - var(--panel-bottom, 40vh) - var(--entry-row) - var(--sheet-foot))));
   }
@@ -607,6 +612,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
   backdrop-filter: blur(12px);
 }
 .rail-launch:hover { background: #114858; }
+.south-options { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
+.south-options button, .south-board { flex: 1 1 auto; min-height: 44px; font-size: 14px; }
 .rail-ride {
   position: absolute; inset: 0; z-index: 20;
   overflow: hidden; color: #f5f9ff; background: #08111b;

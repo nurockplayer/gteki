@@ -10,6 +10,14 @@ import { platformX, queueDepth } from "./service.ts";
 const { lane, outer, crossing, split, readers, end, limit, rise } = wing;
 export const remoteRadius = 0.196;
 export const corridor = 2.2;
+// Both profiles face -Z in the hall. Recess the back 23 cm inside the 30 cm
+// wall and allow for the larger mobile projection (0.6546 m including reader).
+export const ticketBank = {
+  centres: [-2.7, -0.9, 0.9, 2.7],
+  back: crossing - 0.23,
+  depth: 0.655,
+  halfWidth: 0.35,
+};
 export const gateDepth = 2.14;
 export const gateBank = [0.7, 2.1].flatMap((o) => [lane - o, lane + o]).sort((a, b) => a - b);
 export const gateLanes = [-1.4, 0, 1.4].map((o) => lane + o);
@@ -73,6 +81,8 @@ export function fromSquare(x: number, z: number) {
 }
 
 function solid(x: number, d: number, r: number) {
+  if (d < ticketBank.back + ticketBank.depth + r && ticketBank.centres.some((cx) => Math.abs(x - cx) < ticketBank.halfWidth + r))
+    return true;
   if (x > 0 && Math.abs(d - readers) < gateDepth / 2 + r && gateBank.some((g) => Math.abs(x - g) < 0.21 + r))
     return true;
   return x > island.left - r && x < island.right + r && d > island.near - r && d < island.far + r;

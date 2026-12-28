@@ -203,7 +203,7 @@ function slidingLeaves(spec: Platform, side: number, cars: number) {
   return b.build();
 }
 
-export function train(spec: Platform) {
+function formation(spec: Platform) {
   const b = new Kit(spec),
     cars = spec.cars ?? (spec.length > 40 ? 3 : 2);
   cab(b);
@@ -212,6 +212,22 @@ export function train(spec: Platform) {
   const left = slidingLeaves(spec, -1, cars),
     right = slidingLeaves(spec, 1, cars);
   root.add(left, right);
+  return { root, left, right, cars };
+}
+
+/** The same cab, coaches and open platform-side leaves on an existing station deck.
+ * The first door lies 2.5 m behind the nose. Match the local screen pitch along Z only. */
+export function parkedTrain(spec: Platform, pitch: number) {
+  const { root, left, right } = formation(spec);
+  left.position.z = -0.68;
+  right.position.z = 0.68;
+  root.scale.z = pitch / doorPitch;
+  root.position.set(0, -0.084, 2.5 * root.scale.z);
+  return root;
+}
+
+export function train(spec: Platform) {
+  const { root, left, right, cars } = formation(spec);
   root.position.x = spec.width / 2 + 1.77;
   root.position.y = -0.084;
   const barrier = new Kit(spec);

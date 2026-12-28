@@ -5,6 +5,8 @@ updated: 2026-11-08 JST
 ---
 # Web explorer (3D station view)
 
+Rally ticket machines (2026-12-28 JST). `apps/web/src/yamanote/play.ts` loads one profile from `assets/library/rally/` on the first away build, outside per-stop disposal. `apps/web/src/yamanote/destination.ts` draws the line-colour headers. `ticketBank` in `apps/web/src/yamanote/remote.ts` sets the four centres, recess and collision footprint. Rebuild with `tools/blender/sculta/README.md`.
+
 Avatar (2026-12-25 JST). The station explorer and the Yamanote rally default to the animated silver tabby `cat.glb`. The GLB is the game master; no script in the repo rebuilds it (`apps/web/public/avatars/cat.provenance.json`). Its skeleton is adapted from the Fripouille model, so keep that credit visible.
 
 

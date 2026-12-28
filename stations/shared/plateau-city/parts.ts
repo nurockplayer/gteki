@@ -9,7 +9,7 @@ import type * as THREE from "three";
 import { gateLayout } from "./plan.ts";
 
 type Three = typeof THREE;
-export type Finish = "paint" | "metal" | "lit" | "glass" | "stone" | "leaf";
+export type Finish = "paving" | "wallTiles" | "paint" | "metal" | "lit" | "glass" | "stone" | "leaf";
 type Item = { m: THREE.Matrix4; c: THREE.Color };
 
 export function rng(seed: number) {
@@ -84,6 +84,33 @@ export function neutral<M extends THREE.Material>(material: M, fill = 0.16): M {
 }
 
 function finishMaterial(T: Three, finish: Finish): THREE.Material {
+  if (finish === "paving" || finish === "wallTiles") {
+    // Integrate a 9 mm joint over the pixel footprint (as on the Exit 35 pavement).
+    // Full tiles meet edge to edge, so there is no second surface inside the joint.
+    const mat = neutral(new T.MeshStandardMaterial({ roughness: finish === "paving" ? 0.55 : 0.78 }));
+    const before = mat.onBeforeCompile;
+    const floor = finish === "paving";
+    mat.customProgramCacheKey = () => "tile-joint-" + finish;
+    mat.onBeforeCompile = (shader, renderer) => {
+      before.call(mat, shader, renderer);
+      shader.vertexShader = "varying vec4 vTile;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        vec2 tileSpan = vec2(length(instanceMatrix[0].xyz), length(instanceMatrix[${floor ? 2 : 1}].xyz));
+        vTile = vec4((position.${floor ? "xz" : "xy"} + .5) * tileSpan, ${floor ? "tileSpan" : "vec2(.6,.3)"});
+      `);
+      shader.fragmentShader = "varying vec4 vTile;\n" + shader.fragmentShader.replace("#include <color_fragment>", `
+        #include <color_fragment>
+        vec2 span = vTile.zw;
+        vec2 fw = max(fwidth(vTile.xy),vec2(.0004));
+        vec2 distToLine = abs(fract(vTile.xy/span+.5)-.5)*span;
+        vec2 joint = clamp((.0045+.5*fw-distToLine)/fw,vec2(0.),min(vec2(1.),.009/fw));
+        joint = mix(joint,.009/span,smoothstep(.3*span,.7*span,fw));
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${floor ? "vec3(.086,.091,.095)" : "vec3(.407,.423,.392)"},
+          1.-(1.-joint.x)*(1.-joint.y));
+      `);
+    };
+    return mat;
+  }
   if (finish === "lit") return new T.MeshBasicMaterial({ toneMapped: true });
   if (finish === "glass") return new T.MeshStandardMaterial({ transparent: true, opacity: 0.32, roughness: 0.06, metalness: 0.1, depthWrite: false });
   const [roughness, metalness] = finish === "metal" ? [0.34, 0.75] : finish === "stone" ? [0.55, 0] : [0.78, 0];
@@ -309,23 +336,36 @@ export function guideBoard(b: Blocks, s: Signs, x: number, y: number, z: number,
     for (const side of [0, Math.PI]) s.add(`guide:${key}`, w, h, 0, 1.35, side ? -0.056 : 0.056, side, 380, (g, W, H) => {
       g.fillStyle = "#f7f5ef"; g.fillRect(0, 0, W, H); g.fillStyle = "#1f2a33"; g.fillRect(0, 0, W, H * 0.12);
       text(g, title.ja, W * 0.02, H * 0.06, H * 0.066, "#fff", "left", W * 0.62, 800); text(g, title.en, W * 0.98, H * 0.064, H * 0.036, "#cfd8de", "right", W * 0.34);
-      // Fit every name: the type size shrinks until all floors fit the board.
-      const top = H * 0.145, bottom = H * 0.945;
-      for (let size = H * 0.034; size > 5; size *= 0.95) {
+      // Search the same 5% size steps. A smaller font fits at least as many
+      // names per line and needs less height. Small directories usually fit at once.
+      const top = H * 0.145, bottom = H * 0.945, sizes: number[] = [];
+      for (let size = H * 0.034; size > 5; size *= 0.95) sizes.push(size);
+      function layout(size: number) {
         const line = size * 1.34; let yy = top; const out: [string, number, number, boolean][] = [];
+        g.font = `600 ${size}px ${FONT}`;
         for (const row of rows) {
           out.push([row.floor, W * 0.02, yy, true]);
-          let cur = ""; g.font = `600 ${size}px ${FONT}`;
+          let cur = "";
           for (const name of row.names) {
             const next = cur ? `${cur}　${name}` : name;
             if (g.measureText(next).width > W * 0.84 && cur) { out.push([cur, W * 0.13, yy, false]); yy += line; cur = name; } else cur = next;
           }
           out.push([cur, W * 0.13, yy, false]); yy += line * 1.3;
         }
-        if (yy > bottom && size * 0.95 > 5) continue;
-        for (const [t, px, py, head] of out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
-        break;
+        return { out, fits: yy <= bottom };
       }
+      let i = 0, result = layout(sizes[0]!);
+      if (!result.fits) {
+        let lo = 1, hi = sizes.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1, trial = layout(sizes[mid]!);
+          if (trial.fits) { hi = mid; result = trial; } else lo = mid + 1;
+        }
+        i = lo;
+        if (!result.fits) result = layout(sizes[i]!);
+      }
+      const size = sizes[i]!;
+      for (const [t, px, py, head] of result.out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
       text(g, note, W * 0.02, H * 0.972, H * 0.02, "#6a6f73", "left", W * 0.96, 500);
     });
   });

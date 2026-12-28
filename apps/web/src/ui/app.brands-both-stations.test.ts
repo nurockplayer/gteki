@@ -379,6 +379,77 @@ describe("public brand search across stations", () => {
       expect(new URLSearchParams(location.search).has("beyondGate")).toBe(false);
     });
 
+    it("keeps the Oedo walk through B1 and finishes outside JR South Gate in one preview", async () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      const startGuide = vi.fn((points: { z: number; floorId: string }[]) => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      Object.assign(a.explorer as object, { startGuide, setArrivalBeacon: vi.fn(), mountSouthWalk: vi.fn() });
+      const through = card(a)!.querySelector<HTMLButtonElement>(".south-through");
+      expect(through?.textContent).toContain("3D");
+      through!.click();
+      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      const line = startGuide.mock.calls[0]![0];
+      expect(line[0]!.floorId).toBe("toei-nwd-m6");
+      const gate = line.findLast(p => p.floorId === "toei-nwd-m1")!;
+      expect(line.at(-1)!.z - gate.z).toBeCloseTo(12.4);
+      a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/JR南改札.*改札外/);
+      expect(document.querySelector(".hud-line a")).toBeNull();
+    });
+
+    it.each([14, 15])("continues from JR South without resetting the guide, or plans to platform %i directly", async no => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      const startGuide = vi.fn((line: { z: number }[], from: number) => {
+        Object.assign(a.explorer as object, { currentMode: "guide" });
+        return { line: line.slice(), from };
+      });
+      const mountSouthWalk = vi.fn();
+      Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), mountSouthWalk });
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector<HTMLButtonElement>(".south-through")!.click();
+      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
+      a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
+      expect(document.querySelector(".south-board")).toBeNull();
+      document.querySelector<HTMLButtonElement>(`[data-south-track="${no}"]`)!.click();
+      const [gate, continued] = startGuide.mock.results.map(r => r.value);
+      expect(continued.from).toBeGreaterThan(200);
+      expect(continued.line.slice(0,gate.line.length)).toEqual(gate.line);
+      expect(continued.line.at(-1).z).toBeCloseTo(gate.line.at(-1).z - 5.9);
+      expect(mountSouthWalk).toHaveBeenCalledTimes(1);
+      const id = "poi:jreast-platform:" + no;
+      expect(a.s.destination?.id).toBe(id);
+      a.setDestination(poi(id));
+      a.ui.sheet.querySelector<HTMLButtonElement>(".south-through")!.click();
+      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(3));
+      expect(startGuide.mock.results[2]!.value).toEqual({ from: 0, line: continued.line });
+    });
+
+    it.each([14, 15])("never proposes stairs or paid entry with conflicting filters for platform %i", no => {
+      const a = swapped() as Planner & { s: { profile: { stepFree: boolean } } };
+      const target = poi("poi:jreast-platform:" + no);
+      a.s.profile.stepFree = true;
+      a.setDestination(target);
+      expect(a.ui.sheet.querySelector(".south-through")).toBeNull();
+      a.s.profile.stepFree = false;
+      toggleOutsideGates(a);
+      expect(a.ui.sheet.querySelector(".south-through")).toBeNull();
+      expect(a.ui.sheet.textContent).toContain(INSIDE_JA);
+    });
+
+    it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
+      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector("button")!.click();
+      Object.assign(a.explorer as object, { startGuide: () => Object.assign(a.explorer as object, { currentMode: "guide" }), setArrivalBeacon: vi.fn() });
+      a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      const announce = vi.spyOn(a.ui.live, "announce");
+      a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
+      const link = document.querySelector<HTMLAnchorElement>(".hud-line a[href*='south-hall']");
+      expect(link?.getAttribute("href")).toBe("./grand.html?at=south-hall");
+      expect(link?.textContent).toContain("2F");
+      expect(announce).toHaveBeenCalledWith(expect.stringMatching(/小田急.*南改札.*改札外/));
+    });
+
     it("starts the guide and announces the visible onward notice at the gate", () => {
       const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
       a.setDestination(poi("poi:jreast-platform:14"));

@@ -103,6 +103,15 @@ function sourceRows(root, relPath) {
   }
   const rows = [];
   for (const node of ast.program.body) {
+    // Grand's legacy traffic and ride can draw a box when no fleet shell is loaded.
+    // Check the original import name so renaming it does not hide new placements.
+    if (node.source?.value?.startsWith(".") && relPath !== "apps/web/src/grand/ride.ts" &&
+        path.posix.join(path.posix.dirname(relPath), node.source.value).replace(/\.(ts|js)$/, "") === "apps/web/src/grand/trains" &&
+        (node.type === "ExportAllDeclaration" || node.specifiers?.some(s =>
+          s.type === "ImportNamespaceSpecifier" || s.type === "ExportNamespaceSpecifier" ||
+          (s.imported ?? s.local)?.name === "buildTrain"))) {
+      throw new Error(relPath + ": buildTrain may use a simplified body. For JY use stations/shared/yamanote/train.ts (parkedTrain or train). Check docs/assets/reuse.md for other fleets.");
+    }
     if (node.type === "ExportNamedDeclaration") {
       rows.push(...rowsForDeclaration(node.declaration, relPath));
     } else if (node.type === "ExportDefaultDeclaration") {
@@ -123,9 +132,26 @@ function scriptRows(root, relPath) {
   return Object.keys(pkg.scripts).map((key) => [`${owner}:${key}`, "script", relPath]);
 }
 
-/** TSV text for docs/map/symbols.tsv: top-level exports plus package.json scripts. */
-export function generateSymbols(root = repoRoot) {
+/** Keep the family table as the only catalog. Index source links, never example placements. */
+function assetRows(root) {
+  const table = path.join(root, "docs/assets/reuse.md");
+  if (!fs.existsSync(table)) return [];
   const rows = [];
+  for (const line of fs.readFileSync(table, "utf8").split("\n")) {
+    if (!line.startsWith("| ")) continue;
+    const [, family, sources] = line.split("|");
+    for (const [, link] of sources.matchAll(/\]\((\.\.\/[^)#]+)(?:#[^)]*)?\)/g)) {
+      const file = path.posix.normalize("docs/assets/" + link);
+      if (!fs.existsSync(path.join(root, file))) throw new Error("Missing asset source in docs/assets/reuse.md: " + file);
+      for (const alias of family.trim().split(" / ")) rows.push([alias, "asset", file]);
+    }
+  }
+  return rows;
+}
+
+/** TSV text for docs/map/symbols.tsv: exported symbols, scripts and asset family aliases. */
+export function generateSymbols(root = repoRoot) {
+  const rows = assetRows(root);
 
   for (const relPath of worktreeFiles(root, SOURCE_ROOTS).filter(isSourceFile)) {
     if (fs.existsSync(path.join(root, relPath))) rows.push(...sourceRows(root, relPath));

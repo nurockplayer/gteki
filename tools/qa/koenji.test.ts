@@ -1,0 +1,118 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import { expect, it, vi } from "vitest";
+import { parseStationFiles, validateBundle } from "../../packages/schema/src/index.ts";
+import { createRouter } from "../../packages/navigation/src/index.ts";
+import { graph, manifest, places } from "../../pilots/koenji/pipeline/data.ts";
+import { paths, blocked } from "../../pilots/koenji/scene/route.ts";
+import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
+import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
+
+it("keeps both islands and the public passage illustrative", () => {
+  const parsed = parseStationFiles(manifest, graph, places);
+  expect(parsed.ok, JSON.stringify(parsed.issues)).toBe(true);
+  const bundle = parsed.bundle!;
+  expect(validateBundle(bundle).filter(i => i.level === "error")).toEqual([]);
+  expect(bundle.station.codes?.map(c => c.code)).toEqual(["JB06", "JC07"]);
+  expect(bundle.floors.every(f => f.elevationM === null)).toBe(true);
+  expect(bundle.pois.map(p => p.connectorNodeIds[0])).toEqual(["south", "north", "gate", "mezzanine", "local", "rapid"]);
+  const router = createRouter(bundle);
+  for (const e of bundle.edges) {
+    expect(e.verification).toBe("geometry_only");
+    expect(e.accessEvidence).toBeNull();
+    expect(e.wheelchair).toBeNull();
+    expect(router.isTraversable(e, { fare: "ticketed", stepFree: false })).toBe(false);
+  }
+  for (const id of ["north", "local", "rapid"]) expect(router.route("south", id).ok).toBe(false);
+});
+
+vi.mock("../../stations/shared/plateau-city/city.ts", () => ({
+  loadCityBackdrop: async ({ THREE }: any) => ({ root: new THREE.Group(), dispose() {} }),
+}));
+
+it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stairwells and drop edges (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  const v = new THREE.Vector3();
+  // At 1.2 m into each placement the walking ramp passes below the second tread.
+  for (const [x, base, z] of [[-12.2, 0, 0], [-27.2, 4, 7.5], [-20.2, 4, -7.5]] as const) {
+    v.set(x, base + 0.213, z);
+    expect(scene.catStairAt?.(v)?.height(x, z)).toBeCloseTo(base + 0.322, 3);
+  }
+  expect(scene.catStairAt?.(v.set(-23.7, 4, 0))).toBeNull();
+  for (const path of Object.values(paths)) for (const [i, a] of path.entries()) {
+    const b = path[i + 1];
+    if (!b) continue;
+    const length = Math.hypot(b.x - a.x, b.z - a.z);
+    const samples = Math.ceil(length / 0.24);
+    for (let j = 0; j <= samples; j++) {
+      const t = j / samples;
+      v.set(a.x + t * (b.x - a.x), a.y + t * (b.y - a.y) + 0.2, a.z + t * (b.z - a.z));
+      ray.set(v, down);
+      ray.far = 0.4;
+      const hit = ray.intersectObjects(scene.walkable)[0];
+      if (!hit || Math.abs(hit.distance - 0.2) > 0.02) throw Error(a.id + " → " + b.id + " missing floor at " + v.toArray());
+    }
+    if (a.y === b.y) {
+      ray.set(new THREE.Vector3(a.x, a.y + 0.65, a.z), new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize());
+      ray.far = length;
+      expect(ray.intersectObjects(scene.colliders).length, a.id + " → " + b.id).toBe(0);
+    }
+  }
+  for (const { from, to } of blocked) {
+    const start = new THREE.Vector3(...from), delta = new THREE.Vector3(...to).sub(start);
+    ray.far = delta.length();
+    start.y += 0.62;
+    ray.set(start, delta.normalize());
+    expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
+  }
+  scene.dispose?.();
+});
+
+it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const group = new THREE.Group();
+
+  // Non-indexed visual mesh with one triangle in the opening (along=3, y=0.5) and one outside (along=1, y=0.5).
+  const visGeo = new THREE.BufferGeometry();
+  visGeo.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [
+        0, 0.5, -3.0, 0.2, 0.5, -3.0, 0.1, 0.8, -3.0,
+        0, 0.5, -1.0, 0.2, 0.5, -1.0, 0.1, 0.8, -1.0,
+      ],
+      3,
+    ),
+  );
+  const visMat = new THREE.MeshStandardMaterial({ name: "platform_leaf_red" });
+  const visMesh = new THREE.Mesh(visGeo, visMat);
+  visMesh.name = "Cabinet_Visual";
+
+  // COL_ collider with a triangle inside the opening that must NOT be trimmed or recolored.
+  const colGeo = new THREE.BufferGeometry();
+  colGeo.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([0, 0.5, -3.0, 0.2, 0.5, -3.0, 0.1, 0.8, -3.0], 3),
+  );
+  colGeo.setIndex([0, 1, 2]);
+  const colMat = new THREE.MeshStandardMaterial({ name: "platform_leaf_red", color: 0xff0000 });
+  const colMesh = new THREE.Mesh(colGeo, colMat);
+  colMesh.name = "COL_cabinet";
+
+  group.add(visMesh, colMesh);
+  slitCabinets(group);
+
+  expect(Array.from(visGeo.index!.array)).toEqual([3, 4, 5]);
+  expect(visMat.color.getHex()).toBe(0xf5f6f2);
+  expect(Array.from(colGeo.index!.array)).toEqual([0, 1, 2]);
+  expect(colMat.color.getHex()).toBe(0xff0000);
+
+  visGeo.dispose();
+  visMat.dispose();
+  colGeo.dispose();
+  colMat.dispose();
+});

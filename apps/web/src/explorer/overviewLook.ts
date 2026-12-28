@@ -96,7 +96,7 @@ void main() {
  * Everything is restored exactly when the camera returns to walking, or before the station is cleared.
  */
 export class OverviewLook {
-  private active = false;
+  private activeRoot: THREE.Object3D | null = null;
   private scene: THREE.Scene | null = null;
   private fog: THREE.Scene["fog"] = null;
   private background: THREE.Scene["background"] = null;
@@ -140,12 +140,28 @@ export class OverviewLook {
   }
 
   get isActive(): boolean {
-    return this.active;
+    return this.activeRoot !== null;
+  }
+
+  /** Link both station variants before the first walk. The overview drops fog
+   * and changes sidedness, so the walking programs alone cannot cover it. */
+  prepareStation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, station: THREE.Object3D, camera: THREE.Camera): void {
+    // An overview can cover the entire world, including siblings of the station.
+    const previous = this.activeRoot;
+    try {
+      this.set(scene, station, true);
+      renderer.compile(station, camera, scene);
+      renderer.compile(this.grid, camera, scene);
+      this.set(scene, station, false);
+      renderer.compile(station, camera, scene);
+    } finally {
+      this.set(scene, previous ?? station, previous !== null);
+    }
   }
 
   set(scene: THREE.Scene, root: THREE.Object3D, on: boolean): void {
-    if (on === this.active) return;
-    this.active = on;
+    if (on === this.isActive) return;
+    this.activeRoot = on ? root : null;
     if (on) {
       this.fog = scene.fog;
       this.background = scene.background;

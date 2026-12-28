@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { DRAFT, GRAND, WAITING, decideScope, needsFullRun, pickRun, runsStoreAtlas, verdict } from "./ci-scope.mjs";
+import { DRAFT, GRAND, ROWS, WAITING, countWaiting, decideScope, needsFullRun, pickRun, runsExtra, runsStoreAtlas, verdict } from "./ci-scope.mjs";
 
 const EVERYTHING = { full: true, golden: true, ikebukuro: true, shinjuku: true, grand: true };
 /** The full set on a PR to main that leaves the grand page alone. */
@@ -36,7 +36,8 @@ describe("which browser jobs run", () => {
 
   it("runs everything on a ready PR with app code or a workflow change", () => {
     expect(pr([APP])).toEqual(FULL);
-    expect(pr([".github/workflows/reuse.yml"])).toEqual(FULL);
+    expect(pr([".github/workflows/e2e-smoke.yml"])).toEqual(FULL);
+    expect(pr([".github/workflows/e2e-full-start.yml"])).toEqual(FULL);
   });
 
   it.each([
@@ -44,6 +45,10 @@ describe("which browser jobs run", () => {
     ["agent files and licence texts", [".claude/skills/blender-core/SKILL.md", "LICENSES/MIT.txt"]],
     ["unit tests (#2014, #2054)", ["stations/shinjuku/test/tenant-dedupe.test.ts", "stations/shinjuku/test/escalator-foot.test.ts"]],
     ["GIS tools", ["tools/gis/src/station-build.ts"]],
+    ["map, plan and coverage tools", ["tools/map/build.mjs", "tools/plan/build.mjs", "tools/coverage-matrix/report.ts"]],
+    ["local QA tools", ["tools/qa/depato-capture.mjs"]],
+    ["agent rules and the README", ["AGENTS.md", "README.md"]],
+    ["another workflow", [".github/workflows/glb-report.yml", ".github/workflows/reuse.yml"]],
   ])("runs nothing on a ready PR with only %s", (_, files) => {
     expect(pr(files)).toEqual(NOTHING);
   });
@@ -75,6 +80,9 @@ describe("which browser jobs run", () => {
     "docs/research/field/ikebukuro-route.md",
     "docs/research/field/shinjuku-route.md",
     "docs/assets/img/hero.jpg",
+    "tools/qa/golden-diff.mjs",
+    "tools/qa/check-shards.mjs",
+    "tools/ci-scope.mjs",
   ])("runs everything for %s, which the site or the browser suite reads", (file) => {
     expect(pr([file])).toEqual(FULL);
   });
@@ -91,6 +99,10 @@ describe("which browser jobs run", () => {
   });
 
   it.each([
+    "apps/web/src/grand/southWalk.ts",
+    "apps/web/src/grand/station.ts",
+    "apps/web/src/grand/plan.ts",
+    "apps/web/src/grand/marui-men.json",
     "apps/web/src/ui/grandReturn.ts",
     "apps/web/src/ui/app.ts",
     "apps/web/src/styles.css",
@@ -114,12 +126,28 @@ describe("which browser jobs run", () => {
     }
   });
 
-  it("may do so because no other page imports the grand page", () => {
-    const src = path.resolve(import.meta.dirname, "../apps/web/src"), own = path.join(src, "grand") + path.sep;
-    const files = fs.readdirSync(src, { recursive: true }).map((file) => path.join(src, file)).filter((file) => /\.(ts|css)$/.test(file) && !file.startsWith(own));
+  it("never runs just the grand spec for a module another page imports, even indirectly", () => {
+    const root = path.resolve(import.meta.dirname, ".."), src = path.join(root, "apps/web/src");
+    const files = fs.readdirSync(src, { recursive: true }).map((file) => path.join(src, file)).filter((file) => /\.(ts|css)$/.test(file));
     expect(files.length).toBeGreaterThan(100);
-    expect(files.filter((file) => /["'(][^"'()\n]*\/grand\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
+    // Check shared modules as importers too, so the boundary holds through every dependency.
+    for (const file of files) {
+      const name = path.relative(root, file);
+      if (name.startsWith("apps/web/src/grand/") && !pr([name]).full) continue;
+      for (const [, specifier] of fs.readFileSync(file, "utf8").matchAll(/["'`(](\.{1,2}\/[^"'`()\n?#]+)/g)) {
+        const target = path.relative(root, path.resolve(path.dirname(file), specifier));
+        if (target.startsWith("apps/web/src/grand/")) expect(pr([target]), name + " imports " + target).toEqual(EVERYTHING);
+      }
+    }
     for (const file of GRAND) expect(fs.existsSync(path.resolve(import.meta.dirname, "..", file)), file).toBe(true);
+  });
+
+  it("may skip the tool folders because the site and the browser suite import none of them", () => {
+    const root = path.resolve(import.meta.dirname, "..");
+    const files = fs.globSync("{apps/web,packages,stations,tests/e2e}/**/*.{ts,mjs,js,html,css}", { cwd: root, exclude: (file) => /(^|\/)(node_modules|dist|artifacts)$/.test(file) })
+      .map((file) => path.join(root, file)).filter((file) => !/\.test\.(ts|mjs)$/.test(file) && fs.statSync(file).isFile());
+    expect(files.length).toBeGreaterThan(300);
+    expect(files.filter((file) => /["'`(][^"'`()\n]*\/tools\/(qa|map|plan|coverage-matrix)\//.test(fs.readFileSync(file, "utf8")))).toEqual([]);
   });
 
   it("counts both names of a rename", () => {
@@ -149,6 +177,44 @@ describe("whether a PR runs the Store floors spec (#2383)", () => {
 
   it("does for any file on a PR to another branch, whose green would outlive a retarget to main", () => {
     expect(selected("stations/ikebukuro/scene/sunshine.ts", "claude/feature")).toBe(true);
+  });
+});
+
+describe("whether a run includes the extra rows", () => {
+  const ask = (waiting, more = {}, file = APP) => runsExtra({ event: "pull_request", base: "main", labels: [], files: [{ filename: file }], changedFiles: 1, ...more }, waiting);
+
+  it("does only when no newer run waits, or the queue could not be read", () => {
+    expect([ask(0), ask(1), ask(null)]).toEqual([true, false, true]);
+  });
+
+  it("always does daily, by hand, with full-ci, off main, without a full file list, and for the specs it runs", () => {
+    expect(runsExtra({ event: "schedule", files: null }, 9)).toBe(true);
+    for (const more of [{ labels: ["full-ci"] }, { base: "claude/feature" }, { files: null }, { changedFiles: 2 }]) expect(ask(9, more)).toBe(true);
+    expect(ask(9, {}, "tests/e2e/specs/42-ikebukuro-central.spec.ts")).toBe(true);
+    expect(ask(9, {}, "tests/e2e/specs/11-overview.spec.ts")).toBe(false);
+  });
+
+  it("counts only the newer runs that wait, a re-run from its latest start", () => {
+    const run = (id, minute, status) => ({ id, status, run_started_at: `2026-12-28T00:${minute}:00Z` });
+    const runs = [run(5, "50", "pending"), run(4, "40", "queued"), run(3, "30", "in_progress"), run(2, "20", "in_progress"), run(1, "10", "queued")];
+    const placed = () => false;
+    expect(countWaiting(runs, 2, placed)).toBe(2);
+    expect(countWaiting(runs, 2, (id) => id === 3)).toBe(3);
+    expect(countWaiting(runs, 5, placed)).toBe(0);
+    expect(countWaiting([...runs.slice(0, 4), run(1, "45", "in_progress")], 1, placed)).toBe(1);
+    expect(countWaiting([run(6, "55", "completed"), run(1, "10", "in_progress")], 1, () => true)).toBe(0);
+    expect(countWaiting(runs, 99, placed)).toBe(null);
+  });
+
+  it("keeps the platform rides, one round and every desktop shard on core rows", () => {
+    const core = ROWS.filter((row) => !row.extra);
+    expect(core.length).toBe(9);
+    const shards = (field, project) => core.filter((row) => row[field] && (field === "search" ? row.searchProject : row.project) === project).map((row) => row[field]).sort();
+    expect(shards("central", "desktop-chromium")).toEqual(["1/3", "2/3", "3/3"]);
+    expect(shards("search", "desktop-chromium")).toEqual(["1/2", "2/2"]);
+    // Each platform ride checks its own stops, so neither is a repeat.
+    expect(core.flatMap((row) => row.face ?? []).sort()).toEqual([1, 6]);
+    expect(core.flatMap((row) => row.round ?? [])).toEqual(["the other way"]);
   });
 });
 
