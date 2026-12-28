@@ -224,6 +224,11 @@ describe("the walk card", () => {
   it.each(["en", "ja"] as const)("announces the next choice, never the column detour, in %s", locale => {
     const { at, legs, lang, action } = mount("exit-35");
     lang.now = locale;
+    // Exit 35 is only an offer until the visitor asks for the guide.
+    const cue = document.querySelector<HTMLElement>(".exit35-cue")!;
+    expect(cue.hidden).toBe(true);
+    action.click();
+    expect(cue.hidden).toBe(false);
     const right = locale === "ja" ? "ここを斜め右へ ↗" : "Bear right here ↗";
     const left = locale === "ja" ? "ここを斜め左へ ↖" : "Bear left here ↖";
     expect(at(legs.out, 71)).toBe(right);
