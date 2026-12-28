@@ -1225,6 +1225,7 @@ SIGN_FONT_TIMEOUT_MS	const	apps/web/src/signFont.ts
 loadSignFont	function	apps/web/src/signFont.ts
 StationClock	interface	apps/web/src/stationClock.ts
 stationClock	function	apps/web/src/stationClock.ts
+tokyoAccess	function	apps/web/src/tokyoDirectory.ts
 openAnnexVisit	function	apps/web/src/ui/annexVisit.ts
 App	class	apps/web/src/ui/app.ts
 Context	type	apps/web/src/ui/approxAreaDraw.ts
