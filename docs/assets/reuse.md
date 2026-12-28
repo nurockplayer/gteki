@@ -7,6 +7,8 @@ Owner decision, 2026-12-26 JST. Apply this sequence to every player-visible asse
 3. **Create only for a verified gap.** Record which candidates were checked and why adaptation fails. Build a reusable, high-quality version following the [style guide](style.md). Check silhouette, materials, functional details and scale in the game on desktop and phone. A separate simplified lookalike cannot serve as the finished close-up model. Distant LODs may simplify geometry while preserving the intended appearance on approach.
 4. **Classify before completion.** In the same PR, register new models and variants in their owning catalog and update the family entry here. Link the source instead of copying generated data. For reuse without a new variant, cite the existing entry in the PR. Include the decision, in-game evidence and unresolved gaps.
 
+For the **Ikebukuro JR Central 2 ↔ Exit 35 pilot only**, start the [scene loop](../visual/scene-loop.md) before step 1. Check suitable free models and their redistribution terms before step 3 when local adaptation falls short.
+
 ## Family index
 
 Search the project map by family or alias, e.g. `grep 山手線 docs/map/symbols.tsv`. The `asset` rows come from the source column below. Run `pnpm map:gen` after changing aliases or sources.
