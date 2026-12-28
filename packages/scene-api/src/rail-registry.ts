@@ -62,7 +62,8 @@ export function mountRailChunks(
         chunks.some(chunk => chunk.carryWalker?.(position, dt, guided));
     },
     railLoadingAt(position) {
-      for (const [entry, piece] of loading) if (nearby(entry, position)) return piece;
+      const pieces = [...loading].filter(([entry]) => nearby(entry, position)).map(([, piece]) => piece);
+      if (pieces.length) return Promise.all(pieces).then(() => {});
     },
     approach(position) {
       scene.approach?.(position);
