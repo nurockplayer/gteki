@@ -33,9 +33,15 @@ export function buildTactile(
   const material = new THREE.MeshStandardMaterial({
     name: "central-tactile", color: 0x25201a, map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .64, roughness: .95,
   });
+  // The concourse floor is drawn with a -1/-1 depth offset (scene.ts), which grows with distance on a grazing floor:
+  // past about 7 m on a desktop view it covers tiles 9 mm above it. The Exit 35 approach must read from further away.
+  const exit35Material = material.clone();
+  exit35Material.polygonOffset = true;
+  exit35Material.polygonOffsetFactor = -2;
+  exit35Material.polygonOffsetUnits = -2;
   const chunks = new Map<string, { positions: number[]; uvs: number[]; indices: number[] }>();
   const tile = (x: number, y: number, z: number, dx: number, dy: number, length: number, dot: boolean) => {
-    const key = x < -25 ? "west" : x < 5 ? "central" : "east";
+    const key = x < -25 ? "west" : x < 5 ? "central" : x < 100 ? "east" : "exit35";
     const chunk = chunks.get(key) ?? { positions: [], uvs: [], indices: [] };
     chunks.set(key, chunk);
     const start = chunk.positions.length / 3;
@@ -92,5 +98,5 @@ export function buildTactile(
     geometry.computeVertexNormals();
     zones.set(key, geometry);
   }
-  return { material, map, zones };
+  return { material, exit35Material, map, zones };
 }
