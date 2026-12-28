@@ -53,16 +53,18 @@ it.each(["low", "high"] as const)("animates every escalator slice with one low-t
       before.push(matrix);
       offset += counts[i]!;
     }
-    station.update(0.2, 0.2);
-    if (quality === "low") {
-      const camera = new THREE.PerspectiveCamera(120, 1, 0.1, 10000);
+    const scene = quality === "low" ? sceneWithSteps(station) : null;
+    const draw = (frame: number) => {
+      if (!scene) return;
+      const camera = new THREE.PerspectiveCamera(120, 1, .1, 10000);
       camera.position.set(0, 1000, 0);
       camera.lookAt(0, 0, 0);
       camera.updateMatrixWorld(true);
-      const scene = sceneWithSteps(station);
-      scene.onBeforeRender(rendererAt(1), scene, camera, null as never, null as never, null as never);
+      scene.onBeforeRender(rendererAt(frame), scene, camera, null as never, null as never, null as never);
       expect(meshes[0]!.count).toBe(counts.reduce((sum, count) => sum + count, 0));
-    }
+    };
+    station.update(0.2, 0.2);
+    draw(1);
     for (const [i, esc] of station.escalators.entries()) {
       const range = quality === "low" ? esc.steps.userData.ranges[esc.run.edgeId] : esc.steps.userData;
       const matrix = new THREE.Matrix4();
@@ -78,6 +80,19 @@ it.each(["low", "high"] as const)("animates every escalator slice with one low-t
       if (quality === "high") expect(scale.toArray().map(v => Math.round(v * 1e5) / 1e5)).toEqual([1, 1, 1]);
       else expect(scale.distanceTo(range.scale)).toBeLessThan(1e-6);
     }
+    // At 15 FPS, a tread must use the same capped 50 ms as the rider.
+    const moving = station.escalators.find(esc => esc.speed !== 0)!;
+    const steps = moving.steps;
+    const index = (steps.userData.ranges?.[moving.run.edgeId]?.offset ?? 0) + 1;
+    const read = () => {
+      const m = new THREE.Matrix4();
+      steps.getMatrixAt(index, m);
+      return new THREE.Vector3().setFromMatrixPosition(m);
+    };
+    const start = read();
+    station.update(.05, .2 + 1/15);
+    draw(2);
+    expect(read().distanceTo(start)).toBeCloseTo(Math.abs(moving.speed) * .05, 4);
   } finally { station.dispose(); }
 }, 120_000);
 

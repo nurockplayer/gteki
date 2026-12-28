@@ -1708,6 +1708,7 @@ gteki:measure:gpu-fps	script	package.json
 gteki:plan:build	script	package.json
 gteki:plan:check	script	package.json
 gteki:prepush	script	package.json
+gteki:qa:scene	script	package.json
 gteki:replay:trip	script	package.json
 gteki:scan:geometry	script	package.json
 gteki:scan:stairs	script	package.json
@@ -4460,6 +4461,16 @@ compare	function	tools/qa/perf-replay.mjs
 comparison	function	tools/qa/perf-replay.mjs
 parseList	function	tools/qa/perf-replay.mjs
 resultRows	function	tools/qa/perf-replay.mjs
+journeyProblems	function	tools/qa/scene-journey.mjs
+measureJourney	function	tools/qa/scene-journey.mjs
+changes	function	tools/qa/scene-patrol.mjs
+patrol	function	tools/qa/scene-patrol.mjs
+readRoute	function	tools/qa/scene-probes.mjs
+readSign	function	tools/qa/scene-probes.mjs
+report	function	tools/qa/scene-quality-report.mjs
+exitStatus	function	tools/qa/scene-quality.mjs
+routeProblems	function	tools/qa/scene-quality.mjs
+signProblems	function	tools/qa/scene-quality.mjs
 serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
 loadStairs	function	tools/qa/stair-scan.ts
 replayTrips	function	tools/qa/station-trip.ts
