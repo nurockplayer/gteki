@@ -6,6 +6,7 @@ import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
 import { HALL, S, SOUTH_APPROACH, SOUTH_TRACKS, STAIR, Y, southApproach, southFlight, southTransfer } from "./plan.ts";
+import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { buildSouthHall } from "./station.ts";
 
 /** Local to this rehearsal. No new edges in the public station graph. */
@@ -125,6 +126,10 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
       },
       dispose() {
         group.removeFromParent();
+        for (const no of SOUTH_TRACKS) {
+          const train = group.getObjectByName("jy-boarding-" + no);
+          if (train) release(train);
+        }
         dispose(group);
         group.traverse(o => {
           if (o instanceof THREE.Mesh && (o.name === "escalator-steps" || o.geometry.hasAttribute("aSlide"))) o.material.dispose();

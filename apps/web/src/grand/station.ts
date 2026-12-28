@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { Kit, clock, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
 import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, SOUTH_APPROACH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, STAIR, WELL, Y, type Flight } from "./plan.ts";
-import { advert, buildTrain, lcd, platformScreens } from "./trains.ts";
+import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
+import { advert, platformScreens } from "./trains.ts";
 
 const A = S.angle;
 const M = {
@@ -464,12 +465,16 @@ export function buildSouthHall(speed: number) {
   trains.position.set(S.x,0,S.z);
   trains.rotation.y = A;
   for (const no of SOUTH_TRACKS) {
-    const { t } = southFlight(no);
-    const stops = no === 14 ? ["新宿","代々木","原宿","渋谷","恵比寿"] : ["新宿","新大久保","高田馬場","目白","池袋"];
-    const car = buildTrain(t.line, t, undefined, undefined, lcd(LINES.yamanote.color, "つぎは　"+stops[1], stops, 0));
-    car.open.value = 1;
-    car.group.position.set(t.u, 0, t.wc);
-    trains.add(car.group, platformScreens(t, car.open));
+    const { t, doors, flight } = southFlight(no);
+    const pitch = doors[1]! - doors[0]!;
+    const car = parkedTrain({ station: "shinjuku", number: no, width: 2 * HALF,
+      length: flight.w1 - SOUTH_PLATFORM_START, cars: 2 }, pitch);
+    // Extend one door past each end. Rotate the whole train so its open side faces the island.
+    const first = t.side > 0 ? doors.at(-1)! + pitch : doors[0]! - pitch;
+    car.name = "jy-boarding-" + no;
+    car.rotation.y = t.side > 0 ? 0 : Math.PI;
+    car.position.set(t.u, Y.platform + car.position.y, first + t.side * car.position.z);
+    trains.add(car, platformScreens(t, { value: 1 }));
   }
   group.add(movingSteps(speed), trains);
   return group;
