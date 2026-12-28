@@ -618,6 +618,8 @@ export class Explorer {
   private proxies = new Set<THREE.Object3D>();
   private labelSweepDoneAt = -Infinity;
   private labelSweepDirty = false;
+  /** Set only during a held goldenFrame: this frame checks every label from its own camera, without a budget. */
+  private labelSweepFull = false;
   /** Scratch for a label's world position each frame. */
   private readonly labelAt = new THREE.Vector3();
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
@@ -875,10 +877,14 @@ export class Explorer {
     this.compass?.sync();
   }
 
-  /** QA-only: render exactly one displayed frame while automatic frames are held. */
+  /**
+   * QA-only: render exactly one displayed frame while automatic frames are held. Its labels never reuse
+   * occlusion results from an earlier camera.
+   */
   goldenFrame() {
     const before = this.goldenRenderState(), started = performance.now();
-    this.frame();
+    this.labelSweepFull = this.framesHeld;
+    try { this.frame(); } finally { this.labelSweepFull = false; }
     return { before, after: this.goldenRenderState(), ms: performance.now() - started };
   }
 
@@ -3648,7 +3654,7 @@ export class Explorer {
     const focusFloor = overview ? null : this.stationScene?.labelFloorsAt?.(this.pos);
     const labelRange = overview ? null : this.stationScene?.labelRangeAt?.(this.pos);
     const interval = this.labelSweepDirty ? LABEL_MOVING_RECHECK_MS : LABEL_RECHECK_MS;
-    const recheck = modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
+    const recheck = this.labelSweepFull || modeChanged || (overview && camMoved) || (!this.labelSweep.pending && now - this.labelSweepDoneAt >= interval);
     if (recheck) {
       this.labelSweep.invalidate(labels.length);
       this.labelSweepDirty = false;
@@ -3658,8 +3664,8 @@ export class Explorer {
     if (camMoved || recheck || this.identityLabelsDirty) this.updateIdentityLabels(sweeping);
     if (sweeping) {
       const budget = LABEL_RAYS[this.quality];
-      const rayLimit = overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
-      const deadline = now + budget.ms;
+      const rayLimit = this.labelSweepFull ? Infinity : overview ? budget.count : LABEL_MOVING_RAYS[this.quality];
+      const deadline = this.labelSweepFull ? Infinity : now + budget.ms;
       const { w: vw, h: vh } = this.viewSize;
       cam.updateMatrixWorld();
       let rays = 0;
