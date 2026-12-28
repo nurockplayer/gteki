@@ -15,6 +15,7 @@ West concourse (2026-12-22 JST). `apps/web/src/ui/centralWest.ts` checks the pub
 ## What it does
 
 - Text directory (2026-12-27 JST). `apps/web/index.html` sends `?directory=1` to `startDirectory` in `apps/web/src/directorySearch.ts` before the App is imported. It loads the chosen station with `loadDirectory` and searches it with `createSearchIndex`, so it must never import the App, three or a scene. `#boot-directory` in the same page links to it during boot and on the startup error; the search panel's `.directory-link` does so afterwards, including when a station fails to load.
+- Tokyo directory cards (2026-12-28 JST). `apps/web/src/tokyoDirectory.ts` pairs only the printed 1F Starbucks listings in KITTE Marunouchi and First Avenue Tokyo Station with official mall access information. The starting point is manual. Signs are landmarks, not routes. Keep the station graph, ranking and 3D independent.
 
 - Aquarium walk (2026-12-22 JST). `planAquarium` in `apps/web/src/ui/centralWalk.ts` joins the illustrative B1 and rooftop paths to the Mart's existing directed escalators and dedicated 1F lift. `exit35Walk.ts` stops the walking guide at the lift and continues from the destination landing. Only the preview minimap receives the two additional paths.
 
