@@ -78,6 +78,41 @@ export const FLIGHTS: Flight[] = [
 
 export const B1 = { u0: -40, u1: 42, w0: -31, w1: 24 }, PASS = { u0: -100, u1: 112, w0: -60, w1: -36 }, SOUTH = { u0: -42, u1: 90, w0: 86, w1: 116 };
 export const HALL = { u0: 8, u1: 42, w0: 119, w1: 166 };
+// Illustrative section, west to east. Reverse landmark order from JR East's
+// https://media.jreast.co.jp/articles/5644. Only the order, not the run or rise, is surveyed by the source.
+export const SOUTH_APPROACH = [
+  { id: "south-b1", a: -87, b: -74, low: Y.b1, high: Y.b1 },
+  { id: "south-rise-1", a: -74, b: -60, low: Y.b1, high: 1.6 },
+  { id: "south-landing", a: -60, b: -55, low: 1.6, high: 1.6 },
+  { id: "south-rise-2", a: -55, b: -41, low: 1.6, high: 8.65 },
+  { id: "south-top", a: -41, b: -32, low: 8.65, high: 8.65 },
+  { id: "south-short", a: -32, b: -28, low: 8.65, high: Y.south },
+  { id: "odakyu-front", a: -28, b: HALL.u0, low: Y.south, high: Y.south },
+];
+
+export function southApproach(nav: Nav, open = false, speed = 0.62) {
+  for (const {id, a, b, low, high} of SOUTH_APPROACH) {
+    if (low === high) nav.slab(id, "transfer", S, a, b, 137, 143, low);
+    else if (low > high) nav.ramp(id, "transfer", S, a, b, 137, 143, low, high, true);
+    else {
+      nav.ramp(id + "-stairs", "transfer", S, a, b, 140, 143, low, high, true);
+      nav.ramp(id + "-belt", "transfer", S, a, b, 138.35, 139.65, low, high, true, speed / Math.hypot(1, (high - low) / (b - a)));
+      nav.ramp(id + "-down", "transfer", S, a, b, 137, 138.25, low, high, true, -speed / Math.hypot(1, (high - low) / (b - a)));
+      for (const w of [138.3, 139.85]) nav.line(S, a - 0.35, w, b + 0.35, w, low, high + 1);
+    }
+    for (const w of [137, 143]) {
+      if (w === 137 && id === "odakyu-front") continue;
+      nav.line(S, a, w, b, w, Math.min(low,high), Math.max(low,high) + 3);
+    }
+  }
+  if (!open) nav.line(S, -87, 137, -87, 143, Y.b1, Y.b1 + 4);
+  // Recess for the Odakyu gates. The private side is outside this walk.
+  nav.slab("odakyu-apron", "transfer", S, -22, -7, 133, 137, Y.south);
+  for (const [a,b] of [[-28,-22],[-7,8]] as const) nav.line(S, a, 137, b, 137, 7, 11);
+  for (const u of [-22,-7]) nav.line(S, u, 133, u, 137, 7, 11);
+  nav.line(S, -22, 133, -7, 133, 7, 11);
+}
+
 /** Ticket gates: machine centres sit on half metres, so each aisle centre is a whole metre. */
 export const GATES = [
   { id: "west", ja: "西改札", en: "West Gate", u0: -36, u1: -20, w: -33.5, y: Y.b1, out: -1 },
@@ -164,6 +199,9 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     const n = LINES[t.line].cars, w0 = t.wc - (n * CAR) / 2, w1 = t.wc + (n * CAR) / 2, a = Math.min(edge, far), b = Math.max(edge, far);
     nav.slab(`train-${t.no}`, `train-${t.no}`, S, a, b, w0, w1, Y.train, { on: () => t.state.open });
     nav.line(S, far, w0, far, w1, Y.platform, 3); nav.line(S, a, w0, b, w0, Y.platform, 3); nav.line(S, a, w1, b, w1, Y.platform, 3);
+    // The wall behind each cab of a series car (trains.ts builds it 0.25 m in from the car end plus the cab's depth).
+    const cab = cabDepth(t.line);
+    if (cab) for (const w of [w0 + 0.25 + cab, w1 - 0.25 - cab]) nav.line(S, a, w, b, w, Y.platform, 3);
   }
   // B1: paid concourse, free passage, gates.
   const wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1).map(flightHole);
@@ -201,6 +239,7 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     exitHoles.push(S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]));
   }
   // South concourse and its public hall on the deck.
+  southApproach(nav);
   nav.slab("south", "south", S, SOUTH.u0, SOUTH.u1, SOUTH.w0, SOUTH.w1, Y.south);
   nav.slab("south-hall", "south", S, HALL.u0, HALL.u1, HALL.w0, HALL.w1, Y.south);
   const mouth = (list: number[]) => list.map(i => [ISLANDS[i]!.u + WELL[0], ISLANDS[i]!.u + WELL[1]] as const);
@@ -213,7 +252,10 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   for (const u of [HALL.u0, HALL.u1]) {
     const i = kerb.findIndex(([x]) => x >= u), [u0, w0] = kerb[i - 1]!, [u1, w1] = kerb[i]!;
     const w = w0 + (w1 - w0) * (u - u0) / (u1 - u0);
-    nav.line(S, u, HALL.w0, u, w, Y.south, Y.south + 3);
+    if (u === HALL.u0) {
+      nav.line(S, u, HALL.w0, u, 137, Y.south, Y.south + 3);
+      nav.line(S, u, 143, u, w, Y.south, Y.south + 3);
+    } else nav.line(S, u, HALL.w0, u, w, Y.south, Y.south + 3);
   }
   wallBut(HALL.w0, HALL.u0, HALL.u1, Y.south, [[GATES[2].u0, GATES[2].u1]]);
   // Deck: a fan of quads, each on its own plane.
@@ -234,7 +276,7 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   }
   // Street, less the cutting, the deck and the exits.
   const deckRing = [...north, ...[...south].reverse()];
-  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, ...exitHoles] });
+  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...exitHoles] });
   nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3); nav.ring(WORKS, 0, 4);
   for (const b of blocks) b.ring.forEach((p, i) => {
     const q = b.ring[(i + 1) % b.ring.length]!;
@@ -267,6 +309,9 @@ export function places(doors: readonly Door[], portrait = false): Place[] {
     spot("east-gate", "東改札", "東改札", 21.5, -50, Y.b1, 5.5, 16.5),
     spot("west-gate", "西改札", "西改札", -28, -50, Y.b1, 0, 1),
     spot("south-gate", "南改札", "南改札", 25, 134, Y.south, 0, -1),
+    spot("south-b1", "南口方面（B1）", "往南口（B1）", -81, 139, Y.b1, 1, 0),
+    spot("south-hall", "南口ホール西側", "南口大廳西側", 10, 146, Y.south, 15, -23),
+    spot("south-meeting", "南改札前（改札外）", "南改札外", 25, 123, Y.south, 0, -1),
     ...TRACKS.map(t => {
       // Meet a real opening in the platform barrier, clear of the stairs.
       const near = t.island < 5 ? 26 : 140;

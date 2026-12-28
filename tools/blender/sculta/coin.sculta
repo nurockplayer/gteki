@@ -1,0 +1,10 @@
+# Local +Z faces the user. The offset throat opens through the backing plane.
+units("mm")
+def ring(w,h,r,x=0) = rect2d(w,h,at=(x,0)) | fillet2d(r,segs=2)
+_throat = ring(12,32,2,-39)
+_rim = ring(141,54,5)
+_hopper = loft([(-1,_throat),(7,_throat),(31,_rim),(38,_rim)])
+blank = extrude2d(ring(160,76,8),0,36) | bevel(top_rim,2,segs=1)
+frame = blank | cut(_hopper) | mat("steel",color=(0.55,0.48,0.38),metallic=0.7,roughness=0.32)
+del("blank")
+assert section_loops(frame,4) == 2

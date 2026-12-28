@@ -49,6 +49,72 @@ it("keeps exits clear of the phone planner and ride buttons without moving the c
   expect(offsets()).toEqual([0, 0, 0]);
 });
 
+it.each([
+  { site: "Shibuya East exit without Store floors", w: 375, h: 667, id: "exit-east", x: 183, y: 586, width: 160, expected: 547 },
+  { site: "exit between the planner and Levels without Store floors", w: 375, h: 667, id: "exit-east", x: 337, y: 365, width: 60, expected: 423 },
+  { site: "Shibuya East exit panned onto Store floors", w: 390, h: 844, id: "exit-east", x: 117, y: 456, width: 160, expected: 494 },
+  { site: "Tokyo Central exit panned onto Store floors", w: 390, h: 844, id: "exit-marunouchi-central", x: 98, y: 456, width: 180, expected: 494 },
+  { site: "Tokyo iiyo!! on a short screen", w: 375, h: 667, id: "shop-tyo-iiyo-marunouchi", x: 212, y: 339, width: 61, expected: 375 },
+  { site: "Tokyo iiyo!! at the planner edge", w: 390, h: 844, id: "shop-tyo-iiyo-marunouchi", x: 226, y: 419, width: 61, expected: 446 },
+])("keeps $site tappable in the open phone overview (#2473)", ({ w, h, id, x, y, width, expected }) => {
+  const e = runtime(w, h);
+  const box = (left: number, top: number, right: number, bottom: number) => ({
+    getBoundingClientRect: () => ({ left, top, right, bottom, width: right - left, height: bottom - top }),
+  });
+  e.panelEl = box(16, 92, w - 16, h === 667 ? 359 : 430);
+  const controls = new Map([
+    [".store-atlas-entry", h === 667 ? box(0, 0, 0, 0) : box(12, 438, 142, 478)],
+    [".station-levels-entry", h === 667 ? box(323, 367, 363, 407) : box(288, 438, 378, 478)],
+    [".rail-launch", box(w / 4, h - 104, 3 * w / 4, h - 56)],
+  ]);
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (selector: string) => controls.get(selector) };
+  e.camera = new THREE.OrthographicCamera(0, w, h, 0, 0, 10);
+  e.identityRegions = [];
+  const style = { translate: "" };
+  e.poiLabels = [{
+    poiId: id, klass: id.startsWith("exit-") ? 2 : 4, identityOffsetY: 0, size: { w: width, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(x, h - y, -1), element: { style } },
+  }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(y + parseFloat(style.translate.split(" ")[1]!)).toBeCloseTo(expected);
+});
+
+it("removes a covered Terrace target until the planner folds (#2645)", () => {
+  const e = runtime(375, 667);
+  e.camera = new THREE.OrthographicCamera(0, 375, 667, 0, 0, 10);
+  e.identityRegions = [];
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: () => null };
+  e.panelEl = { getBoundingClientRect: () => ({ left: 16, top: 92, right: 359, bottom: 358.8, width: 343 }) };
+  const terrace = {
+    poiId: "shop-tyo-marunouchi-terrace", klass: 4, identityOffsetY: 0, size: { w: 104, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(157, 667 - 331, -1), element: { style: {} } },
+  };
+  e.poiLabels = [terrace];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(true);
+  e.host.parentElement.dataset.panel = "folded";
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+});
+
+it("keeps Oazo clear while Levels still has the initial CSS position (#2645)", () => {
+  const e = runtime(390, 844);
+  e.camera = new THREE.OrthographicCamera(0, 390, 844, 0, 0, 10);
+  e.identityRegions = [];
+  const levels = { getBoundingClientRect: () => ({ left: 288, top: 308, right: 378, bottom: 348, width: 90, height: 40 }) };
+  e.host.parentElement = { dataset: { panel: "open" }, querySelector: (s: string) => s === ".station-levels-entry" ? levels : null };
+  e.panelEl = { getBoundingClientRect: () => ({ left: 16, top: 92, right: 374, bottom: 429.6, width: 358 }) };
+  const style = { translate: "" };
+  e.poiLabels = [{
+    poiId: "shop-tyo-marunouchi-oazo", klass: 4, identityOffsetY: 0, size: { w: 145, h: 28 },
+    obj: { matrixWorld: new THREE.Matrix4().makeTranslation(241, 844 - 481, -1), element: { style } },
+  }];
+  e.updateDeclutter(0);
+  expect(e.poiLabels[0].decluttered).toBe(false);
+  expect(481 + parseFloat(style.translate.split(" ")[1]!) - 14).toBeGreaterThanOrEqual(478);
+});
+
 describe("the route sheet as an overview occluder (#385)", () => {
   it("ends the phone's free area above an open, full-width sheet", () => {
     const e = runtime();
