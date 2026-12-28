@@ -107,16 +107,19 @@ function sourceRows(root, relPath) {
   function rejectFallback() {
     throw new Error(relPath + ": buildTrain may use a simplified body. For JY use stations/shared/yamanote/train.ts (parkedTrain or train). Check docs/assets/reuse.md for other fleets.");
   }
+  // A template literal without substitutions is a plain string; interpolated paths are not evaluated.
+  const literalPath = node => node.type === "TemplateLiteral" && !node.expressions.length ? node.quasis[0].value.cooked : node.value;
   // Dynamic import exposes the namespace, including inside lazy callbacks.
   function checkDynamic(node) {
-    if (node.type === "ImportExpression" && grandTrains(node.source.value)) rejectFallback();
+    if (node.type === "ImportExpression" && grandTrains(literalPath(node.source))) rejectFallback();
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) {
         for (const child of value) if (child?.type) checkDynamic(child);
       } else if (value?.type) checkDynamic(value);
     }
   }
-  if (source.includes("import") && source.includes("trains")) checkDynamic(ast.program);
+  // Skip files that cannot name the module. An escaped spelling always has a backslash.
+  if (source.includes("import") && (source.includes("trains") || source.includes("\\"))) checkDynamic(ast.program);
   for (const node of ast.program.body) {
     // Grand's legacy traffic and ride can draw a box when no fleet shell is loaded.
     // Check the original import name so renaming it does not hide new placements.
