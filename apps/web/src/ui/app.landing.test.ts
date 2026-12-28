@@ -160,7 +160,7 @@ describe("first-screen HUD", () => {
     const exit = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
     const startGuide = vi.fn();
     const actor = Object.assign(explorer, {
-      avatarEnu: start, startGuide, showRoute: vi.fn(), clearRoute: vi.fn(),
+      avatarEnu: start, guidePaused: false, startGuide, showRoute: vi.fn(), clearRoute: vi.fn(),
       connectorRoutePaths: () => undefined, navmeshRoutePaths: () => undefined, previewWalkLeg: vi.fn((): unknown[] | null => []),
     });
     $<HTMLButtonElement>(root, ".exit35-free").click();
@@ -191,6 +191,12 @@ describe("first-screen HUD", () => {
     expect(nodes.at(-1)).toBe("x35");
     expect(nodes).not.toContain("g_jr_c2");
     actor.currentMode = "guide";
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toBe("Returning to the route");
+    actor.guidePaused = true;
+    walk.update();
+    expect($(root, ".exit35-cue").textContent).toBe("Return paused");
+    actor.guidePaused = false;
     walk.update(true);
     expect(action.textContent).not.toBe("Return to Central 2");
     actor.avatarEnu = out.at(-1);

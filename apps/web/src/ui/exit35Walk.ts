@@ -329,6 +329,9 @@ export class Exit35Walk {
     const exitFlight = step?.toNodeId === "x35" || step?.fromNodeId === "x35";
     const stairs = step?.mode === "stairs" && (!exitFlight || point.z > 26.9 || (step.toNodeId === "x35" && meters <= 16));
     const rejoining = !walking && ((track?.length ?? this.trail.length) > 0 || off || this.backwards);
+    // The default Exit 35 walk can start away from the line. Once it is
+    // leading the visitor back, they no longer need to retrace it by hand.
+    const guidingBack = !this.stop && !walking && off;
     const retracing = track && this.recovering && !this.arrived && !this.error;
     const mode = track && this.error === "path" && !this.arrived ? "blocked" : retracing ? (walking ? "off" : paused ? "paused" : "return")
       : track && walking && !this.arrived && !this.error && this.backwards ? "away" : null;
@@ -388,8 +391,8 @@ export class Exit35Walk {
     this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
-      : mode === "paused" ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
-      : mode === "return" || (street && rejoining) ? (ja ? "案内線に戻っています" : "Returning to the route")
+      : mode === "paused" || (guidingBack && paused) ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
+      : mode === "return" || guidingBack || (street && rejoining) ? (ja ? "案内線に戻っています" : "Returning to the route")
       : off ? (ja ? "ルートを外れました" : "Off route · retrace your steps")
       : street && walking && this.backwards ? (ja ? "目的地から離れています" : "Moving away from your destination")
       : stairs ? up ? (ja ? "階段を上る ↑" : "Take the stairs up ↑") : (ja ? "階段を下りる ↓" : "Take the stairs down ↓")
