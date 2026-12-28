@@ -2,13 +2,12 @@
 
 Owner decision, 2026-12-26 JST. Apply this sequence to every player-visible asset across stations and game modes.
 
-Start with the [scene loop](../visual/scene-loop.md) for online reference views, handoff and acceptance.
-
 1. **Search before modeling.** Check the family index below, the [Blender catalog](../../tools/blender/catalog/kit_v0_1.json), [shared station code](../../stations/shared/) and relevant station examples via the [project map](../map/INDEX.md). Search by function and aliases. An empty index row does not establish that no asset exists.
 2. **Reuse or adapt.** Compare the best existing in-game example at player distance. Reuse its model or generator. Parameterize genuine differences such as dimensions, signage and operator-specific appearance. Keep placement, access and collision data local. If the asset is station-local, expose the reusable part for other stations.
-3. **Check free models before creating.** Where the kit falls short, search by function and local name. Check the actual model, bundled textures, rights to modify and redistribute in the public build and repository, credit, scale and mobile cost. Record the source and decision. A free download alone establishes no usage rights.
-4. **Create only for a verified gap.** Record which candidates were checked and why adaptation fails. Build a reusable, high-quality version following the [style guide](style.md). Check silhouette, materials, functional details and scale in the game on desktop and phone. A separate simplified lookalike cannot serve as the finished close-up model. Distant LODs may simplify geometry while preserving the intended appearance on approach.
-5. **Classify before completion.** In the same PR, register new models and variants in their owning catalog and update the family entry here. Link the source instead of copying generated data. For reuse without a new variant, cite the existing entry in the PR. Include the decision, in-game evidence and unresolved gaps.
+3. **Create only for a verified gap.** Record which candidates were checked and why adaptation fails. Build a reusable, high-quality version following the [style guide](style.md). Check silhouette, materials, functional details and scale in the game on desktop and phone. A separate simplified lookalike cannot serve as the finished close-up model. Distant LODs may simplify geometry while preserving the intended appearance on approach.
+4. **Classify before completion.** In the same PR, register new models and variants in their owning catalog and update the family entry here. Link the source instead of copying generated data. For reuse without a new variant, cite the existing entry in the PR. Include the decision, in-game evidence and unresolved gaps.
+
+For the **Ikebukuro JR Central 2 ↔ Exit 35 pilot only**, start the [scene loop](../visual/scene-loop.md) before step 1. Check suitable free models and their redistribution terms before step 3 when local adaptation falls short.
 
 ## Family index
 

@@ -1,6 +1,6 @@
-# One scene change at a time
+# Ikebukuro scene pilot · JR Central 2 ↔ Exit 35
 
-Use this loop for player-visible scene work including placement, signage, lighting and asset changes. Keep one record in the existing issue, brief or handoff. The assigned lead owns the queue and acceptance. One worker owns the edit. Use current fleet routing and independent review. A change of model, session or branch carries the same goal and attempt count forward.
+Only this walk is in scope. Use this loop for player-visible scene work including placement, signage, lighting and asset changes. Keep one record in the existing issue, brief or handoff. The assigned lead owns the queue and acceptance. One worker owns the edit. Use current fleet routing. Assign implementation and independent review to different model families when available. Follow the existing review gate. A change of model, session or branch carries the same goal and attempt count forward.
 
 ## 1. Pick the passenger problem
 
@@ -30,7 +30,13 @@ Compare reference, baseline and candidate at the [same camera](../qa/capture-com
 - **Repair** — only for a failed criterion. Record the observed failure and one changed hypothesis. After two unsuccessful repair rounds, park the item. Resume only on new evidence or a revised brief. A different worker inherits the history.
 - **Blocked** — record the missing evidence, dependency or decision and the condition to resume. Keep the issue open. Respect Owner pauses and fleet holds. No unrelated work enters this slice.
 
-After each disposition the assigned lead rechecks the live queue and takes the next independent Ready item within its authority. A worker hands back once and stops. With no eligible work, leave the handoff and wait for a real event.
+Give the next worker the record and this document explicitly, including in sessions that predate these rules. After each disposition the assigned lead rechecks the live queue and takes the next independent Ready item on this walk within its authority. A worker hands back once and stops. With no eligible work, leave the handoff and wait for a real event.
+
+## Worked decision · Exit 35 upper stairs
+
+Retrospective example, 2026-12-28 JST. The question in [#2653](https://github.com/nurockplayer/gteki/pull/2653) is whether the street becomes visible before the last step. Daikokuya’s [directions](https://kaitori.e-daikoku.com/jewelry/shop/ikebukuro-kaitori/) show a [yellow 35 arrow](https://shichi.e-daikoku.com/images/shop/ikebukuro-kaitori/route/jr4.jpg), the [indoor approach](https://shichi.e-daikoku.com/images/shop/ikebukuro-kaitori/route/ikebukuro-kaitori_jr5.jpg) and [street frontage](https://shichi.e-daikoku.com/images/shop/ikebukuro-kaitori/route/jr7.jpg). Capture dates unknown. These views bracket the transition but do not establish exact sightlines from a tread. See [street references](../qa/ikebukuro-delivery.md) for additional context.
+
+At sample 118 (about 194 m), compare the same desktop and phone poses on `57ce06ed1` and `888e6f803`. A blank area beyond the stairs gives way to a building and trees. Reuse the street and daylight already in the scene. Stop the asset search here. No model import, new geometry or change to navigation follows from this observation. These stills alone cannot certify motion, a real phone, art approval or deployment. Keep the active PR’s review and repair history.
 
 ## Copy into the brief and update in place
 
