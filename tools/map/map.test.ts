@@ -71,3 +71,19 @@ it("rejects a nested dynamic import of the Grand fallback under an alias", () =>
     expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+it("treats a plain template literal import of the Grand fallback like a quoted one", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gteki-template-"));
+  try {
+    for (const dir of ["stations", "packages", "tools", "apps/web/src/grand"]) fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const write = (file: string, specifier: string) => fs.writeFileSync(path.join(root, "apps/web/src/grand", file),
+      "async function load(name: string) { const { buildTrain: train } = await import(`" + specifier + "`); }");
+    write("ride.ts", "./trains.ts");
+    write("other.ts", "../../../../stations/shared/yamanote/train.ts");
+    expect(() => generateSymbols(root)).not.toThrow();
+    write("other.ts", "./${name}trains.ts");
+    expect(() => generateSymbols(root)).not.toThrow();
+    write("other.ts", "./trains.ts");
+    expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
