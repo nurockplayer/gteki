@@ -118,7 +118,8 @@ function sourceRows(root, relPath) {
       } else if (value?.type) checkDynamic(value);
     }
   }
-  if (source.includes("import") && source.includes("trains")) checkDynamic(ast.program);
+  // Skip files that cannot name the module. An escaped spelling always has a backslash.
+  if (source.includes("import") && (source.includes("trains") || source.includes("\\"))) checkDynamic(ast.program);
   for (const node of ast.program.body) {
     // Grand's legacy traffic and ride can draw a box when no fleet shell is loaded.
     // Check the original import name so renaming it does not hide new placements.

@@ -87,3 +87,15 @@ it("treats a plain template literal import of the Grand fallback like a quoted o
     expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+it("decodes escapes in a nested, aliased template literal import of the Grand fallback", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gteki-escape-"));
+  try {
+    for (const dir of ["stations", "packages", "tools", "apps/web/src/grand"]) fs.mkdirSync(path.join(root, dir), { recursive: true });
+    const source = String.raw`async function load() { const { buildTrain: train } = await import(` + "`" + String.raw`./tr\u0061ins.ts` + "`); }";
+    expect(source).toContain(String.raw`tr\u0061ins`);
+    expect(source).not.toContain("trains");
+    fs.writeFileSync(path.join(root, "apps/web/src/grand/other.ts"), source);
+    expect(() => generateSymbols(root)).toThrow(/stations\/shared\/yamanote\/train.ts/);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
