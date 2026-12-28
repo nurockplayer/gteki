@@ -333,3 +333,31 @@ it.each([[34.98, 90, 1], [34.98, -90, 1], [34.82, 90, 1], [33.15, 180, 2.3], [33
       expect.soft(low, where).toBeGreaterThan(-0.002);
     }
   });
+// Both flights in one walk, at the trot from the lower landing. The landings and the first and last step of a flight are left out.
+it.each([30, 60])("keeps a sole on the treads all the way up both flights (%i Hz)", async hz => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  let height: number | undefined, checked = 0;
+  body.rotation.y = Math.PI;
+  for (let i = 0, d = 0.3 + 1.45 / hz; d <= 9.55; i++, d += 1.45 / hz) {
+    p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.max(0, d - 5.9)) * 0.16 / 0.3, 27 + d);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / hz, 1.45, stair, p, Math.PI);
+    const soles = fitCatToTreads(rig.root, stair, p, Math.PI)!.map(c => c.gap);
+    const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+    height = y;
+    if (d < 1.05 || (d > 4.15 && d < 6.15)) continue;
+    checked++;
+    body.updateMatrixWorld(true);
+    let low = Infinity;
+    for (let j = 0; j < cat.geometry.getAttribute("position").count; j++) {
+      cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
+      low = Math.min(low, v.y - stair.height(v.x, v.z));
+    }
+    const where = `frame ${i}, run ${d.toFixed(2)}, soles ${soles.map(gap => (gap * 1000).toFixed(0))}`;
+    expect.soft(moved, where).toBeLessThan(0.06);
+    expect.soft(Math.min(...soles), where).toBeLessThan(0.015);
+    expect.soft(low, where).toBeGreaterThan(-0.002);
+  }
+  rig.dispose();
+  expect(checked).toBeGreaterThan(4 * hz);
+}, 20_000);
