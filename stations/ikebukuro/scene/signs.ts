@@ -241,6 +241,9 @@ function paintIdentity(board: IdentityBoard, pxPerM: number, nameScale: number, 
 const distLabel = (m: number) => `~${m} m`;
 
 const FACE_H = Math.round(H * PX_PER_M), FACE_PAD = 22;
+/** E5 fork (#2665): this board faces walkers from Central 2 before they turn, and a pillar hides its middle.
+ *  Its front shows the right turn to Exit 35 first, from the board's left end, then Exit 34 straight on. */
+const E5_APPROACH_SIGN = "sign-e_low-e_low__x34";
 type FaceRun = Run & { lead: number; parts: Part[]; theme: Theme; head: { key: string; s: number } };
 
 /** Lay out one sign face (one or more arrow blocks) without painting it: its runs (sign-atlas.ts), its width in
@@ -576,7 +579,10 @@ export function buildSigns(
     const artScale = s.identity ? Math.min(s.identity.widthM / IDENTITY_ART.widthM, s.identity.heightM / identityArt(s.identity).heightM) : 1;
     const identityFront = s.identity && art ? { ...art, px: { w: art.canvas.width, h: art.canvas.height }, widthM: s.identity.widthM, h: s.identity.heightM,
       nameRegion: { min: art.nameRegion.min.map((v) => v*artScale), max: art.nameRegion.max.map((v) => v*artScale) } } : null;
-    const front = identityFront ?? face([s], maxW, theme);
+    const approach = s.id === E5_APPROACH_SIGN;
+    // The back already names Exit 35 as a left turn; from the front the same turn is to the right.
+    const turn: SignContent[] = approach ? s.back!.filter((b) => b.arrow === "left").map((b) => ({ ...b, arrow: "right" })) : [];
+    const front = identityFront ?? face([...turn, s], maxW, theme);
     const backBlocks = (s.back ?? []).filter((b) => b.exits.length > 0 || b.gates.length > 0 || (b.places?.length ?? 0) > 0);
     const back = backBlocks.length ? face(backBlocks, maxW, theme) : null;
     const width = Math.max(front.widthM, back?.widthM ?? 0);
@@ -647,7 +653,7 @@ export function buildSigns(
           matrix: new THREE.Matrix4().makeRotationY(yaw).setPosition(anchor.x, anchor.y + top + drop / 2, anchor.z) });
       }
     }
-    const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(0, 0, faceZ), sign: signM };
+    const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(approach ? (front.widthM - width) / 2 : 0, 0, faceZ), sign: signM };
     if (art) {
       identityFaces.push({ ...frontFace, solid: true });
       identityFaces.push({ ...frontFace, widthM: art.widthM*artScale, h: art.h*artScale, local: new THREE.Matrix4().makeTranslation(0, art.centerY*artScale, faceZ+0.001) });
