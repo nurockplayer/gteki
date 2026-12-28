@@ -257,14 +257,14 @@ it.each([[90, 1, 4], [90, 1, 8], [-90, 1, 6], [70, 1, 10], [110, 1, 2], [90, -1,
     rig.dispose();
   });
 
-/** Stand sideways for 0.75 s, then walk straight uphill for 0.5 s: rise, sole gaps and clearance of each walking frame. */
-async function turnUphill(hz: number, start = 34.98, degrees = 90) {
+/** Stand sideways for 0.75 s, then walk straight uphill for 0.5 s or `walked` frames: rise, sole gaps and clearance of each walking frame. */
+async function turnUphill(hz: number, start = 34.98, degrees = 90, walked = 0.5 * hz) {
   const { rig, body, p, v, cat, flight } = await catOnStairs();
   let yaw = degrees * Math.PI / 180, height: number | undefined;
   const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
   const last = to(start).clone();
   const frames: { where: string; moved: number; nearest: number; low: number }[] = [];
-  for (let i = -Math.round(0.75 * hz); i < 0.5 * hz; i++) {
+  for (let i = -Math.round(0.75 * hz); i < walked; i++) {
     if (i >= 0) to(p.z + 1.45 / hz);
     const motion = avatarMotion(last, p, 1 / hz, yaw, Math.PI, CAT_TURN_RATE);
     yaw = body.rotation.y = motion.yaw;
@@ -309,4 +309,15 @@ it.each([[34.82, 90, 30], [34.82, 90, 60], [34.98, -90, 30], [34.98, -90, 60]])(
     expect.soft(jump.moved, jump.where).toBeLessThan(0.06);
     expect.soft(gap.nearest, gap.where).toBeLessThan(0.015);
     expect.soft(dip.low, dip.where).toBeGreaterThan(-0.002);
+  });
+// Frames walked until the ordinary climb has the legs again.
+it.each([[34.98, 90, 30, 21], [34.98, 90, 60, 42], [34.98, -90, 30, 21], [34.98, -90, 60, 42], [34.82, 90, 30, 19], [34.82, 90, 60, 40]])(
+  "keeps to the treads from %f at %i° until the walk takes over (%i Hz, %i frames)", async (start, degrees, hz, walked) => {
+    const frames = await turnUphill(hz, start, degrees, walked);
+    expect(frames).toHaveLength(walked);
+    for (const { where, moved, nearest, low } of frames) {
+      expect.soft(moved, where).toBeLessThan(0.06);
+      expect.soft(nearest, where).toBeLessThan(0.015);
+      expect.soft(low, where).toBeGreaterThan(-0.002);
+    }
   });
