@@ -5,7 +5,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { landingStairs } from "../../../../stations/shared/catalog-placement.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
-import { fitCatToTreads } from "./avatarMotion.ts";
+import { fitCatToTreads, updateCatRig } from "./avatarMotion.ts";
 import { placePawShadows } from "./contactShadow.ts";
 
 async function catOnStairs() {
@@ -30,9 +30,9 @@ it("keeps the animated cat clear of the step edge in both directions and when st
     for (let j = 0; j <= 60; j++) {
       const d = 8.4 + (j - 30) * (yaw === Math.PI ? 1 : -1) * 0.02;
       p.set(-9, -2.08 + (d - 5.9) * 0.16 / 0.3, 27 + d);
-      rig.update(1 / 60, speed);
-      rig.root.position.y = 0;
       const stair = flight(p)!;
+      updateCatRig(rig, 1 / 60, speed, stair, p, yaw);
+      rig.root.position.y = 0;
       fitCatToTreads(rig.root, stair, p, yaw);
       body.updateMatrixWorld(true);
       let min = 1;
@@ -60,7 +60,7 @@ it("keeps four contact shadows when a stop on a flight outlasts the automatic si
   p.set(-9, -1.6, 33.8);
   const stair = flight(p)!;
   for (let i = 0; i < 36; i++) {
-    rig.update(1 / 6, 0);
+    updateCatRig(rig, 1 / 6, 0, stair, p, Math.PI);
     fitCatToTreads(rig.root, stair, p, Math.PI);
   }
   placePawShadows(shadows, rig.root, body, p.y, stair.height);
@@ -74,7 +74,7 @@ it("puts the shadow on the supporting lip when the ankle hangs over its edge", a
   body.rotation.y = Math.PI / 2;
   p.set(-9, -2.08 + (9.45 - 5.9) * 0.16 / 0.3, 36.45);
   const stair = flight(p)!;
-  rig.update(1 / 60, 0);
+  updateCatRig(rig, 1 / 60, 0, stair, p, Math.PI / 2);
   const contacts = fitCatToTreads(rig.root, stair, p, Math.PI / 2);
   body.updateMatrixWorld(true);
   placePawShadows(shadows, rig.root, body, p.y, stair.height, contacts);
@@ -100,9 +100,9 @@ it("plants each sole when stopped facing up or down, then restores the flat-floo
   for (const [d, yaw] of [[8.4, 0], [7.57, 0], [6.8, Math.PI], [7.78, Math.PI]] as const) {
     body.rotation.y = yaw;
     p.set(-9, -2.08 + (d - 5.9) * 0.16 / 0.3, 27 + d);
-    rig.update(0, 0);
-    const pose = cat.skeleton.bones.map(b => b.quaternion.toArray());
     const stair = flight(p)!;
+    updateCatRig(rig, 0, 0, stair, p, yaw);
+    const pose = cat.skeleton.bones.map(b => b.quaternion.toArray());
     fitCatToTreads(rig.root, stair, p, yaw);
     body.updateMatrixWorld(true);
     for (const [foot, vertices] of soles.entries()) {
@@ -115,7 +115,7 @@ it("plants each sole when stopped facing up or down, then restores the flat-floo
     }
     rig.root.rotation.set(0, 0, 0);
     rig.root.position.y = 0;
-    rig.update(0, 0);
+    updateCatRig(rig, 0, 0, null, p, yaw);
     expect(cat.skeleton.bones.map(b => b.quaternion.toArray())).toEqual(pose);
     expect(rig.root.position.z).toBe(0);
   }

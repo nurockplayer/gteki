@@ -6,7 +6,6 @@ import type { CatGaitChoice } from "./avatarSelection.ts";
 import type { AvatarRig } from "./avatar.ts";
 import { ditherFade, patchAvatarDither, sanitizeAvatarFade } from "./avatarDither.ts";
 import { MEOW_SECONDS, meowPose, type CatPose } from "./catMeow.ts";
-import { reachPaw, restoreTreadPose } from "./avatarMotion.ts";
 import { fetchGlb } from "./fetchGlb.ts";
 
 type AvatarAsset = Pick<GLTF, "scene" | "animations"> & Partial<Pick<GLTF, "scenes">>;
@@ -240,14 +239,13 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
         if (disposed) return;
         const step = Number.isFinite(dt) ? Math.max(0, dt) : 0;
         // The mixer writes over last frame's overlay, so restore the clip's own pose first.
-        const onSteps = !!skin && restoreTreadPose(root);
         if (overlaid) {
           for (const { bone, saved } of bones) bone?.quaternion.copy(saved);
           normalized.rotation.x = 0;
           normalized.position.copy(standingOffset);
           overlaid = false;
         }
-        animate(speedMps, step, onSteps);
+        animate(speedMps, step);
         mixer!.update(step);
         lift += (targetLift - lift) * (1 - Math.exp(-step / 0.2));
         if (lift < 0.001 && targetLift < 0.001) lift = 0;
@@ -309,11 +307,11 @@ export async function loadGlbAvatar(url: string, opts: GlbAvatarOptions): Promis
           }
         }
         if (pawTarget && upper && lower && paw) {
-          reachPaw(upper, lower, paw, pawTarget, pawWeight);
+          groomPaw(upper, lower, paw, pawTarget, pawWeight);
         } else if (groom > 0 && muzzle && upper && lower && paw) {
           const chin = muzzle.aperture.getWorldPosition(new THREE.Vector3());
           chin.y -= 0.025;
-          reachPaw(upper, lower, paw, chin, groom);
+          groomPaw(upper, lower, paw, chin, groom);
         }
       },
       setHold(pose) { hold = pose; },
@@ -369,6 +367,30 @@ function catMuzzle(head: THREE.Object3D, skin: THREE.SkinnedMesh) {
     aperture.position.lerpVectors(closed, open, weight);
     aperture.scale.set(width, height * weight, depth);
   } };
+}
+
+/** Keep the shoulder planted and bend the two-joint foreleg toward the chin. */
+function groomPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, chin: THREE.Vector3, weight: number): void {
+  const shoulder = upper.getWorldPosition(new THREE.Vector3());
+  const elbow = lower.getWorldPosition(new THREE.Vector3());
+  const wrist = paw.getWorldPosition(new THREE.Vector3());
+  const upperLength = shoulder.distanceTo(elbow), lowerLength = elbow.distanceTo(wrist);
+  const reach = wrist.clone().lerp(chin, weight).sub(shoulder);
+  const length = Math.min(reach.length(), upperLength + lowerLength - 0.001);
+  const direction = reach.normalize();
+  const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
+  const bend = elbow.sub(shoulder);
+  bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+  const elbowGoal = shoulder.clone().addScaledVector(direction, along)
+    .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
+  const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
+    const parent = bone.parent!;
+    const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
+    const to = parent.worldToLocal(goal).sub(bone.position).normalize();
+    bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
+  };
+  aim(upper, lower, elbowGoal);
+  aim(lower, paw, shoulder.addScaledVector(direction, length));
 }
 
 const TOON_FILL = 0.55;
@@ -434,7 +456,7 @@ export function catClips(
   turnLead: () => number = () => 0,
   variants?: Record<string, { calib_mps: number }>,
   variant?: CatGaitChoice,
-): (speed: number, dt: number, onSteps?: boolean) => void {
+): (speed: number, dt: number) => void {
   const action = (name: string): THREE.AnimationAction | undefined => {
     const clip = clips.find((candidate) => candidate.name.toLowerCase() === name);
     return clip ? mixer.clipAction(clip) : undefined;
@@ -459,7 +481,7 @@ export function catClips(
   let restSeconds = 0;
   let moving = false;
   let turning = false;
-  return (speed, dt, onSteps) => {
+  return (speed, dt) => {
     const wasMoving = moving;
     moving = speed > 0.05;
     const lead = turnLead();
@@ -469,8 +491,7 @@ export function catClips(
     if (forced) {
       next = forced === "sit" ? sit ?? idle : idle;
     } else if (!(speed > 0.05)) {
-      // The automatic sit folds the hind legs onto the same plane as the forepaws.
-      restSeconds = onSteps ? 0 : restSeconds + (Number.isFinite(dt) ? Math.max(0, dt) : 0);
+      restSeconds += Number.isFinite(dt) ? Math.max(0, dt) : 0;
       next = restSeconds >= 4 ? sit ?? idle : idle;
     } else {
       restSeconds = 0;

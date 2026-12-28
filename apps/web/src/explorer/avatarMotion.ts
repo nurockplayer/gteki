@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { CatStair } from "@gteki/scene-api";
+import type { AvatarRig } from "./avatar.ts";
 import { angleDelta } from "./walker.ts";
 
 /** A jump longer than this between frames is a teleport (spawn, station switch), not walking. */
@@ -34,8 +35,8 @@ export function stepCatBodyPitch(prev: number, verticalSpeed: number, horizontal
   return prev + (target - prev) * (1 - Math.exp(-dt / CAT_BODY_PITCH.settle));
 }
 
-/** Two-link IK shared by grooming and stair placement. Keep bone lengths and the clip’s bend plane. */
-export function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number): void {
+/** Two-link IK for stair placement. Keep bone lengths and the clip’s bend plane. */
+function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number): void {
   const shoulder = upper.getWorldPosition(new THREE.Vector3());
   const elbow = lower.getWorldPosition(new THREE.Vector3());
   const wrist = paw.getWorldPosition(new THREE.Vector3());
@@ -71,13 +72,38 @@ const supports = new WeakMap<THREE.Object3D, { legs: ReturnType<typeof stairLegs
 const worldRotation = new THREE.Quaternion();
 
 /** An idle mixer can omit an unchanged track. Undo IK even on the first frame off the stairs. */
-export function restoreTreadPose(root: THREE.Object3D) {
+function restoreTreadPose(root: THREE.Object3D) {
   const state = supports.get(root);
-  if (!state?.fitted) return false;
+  if (!state?.fitted) return;
   for (const leg of state.legs) for (const { bone, rotation } of leg.saved) bone.quaternion.copy(rotation);
   root.position.z = 0;
   state.fitted = false;
-  return true;
+}
+
+/** Longer than the rig's 0.4 s stop clip and shorter than its 4 s wait before sitting. */
+const STAIR_STOP_SECONDS = 0.5;
+const stairStops = new WeakMap<THREE.Object3D, number>();
+
+/**
+ * One ordinary rig frame around `fitCatToTreads`: call it every frame in place of `rig.update`, with a null
+ * stair off the flight. It first undoes the last fit. The automatic sit folds all four paws onto one plane, so
+ * a cat stopped on a slope stands instead, unless the player or an interaction has `posed` it.
+ */
+export function updateCatRig(rig: AvatarRig, dt: number, speed: number, stair: CatStair | null, position: THREE.Vector3, yaw: number, posed = false): void {
+  const { root } = rig;
+  restoreTreadPose(root);
+  // The flight's own landings are level: the cat may sit there.
+  const sloped = stair && (stair.grade(position.x, position.z, yaw) || stair.grade(position.x, position.z, yaw - Math.PI / 2));
+  let stand = false;
+  if (sloped) {
+    const stopped = speed > 0.05 ? 0 : (stairStops.get(root) ?? Infinity) + dt;
+    stairStops.set(root, stopped);
+    stand = !posed && stopped >= STAIR_STOP_SECONDS;
+  } else stairStops.delete(root);
+  // A sniff at its first instant is the rig's plain standing pose. Hold it for this update only.
+  if (stand) rig.setCatPose?.("sniff", 0);
+  rig.update(dt, speed);
+  if (stand) rig.setCatPose?.(null, 0);
 }
 const point = new THREE.Vector3();
 const bind = new THREE.Vector3(), part = new THREE.Vector3();

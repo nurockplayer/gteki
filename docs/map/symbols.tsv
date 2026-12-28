@@ -321,9 +321,8 @@ CAT_BODY_PITCH	const	apps/web/src/explorer/avatarMotion.ts
 CAT_TURN_RATE	const	apps/web/src/explorer/avatarMotion.ts
 avatarMotion	function	apps/web/src/explorer/avatarMotion.ts
 fitCatToTreads	function	apps/web/src/explorer/avatarMotion.ts
-reachPaw	function	apps/web/src/explorer/avatarMotion.ts
-restoreTreadPose	function	apps/web/src/explorer/avatarMotion.ts
 stepCatBodyPitch	function	apps/web/src/explorer/avatarMotion.ts
+updateCatRig	function	apps/web/src/explorer/avatarMotion.ts
 AvatarKind	type	apps/web/src/explorer/avatarSelection.ts
 AvatarSelection	interface	apps/web/src/explorer/avatarSelection.ts
 CAT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
