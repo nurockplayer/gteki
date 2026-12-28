@@ -1,5 +1,6 @@
 import type { PolylinePoint, RouteResult } from "@gteki/navigation";
 import { centralStart, jrWalkGates, seibuAnnex, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
+import { exit35GuideLabel } from "./labels.ts";
 import { platformRide } from "./railTravel.ts";
 import { CentralTrail } from "./centralTrail.ts";
 import { centralRetrace } from "./centralRetrace.ts";
@@ -45,7 +46,7 @@ function element<K extends keyof HTMLElementTagNameMap>(tag: K, name: string) {
   return e;
 }
 
-const exit35: CentralStop = { poiId: "exit-35", exit: "top", label: { ja: "35番出口", en: "Exit 35 · 35番出口" } };
+const exit35: CentralStop = { poiId: "exit-35", exit: "top", label: exit35GuideLabel };
 
 function passageCue(ja: boolean, back: boolean, step?: RouteResult["steps"][number]) {
   if (step?.mode === "escalator") return back
