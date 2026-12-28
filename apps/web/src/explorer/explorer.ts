@@ -3938,7 +3938,10 @@ export class Explorer {
     const toolbar = root ? [".panel-entry", ".store-atlas-entry", ".station-levels-entry"]
       .map(selector => root.querySelector(selector)?.getBoundingClientRect())
       .filter((r): r is DOMRect => !!r?.width) : [];
-    const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
+    // The guided Ikebukuro walk moves labels off the disclosure (#2667); its arrival card has its own layout.
+    const guideLegend = this.mode === "guide" && this.station?.key === "ikebukuro" && this.host.parentElement?.matches(".on-exit35:not(.arrival)")
+      ? this.legendEl?.getBoundingClientRect() : undefined;
+    const entryBounds = [...entries, ...toolbar, ...(planner ? [planner] : []), ...(guideLegend ? [guideLegend] : [])].map(r => [r.left, r.top, r.right, r.bottom].join(",")).join("|");
     if (this.declutterEntries !== entryBounds) {
       this.declutterEntries = entryBounds;
       this.declutterDirty = true;
@@ -3962,10 +3965,13 @@ export class Explorer {
     // Reuse the shop-front displacement pass so an exit can move clear instead of disappearing.
     const shopBayRegions: ScreenRect[] = [];
     let plannerRegion: ScreenRect | undefined;
-    if (overview || control || this.creditEl) {
+    if (overview || control || guideLegend || this.creditEl) {
       const host = this.host.getBoundingClientRect();
       for (const q of entries) {
         shopBayRegions.push({ x0: q.left - host.left, y0: q.top - host.top, x1: q.right - host.left, y1: q.bottom - host.top });
+      }
+      if (guideLegend?.width) {
+        shopBayRegions.push({ x0: guideLegend.left - host.left, y0: guideLegend.top - host.top, x1: guideLegend.right - host.left, y1: guideLegend.bottom - host.top });
       }
       if (planner?.width) plannerRegion = { x0: planner.left - host.left, y0: planner.top - host.top, x1: planner.right - host.left, y1: planner.bottom - host.top };
       const rects = control ? [control] : overview ? [this.host.parentElement?.querySelector<HTMLElement>(".topbar"), this.legendEl]
