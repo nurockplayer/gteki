@@ -29,6 +29,7 @@ import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
+import { EXIT35_FRAME } from "./exit35-finish.ts";
 import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { addStreetMatte } from "./street-matte.ts";
@@ -1265,22 +1266,37 @@ function exitStairEnclosures(THREE: ThreeNS, toRenderer: (x: number, y: number, 
   return { mesh, blocker, normal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls };
 }
 
+// The open end of the canopy is in view from both flights, well before the camera reaches
+// street height. Use the walker's feet in the same plan frame as the canopy and its road cut.
+function onExit35Flight(position: THREE_NS.Vector3) {
+  const { origin, along, across, landingEnd, floor } = EXIT35_FRAME;
+  if (position.y <= 26.88 || position.y > floor) return false;
+  const east = position.x - origin[0], north = -position.z - origin[1];
+  const a = east * along[0] + north * along[1], b = east * across[0] + north * across[1];
+  // Stay between the two edges of the stair slab. The parallel escalator is also under the canopy.
+  return a >= landingEnd && a <= 10.4 && b >= -0.94 && b <= 0.96;
+}
+
 // The walker has already moved on an exit spawn or jump. The host places its camera after update(),
-// and the floor probe can lag by a whole render (or be skipped by a cut). Seed only the actual exit
-// tread for that step, so the street and its camera blockers are present before the first boom cast.
+// and the floor probe can lag by a whole render (or be skipped by a cut). Use the walker for this step
+// so the street and its camera blockers are present before the first boom cast.
 export function createStreetContextGate(
   root: THREE_NS.Object3D,
   exitTops: readonly THREE_NS.Vector3[],
   probe: Pick<ReturnType<typeof trackCamera>, "read"> | null,
 ) {
   let exitEye: number | undefined;
+  let flight = false;
   return {
     approach(position: THREE_NS.Vector3) {
+      flight = onExit35Flight(position);
       exitEye = atStreetTop(position, exitTops) ? position.y + WALKER_BODY.eyeM : undefined;
     },
     visible(camera: THREE_NS.Camera | undefined, grade: number | null) {
       const y = exitEye ?? camera?.position.y;
+      const onFlight = flight;
       exitEye = undefined;
+      flight = false;
       if (y === undefined) {
         const seen = probe?.read();
         return seen != null && contextVisibleAt(seen.y, grade, seen.fogged);
@@ -1288,7 +1304,8 @@ export function createStreetContextGate(
       // Overview disables host fog. Auxiliary desktop passes may draw without fog during a walk.
       let host = root;
       while (host.parent) host = host.parent;
-      return contextVisibleAt(y, grade, (host as THREE_NS.Scene).fog != null);
+      const fogged = (host as THREE_NS.Scene).fog != null;
+      return onFlight ? grade !== null && fogged : contextVisibleAt(y, grade, fogged);
     },
   };
 }
@@ -1777,6 +1794,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
       return !disposed && context ? surveyCity(context) : null;
     } } : {}),
+    daylightAt: onExit35Flight,
     approach: streetGate.approach,
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
