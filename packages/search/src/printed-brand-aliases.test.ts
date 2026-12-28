@@ -95,6 +95,22 @@ describe("search-only brand aliases on public directories", () => {
     }
   });
 
+  it.each(["ja", "en"])("finds the Tokyo Starbucks branches by the full Japanese brand name (%s)", (lang) => {
+    const ids = (query: string) => tokyo.search(query, { lang }).map((hit) => hit.poi.id).sort();
+    for (const brand of ["スターバックス コーヒー", "スターバックスコーヒー"]) {
+      for (const floor of ["1F", "1階"]) {
+        expect(ids(`${brand} ${floor}`), `${brand} ${floor}`).toEqual([
+          "shop-tyo-kitte-marunouchi", "shop-tyo-marunouchi-oazo", "shop-tyo-tokyo-ichibangai",
+        ]);
+      }
+      expect(ids(brand), brand).toEqual([
+        "shop-tyo-kitte-marunouchi", "shop-tyo-marunouchi-brick-square", "shop-tyo-marunouchi-building",
+        "shop-tyo-marunouchi-oazo", "shop-tyo-shin-marunouchi-building", "shop-tyo-tokyo-ichibangai",
+        "shop-tyo-tokyo-midtown-yaesu",
+      ]);
+    }
+  });
+
   it("matches floors within the printed Nitori range and keeps the original label", () => {
     for (const query of ["Nitori 1F", "Nitori 3F", "ニトリ5階"]) {
       expect(shinjuku.search(query)[0]?.tenant).toMatchObject({ name: "ニトリ", floorLabel: "南館 1F～5F" });
