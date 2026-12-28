@@ -135,9 +135,9 @@ export class Exit35Walk {
       else if (stop) pick(this.more);
     };
     this.action.onclick = () => {
-      if (!this.selected) {
+      if (!this.selected && !this.arrived) {
         this.selected = true;
-        if (!this.arrived) this.draw(this.leg);
+        this.draw(this.leg);
       }
       if (this.boarding) {
         // The car temporarily switches a guide into walk mode. A free walker
@@ -150,6 +150,7 @@ export class Exit35Walk {
         if (!reverse) { this.failedAt = this.explorer.avatarEnu; this.error = "route"; this.update(); return; }
         const path = this.rejoin(reverse, []);
         if (!path) { this.update(); return; }
+        this.selected = true;
         this.leg = reverse;
         this.meters = remaining(reverse.points);
         this.turns = centralTurns(reverse.points, reverse.route.steps, this.meters);
