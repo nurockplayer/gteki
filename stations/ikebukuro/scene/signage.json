@@ -5506,8 +5506,8 @@
    "id": "sign-e_low-e_low__x34",
    "atNode": "e_low",
    "position": {
-    "x": 132.733,
-    "y": 33.478,
+    "x": 133.806,
+    "y": 34.015,
     "z": 29.03
    },
    "maxWidthM": 5.94,
@@ -5587,11 +5587,11 @@
    "id": "sign-e_low-e_low__x35",
    "atNode": "e_low",
    "position": {
-    "x": 134.127,
-    "y": 33.856,
+    "x": 138.461,
+    "y": 29.466,
     "z": 29.12
    },
-   "maxWidthM": 4.25,
+   "maxWidthM": 4.23,
    "scale": 1.0,
    "facing": {
     "x": -0.8321,

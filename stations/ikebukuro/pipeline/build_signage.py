@@ -92,6 +92,9 @@ def turn(hin, hout):
 
 
 ARROW_ORDER = {"left": 0, "up": 1, "right": 2}
+# The E5 fork (#2665): the Exit 34 board, which also turns walkers right to Exit 35, hangs far enough ahead to be
+# read whole before the turn; the Exit 35 "straight on" board hangs past the bend, out of sight until it is true.
+E5_FORK = {("e_low", "e_low__x34"): (133.806, 34.015), ("e_low", "e_low__x35"): (138.461, 29.466)}
 SIDE_MARGIN = 0.15  # m between a sign's end and the nearest wall or column
 MAX_SIGN_W = 6.0
 
@@ -563,6 +566,16 @@ def main():
                                            px + diry * half, py - dirx * half, geom[0]["z"] + 0.3)
                 if ceiling_z is None or ceiling_z - bottom < SIGN_H * scale + FLUSH_GAP:
                     raise ValueError("Exit 15 board lacks a clear mounting span")
+            if (nid, e["id"]) in E5_FORK:
+                # Same bearing, height and scale as fitted above; only the mount moves.
+                px, py = E5_FORK[nid, e["id"]]
+                top = bottom + SIGN_H * scale
+                half = min(wall_hit(segs, sgrid, px, py, k * diry, -k * dirx, bottom, top) for k in (-1, 1))
+                max_w = min(max_w, round(2 * half - 2 * SIDE_MARGIN, 2))
+                ceiling_z = lowest_ceiling(ceil, px - diry * max_w / 2, py + dirx * max_w / 2,
+                                           px + diry * max_w / 2, py - dirx * max_w / 2, geom[0]["z"] + 0.3)
+                if ceiling_z is None or ceiling_z - top < FLUSH_GAP - 1e-6:
+                    raise ValueError(f"{e['id']} board lacks a clear mounting span")
             offset[key] = best_d
             signs.append({
                 "id": f"sign-{nid}-{e['id']}{'-r' if rev else ''}",
