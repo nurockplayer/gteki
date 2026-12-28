@@ -38,6 +38,9 @@ export function mountRailChunks(
   distanceM: number,
 ): StationScene {
   const chunks: RailChunk[] = [];
+  const loading = new Map<typeof queued[number], Promise<void>>();
+  const nearby = (entry: typeof queued[number], position: Vector3) =>
+    entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true;
   let disposed = false;
   return {
     ...scene,
@@ -58,12 +61,15 @@ export function mountRailChunks(
       return (scene.carryWalker?.(position, dt, guided) ?? false) ||
         chunks.some(chunk => chunk.carryWalker?.(position, dt, guided));
     },
+    railLoadingAt(position) {
+      for (const [entry, piece] of loading) if (nearby(entry, position)) return piece;
+    },
     approach(position) {
       scene.approach?.(position);
-      const index = queued.findIndex(entry =>
-        entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
+      const index = queued.findIndex(entry => nearby(entry, position));
       if (index < 0) return;
-      const { lane, load } = queued.splice(index, 1)[0]!;
+      const entry = queued.splice(index, 1)[0]!;
+      const { lane, load } = entry;
       const piece = load().then(async build => {
         if (disposed) return;
         const chunk = await build(ctx, lane, scene);
@@ -72,7 +78,8 @@ export function mountRailChunks(
         scene.root.add(chunk.root);
         chunk.root.updateWorldMatrix(true, true);
         ctx.mountChunk?.(chunk);
-      });
+      }).finally(() => loading.delete(entry));
+      loading.set(entry, piece);
       ctx.holdLift?.(piece);
     },
     dispose() {

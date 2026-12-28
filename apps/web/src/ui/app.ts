@@ -29,7 +29,7 @@ import { listStations, PRIVATE_BUILD, StationLoadError, type LoadedStation, type
 import { farePassThroughView } from "./farePassThroughText.ts";
 import { noPathView } from "../noPath.ts";
 import { isUnlocatedShop, noRouteText, poiNoteText } from "./noRouteText.ts";
-import { firstDirection } from "./firstDirection.ts";
+import { firstDirection, OEDO_PLATFORM } from "./firstDirection.ts";
 import { onwardTrip } from "./onwardTrip.ts";
 import { unverifiedSources } from "./unverifiedSteps.ts";
 import { appendLevelChanges } from "./levelChanges.ts";
@@ -422,6 +422,7 @@ export class App {
       onMode: (mode) => this.onMode(mode),
       onWalkPosition: (x, y, z) => {
         this.exitWalk?.update();
+        if (this.southThrough) this.updateSouthBoard();
         const show = this.crossing?.near({ x, y, z }) ?? false;
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
         if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
@@ -614,6 +615,10 @@ export class App {
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
     this.ui.railBtn.hidden = true;
     this.ui.railBtn.addEventListener("click", () => void this.chooseRailRide());
+    this.southBoard.addEventListener("click", () => {
+      const no = this.explorer.southBoardingTrack;
+      if (no) void this.startRailRide(undefined, undefined, no);
+    });
     const actions = el("div", "top-actions");
     const topMore = el("details", "top-more");
     topMore.append(el("summary", "top-more-button", "…"));
@@ -1150,7 +1155,7 @@ export class App {
     this.preview = null;
     this.previewPoi = null;
     this.onPreview = false;
-    this.southThrough = false;
+    this.southThrough = null;
     this.freePreview = jump === "sunshine";
     this.s.search = null;
     this.s.origin = null;
@@ -2449,19 +2454,24 @@ export class App {
   }
 
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink): Promise<void> {
+  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15): Promise<void> {
     const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const face = walk?.location?.poiId;
-    const link = walk ? platformRide(face ?? "") : chosen;
-    const destination = this.s.entries.find((e) => e.key === link?.to);
-    if (!link || !destination) return;
+    const south = this.southThrough;
     try {
       this.railRideLoading = true;
-      let RailRideDemo: typeof import("./railRideDemo.ts").RailRideDemo;
-      try { ({ RailRideDemo } = await import("./railRideDemo.ts")); } finally { this.railRideLoading = false; }
+      let link = walk ? platformRide(face ?? "") : chosen;
+      if (track) {
+        link = (await this.loadRailRoutes()).southPlatformRide(track);
+        if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
+      }
+      const destination = this.s.entries.find((e) => e.key === link?.to);
+      if (!link || !destination) return;
+      const { RailRideDemo } = await import("./railRideDemo.ts");
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
+      if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
       this.closeLevels({ focus: false, reframe: false });
       this.railRide = new RailRideDemo(
         this.root, link, this.s.lang,
@@ -2470,8 +2480,11 @@ export class App {
           if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
           // Arrive at the ride's own node where the station's data has it, otherwise at its first spawn. Never at an invented coordinate.
           const { bundle } = this.s.loaded, node = bundle.nodes.some(n => n.id === link.arrivalNode) ? link.arrivalNode : bundle.spawnNodeIds?.[0];
-          if (!node || !this.explorer.walkFromNode(this.s.loaded.bundle, node,
-            spawnHeading(this.s.loaded.bundle, { kind: "node", nodeId: node }, []), "railArrival")) return false;
+          if (!node) return false;
+          const heading = spawnHeading(bundle, { kind: "node", nodeId: node }, []);
+          if (node === "jr-island-7-8") {
+            if (!await this.explorer.walkFromTrain(bundle, node, heading)) return false;
+          } else if (!this.explorer.walkFromNode(bundle, node, heading, "railArrival")) return false;
           this.panelFold.fold();
           return true;
         },
@@ -2482,6 +2495,8 @@ export class App {
       this.railRide?.dispose();
       this.railRide = null;
       this.toast(String(error), 5000);
+    } finally {
+      this.railRideLoading = false;
     }
   }
 
@@ -3532,14 +3547,78 @@ export class App {
     return firstDirection(entry?.key, o.poi.id, destination?.id, lang);
   }
 
-  private southThrough = false;
+  private southThrough: ReturnType<typeof import("../grand/southWalk.ts").southWalk> | null = null;
+  private readonly southBoard = el("button", "primary south-board");
+  private southTrack(id = this.s.destination?.id) {
+    return id === "poi:jreast-platform:14" ? 14 : id === "poi:jreast-platform:15" ? 15 : null;
+  }
+
+  // A continuous rehearsal is a separate option even where we have no verified onward directions.
+  private offerSouthWalk(card: HTMLElement, b: StationBundle) {
+    const { origin, destination, lang, profile } = this.s;
+    const no = this.southTrack();
+    if (origin?.kind !== "poi" || origin.atPreviewEntrance || origin.poi.id !== OEDO_PLATFORM ||
+      !destination || (destination.id !== "poi:jreast-gate:7" && !no) || profile.stepFree || profile.unpaidOnly ||
+      !stationCrossing(this.s.loaded!.key, b)) return;
+    const through = el("button", "primary south-through", lang === "ja"
+      ? `大江戸線ホームから${no ? "山手線"+no+"番線" : "JR南改札"}まで通しで歩く（3Dイメージ）`
+      : `Walk from the Oedo platform to ${no ? "Yamanote platform "+no : "JR South Gate"} (3D preview)`);
+    through.addEventListener("click", async () => {
+      through.disabled = true;
+      const mod = await import("../grand/southWalk.ts").catch(() => null);
+      if (!mod) {
+        through.disabled = false;
+        if (through.isConnected) this.toast(lang === "ja" ? "3D経路を読み込めません。再読み込みしてください。" : "Could not load the 3D walk. Refresh the page.", 5000);
+        return;
+      }
+      if (!through.isConnected || origin !== this.s.origin || destination !== this.s.destination) return;
+      this.computeRoute(false, mod.southWalk);
+      if (this.southThrough) this.startGuide();
+    });
+    card.append(el("p", "direction-limit", lang === "ja"
+      ? "B1改札から先は想定経路です。現地の道案内には使えません。"
+      : "The connection beyond the B1 gates is illustrative. Do not use it for navigation."), through);
+  }
+
+  private appendPlatform(no: 14 | 15) {
+    const path = this.southThrough!.platform(no);
+    this.s.polyline.push(...path.points);
+    this.s.instructions.splice(-1, 1, ...path.instructions);
+  }
+
+  private continueSouth(no: 14 | 15) {
+    if (!this.southThrough || !this.arrived || this.s.destination?.id !== "poi:jreast-gate:7") return;
+    const target = this.s.loaded!.bundle.pois.find(p => p.id === "poi:jreast-platform:" + no)!;
+    const from = polylineLengthM(this.s.polyline);
+    this.s.destination = target;
+    this.ui.toInput.value = this.destinationLabel();
+    this.renderEndpointNote(this.ui.toNote, target);
+    this.appendPlatform(no);
+    this.explorer.showRoute(this.s.polyline, this.escalatorSpans, false, true);
+    this.renderSheet();
+    this.updateUrl();
+    this.startGuide(from);
+    this.renderHud();
+  }
+
+  private updateSouthBoard() {
+    const no = this.explorer.southBoardingTrack;
+    this.southBoard.hidden = !no || !this.s.entries.some(e => e.key === (no === 14 ? "tokyo" : "ikebukuro"));
+    if (this.southBoard.hidden) return;
+    const label = this.s.lang === "ja" ? no === 14 ? "14番線から東京まで乗る" : "15番線から池袋まで乗る"
+      : no === 14 ? "Ride to Tokyo · 14" : "Ride to Ikebukuro · 15";
+    if (this.southBoard.textContent !== label) this.southBoard.textContent = label;
+  }
+
 
   private southNotice() {
+    const track = this.southTrack();
+    if (track) return this.s.lang === "ja" ? `山手線 ${track}番線 · B1改札から先はイメージ` : `Platform ${track} · Illustrative beyond B1 gates`;
     return this.s.lang === "ja" ? "JR南改札まで · B1改札から先はイメージ" : "JR South Gate · Illustrative beyond B1 gates";
   }
 
   private computeRoute(keepLevel = false, south?: typeof import("../grand/southWalk.ts").southWalk): void {
-    this.southThrough = false;
+    this.southThrough = null;
     this.endExitWalk();
     const { loaded } = this.s;
     const end = this.s.origin?.kind === "poi" ? this.s.origin.poi.id : null;
@@ -3583,7 +3662,8 @@ export class App {
     }
     this.s.route = best;
     // First directions start inside the gates. "Outside gates only" refuses that before the missing entrance matters.
-    if (!best.ok && this.s.profile.unpaidOnly && this.firstDirection()) this.s.route = best = { ...best, reason: "no_path" };
+    if (!best.ok && this.s.profile.unpaidOnly && (this.firstDirection() ||
+      (loaded.key === "shinjuku" && this.southTrack() && origin.kind === "poi" && !origin.atPreviewEntrance && origin.poi.id === OEDO_PLATFORM))) this.s.route = best = { ...best, reason: "no_path" };
     // Only after a no_path: re-ask with the user's own options relaxed to say which one refused.
     if (!best.ok && best.reason === "no_path") this.s.noPath = explainNoPathBetween(router, bundle, routeOrigin, routeDestination, profile);
     const tieStatus = this.stepFreeTieStatus();
@@ -3639,9 +3719,12 @@ export class App {
       const gateDistance = polylineLengthM(this.s.polyline);
       const extension = south && crossing && south(this.s.polyline.at(-1)!, crossing.heading, best.steps.length, this.s.lang === "ja");
       if (extension) {
-        this.southThrough = this.onPreview = true;
+        this.southThrough = extension;
+        this.onPreview = true;
         this.s.polyline.push(...extension.points);
         this.s.instructions.splice(-1, 1, ...extension.instructions);
+        const no = this.southTrack();
+        if (no) this.appendPlatform(no);
       }
       this.s.activeInstruction = 0;
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
@@ -3738,21 +3821,7 @@ export class App {
         card.append(el("p", "direction-limit", lang === "ja"
           ? "別の区間案内です。改札を出ます。京王新線口との対応は未確認です。"
           : "This separate walk exits the gates. Their match to the Keio New Line Gate is unconfirmed."), walk);
-        if (destination.id === "poi:jreast-gate:7" && !this.s.profile.stepFree && stationCrossing(this.s.loaded!.key, b)) {
-          const through = el("button", "primary south-through", lang === "ja"
-            ? "大江戸線ホームからJR南改札まで通しで歩く（3Dイメージ）"
-            : "Walk from the Oedo platform to JR South Gate (3D preview)");
-          through.addEventListener("click", async () => {
-            through.disabled = true;
-            const { southWalk } = await import("../grand/southWalk.ts");
-            if (!through.isConnected || origin !== this.s.origin || destination !== this.s.destination) return;
-            this.computeRoute(false, southWalk);
-            if (this.southThrough) this.startGuide();
-          });
-          card.append(el("p", "direction-limit", lang === "ja"
-            ? "B1改札から先は想定経路です。現地の道案内には使えません。"
-            : "The connection beyond the B1 gates is illustrative. Do not use it for navigation."), through);
-        }
+        this.offerSouthWalk(card, b);
       }
       const note = poiNoteText(this.s.destination, this.s.lang);
       if (note) card.append(el("p", "muted", note));
@@ -3799,6 +3868,7 @@ export class App {
         card.append(relax);
       }
       if (offer) card.append(offer);
+      if (r.reason === "unknown_goal") this.offerSouthWalk(card, b);
       sheet.append(card);
       // The shop's own recorded facts (source, checked date, precision) sit beside the no-route card (#213).
       const merchant = this.merchantCard();
@@ -4023,7 +4093,25 @@ export class App {
     const t = this.t;
     const ins = this.guideHudInstruction();
     if (mode === "guide" && this.arrived && ins) {
-      hud.append(this.guideBox(ins));
+      const box = this.guideBox(ins);
+      if (this.southThrough) {
+        if (this.southTrack()) {
+          this.updateSouthBoard();
+          box.append(this.southBoard);
+        } else {
+          const options = el("div", "south-options");
+          for (const no of [14, 15] as const) {
+            const label = this.s.lang === "ja" ? no === 14 ? "14 渋谷・品川 → 東京" : "15 池袋・上野"
+              : no === 14 ? "14 Tokyo via Shibuya" : "15 Ikebukuro";
+            const button = el("button", "primary", label);
+            button.dataset.southTrack = String(no);
+            button.addEventListener("click", () => this.continueSouth(no));
+            options.append(button);
+          }
+          box.append(options);
+        }
+      }
+      hud.append(box);
       const row = el("div", "hud-row arrival-controls");
       const more = el("button", "ghost guide-more", "…");
       more.setAttribute("aria-label", t.moreControls);
@@ -4057,7 +4145,10 @@ export class App {
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
     if (mode === "walk") hud.append(this.toRally);
     if (mode === "walk" && (this.onPreview || this.freePreview)) hud.append(el("p", "guide-provisional-note", t.routePreview));
-    if (mode !== "guide") placeRide(hud);
+    if (mode === "walk" && this.southThrough) {
+      this.updateSouthBoard();
+      hud.append(this.southBoard);
+    } else if (mode !== "guide") placeRide(hud);
     const row = el("div", "hud-row");
     let modeButtons = row;
     if (mode === "guide") {
@@ -4452,7 +4543,7 @@ export class App {
   private guidePace: { totalM: number; spans: readonly PaceSpan[] } = { totalM: 0, spans: [] };
 
   /** Guide along the route, stopping where each wait for an opening happens. */
-  private startGuide(): void {
+  private startGuide(fromS = 0): void {
     const stops = guideStops(this.s.polyline, this.s.instructions);
     this.guideWaits = stops.map((x) => x.instruction);
     const spans = this.s.route?.ok ? guidePaceSpans(this.s.polyline, this.s.route.steps, this.s.instructions) : [];
@@ -4466,13 +4557,13 @@ export class App {
       });
     }
     // The guide opens on the first move; "Start" carries no direction and would only flash.
-    if (this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1) {
+    if (!fromS && this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1) {
       this.s.activeInstruction = 1;
       this.ui.sheet.querySelectorAll(".ins").forEach((n, i) => n.classList.toggle("active", i === 1));
     }
     this.guideStarts = instructionStartsM(this.s.polyline, this.s.instructions);
     this.guideFirst = this.s.instructions[0]?.kind === "start" && this.s.instructions.length > 1 ? 1 : 0;
-    this.guideS = 0;
+    this.guideS = fromS;
     this.insClock.reset();
     this.jumpPin = null;
     this.arrived = false;
@@ -4481,7 +4572,7 @@ export class App {
     this.guidePace = { totalM: polylineLengthM(this.s.polyline), spans };
     const destination = this.s.destination?.id ?? null;
     const modeledEnd = this.s.instructions.at(-1)?.modeledEnd;
-    this.explorer.startGuide(this.s.polyline, 0, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
+    this.explorer.startGuide(this.s.polyline, fromS, stops.map((x) => x.point), spans, this.s.route?.ok ? this.s.route.nodeIds : [],
       modeledEnd ? null : destination, modeledEnd ? destination : null);
   }
 
