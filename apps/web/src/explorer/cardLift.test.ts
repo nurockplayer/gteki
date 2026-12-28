@@ -178,3 +178,19 @@ it("mounts the delayed Ikebukuro JR floor before placing a passenger on the 7/8 
   expect(await at.explorer.walkFromTrain(bundle, "jr-island-7-8", 0)).toBe(true);
   expect(at.explorer.walkFromNode).toHaveBeenCalledWith(bundle, "jr-island-7-8", 0, "railArrival");
 }, 30_000);
+
+it("waits for an already streaming JR island before alighting", async () => {
+  const at = landing(), root = new THREE.Group();
+  const read = (file: string) => JSON.parse(readFileSync(`stations/ikebukuro/gteki/${file}.json`, "utf8"));
+  const parsed = parseStationFiles(read("station"), read("graph"), read("pois"));
+  if (!parsed.ok) throw new Error("Ikebukuro bundle failed to parse");
+  const bundle = railBundle(parsed.bundle);
+  const scene = await buildRailScene(at.ctx({ bundle }), async () => ({ root, walkable: [] }) as unknown as StationScene);
+  at.explorer.stationScene = scene;
+  at.explorer.walkFromNode = vi.fn(() => root.children.length > 0);
+  const { x, y, z } = bundle.nodes.find(node => node.id === "jr-island-7-8")!.position;
+  scene.approach!(new THREE.Vector3(x, z!, -y));
+  expect(at.explorer.openingLate).toBe(true);
+  expect(await at.explorer.walkFromTrain(bundle, "jr-island-7-8", 0)).toBe(true);
+  expect(at.explorer.walkFromNode).toHaveBeenCalledTimes(1);
+}, 30_000);
