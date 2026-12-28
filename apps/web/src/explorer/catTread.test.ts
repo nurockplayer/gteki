@@ -215,3 +215,44 @@ it.each([[130, 24], [130, 4], [90, 24]])("turns from a sideways rest at %i° up 
   expect([rig.root.position.x, rig.root.position.z]).toEqual([0, 0]);
   rig.dispose();
 });
+
+// Heading (degrees), direction along the flight, frames walked between two stops.
+it.each([[90, 1, 4], [90, 1, 8], [-90, 1, 6], [70, 1, 10], [110, 1, 2], [90, -1, 4], [-90, -1, 1], [110, -1, 3]])(
+  "settles again without a jump after a short start from a sideways rest (%i°, %i, %i frames)", async (degrees, way, walked) => {
+    const { rig, body, p, v, cat, flight } = await catOnStairs();
+    for (const start of [34.72, 34.81, 34.9, 34.98]) {
+      let yaw = degrees * Math.PI / 180, height: number | undefined;
+      const to = (z: number) => p.set(-9, -2.08 + (z - 27 - 5.9) * 0.16 / 0.3, z);
+      const last = to(start).clone();
+      updateCatRig(rig, 0, 0, null, p, yaw);
+      const frame = (speed?: number) => {
+        const motion = avatarMotion(last, p, 1 / 60, yaw, yaw, CAT_TURN_RATE);
+        yaw = body.rotation.y = motion.yaw;
+        last.copy(p);
+        updateCatRig(rig, 1 / 60, speed ?? motion.speed, flight(p)!, p, yaw);
+        fitCatToTreads(rig.root, flight(p)!, p, yaw);
+        const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+        height = y;
+        return moved;
+      };
+      const low = () => {
+        const stair = flight(p)!;
+        let min = Infinity;
+        body.updateMatrixWorld(true);
+        for (let i = 0; i < cat.geometry.getAttribute("position").count; i++) {
+          cat.getVertexPosition(i, v).applyMatrix4(cat.matrixWorld);
+          min = Math.min(min, v.y - stair.height(v.x, v.z));
+        }
+        return min;
+      };
+      frame(1.45);
+      for (let i = 0; i < 45; i++) frame();
+      for (let i = 0; i < walked + 50; i++) {
+        if (i < walked) to(p.z + way * 1.45 / 60);
+        const where = `start ${start}, frame ${i}, yaw ${(yaw * 180 / Math.PI).toFixed(0)}`;
+        expect(frame(), where).toBeLessThan(0.06);
+        if (i % 3 === 0) expect(low(), where).toBeGreaterThan(-0.002);
+      }
+    }
+    rig.dispose();
+  });
