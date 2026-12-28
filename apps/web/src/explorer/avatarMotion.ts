@@ -243,8 +243,11 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
         stair.height(target.x + upX * distance, target.z + upZ * distance, ahead);
       let floor = Math.max(at(0), at(edge), at(reach));
       if (floor - at(0) > 0.095) {
-        target.x += upX * (reach + 0.008);
-        target.z += upZ * (reach + 0.008);
+        // Going back to rest with the body still down on the tread below, stay short of the lip: a leg folded
+        // a whole riser up drives its knee into the step and throws the body up.
+        const step = stop?.back && floor - position.y - stop.drawnY > 0.15 ? -reach : reach + 0.008;
+        target.x += upX * step;
+        target.z += upZ * step;
         floor = Math.max(at(0), at(edge));
       }
       target.y += floor - position.y + swing * 0.6 * Math.max(0, at(edge, true) - floor);
