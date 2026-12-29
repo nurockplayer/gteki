@@ -147,6 +147,33 @@ describe("camera see-through cut", () => {
     expect(r.toArray()).toEqual([0, 0, 0, 0]);
   });
 
+  it("cuts a stool only between the camera and the head; past the head it stays whole", () => {
+    const cut = new CameraCut();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 2, 4);
+    camera.lookAt(0, 1.6, 0);
+    camera.updateMatrixWorld();
+    const head = new THREE.Vector3(0, 1.6, 0);
+    cut.update(camera, head, true);
+    const stoolMat = new THREE.MeshStandardMaterial(), signMat = new THREE.MeshStandardMaterial();
+    const stool = mesh(stoolMat), sign = mesh(signMat);
+    stool.userData.gtekiCameraCut = true;
+    const root = new THREE.Group().add(stool, sign);
+    cut.apply(root, [...cameraCutMeshes(root), sign]);
+    const len = camera.position.distanceTo(head);
+    const dir = head.clone().sub(camera.position).normalize();
+    const at = (m: number) => camera.position.clone().addScaledVector(dir, m);
+    // Between camera and head the stool is cut (nothing drawn on the axis there).
+    expect(cut.drawnSpans(at(len * 0.45), at(len * 0.55), stoolMat)).toEqual([]);
+    // 0.2 m past the head the stool stays whole, for both the material and explorer's material-less call.
+    expect(cut.drawnSpans(head, at(len + 0.2), stoolMat)).toEqual([[0, 1]]);
+    expect(cut.drawnSpans(head, at(len + 0.2))).toEqual([[0, 1]]);
+    // Signs keep the capsule head cap: still cut 0.2 m past the head.
+    expect(cut.drawnSpans(head, at(len + 0.2), signMat)).toEqual([]);
+    expect(compile(stoolMat).fragmentShader).toContain("gtekiSpan");
+    expect(compile(signMat).fragmentShader).not.toContain("gtekiSpan");
+  });
+
   it("reports which parts of a world segment cut materials still draw", () => {
     const cut = new CameraCut();
     const camera = new THREE.PerspectiveCamera();
