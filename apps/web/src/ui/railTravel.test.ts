@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railDemoLink, railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
+import { railDemoLink, railRides, southPlatformRide, yoyogiOnwardRide, yoyogiReturnRide } from "./railRoutes.ts";
 import { hasRailRides, platformRide, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
@@ -95,6 +95,21 @@ it("marks only the actual inner-loop Yoyogi stop on the two Shinjuku services", 
   expect(rides.find(r => r.to === "tokyo")).toMatchObject({ lineId: "jr-chuo-rapid", arrivalNode: "west-c" });
   for (const ride of [...rides.filter(r => r.to !== "shibuya"), ...railRides("shibuya"), southPlatformRide(15)])
     expect(ride.via?.some(s => s.alight)).toBeFalsy();
+});
+
+it("continues the Shinjuku 14 inner loop only from Yoyogi 2", () => {
+  const ride = yoyogiOnwardRide("platform-2");
+  expect(ride).toMatchObject({
+    from: "yoyogi", to: "tokyo", arrivalNode: "platform-4", lineId: "jr-yamanote",
+    lineJa: "JR 山手線内回り", lineEn: "JR Yamanote Line · Inner loop",
+  });
+  expect(ride?.platformJa).toContain("代々木駅 2 番線（渋谷・品川方面）");
+  expect(ride?.platformEn).toContain("Yoyogi Station track 2 (toward Shibuya and Shinagawa)");
+  expect(ride?.via?.[0]).toMatchObject({ ja: "原宿", en: "Harajuku" });
+  expect(ride?.via).toEqual(southPlatformRide(14).via!.slice(1));
+  expect(ride?.via?.map(s => s.en)).not.toContain("Yoyogi");
+  expect(yoyogiOnwardRide("platform-1")).toBeNull();
+  expect(yoyogiOnwardRide("west-exit")).toBeNull();
 });
 
 it("boards the return only at Yoyogi 1, with no generic station ride or default spawn", () => {

@@ -5,6 +5,7 @@ const stop = (ja: string, en: string) => ({ ja, en });
 const UENO = stop("上野", "Ueno"), SHINAGAWA = stop("品川", "Shinagawa"), HARAJUKU = stop("原宿", "Harajuku");
 // JR East: https://www.jreast.co.jp/equipment/equipment_1/wheelchair/pdf/yamanote.pdf
 const YOYOGI_INNER = { ...NAMES.yoyogi, alight: { to: "yoyogi", arrivalNode: "platform-2" } } as const;
+const SHIBUYA_SHINAGAWA = stop("渋谷・品川", "Shibuya and Shinagawa");
 const KANDA = stop("神田", "Kanda"), OCHANOMIZU = stop("御茶ノ水", "Ochanomizu"), YOTSUYA = stop("四ツ谷", "Yotsuya");
 type Loop = "inner" | "outer";
 /**
@@ -44,7 +45,7 @@ export function southPlatformRide(no: 14 | 15): RailDemoLink {
       stop("大崎", "Osaki"), SHINAGAWA, stop("高輪ゲートウェイ", "Takanawa Gateway"), stop("田町", "Tamachi"),
       stop("浜松町", "Hamamatsucho"), stop("新橋", "Shimbashi"), stop("有楽町", "Yurakucho"),
     ]),
-    ...boardAt("shinjuku", "14", stop("渋谷・品川", "Shibuya and Shinagawa")),
+    ...boardAt("shinjuku", "14", SHIBUYA_SHINAGAWA),
   };
 }
 
@@ -52,6 +53,15 @@ export function southPlatformRide(no: 14 | 15): RailDemoLink {
 export function yoyogiReturnRide(originNode: string): RailDemoLink | null {
   if (originNode !== "platform-1") return null;
   return { ...yamanote("yoyogi", "shinjuku", "outer", []), arrivalNode: "platform-15" };
+}
+
+export function yoyogiOnwardRide(originNode: string): RailDemoLink | null {
+  if (originNode !== "platform-2") return null;
+  const service = southPlatformRide(14);
+  return {
+    ...service, from: "yoyogi", via: service.via!.slice(1),
+    ...boardAt("yoyogi", TRACKS.yoyogi.inner, SHIBUYA_SHINAGAWA),
+  };
 }
 
 const chuo = (from: "tokyo" | "shinjuku", to: "tokyo" | "shinjuku", via: readonly { ja: string; en: string }[], track: string): RailDemoLink => ({
