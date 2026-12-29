@@ -58,6 +58,11 @@ const AISLES: Record<string, Aisle> = {
     right: [0.56, 0.63, 0.61, 0.62, 0.64, 0.66, 0.69, 0.71, 0.74, 0.76, 0.79, 0.81, 0.84],
   },
 };
+/** The lane walkers use on an edge: the generated one, with an aisle's drawn clearance in place of its flight. */
+export function walkedLane(id: string, lanes: Record<string, Lane>): Lane | undefined {
+  const lane = lanes[id], aisle = AISLES[id];
+  return lane && aisle ? { ...lane, left: [...lane.left.slice(0, aisle.at), ...aisle.left], right: [...lane.right.slice(0, aisle.at), ...aisle.right] } : lane;
+}
 /** Aisle corners: half the length (m) of the chord a walker's direction is read from, so a bend never shifts their side at once. */
 const AISLE_CHORD_M = 0.6;
 /** A polyline segment is level when it rises no more than the graph's 1 mm z precision (plus rounding) at under 0.5 %. */
@@ -977,9 +982,9 @@ export function buildCrowd(
       hcum.push(hcum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
     }
     const aisle = lanes[e.id] && AISLES[e.id];
-    const lane = aisle ? { ...lanes[e.id]!, left: [...lanes[e.id]!.left.slice(0, aisle.at), ...aisle.left], right: [...lanes[e.id]!.right.slice(0, aisle.at), ...aisle.right] } : lanes[e.id];
+    const lane = walkedLane(e.id, lanes);
     const h = (k: number) => hcum[k + 1]! - hcum[k]!;
-    const caps = pts.map((b, k) => !aisle && k && k < pts.length - 1 && h(k - 1) > 1e-6 && h(k) > 1e-6 ? cornerCap((b.x - pts[k - 1]!.x) / h(k - 1), (b.z - pts[k - 1]!.z) / h(k - 1),
+    const caps = pts.map((b, k) => (!aisle || hcum[k]! < aisle.from) && k && k < pts.length - 1 && h(k - 1) > 1e-6 && h(k) > 1e-6 ? cornerCap((b.x - pts[k - 1]!.x) / h(k - 1), (b.z - pts[k - 1]!.z) / h(k - 1),
       (pts[k + 1]!.x - b.x) / h(k), (pts[k + 1]!.z - b.z) / h(k)) : Infinity);
     if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane, aisle,
       // A gate approach also meets a corner at its public end. Stair
@@ -1724,7 +1729,7 @@ export function buildCrowd(
     const t = Math.min(1, Math.max(0, (s - p.cum[i - 1]!) / Math.max(1e-6, p.cum[i]! - p.cum[i - 1]!)));
     pos.lerpVectors(p.pts[i - 1]!, p.pts[i]!, t);
     along = p.hcum[i - 1]! + t * (p.hcum[i]! - p.hcum[i - 1]!);
-    if (p.aisle) dir.subVectors(pointAt(p, s + AISLE_CHORD_M, chordA), pointAt(p, s - AISLE_CHORD_M, chordB)).setY(0).normalize();
+    if (p.aisle && along > p.aisle.from) dir.subVectors(pointAt(p, s + AISLE_CHORD_M, chordA), pointAt(p, s - AISLE_CHORD_M, chordB)).setY(0).normalize();
     else dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
   }
 

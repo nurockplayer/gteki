@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "../../shinjuku/gteki/explorer-crowd.ts";
 import shinjukuGraph from "../../shinjuku/gteki/graph.json";
-import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, type Lane } from "./crowd.ts";
+import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, walkedLane, type Lane } from "./crowd.ts";
 import crowdLanes from "./crowd_lanes.json";
 import graph from "../gteki/graph.json";
 import station from "../gteki/station.json";
@@ -75,14 +75,14 @@ describe("visible crowds recover in narrow station passages", () => {
 
     // Query the actual rendered feet against the surveyed lane (or the adapter's lane for Shinjuku).
     const cells = new Map<number, { start: THREE.Vector3; axis: THREE.Vector3; length: number;
-      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number }[]>();
+      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number; slack: number }[]>();
     const key = (x: number, z: number) => x * 4096 + z;
     const cell = (coord: number) => Math.floor(coord / 4);
     for (const edge of edges) {
       if (edge.verification !== "verified" || edge.geometry.some((p) => p.z === null)) continue;
       let along = 0;
       const path = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
-      const lane = lanes[edge.id];
+      const lane = walkedLane(edge.id, lanes);
       const padding = Math.max(0, ...(lane?.left ?? []), ...(lane?.right ?? [])) + 0.001;
       const gateDirection = gates.includes(edge.to) ? 1 : gates.includes(edge.from) ? -1 : 0;
       for (let j = 1; j < path.length; j++) {
@@ -91,7 +91,9 @@ describe("visible crowds recover in narrow station passages", () => {
         const length = Math.hypot(axis.x, axis.z);
         if (length === 0) continue;
         axis.divideScalar(length);
-        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection };
+        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection,
+          // Walkers round the two slight bends at the foot of the Exit 35 flight (9 to 11 degrees) instead of turning on them.
+          slack: edge.id === "e_low__x35" && along + length > 21 ? 0.07 : 0.001 };
         for (let x = cell(Math.min(start.x, end.x) - padding); x <= cell(Math.max(start.x, end.x) + padding); x++) {
           for (let z = cell(Math.min(start.z, end.z) - padding); z <= cell(Math.max(start.z, end.z) + padding); z++) {
             const id = key(x, z);
@@ -133,7 +135,7 @@ describe("visible crowds recover in narrow station passages", () => {
         for (const seg of cells.get(key(cell(feet.x), cell(feet.z))) ?? []) {
           rel.copy(feet).sub(seg.start);
           const d = rel.x * seg.axis.x + rel.z * seg.axis.z;
-          if (d < -0.001 || d > seg.length + 0.001 || Math.abs(rel.y - seg.axis.y * d) > 0.001) continue;
+          if (d < -seg.slack || d > seg.length + seg.slack || Math.abs(rel.y - seg.axis.y * d) > seg.slack) continue;
           const bin = seg.lane ? Math.max(0, Math.min(seg.lane.left.length - 1, Math.floor((seg.along + d) / seg.lane.stepM))) : 0;
           const across = rel.dot(seg.side);
           if (across < -(seg.lane?.left[bin] ?? 0) - 0.001 || across > (seg.lane?.right[bin] ?? 0) + 0.001 || Math.abs(across) >= closest) continue;
@@ -1670,11 +1672,12 @@ describe("ikebukuro crowd on the Exit 35 stairs", () => {
     const last = new Map<number, { along: number; left: number }>();
     const climbers = new Set<number>(), near: string[] = [], outside: string[] = [];
     let slide = 0;
-    // A minute at the top fills the stairs, then the first 8 s of the return at 1 m/s; three times over.
+    // A minute at the top, facing the street, fills the stairs behind; then the first 8 s of the return at 1 m/s; three times over.
     for (let frame = 0; frame < 3 * 68 * 60; frame++) {
-      cat.copy(top).addScaledVector(down, Math.max(0, frame % (68 * 60) / 60 - 60));
-      camera.position.copy(cat).addScaledVector(down, -2.6).add(new THREE.Vector3(0, 1.2, 0));
-      camera.lookAt(cat.clone().addScaledVector(down, 2));
+      const walked = frame % (68 * 60) / 60 - 60, facing = walked < 0 ? -1 : 1;
+      cat.copy(top).addScaledVector(down, Math.max(0, walked));
+      camera.position.copy(cat).addScaledVector(down, -2.6 * facing).add(new THREE.Vector3(0, 1.2, 0));
+      camera.lookAt(cat.clone().addScaledVector(down, 2 * facing));
       camera.updateMatrixWorld(true);
       mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
       crowd.update(dt, frame * dt);
