@@ -102,8 +102,8 @@ export interface Consist { group: THREE.Group; open: { value: number } }
 export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side">, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
   const kit = new Kit(`train-${line}`), st = STYLE[line], l = LINES[line], color = parseInt(l.color.slice(1), 16), open = { value: 0 }, list: Leaf[] = [];
   const near = -t.side, express = !!l.express, body = shell(line), skin = !body, bands: Leaf[] = [], placed: { z: number; end: -1 | 0 | 1; pantograph: boolean }[] = [];
-  // The body's doors sit in a 30 mm pocket and are a little taller than the generic car's.
-  const inset = body ? 0.03 : 0, doorTop = body ? HEAD + 0.04 : HEAD;
+  // The body's doors sit in a 30 mm pocket and reach 10 mm past the top of the opening its series records.
+  const inset = body ? 0.03 : 0, doorTop = body ? (body.doorTop ?? HEAD + 0.03) + 0.01 : HEAD;
   for (let c = 0; c < cars; c++) {
     if (only !== undefined && c !== only) continue;
     const zc = only !== undefined ? 0 : (c - (cars - 1) / 2) * CAR, L = CAR - 0.5;

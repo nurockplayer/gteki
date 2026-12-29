@@ -26,7 +26,7 @@ const DOOR: Partial<Record<LiveryId, number>> = { yamanote: 0x9acd32 };
 export const isLivery = (s: string | null): s is LiveryId => !!s && s in LIVERIES;
 
 /** What a car GLB records about itself, in its own frame: metres, rail top at y = 0, cab toward +z. */
-export interface CarInfo { doors_z: number[]; cab_depth?: number; display?: { y: number; z: number; w: number; h: number }; band_y?: [number, number] }
+export interface CarInfo { doors_z: number[]; door_y?: [number, number]; cab_depth?: number; display?: { y: number; z: number; w: number; h: number }; band_y?: [number, number] }
 type Kind = "lead" | "mid";
 interface Piece { role: string; bucket: string; color: THREE.Color; geometry: THREE.BufferGeometry }
 interface Model { pieces: Piece[]; info: CarInfo }
@@ -89,7 +89,7 @@ function dressed(series: Series, kind: Kind, id: LiveryId) {
   return out;
 }
 
-export interface Shell { livery: Livery; display?: CarInfo["display"]; band?: [number, number]; door?: number;
+export interface Shell { livery: Livery; display?: CarInfo["display"]; band?: [number, number]; door?: number; /** Top of the door opening above the rail. */ doorTop?: number;
   /** Add the bodies of these cars: `z` is the car centre, `end` −1 for a cab facing −z, +1 for one facing +z. */
   add(to: THREE.Group, cars: readonly { z: number; end: -1 | 0 | 1; pantograph: boolean }[]): void }
 /** The body for this line's trains, or nothing when the line has no series or its GLBs are not loaded. */
@@ -99,7 +99,7 @@ export function shell(line: LineId): Shell | undefined {
   const worn = wear[line], id: LiveryId | undefined = worn && LIVERY_SERIES[worn] === series ? worn : isLivery(line) ? line : undefined;
   if (!id || LIVERY_SERIES[id] !== series) return undefined;
   return {
-    livery: LIVERIES[id], display: lead.info.display, band: lead.info.band_y, door: DOOR[id],
+    livery: LIVERIES[id], display: lead.info.display, band: lead.info.band_y, door: DOOR[id], doorTop: lead.info.door_y?.[1],
     add(to, cars) {
       const t = new THREE.Object3D();
       for (const kind of ["lead", "mid"] as const) for (const [bucket, geometry] of dressed(series, kind, id)) {

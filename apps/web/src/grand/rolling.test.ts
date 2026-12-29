@@ -135,6 +135,11 @@ describe("E235 car bodies", () => {
     const leaves = group.children.find(o => o.userData.leaf === "car") as THREE.InstancedMesh, tint = new THREE.Color();
     leaves.getColorAt(0, tint);
     expect(tint.getHexString()).toBe(green.getHexString());
+    // The leaves close the whole opening, which is taller than the E233's.
+    const box = new THREE.Matrix4(), size = new THREE.Vector3(), at = new THREE.Vector3();
+    leaves.getMatrixAt(0, box); box.decompose(at, new THREE.Quaternion(), size);
+    expect(at.y + size.y / 2).toBeGreaterThanOrEqual(shell("yamanote")!.doorTop!);
+    expect(shell("yamanote")!.doorTop).toBe(3.06);
     await loadShells({}, load);
   });
 });
