@@ -104,8 +104,8 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
 
 export const openingPose: OpeningPose = {
   position: { x: -3.46, y: 10.68, z: 4 },
-  desktop: { heading: 190, distance: 2.25, height: 1.46, pitch: 3, fov: 62, shoulder: 0.18 },
-  phone: { heading: 190, distance: 2.55, height: 1.46, pitch: 3, fov: 68, shoulder: 0 },
+  desktop: { heading: 104, distance: 2.25, height: 1.46, pitch: 3, fov: 62, shoulder: 0.18 },
+  phone: { heading: 104, distance: 2.55, height: 1.46, pitch: 3, fov: 68, shoulder: 0 },
 };
 
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
@@ -129,7 +129,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.updateMatrixWorld(true);
   return {
     root, ...sceneFromGlbRoles(root), catStairAt,
-    spawnPoints: [{ ...openingPose.position, headingDeg: 190, label: "代々木駅 2番線" }],
+    spawnPoints: [{ ...openingPose.position, headingDeg: openingPose.desktop.heading, label: "代々木駅 2番線" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
     dispose() { disposePlacement(root); },
   };

@@ -32,6 +32,11 @@ describe("Yoyogi west exit", () => {
     expect(openingPose.position).toEqual(bundle.nodes.find(n => n.id === "platform-2")!.position);
     const scene = await buildScene({ THREE: T, bundle, quality } as SceneContext);
     try {
+      const toSign = at(8, 6.68, -5.1).sub(door(2));
+      const bearing = Math.round(Math.atan2(toSign.x, -toSign.z) * 180 / Math.PI);
+      for (const heading of [openingPose.desktop.heading, openingPose.phone.heading,
+        scene.spawnPoints?.[0]?.headingDeg, bundle.spawnHeadings?.["platform-2"]])
+        expect(heading).toBe(bearing);
       const { ground, collider } = explorerTargets(scene.walkable, scene.colliders!, scene.cameraBlockers);
       const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0);
       const cast: CastFn = (p, dir, far) => {

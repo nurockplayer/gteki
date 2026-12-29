@@ -56,7 +56,7 @@ const station: StationManifestFile = {
     freshness: day,
   },
   spawnNodeIds: ["platform-2", "platform-1", "west"],
-  spawnHeadings: { "platform-2": 190, "platform-1": 45, west: 45 },
+  spawnHeadings: { "platform-2": 104, "platform-1": 45, west: 45 },
 };
 const parsed = parseStationFiles(station, graph, pois);
 if (!parsed.ok) throw Error(JSON.stringify(parsed.issues));

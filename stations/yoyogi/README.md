@@ -17,7 +17,7 @@ Positions are ENU metres (east, north, up), headings clockwise from north. Rende
 
 | Point | East | North | Up | Heading |
 | --- | ---: | ---: | ---: | ---: |
-| platform-2 arrival | −3.46 | 10.68 | 4 | 190° toward the yellow sign, 225° straight inland |
+| platform-2 arrival | −3.46 | 10.68 | 4 | 104° toward the yellow west exit sign, 45° straight inland |
 | approach-2 | −1.41 | 12.73 | 4 | 135° down the stairs |
 | west-gate paid side | −3.04 | −15.06 | 0 | 225° out |
 | west threshold | −8.13 | −20.15 | 0 | 225° out |
