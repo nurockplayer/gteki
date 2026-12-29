@@ -88,7 +88,7 @@ describe("which browser jobs run", () => {
   });
 
   it("runs only the grand page's spec when a PR touches nothing else, draft or ready", () => {
-    const files = ["apps/web/src/grand/city.ts", "docs/map/web-grand.md"];
+    const files = ["apps/web/src/grand/main.ts", "docs/map/web-grand.md"];
     expect(pr(files)).toEqual({ ...NOTHING, grand: true });
     expect(pr(files, { draft: true })).toEqual({ ...NOTHING, grand: true });
     expect(pr(["apps/web/src/grand/plan.test.ts"])).toEqual(NOTHING);
@@ -118,6 +118,7 @@ describe("which browser jobs run", () => {
     "apps/web/src/grand/station.ts",
     "apps/web/src/grand/plan.ts",
     "apps/web/src/grand/marui-men.json",
+    "apps/web/src/grand/city.ts",
     "apps/web/src/ui/grandReturn.ts",
     "apps/web/src/ui/app.ts",
     "apps/web/src/styles.css",

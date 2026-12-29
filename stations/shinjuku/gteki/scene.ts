@@ -10,6 +10,7 @@ import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { attachAreas } from "../scene/areas/index.ts";
 import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuildOptions, type BuiltStation } from "../scene/build.ts";
 import { installLightPreset, parseLightPreset } from "../scene/lightPreset.ts";
 import { kitSwapRequested, prepareKitSwap, type KitSwap } from "../scene/kit/index.ts";
@@ -1015,7 +1016,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     const hallY = layout.nodeZ.get("n:1ecbdf77f58f423fa3142d1b71e078bf")!;
     scene = { ...scene, ...attachExitEpisode(ctx, scene, crowd, envTarget.texture, hallY) };
   }
-  return b1 ? streamHeroZones(ctx, scene, [b1]) : scene;
+  return attachAreas(ctx, b1 ? streamHeroZones(ctx, scene, [b1]) : scene);
 };
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */

@@ -2064,6 +2064,12 @@ createRouter	function	packages/navigation/src/router.ts
 createRouterForTest	function	packages/navigation/src/router.ts
 assembleSnapPath	function	packages/navigation/src/snap-path.ts
 snapJoinKey	function	packages/navigation/src/snap-path.ts
+AREA_ENTER_M	const	packages/scene-api/src/areas.ts
+AREA_LEAVE_M	const	packages/scene-api/src/areas.ts
+Area	interface	packages/scene-api/src/areas.ts
+AreaDrawing	interface	packages/scene-api/src/areas.ts
+AreaGround	type	packages/scene-api/src/areas.ts
+mountAreas	function	packages/scene-api/src/areas.ts
 HeroZone	interface	packages/scene-api/src/hero-zones.ts
 streamHeroZones	function	packages/scene-api/src/hero-zones.ts
 AcousticZone	type	packages/scene-api/src/index.ts
@@ -3080,6 +3086,8 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shoot	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
+attachAreas	const	stations/shinjuku/scene/areas/index.ts
+navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
 b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
 PreparedLayout	interface	stations/shinjuku/scene/build-cache.ts
@@ -3358,8 +3366,6 @@ shinjukuShopfronts	function	stations/shinjuku/scene/opening-shops.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
-buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
-yamanoteGuide	function	stations/shinjuku/scene/rail/jr-yamanote.ts
 buildMetroM08	function	stations/shinjuku/scene/rail/metro-m08.ts
 LayoutBed	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutFace	interface	stations/shinjuku/scene/rail/preview-platforms.ts
