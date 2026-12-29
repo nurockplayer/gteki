@@ -6,7 +6,7 @@ import { createRouter } from "../../packages/navigation/src/index.ts";
 import { graph, manifest, places } from "../../pilots/koenji/pipeline/data.ts";
 import { paths, blocked } from "../../pilots/koenji/scene/route.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
-import { CameraCut } from "../../apps/web/src/explorer/cameraCut.ts";
+import { CameraCut, cameraCutMeshes } from "../../apps/web/src/explorer/cameraCut.ts";
 import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
@@ -94,7 +94,17 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
   try {
     const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
     const cut = new CameraCut();
-    cut.apply(scene.root, cuttableSigns(seeThroughMeshes(scene.root), [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? [])));
+    const solids = [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? []);
+    const stools = cuttableSigns(cameraCutMeshes(scene.root), solids);
+    cut.apply(scene.root, [...cuttableSigns(seeThroughMeshes(scene.root), solids), ...stools]);
+    // The pub stools have their own materials and are cut; the street's shared rod meshes stay solid.
+    expect(stools).toHaveLength(2);
+    expect(stools.every(o => (o as any).isInstancedMesh && cut.cuts((o as any).material))).toBe(true);
+    let streetRod: any = null;
+    scene.root.traverse((o: any) => {
+      if (o.isInstancedMesh && o.name.includes("passage and squares") && o.name.endsWith("rod:metal")) streetRod ??= o;
+    });
+    expect(streetRod && cut.cuts(streetRod.material)).toBe(false);
     // The sign face centred here: does the camera cut fade it, and does the phone minimap yield to it (by mesh name)?
     const faces = (x: number, y: number, z: number) => {
       const found: { fades: boolean; minimapYields: boolean }[] = [];

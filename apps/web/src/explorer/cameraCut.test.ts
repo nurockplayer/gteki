@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { CameraCut, injectCut } from "./cameraCut.ts";
+import { CameraCut, cameraCutMeshes, injectCut } from "./cameraCut.ts";
 
 const builtIn = (name: "basic" | "standard") => ({ vertexShader: THREE.ShaderLib[name].vertexShader, fragmentShader: THREE.ShaderLib[name].fragmentShader, uniforms: {} as Record<string, THREE.IUniform> });
 const compile = (mat: THREE.Material) => {
@@ -63,6 +63,24 @@ describe("camera see-through cut", () => {
     expect(own.customProgramCacheKey()).toContain("gteki-camera-cut");
     expect(shared.customProgramCacheKey()).not.toContain("gteki-camera-cut");
     expect(custom.customProgramCacheKey()).not.toContain("gteki-camera-cut");
+  });
+
+  it("cuts marked meshes (or children of a marked group) and leaves an unmarked mesh solid", () => {
+    const stoolMat = new THREE.MeshStandardMaterial(), directMat = new THREE.MeshStandardMaterial(), wallMat = new THREE.MeshStandardMaterial();
+    const root = new THREE.Group();
+    const stools = new THREE.Group();
+    stools.userData.gtekiCameraCut = true;
+    const seat = mesh(stoolMat), leg = mesh(directMat), wall = mesh(wallMat);
+    leg.userData.gtekiCameraCut = true;
+    stools.add(seat);
+    root.add(stools, leg, wall);
+    const picked = cameraCutMeshes(root);
+    expect(picked).toEqual([seat, leg]);
+    const cut = new CameraCut();
+    expect(cut.apply(root, picked)).toEqual([seat, leg]);
+    expect(cut.cuts(stoolMat)).toBe(true);
+    expect(cut.cuts(directMat)).toBe(true);
+    expect(cut.cuts(wallMat)).toBe(false);
   });
 
   it("chains the scene's onBeforeCompile and keeps hook identity in the program key", () => {

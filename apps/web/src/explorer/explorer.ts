@@ -30,7 +30,7 @@ import { buildLiveScene } from "./liveScene.ts";
 import { greyboxPathSegments, greyboxSceneProbes, insideGreyboxOpening, nearGreybox, routeUsesGreybox, type GreyboxSegment } from "./greyboxScene.ts";
 import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGroundQa.ts";
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
-import { CameraCut } from "./cameraCut.ts";
+import { CameraCut, cameraCutMeshes } from "./cameraCut.ts";
 import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
@@ -2161,8 +2161,10 @@ export class Explorer {
     if (this.stationScene) {
       // A sign that stands, or sits under a listed group, among the walkable/collider/camera targets is never cut:
       // a mesh that is both a sign and a camera blocker stops the camera and stays solid.
-      const signs = cuttableSigns(seeThroughMeshes(this.stationScene.root), [this.walkable, this.colliders, this.cameraBlockers, this.cameraTargets]);
-      this.seeThrough = this.cameraCut.apply(this.stationScene.root, signs);
+      const solids = [this.walkable, this.colliders, this.cameraBlockers, this.cameraTargets];
+      const signs = cuttableSigns(seeThroughMeshes(this.stationScene.root), solids);
+      const cut = cuttableSigns(cameraCutMeshes(this.stationScene.root), solids);
+      this.seeThrough = this.cameraCut.apply(this.stationScene.root, [...signs, ...cut]);
       this.signMeshes = new Set(signs);
       this.identityBoards = collectIdentityBoards(this.stationScene.root);
       this.stationScene.root.traverse((object) => {
