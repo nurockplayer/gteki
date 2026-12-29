@@ -6,7 +6,7 @@ import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
 import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
-import { loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
+import { loadShells, reflect } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildSouthHall, standSouthTrains } from "./station.ts";
 import { MOUTH_AT, buildSouthLink, ownLight, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
 
@@ -76,7 +76,9 @@ export function southWalk(index: number, ja: boolean) {
     return path;
   }
 
-  function build() {
+  /** `env` is what the trains' stainless sides reflect. The Explorer lights Shinjuku without an environment. */
+  function build(env?: THREE.Texture) {
+    if (env) reflect(env);
     const group = new THREE.Group(), hall = buildSouthHall(ESCALATOR_MPS, EXPLORER_SOUTH, null);
     const trains = hall.getObjectByName("south-trains") as THREE.Group | undefined;
     const light = new THREE.HemisphereLight(0xfffaf0,0xdde7ff,2);

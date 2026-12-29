@@ -3,7 +3,7 @@
 /** Six kinds of train. Proportions are typical of a 20 m commuter car; fronts and liveries are simplified, without logos. */
 import * as THREE from "three";
 import { Kit, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { CAR, DOOR, LINES, S, TRACKS, Y, cabDepth, carCentres, carEnd, doorOffsets, type LineId, type Track } from "./plan.ts";
+import { CAR, DOOR, LINES, S, TRACKS, Y, cabDepth, carCentres, carEnd, doorOffsets, nextStop, type LineId, type Track } from "./plan.ts";
 import { shell } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { doorMaterial, leaves, pane, type Leaf, type LeafSkin } from "../../../../stations/shared/rolling-stock/doors.ts";
 
@@ -96,7 +96,7 @@ function lineE235(kit: Kit, end: -1 | 0 | 1, doorsAt: readonly number[], cab: nu
 export interface Consist { group: THREE.Group; open: { value: number } }
 /** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side.
  * A line with a loaded car body (stations/shared/rolling-stock/bodies.ts) gets that outside; the inside and the sliding doors are built here either way. */
-export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side">, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
+export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side"> & Partial<Pick<Track, "dir">>, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
   const kit = new Kit(`train-${line}`), st = STYLE[line], l = LINES[line], color = parseInt(l.color.slice(1), 16), open = { value: 0 }, list: Leaf[] = [];
   const near = -t.side, express = !!l.express, body = shell(line), skin = !body, bands: Leaf[] = [], placed: { z: number; end: -1 | 0 | 1; pantograph: boolean }[] = [];
   // The body's doors sit in a 30 mm pocket and reach 10 mm past the top of the opening its series records.
@@ -184,7 +184,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
           kit.box(steel, 0xc7cbcc, s * 1.45, FLOOR - 0.02, d, 0.2, 0.04, DOOR);
           kit.box(paint, 0xffbd16, s * 1.4, FLOOR + 0.003, d, 0.055, 0.006, DOOR);
           kit.box(paint, 0xf0efe9, s * 1.32, 3.12, d, 0.14, 0.3, 1.5);
-          kit.sign(s * 1.24, 3.12, d - 0.34, 0.48, 0.27, -s * Math.PI / 2, boards ? "lcd-main" : `lcd-${line}`, boards ?? lcd(l.color, "つぎは　" + (t.ja.split("・")[0] ?? ""), ["新宿", "", "", "", ""], 0), { density: 420 });
+          kit.sign(s * 1.24, 3.12, d - 0.34, 0.48, 0.27, -s * Math.PI / 2, boards ? "lcd-main" : `lcd-${line}`, boards ?? lcd(l.color, nextStop(t), ["新宿", "", "", "", ""], 0), { density: 420 });
           kit.sign(s * 1.24, 3.12, d + 0.34, 0.48, 0.27, -s * Math.PI / 2, `ad-${(c * 4 + d) & 7}`, advert((c * 4 + d) & 7), { density: 260 });
         }
       }

@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
+import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, NEIGHBOURS, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -43,7 +43,6 @@ const nameBoard = (prev: string, next: string, code: string, color: string): Dra
   text(g, "新宿", w / 2, h * 0.25, h * 0.33, "#14181b", { align: "center", weight: 800 }); text(g, "しんじゅく", w / 2, h * 0.5, h * 0.1, "#14181b", { align: "center" }); text(g, "Shinjuku", w / 2, h * 0.605, h * 0.08, "#14181b", { align: "center" });
   text(g, "◀ " + prev, w * 0.04, h * 0.9, h * 0.1, "#14181b"); text(g, next + " ▶", w * 0.96, h * 0.9, h * 0.1, "#14181b", { align: "right" });
 };
-const NEIGHBOURS: Record<string, [string, string]> = { yamanote: ["新大久保", "代々木"], sobu: ["大久保", "代々木"], chuo: ["中野", "四ツ谷"], saikyo: ["池袋", "渋谷"], azusa: ["立川", "四ツ谷"], nex: ["池袋", "渋谷"] };
 export interface Board { mesh: THREE.Mesh; draw(rows: { no: number; line: string; color: string; ja: string; wait: string }[]): void }
 /** Live departure board. */
 export function ledBoard(w: number, h: number): Board {

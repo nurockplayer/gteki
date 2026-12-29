@@ -140,6 +140,17 @@ it("stands the E235 from the first frame when the return ride from Yoyogi lands 
   leg.dispose();
 });
 
+it("gives the stainless sides something to reflect, in a scene without an environment", async () => {
+  answer = glb;
+  await southBodies();
+  const env = new THREE.Texture(), leg = southWalk(1, false).build(env);
+  leg.update(spot(15, 2.6, 0), 0, true);
+  const sides = leg.group.getObjectByName("south-e235")!.children.filter(o => /^shell-.*metal$/.test(o.name)) as THREE.Mesh[];
+  expect(sides.length).toBeGreaterThan(1);
+  for (const o of sides) expect((o.material as THREE.MeshStandardMaterial).envMap, o.name).toBe(env);
+  leg.dispose();
+});
+
 it("keeps car, platform edge and platform doors apart, within the draw budget", async () => {
   const leg = await approach();
   let draws = 0, triangles = 0, rest = 0;

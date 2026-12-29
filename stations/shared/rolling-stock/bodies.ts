@@ -38,6 +38,11 @@ const skin = {
   paint: () => material("plain", { rough: 0.44, local: true, side: THREE.DoubleSide }),
   lit: () => material("plain", { emit: 1.7, local: true }),
 };
+/** What the bare metal of every body reflects. A scene without an `environment` has to give it one, or stainless steel renders almost black. */
+export const reflect = (env: THREE.Texture) => {
+  // At full strength the sides come out as white as the platform doors beside them.
+  Object.assign(skin.metal(), { envMap: env, envMapIntensity: 0.7 });
+};
 let pane: THREE.MeshPhysicalMaterial | undefined;
 /** Tinted from outside only, so a rider looking out still sees the scenery clearly. */
 const glazing = () => (pane ??= new THREE.MeshPhysicalMaterial({ roughness: 0.05, metalness: 0, transparent: true, opacity: 0.74, depthWrite: false, envMapIntensity: 1.6, vertexColors: true }));

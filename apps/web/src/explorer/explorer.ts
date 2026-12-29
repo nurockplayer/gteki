@@ -3447,7 +3447,7 @@ export class Explorer {
   mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, entry: number) {
     const stationCamera = this.southWalk?.stationCamera ?? this.cameraTargets;
     this.southWalk?.leg.dispose();
-    const leg = walk.build();
+    const leg = walk.build(this.coreEnv());
     this.scene.add(leg.group);
     this.southWalk = { leg, entry, stationCamera };
     return leg;

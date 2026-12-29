@@ -32,6 +32,12 @@ export type Dest = "ikebukuro" | "tokyo";
 export interface Track { no: number; line: LineId; ja: string; en: string; /** +1 leaves toward the south. */ dir: 1 | -1; dest?: Dest; island: number; side: 1 | -1; u: number; wc: number; state: TrainState }
 export interface TrainState { offset: number; doors: number; open: boolean; visible: boolean }
 
+/** Each line's stations next to Shinjuku, north then south. The expresses pass theirs without stopping. */
+export const NEIGHBOURS: Record<LineId, [string, string]> = { yamanote: ["新大久保", "代々木"], sobu: ["大久保", "代々木"], chuo: ["中野", "四ツ谷"], saikyo: ["池袋", "渋谷"], azusa: ["立川", "四ツ谷"], nex: ["池袋", "渋谷"] };
+/** What a train here says over its doors: the next stop where it is known, or else only its direction. */
+export const nextStop = (t: Pick<Track, "line" | "ja"> & Partial<Pick<Track, "dir">>) =>
+  !t.dir || LINES[t.line].express ? t.ja : "つぎは　" + NEIGHBOURS[t.line][t.dir < 0 ? 0 : 1];
+
 const face = (no: number, line: LineId, ja: string, en: string, dir: 1 | -1, dest?: Dest) => ({ no, line, ja, en, dir, ...(dest ? { dest } : {}) });
 /** West to east; the higher number is the west face. */
 export const ISLANDS = [
