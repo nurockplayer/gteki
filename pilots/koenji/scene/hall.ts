@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { rng, shopfront, tree } from "../../../stations/shared/plateau-city/parts.ts";
+import { rng, shopfront, text, tree, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
 import { gateReader, platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
@@ -97,16 +97,114 @@ export function hall(stage: Drawing) {
     box(0.53, 1.19, -0.32, 0.42, 0.34, 0.05, charcoal, "metal", -0.18);
     board(0, 2.51, 0.105, 0, 1.93, 0.38, "i", "駅員窓口", "Information", green, "#fafaf6");
   });
-  for (let i = 0; i < 6; i++) {
-    const z = 6.4 + i * 0.8, tone = i < 2 ? green : i === 2 ? 0x1873aa : 0xe9dbb8;
-    put("kiosk", -4.985, 0, z, east);
-    box(-4.7, 1.88, z, 0.55, 0.24, 0.795, tone);
-    for (const side of [-1, 1]) box(-4.68, 0.94, z + side * 0.372, 0.62, 1.64, 0.04, tone);
-    box(-4.37, 0.66, z, 0.075, 0.035, 0.795, silver, "metal");
-  }
-  board(-4.91, 2.4, 8.4, east, 4.78, 0.78, "券", "きっぷ　　指定席券売機", "Tickets    /    Reserved seats", green, "#f7faf5");
+  // Ticket wall, left to right for a player facing west: reserved seats, one ATM, ordinary machines.
+  // Local x runs north along the wall from its south end, local z comes out of the wall.
+  const cladding = 0x14964a, atm = 0x1466c6, lilac = 0xcdc4e6, bluegrey = 0x74839b, white = 0xf3f2ed, frame = 0x8b9094;
+  const px = stage.quality === "low" ? 144 : 216;
+  const face = (key: string, w: number, h: number, x: number, y: number, z: number, draw: Draw) => {
+    if (typeof document !== "undefined") signs.add("ticket wall " + key, w, h, x, y, z, 0, px, draw);
+  };
+  b.at(-5, 0, 12.35, east, () => {
+    // One counter line at waist height is the skeleton. It stops only at the ATM.
+    for (const [from, to] of [[0, 2.6], [3.75, 7.25]] as const) {
+      const w = to - from, x = from + w / 2;
+      box(x, 0.47, 0.29, w, 0.94, 0.58, white);
+      box(x, 0.955, 0.31, w, 0.035, 0.62, silver, "metal");
+      b.rod(x, 0.955, 0.62, 0.028, w, silver, "metal", 0, east);
+    }
+    // Green cladding swells below the screens into a sloped console with an apron.
+    box(1.3, 1.485, 0.125, 2.6, 1.03, 0.25, cladding);
+    box(1.3, 1.055, 0.385, 2.6, 0.17, 0.27, cladding);
+    box(1.3, 1.28, 0.385, 2.6, 0.389, 0.03, cladding, "paint", -0.767);
+    box(0.015, 1.24, 0.33, 0.03, 0.2, 0.16, cladding);
+    for (const x of [0.74, 1.86]) {
+      box(x, 1.78, 0.262, 0.72, 0.4, 0.025, lilac);
+      box(x, 1.63, 0.2755, 0.72, 0.1, 0.004, white);
+      box(x, 1.26, 0.37, 0.72, 0.58, 0.34, bluegrey);
+      box(x, 1.49, 0.542, 0.66, 0.075, 0.006, 0x16222c);
+      box(x, 1.49, 0.546, 0.6, 0.045, 0.004, 0x58cfe6, "lit");
+      box(x, 1.31, 0.5, 0.72, 0.26, 0.12, bluegrey, "paint", -0.4);
+      box(x, 1.334, 0.557, 0.56, 0.21, 0.01, 0x18242e, "metal", -0.4);
+      box(x, 1.336, 0.563, 0.48, 0.16, 0.004, 0x4a7fae, "lit", -0.4);
+      box(x, 1.07, 0.45, 0.72, 0.2, 0.3, 0xd9dcdc);
+    }
+    // The ATM kiosk stands on the floor. Its wings pass the counter line. The machine inside is grey and white.
+    box(3.175, 1.015, 0.06, 1.15, 2.03, 0.12, atm);
+    box(3.175, 1.905, 0.3, 1.15, 0.25, 0.6, atm);
+    for (const x of [2.69, 3.66]) {
+      box(x, 1.045, 0.425, 0.18, 1.97, 0.85, atm);
+      box(x, 0.03, 0.425, 0.2, 0.06, 0.87, silver, "metal");
+    }
+    box(3.175, 0.49, 0.36, 0.52, 0.98, 0.48, 0xecece7);
+    box(3.175, 0.94, 0.375, 0.53, 0.08, 0.5, 0x2a2f35);
+    box(3.175, 1.29, 0.31, 0.52, 0.62, 0.38, 0x3a4047);
+    box(3.175, 1.27, 0.5, 0.52, 0.36, 0.1, 0x30353b, "paint", -0.3);
+    box(3.175, 1.287, 0.551, 0.4, 0.26, 0.006, 0x7f9db4, "lit", -0.3);
+    face("atm head", 0.72, 0.17, 3.175, 1.905, 0.602, (g, W, H) => {
+      g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H);
+      text(g, "ATM", W / 2, H * 0.52, H * 0.72, "#fff", "center", W * 0.9, 850);
+    });
+    // Small sloped pale machines on a quiet white wall, with plain zone plates and one yellow panel at the end.
+    box(5.5, 1.485, 0.025, 3.5, 1.03, 0.05, white);
+    for (const [i, plate] of [green, 0xd4358c, 0xd4358c, 0x23272b, 0x23272b].entries()) {
+      const x = 4.1 + i * 0.62;
+      put("kiosk", -5, 0, 12.35 - x, east, 0.78, 1, 0.9);
+      box(x, 1.79, 0.06, 0.46, 0.28, 0.02, plate);
+    }
+    box(7.02, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
+    // Four lightboxes of unequal width in one grey frame lean out over the machines.
+    b.at(0, 2, 0.05, 0, () => {
+      b.matrix().multiply(new T.Matrix4().makeRotationX(0.24));
+      box(3.625, 0.55, -0.15, 7.25, 1.1, 0.4, frame, "metal");
+      const art: Draw[] = [(g, W, H) => {
+        g.fillStyle = "#17994a"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#f6f6ee"; g.fillRect(0, H * 0.17, W, H * 0.58);
+        g.fillStyle = "#17994a"; g.fillRect(H * 0.09, H * 0.25, H * 0.42, H * 0.42);
+        g.fillStyle = "#f6f6ee"; g.beginPath(); g.arc(H * 0.3, H * 0.46, H * 0.14, 0, 7); g.fill();
+        text(g, "指定席券売機", H * 0.6, H * 0.4, H * 0.25, "#20261f", "left", W - H * 0.7, 800);
+        text(g, "Reserved seats", H * 0.61, H * 0.63, H * 0.11, "#20261f", "left", W - H * 0.7, 500);
+      }, (g, W, H) => {
+        g.fillStyle = "#2590dc"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H * 0.38);
+        text(g, "ATM", W / 2, H * 0.2, H * 0.26, "#fff", "center", W * 0.86, 850);
+        g.strokeStyle = "#fff"; g.lineWidth = H * 0.012; g.strokeRect(W * 0.12, H * 0.5, W * 0.76, H * 0.2);
+        text(g, "ATM", W / 2, H * 0.605, H * 0.12, "#fff", "center", W * 0.7, 700);
+      }, (g, W, H) => {
+        g.fillStyle = "#f8f8f3"; g.fillRect(0, 0, W, H);
+      }, (g, W, H) => {
+        // An invented network: random 45 degree runs, no real line or station.
+        const r = rng(77);
+        g.fillStyle = "#f8f8f3"; g.fillRect(0, 0, W, H);
+        g.lineWidth = H * 0.014; g.lineJoin = "round";
+        for (const c of ["#e0662a", "#2f8fd0", "#7a57b8", "#3aa860", "#d0a020", "#c8487c", "#55606a"]) {
+          let x = W * 0.04, y = H * (0.26 + r() * 0.62);
+          const stops = [[x, y]];
+          g.strokeStyle = c; g.beginPath(); g.moveTo(x, y);
+          while (x < W * 0.94) {
+            const dx = W * (0.05 + r() * 0.09), turn = r();
+            x = Math.min(W * 0.96, x + dx);
+            y = Math.max(H * 0.22, Math.min(H * 0.92, y + (turn < 0.45 ? 0 : turn < 0.72 ? -1 : 1) * Math.min(dx, H * 0.16)));
+            g.lineTo(x, y); stops.push([x, y]);
+          }
+          g.stroke();
+          g.fillStyle = "#fff";
+          for (const [sx, sy] of stops) { g.beginPath(); g.arc(sx!, sy!, H * 0.013, 0, 7); g.fill(); g.stroke(); }
+        }
+        text(g, "きっぷ　Tickets", W * 0.04, H * 0.11, H * 0.09, "#26302c", "left", W * 0.6, 700);
+      }];
+      let x = 0;
+      for (const [i, w] of [2.6, 1.3, 1.25, 2.1].entries()) {
+        box(x + w / 2, 0.55, 0.052, w - 0.07, 1.03, 0.012, [0x17994a, 0x2590dc, 0xf8f8f3, 0xf8f8f3][i]!, "lit");
+        face("light " + i, w - 0.07, 1.03, x + w / 2, 0.55, 0.062, art[i]!);
+        x += w;
+      }
+    });
+  });
+  // The player stops at the counter line, and at the ATM wings where they reach further out.
+  wall(-4.685, 1, 8.725, 0.63, 2, 7.25);
+  wall(-4.575, 1.02, 9.175, 0.85, 2.04, 1.15);
   for (const z of [-14, -13, 13, 14]) put("drink", -4.99, 0, z, east);
-  for (const z of [-10.5, -9.45, -8.4, 11.7]) put("poster", -4.98, 0, z, east);
+  for (const z of [-10.5, -9.45, -8.4, 15.2]) put("poster", -4.98, 0, z, east);
   for (const s of [-1, 1]) {
     hang(0, 2.82, s * 4.55, 5.3, 3.71);
     board(0, 2.82, s * 4.55, s > 0 ? 0 : pi, 5.3, 0.56, s > 0 ? "←" : "→", s > 0 ? "改札口　　　北口 ↑" : "改札口　　　南口 ↑",
