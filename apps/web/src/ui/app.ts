@@ -399,6 +399,9 @@ export class App {
   }
 
   dispose(): void {
+    this.openGeneration++;
+    this.railRide?.dispose();
+    this.railRide = null;
     this.closeLevels({ focus: false, reframe: false });
     this.ui.minimap.dispose();
   }
@@ -423,6 +426,7 @@ export class App {
       onWalkPosition: (x, y, z) => {
         this.exitWalk?.update();
         if (this.southThrough) this.updateSouthBoard();
+        if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
         const show = this.crossing?.near({ x, y, z }) ?? false;
         if (this.toRally.hidden === show) this.toRally.hidden = !show;
         if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
@@ -1113,6 +1117,7 @@ export class App {
     this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.southBoard.hidden = true;
     this.crossing = null;
     this.toRally.hidden = true;
     this.endExitWalk();
@@ -1243,7 +1248,7 @@ export class App {
         this.gateLeg = { origin: this.s.origin, onward };
       }
     }
-    const pair = this.coldOpen ? coldOpenPair(entry.key, pois) : null;
+    const pair = this.coldOpen && !fromRide ? coldOpenPair(entry.key, pois) : null;
     if (pair) {
       const sample: Origin = { kind: "poi", poi: pair.from };
       this.setOrigin(sample);
@@ -2428,9 +2433,24 @@ export class App {
   }
 
   /** "Ride train": straight aboard with one destination, otherwise ask where to. */
+  private atYoyogiDoor(): boolean {
+    if (!this.stationReady || this.s.entry?.key !== "yoyogi" || this.explorer.currentMode !== "walk" ||
+        this.explorer.sceneError || !this.s.entries.some(e => e.key === "shinjuku")) return false;
+    const door = this.s.loaded?.bundle.nodes.find(n => n.id === "platform-1")?.position;
+    if (door?.z == null) return false;
+    const { x, y, z } = this.explorer.avatarEnu;
+    return Math.hypot(x - door.x, y - door.y) <= 1.5 && Math.abs(z - door.z) <= .75;
+  }
+
+  private updateYoyogiBoard(): void {
+    const show = this.atYoyogiDoor();
+    if (this.ui.railBtn.hidden === show) this.ui.railBtn.hidden = !show;
+  }
+
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const from = this.s.entry?.key ?? "", generation = this.openGeneration;
+    if (from === "yoyogi" && !this.atYoyogiDoor()) return;
     // Retry only the failed chunk on the next click, with a fresh URL for browsers that cache the rejection.
     const [routes, picker] = await Promise.all([
       this.loadRailRoutes().catch(() => {
@@ -2447,10 +2467,17 @@ export class App {
       return;
     }
     // Only rides whose destination this build carries.
+    if (from === "yoyogi") {
+      const ride = routes.yoyogiReturnRide("platform-1");
+      if (ride && this.atYoyogiDoor()) await this.startRailRide(undefined, ride);
+      return;
+    }
     const rides = routes.railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
     if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
     if (this.root.querySelector(".ride-picker")) return;
-    picker.openRidePicker(this.root, rides, this.s.lang, ride => void this.startRailRide(undefined, ride));
+    picker.openRidePicker(this.root, rides, this.s.lang, ride => {
+      if (generation === this.openGeneration) void this.startRailRide(undefined, ride);
+    });
   }
 
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
@@ -2466,31 +2493,53 @@ export class App {
         link = (await this.loadRailRoutes()).southPlatformRide(track);
         if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
       }
-      const destination = this.s.entries.find((e) => e.key === link?.to);
-      if (!link || !destination) return;
+      if (!link || !this.s.entries.some(e => e.key === link.to)) return;
       const { RailRideDemo } = await import("./railRideDemo.ts");
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
+      if (link.from === "yoyogi" && !this.atYoyogiDoor()) return;
       this.closeLevels({ focus: false, reframe: false });
-      this.railRide = new RailRideDemo(
+      const ride: RailRideDemo = new RailRideDemo(
         this.root, link, this.s.lang,
-        async () => {
+        async (to, arrivalNode) => {
+          const destination = this.s.entries.find(e => e.key === to);
+          if (!destination || this.railRide !== ride || generation !== this.openGeneration) return false;
           await this.openStation(destination, undefined, undefined, true);
-          if (!this.stationReady || this.s.entry?.key !== destination.key || !this.s.loaded) return false;
-          // Arrive at the ride's own node where the station's data has it, otherwise at its first spawn. Never at an invented coordinate.
-          const { bundle } = this.s.loaded, node = bundle.nodes.some(n => n.id === link.arrivalNode) ? link.arrivalNode : bundle.spawnNodeIds?.[0];
+          if (this.railRide !== ride || !this.stationReady || this.s.entry !== destination || !this.s.loaded) return false;
+          const { bundle } = this.s.loaded;
+          if (link.from === "yoyogi") {
+            if (to !== "shinjuku" || arrivalNode !== "platform-15" || !this.crossing) return false;
+            const { southWalk } = await import("../grand/southWalk.ts");
+            if (this.railRide !== ride) return false;
+            // The crossing's landing is 1.6 m past the actual B1 gate used by the outward walk.
+            const gate = bundle.nodes.find(n => n.id === this.crossing!.node);
+            if (!gate) return false;
+            const height = nodeDisplayZ(gate, bundle.floors.find(f => f.id === gate.floorId));
+            this.southThrough = southWalk({ ...gate.position, z: height.z, zKnown: height.known,
+              floorId: gate.floorId, stepIndex: 0 }, this.crossing.heading, 1, this.s.lang === "ja");
+            this.onPreview = true;
+            if (!this.explorer.walkFromSouthTrain(this.southThrough)) return false;
+            this.panelFold.fold();
+            return true;
+          }
+          if (to === "yoyogi" && (arrivalNode !== "platform-2" || this.explorer.sceneError)) return false;
+          const node = bundle.nodes.some(n => n.id === arrivalNode) ? arrivalNode
+            : to === "yoyogi" ? undefined : bundle.spawnNodeIds?.[0];
           if (!node) return false;
           const heading = spawnHeading(bundle, { kind: "node", nodeId: node }, []);
           if (node === "jr-island-7-8") {
-            if (!await this.explorer.walkFromTrain(bundle, node, heading)) return false;
+            if (!await this.explorer.walkFromTrain(bundle, node, heading) || this.railRide !== ride) return false;
           } else if (!this.explorer.walkFromNode(bundle, node, heading, "railArrival")) return false;
+          if (to === "yoyogi" && this.s.loaded.scene?.openingPose) this.explorer.setOpeningShot(this.s.loaded.scene.openingPose);
           this.panelFold.fold();
           return true;
         },
-        () => { this.railRide = null; },
+        () => { if (this.railRide === ride) this.railRide = null; },
         this.explorer.qualityLevel === "low",
+        (to, node) => to === "yoyogi" && node === "platform-2" && this.s.entries.some(e => e.key === to),
       );
+      this.railRide = ride;
     } catch (error) {
       this.railRide?.dispose();
       this.railRide = null;
@@ -4084,6 +4133,7 @@ export class App {
     this.guideCountdown = null;
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
+    if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
     this.announceInstruction();
     if (mode === "overview") {
       placeRide(hud);
@@ -4144,7 +4194,10 @@ export class App {
     }
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
     if (mode === "walk") hud.append(this.toRally);
-    if (mode === "walk" && (this.onPreview || this.freePreview)) hud.append(el("p", "guide-provisional-note", t.routePreview));
+    if (mode === "walk" && (this.southThrough || this.s.entry?.key === "yoyogi")) {
+      hud.append(el("p", "guide-provisional-note", this.s.lang === "ja"
+        ? "3Dイメージ・現地案内用ではありません" : "Illustrative 3D walk · Do not use for navigation"));
+    } else if (mode === "walk" && (this.onPreview || this.freePreview)) hud.append(el("p", "guide-provisional-note", t.routePreview));
     if (mode === "walk" && this.southThrough) {
       this.updateSouthBoard();
       hud.append(this.southBoard);
