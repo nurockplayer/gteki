@@ -8,6 +8,11 @@ tachi-run --host --cpu --memory 3g -- pnpm qa:scene /private/tmp/gteki-scene-01
 
 Each run needs a new output directory. Open its `index.html` to filter findings, open each full frame or inspect the measurements. Keep the directory together. `results.json` records the URL, version, JST time, viewport in CSS pixels, quality tier, observations and any errors. The default is the public site. Set `GTEKI_BASE_URL` to test another deployment that serves a 40-character Git SHA at `version.txt`. A changed version invalidates the run.
 
+For an incomplete batch, open the error cards in the daily report. `captureError` records the stage and message separately from any measured `problems`. A screenshot failure keeps those findings but does not update the daily baseline or trigger a product notification.
+
+- At the 300 s ready timeout, `snapshot` gives the last observed phase, its first observation in milliseconds from the start of navigation and the number of open requests. A null phase means none was observed.
+- At the 420 s settle timeout, `snapshot` gives the last resource key (textures/geometries/programs/fonts), font status, frames since reset, open request count and the last reset reason. `resetMs` is measured from the start of settling.
+
 ## Cases
 
 The default run uses Japanese, an empty browser context for each scenario and the ordinary landing camera. It leaves the UI and labels visible. Desktop is 1280 × 800. The phone is Chromium touch emulation at 390 × 844.
