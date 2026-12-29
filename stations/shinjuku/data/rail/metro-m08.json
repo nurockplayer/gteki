@@ -28,9 +28,6 @@
       "level": "metro-m08-b1",
       "side": "public",
       "positionId": "m08-east-gate",
-      "positionId": "m08-east-gate",
-      "positionId": "m08-west-gate",
-      "positionId": "m08-west-gate",
       "position": null,
       "source": "metro-accessibility"
     },
@@ -40,6 +37,7 @@
       "poiId": null,
       "level": "metro-m08-b1",
       "side": "paid",
+      "positionId": "m08-east-gate",
       "position": null,
       "source": "metro-accessibility"
     },
@@ -50,6 +48,7 @@
       "candidatePoiId": "poi:tokyometro-gate:2",
       "level": "metro-m08-b1",
       "side": "public",
+      "positionId": "m08-west-gate",
       "position": null,
       "source": "metro-accessibility"
     },
@@ -59,6 +58,7 @@
       "poiId": null,
       "level": "metro-m08-b1",
       "side": "paid",
+      "positionId": "m08-west-gate",
       "position": null,
       "source": "metro-accessibility"
     }
