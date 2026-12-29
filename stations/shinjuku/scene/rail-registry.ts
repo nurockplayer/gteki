@@ -10,7 +10,8 @@ type XYZ = [number, number, number];
 type Names = { ja: string; en: string };
 
 const B1 = "toei-nwd-m1";
-const laneFiles = import.meta.glob<RailLane>("../data/rail/*.json", { eager: true, import: "default" });
+// jr-yamanote.json is the ?play= game's platform. The Explorer reaches platform 14 through the South Gate.
+const laneFiles = import.meta.glob<RailLane>(["../data/rail/*.json", "!../data/rail/jr-yamanote.json"], { eager: true, import: "default" });
 const sceneFiles = import.meta.glob<RailBuilder>(["./rail/*.ts", "!./rail/*.test.ts"], { import: "default" });
 const lanes = discoverRailLanes(laneFiles, sceneFiles);
 for (const entry of lanes) {
