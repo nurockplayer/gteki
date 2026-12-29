@@ -3628,7 +3628,6 @@ DERIVATION_SOURCES	const	stations/shinjuku/tools/bake-surface.ts
 bakeSurfaceFile	function	stations/shinjuku/tools/bake-surface.ts
 bakedText	function	stations/shinjuku/tools/bake-surface.ts
 derivationSourceKey	function	stations/shinjuku/tools/bake-surface.ts
-BRAVE	const	stations/shinjuku/tools/browser.ts
 browserTarget	const	stations/shinjuku/tools/browser.ts
 GeoFeature	interface	stations/shinjuku/tools/e27-raw.ts
 LineG	type	stations/shinjuku/tools/e27-raw.ts
@@ -4661,6 +4660,8 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
+EGO_LITE	const	tools/qa/browser.ts
+browserExecutable	const	tools/qa/browser.ts
 frameFile	const	tools/qa/capture-compare.mjs
 manifestRows	function	tools/qa/capture-compare.mjs
 parseList	function	tools/qa/capture-compare.mjs

@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { browserExecutable } from "../../tools/qa/browser.ts";
 
 /**
  * Lane F browser QA for GTEki.
@@ -21,16 +21,13 @@ const gpuArgs = ci
 // At 1440×900 with video, SwiftShader on a 2-vCPU runner starves the frame loop: clicks never pass the
 // stability check and screenshots time out. In CI the desktop project uses a screen under 700 px, which
 // puts the explorer on its low-quality path (no composer, lower pixel ratio), and records no video.
-// (Brave's fingerprint protection reports its own screen size on http pages, so CI=1 runs locally in
-// Brave stay on the high-quality path; the runner's bundled Chromium honours the override.)
+// (ego-lite honours the override too, measured 2026-12-30 06:13 JST, so CI=1 runs on the dev Mac take the same path.)
 const desktopView = ci
   ? { viewport: { width: 960, height: 600 }, screen: { width: 960, height: 600 }, video: "off" as const }
   : { viewport: { width: 1440, height: 900 }, video: { mode: "on" as const, size: { width: 1280, height: 800 } } };
-// Chromium projects drive Brave on the dev Mac (machine policy: never Chrome); GTEKI_BROWSER overrides
+// Chromium projects drive ego-lite on the dev Mac (machine policy: never Chrome); GTEKI_BROWSER overrides
 // the executable. Without either, Playwright's bundled Chromium is used (e.g. a Linux CI runner).
-const brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
-const chromiumExecutable = process.env.GTEKI_BROWSER || (fs.existsSync(brave) ? brave : undefined);
-const chromiumLaunch = { args: gpuArgs, executablePath: chromiumExecutable };
+const chromiumLaunch = { args: gpuArgs, executablePath: browserExecutable() };
 
 export default defineConfig({
   testDir: "./specs",
@@ -82,7 +79,7 @@ export default defineConfig({
       use: { ...devices["Pixel 7"], launchOptions: chromiumLaunch, video: { mode: "on", size: { width: 412, height: 915 } } },
     },
     {
-      // iPhone 15 geometry (393x852, DPR 3, isMobile, hasTouch) in Brave/Chromium, for the sign-readability probe
+      // iPhone 15 geometry (393x852, DPR 3, isMobile, hasTouch) in ego-lite/Chromium, for the sign-readability probe
       // (specs/11): the low tier is chosen by (pointer: coarse) and the render ratio is capped at 1.5, so this is the
       // phone-tier look at iPhone size without Safari. Not Safari: phone-webkit is the WebKit project. No video.
       name: "phone-iphone15-chromium",

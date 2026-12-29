@@ -1,9 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
+import { browserExecutable } from "../../tools/qa/browser.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
-const brave = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
 
 export default defineConfig({
   testDir: "./specs",
@@ -21,7 +20,7 @@ export default defineConfig({
     video: "off",
     screenshot: "off",
     launchOptions: {
-      executablePath: process.env.GTEKI_BROWSER || (fs.existsSync(brave) ? brave : undefined),
+      executablePath: browserExecutable(),
       args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=metal"],
     },
   },

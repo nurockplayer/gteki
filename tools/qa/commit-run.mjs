@@ -8,11 +8,11 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { browserExecutable } from "./browser.ts";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
-const BRAVE = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
 // The explorer picks its tier from touch and the screen size: a 700 px screen without touch keeps the phone viewport on
-// the high tier. Brave reports its own screen size, so only touch gives the low tier there.
+// the high tier. ego-lite and bundled Chromium report the screen size given here.
 export const DEVICES = {
   desktop: { quality: "high", viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   phone: { quality: "high", viewport: { width: 390, height: 844 }, screen: { width: 1280, height: 900 }, deviceScaleFactor: 2 },
@@ -107,7 +107,7 @@ for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => {
 export async function withBrowser(trial, use, headed = false) {
   const { chromium } = createRequire(path.join(ROOT, "tests/e2e/package.json"))("@playwright/test");
   const browser = await chromium.launch({
-    executablePath: process.env.GTEKI_BROWSER || (fs.existsSync(BRAVE) ? BRAVE : undefined),
+    executablePath: browserExecutable(),
     headless: trial || !headed,
     args: trial ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=metal", ...(headed ? [] : ["--enable-unsafe-webgpu"])],
     handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,

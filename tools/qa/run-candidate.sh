@@ -78,8 +78,7 @@ e2e="$here/tests/e2e"
 # Clear this run's output, but keep other stations' finished L2 packs (#1017); the script also creates the dir.
 "$here/tools/qa/clear-artifacts.sh" "$e2e/artifacts"
 pw=$(cd "$e2e" && pnpm exec playwright --version)
-brave="/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"
-browser=${GTEKI_BROWSER:-}; [ -n "$browser" ] || { [ -x "$brave" ] && browser=$brave || browser="playwright bundled chromium"; }
+browser=$(cd "$here" && node --input-type=module -e 'import { browserExecutable } from "./tools/qa/browser.ts"; console.log(browserExecutable() ?? "playwright bundled chromium")')
 browser_version=$([ -x "$browser" ] && "$browser" --version 2>/dev/null || echo "$browser")
 harness_dirty=$(git -C "$here" status --porcelain -- tests/e2e tools/qa | grep -v '^??.*artifacts' | wc -l | tr -d ' ')
 cat > "$e2e/artifacts/manifest.json" <<EOF

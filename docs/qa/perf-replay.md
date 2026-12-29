@@ -25,7 +25,7 @@ job-run --id perf-ike --artifact /private/tmp/gteki-perf-ike/main -- \
 - Fetch the commits first. Each one is built in a temporary worktree. One commit is served to one browser at a time, and servers, browsers and worktrees are gone afterwards.
 - When the Owner comes back, `tachi-run` stops the run and later starts it again. The second start is refused, because the directory already holds results of the first: start it by hand with a new directory. The worktrees of a stopped run are gone a few seconds after it.
 - Results go to a new directory under `/private/tmp/gteki-<issue or PR number>/`, never into the repository.
-- `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built. Brave reports its own screen size, which gives the high tier and makes a desktop trial missing: point `GTEKI_BROWSER` at Playwright's Chromium for a trial.
+- `--trial` tries the tool out on a software renderer, with a few steps instead of the walks, few pixels and the low quality tier. Its output is marked as not for judging. Without it a software renderer is refused before anything is built. ego-lite reports the screen size it is given, so a desktop trial gets the low tier in it as in Playwright's Chromium.
 
 ## The list
 
