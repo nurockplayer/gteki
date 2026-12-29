@@ -69,7 +69,8 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
     expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
   }
   scene.dispose?.();
-});
+// Builds the whole station: under a second alone, over the 5 s default on a loaded host.
+}, 60_000);
 
 it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
