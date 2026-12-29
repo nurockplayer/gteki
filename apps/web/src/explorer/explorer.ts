@@ -6089,7 +6089,8 @@ export class Explorer {
           // trail. Keep the normal follow distance so the lower hall stays in view.
           if (this.station?.key === "ikebukuro") {
             const step = guide.steps[end.segment + 1]!;
-            if (guide.routeNodes?.[step] === "e_hall_stair_top" && guide.routeNodes[step + 1] === "e_hall_stair_foot") {
+            const from = guide.routeNodes?.[step], to = guide.routeNodes?.[step + 1];
+            if ((from === "e_hall_stair_top" && to === "e_hall_stair_foot") || (from === "x35" && to === "e_low")) {
               anchorTrail = CAT_SCALE.distance;
             }
           }
@@ -6099,6 +6100,14 @@ export class Explorer {
         }
         if (closeWeight > 0) {
           const behind = samplePolyline(guide.pts, guide.cum, guide.s - anchorTrail);
+          // The return from Exit 35 starts on this flight: carry its slope back past the first tread.
+          const missing = anchorTrail - guide.s;
+          if (missing > 0 && guide.routeNodes?.[0] === "x35") {
+            const mouth = guide.pts[0]!, ahead = samplePolyline(guide.pts, guide.cum, missing);
+            behind.x = 2 * mouth.x - ahead.x;
+            behind.y = 2 * mouth.y - ahead.y;
+            behind.z = 2 * mouth.z - ahead.z;
+          }
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }
