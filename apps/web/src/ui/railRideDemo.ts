@@ -123,7 +123,9 @@ export class RailRideDemo {
       if (this.stopped) void this.arrive();
       else this.setStage(this.stage);
     });
-    sheet.append(this.stageTitle, this.stageMessage, track, this.action, this.alight);
+    const stopChoice = document.createElement("div");
+    stopChoice.append(this.alight);
+    sheet.append(this.stageTitle, this.stageMessage, track, this.action, stopChoice);
     this.root.append(this.renderer.domElement, banner, this.cancelButton, sheet);
     this.host.append(this.root);
     // A real modal: background controls and WebGL input must not remain interactive.
