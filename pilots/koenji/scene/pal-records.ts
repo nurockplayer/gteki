@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // Fictional upstairs record room. The catalogue sign and display case remain on the PAL frontage.
-import { text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { Signs, SignSheet, text, type Blocks } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
 const west = -Math.PI / 2, warm = 0xffe6b8, white = 0xf1ebd8, cream = 0xe3d6bc;
 const ink = 0x282329, oak = 0xa9734a, edge = 0x68422e, steel = 0x645e57, red = 0xb32434;
 const sleeves = [0xe6b35e, 0x397673, 0xc1533f, 0x384057, 0x87a4ab, white, 0x724159];
 
-export function palRecords({ floor, put, wall, volume }: Pick<Drawing, "floor" | "put" | "wall" | "volume">, b: Blocks, signs: Signs) {
+export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, "T" | "root" | "floor" | "put" | "wall" | "volume">, b: Blocks, signs: Signs) {
   const box = b.box.bind(b), rod = b.rod.bind(b);
   function partition(x: number, z: number, w: number, d: number, y = 0, h = 7.14) {
-    wall(x, y + h / 2, z, w, h, d);
     box(x, y + h / 2, z, w, h, d, cream);
+    return wall(x, y + h / 2, z, w, h, d);
   }
   // Start at the PAL threshold. Scale only the width of the 4 m kit. Its ramps,
   // steps and both landings drive the same character walk as in the station.
@@ -51,7 +51,9 @@ export function palRecords({ floor, put, wall, volume }: Pick<Drawing, "floor" |
   partition(-12.3, 36.775, 0.2, 2.15, 3.82, 3.32);
   partition(-12.3, 40.675, 0.2, 2.05, 3.82, 3.32);
   partition(-7.1, 38.75, 0.2, 5.9, 3.82, 3.32);
-  for (const z of [35.9, 41.6]) partition(-9.7, z, 5.4, 0.2, 3.82, 3.32);
+  partition(-9.7, 35.9, 5.4, 0.2, 3.82, 3.32);
+  // Facing north in the window aisle puts this wall right behind the lens. Keep the view level, so the aisle and bins stay in frame.
+  partition(-9.7, 41.6, 5.4, 0.2, 3.82, 3.32).userData.gtekiCameraLevel = true;
   floor(-9.8, 4, 38.75, 5.2, 5.5);
   for (let i = 0; i < 25; i++)
     box(-9.8, 3.91, 36.11 + i * 0.22, 5.2, 0.18, 0.22, i % 3 ? 0xa67854 : 0x976644);
@@ -116,10 +118,15 @@ export function palRecords({ floor, put, wall, volume }: Pick<Drawing, "floor" |
     }
   }
   if (typeof document !== "undefined") {
-    signs.add("pal-crate", 0.56, 0.153, -10.063, 4.653, 38.75, west, 440, (g, w, h) => {
+    // Stuck on the bins, not hanging: on its own sheet and outside the "signs" role, so the camera cut leaves it whole.
+    const label = new Signs(new SignSheet(T, 256, 4), b);
+    label.add("pal-crate", 0.56, 0.153, -10.063, 4.653, 38.75, west, 440, (g, w, h) => {
       g.fillStyle = "#fff1d3"; g.fillRect(0, 0, w, h);
       text(g, "新着盤  /  NEW IN", w / 2, h / 2, h * 0.52, "#432c22", "center", w * 0.89, 800);
     });
+    const face = label.build();
+    face.name = "pal-crate";
+    root.add(face);
     // The cat follows at waist height. Repeat the stair direction at that sightline.
     box(-12.17, 5.14, 40.46, 0.069, 0.433, 0.893, edge);
     signs.add("pal-stair", 0.835, 0.379, -12.131, 5.14, 40.46, -west, 310, (g, w, h) => {
