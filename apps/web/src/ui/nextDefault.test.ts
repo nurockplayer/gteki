@@ -84,6 +84,9 @@ const parsedIkebukuro = parseStationFiles(ikbStation, ikbGraph, ikbPois);
 if (!parsedIkebukuro.ok) throw new Error("Ikebukuro bundle failed to parse");
 const ikebukuro = parsedIkebukuro.bundle;
 
+// Whole-station bundles take over 5 s on a busy machine; a timed-out test also runs on after its mocks are restored.
+vi.setConfig({ testTimeout: 30_000 });
+
 const url = location.href;
 afterEach(() => {
   history.replaceState(null, "", url);

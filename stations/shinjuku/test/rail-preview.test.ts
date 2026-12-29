@@ -6,6 +6,8 @@ import { positions } from "../data/rail/positions.ts";
 import { previewBundle } from "../gteki/scene.ts";
 
 vi.mock("@gteki/scene-api/rail-registry", { spy: true });
+// Building the whole preview bundle takes over 5 s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 it("discovers only Shinjuku railway lanes", async () => {
   await import("../scene/rail-registry.ts");
