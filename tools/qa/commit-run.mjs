@@ -158,13 +158,28 @@ export function pageHelpers() {
 
 /** Until nothing loads, no texture, geometry or shader is added and frames are drawn, all for two seconds. */
 export async function settle(page, inflight, trial) {
-  const end = Date.now() + (trial ? 420_000 : 60_000);
-  for (let key = "", since = 0, from = 0; Date.now() < end; await sleep(250)) {
-    const s = await page.evaluate(() => window.__capture.loading());
-    if (s.key !== key || s.fonts !== "loaded" || inflight.size) { key = s.key; since = Date.now(); from = s.frames; }
-    else if (Date.now() - since >= 2000 && s.frames - from >= 3) return;
-  }
-  throw new Error("the scene did not settle");
+  const start = Date.now(), limit = trial ? 420_000 : 60_000;
+  let snapshot, timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("the scene did not settle"), { snapshot })), limit);
+  });
+  try {
+    let key = "", since = 0, from = 0, resetReason;
+    while (Date.now() - start < limit) {
+      const s = await Promise.race([page.evaluate(() => window.__capture.loading()), deadline]);
+      const now = Date.now();
+      if (s.key !== key || s.fonts !== "loaded" || inflight.size) {
+        resetReason = s.key !== key ? "key" : s.fonts !== "loaded" ? "fonts" : "requests";
+        key = s.key;
+        since = now;
+        from = s.frames;
+      } else if (now - since >= 2000 && s.frames - from >= 3) return;
+      snapshot = { key, fonts: s.fonts, framesSinceReset: s.frames - from, openRequests: inflight.size,
+        resetReason, resetMs: since - start };
+      await Promise.race([sleep(250), deadline]);
+    }
+    throw Object.assign(new Error("the scene did not settle"), { snapshot });
+  } finally { clearTimeout(timer); }
 }
 
 /** A page of the device in a new context, so with an empty HTTP cache. `inflight` holds its open requests. */
