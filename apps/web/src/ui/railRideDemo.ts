@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { RailDemoLink, RailStationKey } from "./railTravel.ts";
+import type { RailAlight, RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
 import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
@@ -13,6 +13,7 @@ import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_
 const DWELL = DOOR_SECONDS + 1;
 /** Where each arrival puts you, in the station that is modelled. */
 const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
+  yoyogi: { ja: "代々木駅の2番線から歩けます（イメージ）。", en: "Explore from Yoyogi Station platform 2 (illustrative)." },
   shinjuku: { ja: "下車後は都営大江戸線の地下1階から探索します。JRからの連絡経路は未再現です。", en: "Explore from Toei Oedo B1. The transfer from JR is not modeled." },
   ikebukuro: { ja: "下車後は地下1階の中央通路から探索します。", en: "Explore from Central Passage on B1." },
   tokyo: { ja: "下車後は東京駅の中から探索します。駅構内の配置は未測量のイメージです。", en: "Explore from inside Tokyo Station. Its layout is illustrative, not surveyed." },
@@ -28,6 +29,9 @@ export class RailRideDemo {
   private readonly stageTitle = document.createElement("p");
   private readonly stageMessage = document.createElement("p");
   private readonly action = document.createElement("button");
+  private readonly alight = document.createElement("button");
+  private readonly route = document.createElement("p");
+  private requested: RailAlight | undefined;
   private readonly cancelButton = document.createElement("button");
   private readonly progress = document.createElement("div");
   private environment: THREE.WebGLRenderTarget | null = null;
@@ -50,14 +54,13 @@ export class RailRideDemo {
     private readonly host: HTMLElement,
     private readonly link: RailDemoLink,
     private readonly lang: "ja" | "en",
-    private readonly onArrival: () => Promise<boolean>,
+    private readonly onArrival: (to: RailStationKey, arrivalNode: string | undefined) => Promise<boolean>,
     private readonly onClose: () => void,
     low = false,
+    private readonly canAlight?: (to: RailStationKey, arrivalNode: string) => boolean,
   ) {
     this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
-    const from = railStationName(link.from, lang);
-    const to = railStationName(link.to, lang);
     this.root.className = "rail-ride";
     this.root.setAttribute("role", "dialog");
     this.root.setAttribute("aria-modal", "true");
@@ -84,9 +87,7 @@ export class RailRideDemo {
     banner.className = "rail-ride-banner";
     const title = document.createElement("h2");
     title.textContent = ja ? link.lineJa : link.lineEn;
-    const route = document.createElement("p");
-    route.className = "rail-ride-route";
-    route.textContent = from + "  →  " + to;
+    this.route.className = "rail-ride-route";
     const hint = document.createElement("p");
     hint.className = "rail-ride-demo-note";
     const onPlatform = link.arrivalNode?.startsWith("platform") || link.arrivalNode === "jr-island-7-8";
@@ -94,7 +95,7 @@ export class RailRideDemo {
       ? `乗車体験 · ホーム・車窓は未測量のイメージです。下車後は${onPlatform ? "到着ホーム" : "駅の探索開始地点"}から歩けます。`
       : `Preview · Platforms and scenery are unsurveyed. ${onPlatform ? "Get off and walk from the arrival platform." : "Exit at the station’s exploration start."}`;
     if (link.abridged) hint.textContent += ja ? " 途中駅は一部だけを再現しています。" : " Only some of the stops on the way are shown.";
-    banner.append(title, route, hint);
+    banner.append(title, this.route, hint);
 
     const sheet = document.createElement("div");
     sheet.className = "rail-ride-sheet";
@@ -115,7 +116,14 @@ export class RailRideDemo {
     this.cancelButton.type = "button";
     this.cancelButton.textContent = ja ? "終了 ✕" : "Exit ✕";
     this.cancelButton.addEventListener("click", () => { if (this.stage !== "loading") this.dismiss(); });
-    sheet.append(this.stageTitle, this.stageMessage, track, this.action);
+    this.alight.type = "button";
+    this.alight.className = "ghost rail-ride-alight";
+    this.alight.addEventListener("click", () => {
+      this.requested = this.requested ? undefined : link.via?.[this.leg]?.alight;
+      if (this.stopped) void this.arrive();
+      else this.setStage(this.stage);
+    });
+    sheet.append(this.stageTitle, this.stageMessage, track, this.action, this.alight);
     this.root.append(this.renderer.domElement, banner, this.cancelButton, sheet);
     this.host.append(this.root);
     // A real modal: background controls and WebGL input must not remain interactive.
@@ -139,13 +147,26 @@ export class RailRideDemo {
     this.stage = stage;
     this.root.dataset.stage = stage;
     const ja = this.lang === "ja";
-    const to = railStationName(this.link.to, this.lang);
+    const destination = this.requested ?? this.link;
+    const to = railStationName(destination.to, this.lang);
+    this.route.textContent = railStationName(this.link.from, this.lang) + "  →  " + to;
+    const stop = this.link.via?.[this.leg]?.alight;
+    this.alight.hidden = !((stage === "boarding" || stage === "moving") && stop && this.canAlight?.(stop.to, stop.arrivalNode));
+    if (this.alight.hidden && document.activeElement === this.alight) this.cancelButton.focus();
+    if (stop && !this.alight.hidden) {
+      const name = railStationName(this.requested ? this.link.to : stop.to, this.lang);
+      this.alight.textContent = this.requested
+        ? ja ? name + "まで乗る" : "Stay aboard for " + name
+        : ja ? name + "で降りる" : "Get off at " + name;
+    }
     const next = this.link.via?.[this.leg]?.[this.lang] ?? to;
-    const exit = this.link.arrivalNode === "jr-island-7-8"
+    const exit = destination.arrivalNode === "platform-15"
+      ? ja ? "新宿駅の15番線から歩けます（イメージ）。" : "Explore from Shinjuku Station platform 15 (illustrative)."
+      : destination.arrivalNode === "jr-island-7-8"
       ? ja ? "池袋駅の7・8番線ホームから歩けます（イメージ）。" : "Explore from the shared platform for tracks 7 and 8 (illustrative)."
-      : this.link.arrivalNode === "platform-4"
+      : destination.arrivalNode === "platform-4"
         ? ja ? "東京駅の4番線から歩けます（イメージ）。" : "Explore from Tokyo Station platform 4 (illustrative)."
-        : EXITS[this.link.to][this.lang];
+        : EXITS[destination.to][this.lang];
     const copy: Record<Stage, [string, string, string]> = {
       boarding: ja
         ? ["まもなく発車します", this.link.platformJa + "｜乗車して出発", "乗車する"]
@@ -185,7 +206,8 @@ export class RailRideDemo {
     if (this.closed || this.stage !== "moving") return;
     this.setStage("loading");
     try {
-      const ok = await this.onArrival();
+      const destination = this.requested ?? this.link;
+      const ok = await this.onArrival(destination.to, destination.arrivalNode);
       if (!this.closed) this.setStage(ok ? "arrived" : "error");
     } catch {
       if (!this.closed) this.setStage("error");
@@ -203,7 +225,7 @@ export class RailRideDemo {
     this.lastTime = now;
     if (this.stage === "moving") {
       this.rideTime += delta;
-      const via = this.link.via?.length ?? 0;
+      const via = this.requested ? this.leg : this.link.via?.length ?? 0;
       const duration = RIDE_SECONDS + DWELL;
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
@@ -269,8 +291,8 @@ export class RailRideDemo {
     // `inert` does not stop the explorer's window-level walk listener; swallow walk keys here (capture).
     swallowBackgroundWalkKey(e);
     if (e.key === "Tab") {
-      // Contain focus within the two controls, including during disabled-button loading.
-      const targets = [this.action, this.cancelButton].filter((button) => !button.disabled);
+      // Follow DOM order, including the optional stop and disabled-button loading.
+      const targets = [this.cancelButton, this.action, this.alight].filter(button => !button.disabled && !button.hidden);
       const first = targets[0];
       const last = targets[targets.length - 1];
       if (!first || !last) { e.preventDefault(); this.root.focus(); return; }
