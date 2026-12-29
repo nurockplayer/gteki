@@ -81,7 +81,9 @@ it("opens the Shinjuku B1 soffit and its luminaires over the first flight only w
   leg.update(at(-68, 141.9, -2.4), 0, true);
   expect(cut(-68, 141.9)).toBe(true);
   expect(cut(-61, 137.5)).toBe(true);
-  expect(cut(-75, 140)).toBe(false);
+  expect(cut(-75, 140)).toBe(true);
+  expect(cut(-79.69, 140)).toBe(true);
+  expect(cut(-79.71, 140)).toBe(false);
   expect(cut(-59, 140)).toBe(false);
   expect(cut(-68, 144)).toBe(false);
   const gone = lifted();
@@ -89,7 +91,7 @@ it("opens the Shinjuku B1 soffit and its luminaires over the first flight only w
   expect(gone.length).toBeLessThan(lamps.count / 4);
   // A 3.8 m fixture is lifted only when it reaches into the rectangle.
   for (const p of gone) {
-    expect(p.x).toBeGreaterThan(at(-74, 0).x - 1.91);
+    expect(p.x).toBeGreaterThan(at(-79.7, 0).x - 1.91);
     expect(p.x).toBeLessThan(at(-60, 0).x + 1.91);
     expect(p.z).toBeGreaterThan(at(0, 137).z - 1.91);
     expect(p.z).toBeLessThan(at(0, 143).z + 1.91);

@@ -71,9 +71,11 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
 
   /** `station`: the public station's root. Its B1 soffit opens over the first flight while the corridor shows. */
   function build(station?: THREE.Object3D) {
-    const flight = SOUTH_APPROACH[1]!, centre = point((flight.a + flight.b) / 2, 140, 0);
-    const along = point((flight.a + flight.b) / 2 + 1, 140, 0).sub(centre);
-    const well: CeilingCut = { x: centre.x, z: centre.z, ax: along.x, az: along.z, along: (flight.b - flight.a) / 2, across: 3 };
+    // From the top of the first flight back past the first hanging sign (u=-78): the public soffit sits 3.1 m over
+    // the gate floor, through the sign. -79.7 clears the gate-side sight lines to the sign's top edge.
+    const low = -79.7, high = SOUTH_APPROACH[1]!.b, centre = point((low + high) / 2, 140, 0);
+    const along = point((low + high) / 2 + 1, 140, 0).sub(centre);
+    const well: CeilingCut = { x: centre.x, z: centre.z, ax: along.x, az: along.z, along: (high - low) / 2, across: 3 };
     const group = buildSouthHall(ESCALATOR_MPS);
     group.applyMatrix4(transform);
     group.updateMatrixWorld(true);
