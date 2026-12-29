@@ -9,6 +9,7 @@ import { Blocks, type Draw, neutral, Signs, SignSheet, text } from "../../../sha
 import { platformBay } from "../../../shared/plateau-city/platform-finish.ts";
 import { BENCH, BENCHES, buildPlatform, COLUMNS, DECK, doorMatrices, F, STAIR, VOLUME, Y } from "./m08-platform-plan.ts";
 import { navGround } from "./nav-mesh.ts";
+import { stableHypot } from "../stable-hypot.ts";
 
 const LINE = "#f62e36", NAVY = "#142040", { PI } = Math;
 const C = DECK.ceiling, E = DECK.edge, L = DECK.half * 2;
@@ -42,17 +43,43 @@ export function platformGround(): AreaGround {
   return { ...navGround(buildPlatform(new Nav())), cameraBlockers: [ceiling] };
 }
 
-/** A library part at every placement, one draw for each of its materials. */
-async function place(root: THREE.Group, url: URL, at: readonly THREE.Matrix4[]): Promise<void> {
+type Tint = (material: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => THREE.Material | null;
+const PA = new THREE.Vector3(), PB = new THREE.Vector3(), PC = new THREE.Vector3();
+
+/** Triangles of a non-indexed geometry at `idx`, keeping every vertex attribute of the source. */
+function subset(g: THREE.BufferGeometry, idx: number[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const attr = g.getAttribute(name), size = attr.itemSize, array = new Float32Array(idx.length * size);
+    idx.forEach((v, i) => {
+      for (let k = 0; k < size; k++) array[i * size + k] = k === 0 ? attr.getX(v) : k === 1 ? attr.getY(v) : k === 2 ? attr.getZ(v) : attr.getW(v);
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(array, size));
+  }
+  return out;
+}
+
+/** A library part at every placement, one draw for each of its materials; `pick` recolours triangles for this area only. */
+async function place(root: THREE.Group, url: URL, at: readonly THREE.Matrix4[], pick?: Tint): Promise<void> {
   const part = await catalogPart(url), byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
+  const add = (material: THREE.Material, geometry: THREE.BufferGeometry) =>
+    byMaterial.set(material, [...(byMaterial.get(material) ?? []), geometry]);
   part.updateMatrixWorld(true);
   part.traverse(node => {
     if (!(node instanceof THREE.Mesh) || node.name.startsWith("COL_")) return;
-    const list = byMaterial.get(node.material) ?? [];
-    byMaterial.set(node.material, [...list, node.geometry.applyMatrix4(node.matrixWorld)]);
+    const geometry = node.geometry.clone().applyMatrix4(node.matrixWorld);
+    if (!pick) return add(node.material, geometry);
+    const g = geometry.index ? geometry.toNonIndexed() : geometry, pos = g.getAttribute("position");
+    const lists = new Map<THREE.Material, number[]>();
+    for (let i = 0; i < pos.count; i += 3) {
+      PA.fromBufferAttribute(pos, i); PB.fromBufferAttribute(pos, i + 1); PC.fromBufferAttribute(pos, i + 2);
+      const material = pick(node.material, PA, PB, PC) ?? node.material;
+      lists.set(material, [...(lists.get(material) ?? []), i, i + 1, i + 2]);
+    }
+    for (const [material, idx] of lists) add(material, subset(g, idx));
   });
   for (const [material, geometries] of byMaterial) {
-    const mesh = new THREE.InstancedMesh(mergeGeometries(geometries), neutral(material), at.length);
+    const mesh = new THREE.InstancedMesh(mergeGeometries(geometries)!, neutral(material), at.length);
     at.forEach((m, i) => mesh.setMatrixAt(i, m));
     mesh.name = material.name;
     root.add(mesh);
@@ -201,8 +228,8 @@ export async function drawPlatform({ quality, renderer }: SceneContext): Promise
     for (const e of [-1, 1]) box(0, RAIL - 0.07, -E - 1.5 + e * 0.75, VOLUME.u * 2, 0.14, 0.07, 0xa7a29a, "metal");
     // The trough stays dark above the train, behind a pale beam over the doors.
     box(0, C + 0.32, -6.75, VOLUME.u * 2, 0.06, 3.4, 0x34332f);
-    box(0, C + 0.02, -E - 0.02, L, 0.42, 0.3, 0xcfc6ae);
-    box(0, C + 0.05, -E - 0.35, L, 0.1, 0.3, 0x9a937f);
+    box(0, C + 0.02, -E - 0.02, L, 0.42, 0.3, 0xc5c7c7);
+    box(0, C + 0.05, -E - 0.35, L, 0.1, 0.3, 0xa9acac);
     for (let i = 0; i < 3; i++) for (const e of [-1, 1]) {
       const u = e * (TRACK.trainHalf + 1 + i * 2);
       box(u, 0.65, -E + 0.15, 1.98, 1.24, 0.17, 0xc3c5c7, "metal");
@@ -224,19 +251,20 @@ export async function drawPlatform({ quality, renderer }: SceneContext): Promise
     }
   });
 
-  // Ceiling: warm metal slats with a light row over each edge and two over the middle. The stairwells stay open.
-  const warm = 0xd3ccb8, mouth = STAIR.mouth, side = E - STAIR.half;
-  box(0, C + 0.08, 0, mouth * 2, 0.16, E * 2, warm, "metal");
+  // Ceiling: light neutral metal panels with a light row over each edge and two over the middle. The stairwells stay open.
+  const panel = 0xc9cbcb, mouth = STAIR.mouth, side = E - STAIR.half;
+  const bay = { slat: 0xb8bbbc, frame: 0xa6aaab, panel: 0xd0d2d1, louver: 0x7b7f81, vent: 0xe2e4e3, blade: 0xb8babb };
+  box(0, C + 0.08, 0, mouth * 2, 0.16, E * 2, panel, "metal");
   for (const w of [-E / 2, E / 2]) for (const [u, length] of [[-36, 18], [-18, 18], [0, 18], [18, 18], [36, 18], [-47.25, 4.5], [47.25, 4.5]] as const)
-    if (length === 18) b.at(u, C, w, 0, () => platformBay(b, E, length));
+    if (length === 18) b.at(u, C, w, 0, () => platformBay(b, E, length, bay));
     else for (const row of [-E / 4, E / 4]) box(u, C - 0.03, w + row, length, 0.02, 0.32, 0xfffffa, "lit");
   for (const e of [-1, 1]) {
     const run = DECK.half - mouth, mid = e * (mouth + run / 2);
     for (const s of [-1, 1]) {
-      box(mid, C + 0.08, s * (STAIR.half + side / 2), run, 0.16, side, warm, "metal");
+      box(mid, C + 0.08, s * (STAIR.half + side / 2), run, 0.16, side, panel, "metal");
       box(mid, C - 0.03, s * (E - 1.25), run, 0.02, 0.32, 0xfffffa, "lit");
     }
-    box(e * (STAIR.back + DECK.half) / 2, C + 0.08, 0, DECK.half - STAIR.back, 0.16, STAIR.half * 2, warm, "metal");
+    box(e * (STAIR.back + DECK.half) / 2, C + 0.08, 0, DECK.half - STAIR.back, 0.16, STAIR.half * 2, panel, "metal");
     // End wall, and the dark mouths of the tunnels beside it.
     box(e * (DECK.half + 0.05), C / 2, 0, 0.1, C, E * 2, 0xe4e2da);
     for (const s of [-1, 1]) box(e * VOLUME.u, (C + BED) / 2, s * 6.75, 0.1, C - BED + 0.6, 3.6, 0x0b0b0d);
@@ -274,13 +302,36 @@ export async function drawPlatform({ quality, renderer }: SceneContext): Promise
   }
   COLUMNS.forEach(([u, w], i) => { if (i % 2 === 0) for (const e of [-1, 1]) signs.add("plate", 0.3, 0.48, u + e * 0.315, 1.62, w, e * PI / 2, 300, plate); });
 
+  // This platform's doors and columns: light metal cabinets, white leaves and columns, red only on the posts at each cabinet end.
+  const finish = (name: string, color: number, roughness: number, metalness: number) => {
+    const m = neutral(new THREE.MeshStandardMaterial({ color, roughness, metalness }));
+    m.name = name;
+    return m;
+  };
+  const doorMetal = finish("m08_door_metal", 0xcdd1d4, 0.45, 0.3), doorLeaf = finish("m08_door_white", 0xf1f1ee, 0.5, 0.08);
+  const doorRed = finish("m08_door_red", 0xad050b, 0.37, 0.27), columnWhite = finish("m08_column_white", 0xf0efea, 0.5, 0.05);
+  const eps = 1e-4;
+  const inBox = (p: THREE.Vector3, lo: readonly [number, number, number], hi: readonly [number, number, number]) =>
+    p.x >= lo[0] - eps && p.x <= hi[0] + eps && p.y >= lo[1] - eps && p.y <= hi[1] + eps && p.z >= lo[2] - eps && p.z <= hi[2] + eps;
+  const doorColours: Tint = (_, a, b, c) => {
+    const tri = [a, b, c];
+    if (tri.every(p => inBox(p, [0.11, 0.04, -4.01], [0.20, 1.20, -1.98]))) return doorLeaf;
+    if (tri.every(p => inBox(p, [0.05, 0.15, -4.075], [0.25, 1.27, -1.925]) && (Math.abs(p.z + 2) <= 0.075 || Math.abs(p.z + 4) <= 0.075))) return doorRed;
+    return doorMetal;
+  };
+  const columnColours: Tint = (material, a, b, c) => {
+    if (material.name === "gteki_wall_panel_enamel") return columnWhite;
+    // The phone palette keeps every finish in one mesh; the enamel body is the cylinder at r = 0.3 between base and cap.
+    if (material.name.startsWith("gteki_palette") && [a, b, c].every(p => Math.abs(stableHypot(p.x, p.z) - 0.3) <= 0.0008 && p.y >= 0.179 && p.y <= 3.171)) return columnWhite;
+    return null;
+  };
   const at = (u: number, y: number, w: number, yaw = 0, sy = 1) => new THREE.Matrix4().makeRotationY(yaw).scale(new THREE.Vector3(1, sy, 1)).setPosition(u, y, w);
   const half = new THREE.Matrix4().makeRotationY(PI);
   const edges = Array.from({ length: 20 }, (_, i) => at(-60 + i * 6, 0.005, -E + 0.68, -PI / 2)).flatMap(m => [m, half.clone().multiply(m)]);
   await Promise.all([
-    place(root, files.doors[kind], doorMatrices()),
+    place(root, files.doors[kind], doorMatrices(), doorColours),
     place(root, files.edge[kind], edges),
-    place(root, files.column[kind], COLUMNS.map(([u, w]) => at(u, 0, w, 0, C / 3.2))),
+    place(root, files.column[kind], COLUMNS.map(([u, w]) => at(u, 0, w, 0, C / 3.2)), columnColours),
     place(root, files.bench[kind], BENCHES.flatMap(u => [-1, 0, 1].flatMap(i => [1, -1].map(s => at(u + i * (BENCH.half * 2 / 3), 0, s * 0.27, s > 0 ? 0 : PI))))),
   ]);
   root.add(b.build(), signs.build());

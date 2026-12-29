@@ -2854,6 +2854,8 @@ Side	interface	stations/shared/plateau-city/plan.ts
 gateLayout	function	stations/shared/plateau-city/plan.ts
 outline	function	stations/shared/plateau-city/plan.ts
 wallBays	function	stations/shared/plateau-city/plan.ts
+BAY_COLOURS	const	stations/shared/plateau-city/platform-finish.ts
+BayColours	type	stations/shared/plateau-city/platform-finish.ts
 gateReader	function	stations/shared/plateau-city/platform-finish.ts
 platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
