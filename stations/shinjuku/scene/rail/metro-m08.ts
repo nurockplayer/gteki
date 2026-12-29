@@ -11,18 +11,19 @@ import { SIGN_FONT_STACK, signTexture, tactileTexture, tileTextures } from "../t
  *
  * Facing, inferred: the surveyed floor 979911ab has a slit along ENU x through the gate centre, so the gate line
  * runs east–west. The only level change beside it (to −8.75 m, toward the platform) lies north-west of that slit,
- * so the paid side is taken as north (ENU +y) and the public hall as south. Hall size, walls, the second bank,
+ * so the paid side is taken as north (ENU +y) and the public hall as south. A second slit 7.15 m north and the
+ * photos (a second gate line seen straight through the paid area) place the rear bank. Hall size, walls,
  * column positions, ceiling height and sign positions are guesses from the photos in metro-m08-plan.md.
  *
  * Local frame (m): origin on the gate centre at floor height, +X east, +Y up, +Z south (public side).
  */
 const OPENING = 8.16, HALF = OPENING / 2;
-const H = 2.7, PUBLIC_DEPTH = 14.4, PAID_DEPTH = 7.2, HALL_HALF = 8, PAID_HALF = 6, WALL = 0.2;
+const H = 2.7, PUBLIC_DEPTH = 14.4, PAID_DEPTH = 9.6, HALL_HALF = 8, PAID_HALF = 6, WALL = 0.2;
 const MARUNOUCHI_RED = "#f62e36";
 /** Cabinet centres along the line: four west of the marked column, three east (the last lane is the wide one). */
 const WEST_BANK = [-2.32, -1.5, -0.68, 0.14], EAST_BANK = [1.36, 2.18, 3.2], COLUMN_X = 0.75;
-/** The bank seen behind on the right: three cabinets on the east side of the paid area, crossed eastward. */
-const REAR_BANK = { x: 4.9, north: [2.6, 3.42, 4.24] };
+/** The gate line seen behind, across the paid area: on the floor's second slit, 7.15 m north of the first. */
+const REAR_BANK = { north: 7.15, x: [-1.5, -0.68, 0.14, 1.36, 2.18] };
 
 export default function buildMetroM08(ctx: SceneContext, lane: RailLane): StationScene {
   const T = ctx.THREE, high = ctx.quality === "high";
@@ -80,7 +81,7 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   root.add(ceiling);
   boxes(new T.MeshBasicMaterial({ color: 0xfff6e2 }), [
     [-2.6, H - 0.02, 7.2, 0.16, 0.04, 12.4], [2.6, H - 0.02, 7.2, 0.16, 0.04, 12.4],
-    [0, H - 0.02, 1.1, 7.4, 0.04, 0.16], [0, H - 0.02, -3.2, 10, 0.04, 0.16],
+    [0, H - 0.02, 1.1, 7.4, 0.04, 0.16], [0, H - 0.02, -3.6, 10, 0.04, 0.16], [0, H - 0.02, -8.4, 10, 0.04, 0.16],
   ]);
 
   // Plain closed walls round both sides, and the wings and header that leave only the measured opening.
@@ -103,15 +104,15 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   root.add(fareLine);
   colliders.push(fareLine);
 
-  // Blue end panels closing the opening either side of the banks, and one behind the rear bank.
+  // Blue end panels closing the opening either side of the banks, and one at the end of the rear line.
   boxes(new T.MeshStandardMaterial({ color: 0x2c5a8e, roughness: 0.55 }), [
-    [-3.29, 1.05, 0, 1.58, 2.1, 0.5], [3.74, 1.05, 0, 0.68, 2.1, 0.5], [PAID_HALF - 0.06, 1.05, -3.4, 0.1, 2.1, 2.6],
+    [-3.29, 1.05, 0, 1.58, 2.1, 0.5], [3.74, 1.05, 0, 0.68, 2.1, 0.5], [-3.29, 1.05, -REAR_BANK.north, 1.58, 2.1, 0.5],
   ]);
 
   // Gate cabinets (the station's own close-range cabinet), merged to one draw per part.
   const placed = [
     ...[...WEST_BANK, ...EAST_BANK].map((x, i) => ({ dir: { x: 0, y: 1 }, c: { x, y: 0 }, aisle: i === 3 || i === 6 ? -1 as const : 1 as const })),
-    ...REAR_BANK.north.map((y, i) => ({ dir: { x: 1, y: 0 }, c: { x: REAR_BANK.x, y }, aisle: i === 0 ? -1 as const : 1 as const })),
+    ...REAR_BANK.x.map((x, i) => ({ dir: { x: 0, y: -1 }, c: { x, y: REAR_BANK.north }, aisle: i === 0 ? -1 as const : 1 as const })),
   ];
   const templates = { 1: gateCabinetTemplate(1), [-1]: gateCabinetTemplate(-1) };
   const cabinets = placed.map(({ dir, c, aisle }) => placeGateCabinet(templates[aisle], { center: { x: 0, y: 0, z: 0 }, dir }, c));
@@ -129,7 +130,7 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
 
   // Round columns on gold bases; the one between the banks carries the station mark.
   const round = keep(new T.CylinderGeometry(1, 1, 1, high ? 24 : 12, 1, true));
-  const columns = [[-5.2, 4.4], [5.2, 4.4], [-5.2, 10], [5.2, 10], [2.9, -4.7], [COLUMN_X, -0.2]];
+  const columns = [[-5.2, 4.4], [5.2, 4.4], [-5.2, 10], [5.2, 10], [3.6, -3.4], [COLUMN_X, -0.2]];
   colliders.push(boxes(new T.MeshStandardMaterial({ color: 0xd9d2c2, roughness: 0.6 }),
     columns.map(([x, z], i) => { const r = i === 5 ? 0.38 : 0.42; return [x!, H / 2, z!, r, H, r]; }), round));
   boxes(new T.MeshStandardMaterial({ color: 0xc49a33, metalness: 0.35, roughness: 0.45 }),
@@ -188,8 +189,8 @@ function sheet(w: number, h: number) {
 /** Brown slat ceiling: eight slats with dark joints, tones varying a little from slat to slat. */
 function slatCanvas() {
   const [canvas, g] = sheet(64, 256);
-  ["#8d6b45", "#866440", "#917049", "#89673f", "#8f6d47", "#84623d", "#8b6943", "#92714b"].forEach((tone, i) => {
-    g.fillStyle = "#3a2a1a";
+  ["#a98a5e", "#a28358", "#ad8f63", "#a58656", "#ab8c60", "#a08154", "#a7885b", "#ae9065"].forEach((tone, i) => {
+    g.fillStyle = "#4a3924";
     g.fillRect(0, i * 32, 64, 32);
     g.fillStyle = tone;
     g.fillRect(0, i * 32 + 2, 64, 28);
