@@ -93,8 +93,11 @@ def turn(hin, hout):
 
 ARROW_ORDER = {"left": 0, "up": 1, "right": 2}
 # The E5 fork (#2665): the Exit 34 board, which also turns walkers right to Exit 35, hangs far enough ahead to be
-# read whole before the turn; the Exit 35 "straight on" board hangs past the bend, out of sight until it is true.
-E5_FORK = {("e_low", "e_low__x34"): (133.806, 34.015), ("e_low", "e_low__x35"): (138.461, 29.466)}
+# read whole before the turn. The Exit 35 board past the bend (#2676) confirms the way with a yellow "35" plate and
+# no arrow, so it is true from before the turn too; it hangs 7 m along the edge, midway between the walls, where a
+# 390 px wide phone still holds the plate (at the board's left end) one metre after the turn.
+E5_FORK = {("e_low", "e_low__x34"): (133.806, 34.015), ("e_low", "e_low__x35"): (137.024, 30.917)}
+E5_CONFIRM = ("e_low", "e_low__x35")
 SIDE_MARGIN = 0.15  # m between a sign's end and the nearest wall or column
 MAX_SIGN_W = 6.0
 
@@ -588,7 +591,7 @@ def main():
                 "ceilingZ": ceiling_z,
                 "exits": [exit_item(p) for p in exits],
                 "gates": [gate_item(p) for p in gates],
-                "arrow": "up",
+                "arrow": "none" if (nid, e["id"]) == E5_CONFIRM else "up",
                 "back": sorted(blocks.values(), key=lambda b: ARROW_ORDER[b["arrow"]]),
             })
     signs += repeaters(graph, edges, ahead, offset, ceil, segs, sgrid, adj, dest, sight)

@@ -5587,8 +5587,8 @@
    "id": "sign-e_low-e_low__x35",
    "atNode": "e_low",
    "position": {
-    "x": 138.461,
-    "y": 29.466,
+    "x": 137.024,
+    "y": 30.917,
     "z": 29.12
    },
    "maxWidthM": 4.23,
@@ -5607,7 +5607,7 @@
     }
    ],
    "gates": [],
-   "arrow": "up",
+   "arrow": "none",
    "back": [
     {
      "arrow": "up",
