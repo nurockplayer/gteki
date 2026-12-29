@@ -71,6 +71,9 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
     ray.set(start, delta.normalize());
     expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
   }
+  // Turning back at the pub menu, the follow camera backs onto the counter.
+  ray.set(new THREE.Vector3(-20.1, 0.62, 67.1), new THREE.Vector3(1, 0, 0));
+  expect(ray.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "pub counter").toBe(true);
   scene.dispose?.();
 // Builds the whole station: under a second alone, over the 5 s default on a loaded host.
 }, 60_000);

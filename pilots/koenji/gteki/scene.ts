@@ -23,6 +23,10 @@ const recordCase = {
   high: new URL("../../../assets/library/record-case/full/glb/gteki_record_case.glb", import.meta.url),
   low: new URL("../../../assets/library/record-case/mobile/glb/gteki_record_case.glb", import.meta.url),
 };
+const pubNoren = {
+  high: new URL("../../../assets/library/pub-noren/full/glb/gteki_pub_noren.glb", import.meta.url),
+  low: new URL("../../../assets/library/pub-noren/mobile/glb/gteki_pub_noren.glb", import.meta.url),
+};
 
 export const openingPose: OpeningPose = {
   position: { x: 0, y: -passage[0]!.z, z: 0 },
@@ -89,9 +93,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
-  const [catStairAt, city, rack, sign, records] = await Promise.all([
+  const [catStairAt, city, rack, sign, records, noren] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
-    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]),
+    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]),
   ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
@@ -116,6 +120,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   records.position.set(-23, 0.85, 39.75);
   sign.rotation.y = records.rotation.y = -Math.PI / 2;
   root.add(sign, records);
+  // Lantern and short curtain over the open pub door on LOOK. look-izakaya.ts owns the shop and its colliders.
+  noren.position.set(-23.5, 0, 67.1);
+  noren.rotation.y = -Math.PI / 2;
+  root.add(noren);
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
