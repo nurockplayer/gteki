@@ -56,7 +56,8 @@ it("keeps the 453ea111 approach clear of the detached sleeve and overlapping ski
 
     const camera = new THREE.Vector3(-44.652456, -20.983165, -166.610787);
     for (const x of [-48.639, -48.6555, -48.672]) {
-      const point = new THREE.Vector3(x, -21.035, -164.0325);
+      // On the header that remains above the 2.85 m opening (#1976).
+      const point = new THREE.Vector3(x, -20.75, -164.0325);
       const throughSlot = new THREE.Raycaster(camera, point.sub(camera).normalize(), 0, 6);
       expect.soft(throughSlot.intersectObjects(walls, false)[0]?.distance,
         `continuous B3 cladding at x=${x}`).toBeCloseTo(4.76, 1);

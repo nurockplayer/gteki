@@ -47,5 +47,6 @@ it("keeps the B3 wall at the shaft corner", () => {
   // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column (level walls 39 -> 46; previous hash 1a892943…).
   // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): 13 B1 walls become 10; no other level changed (previous hash e21aa61a…).
   // 2026-12-26 JST: one lintel height per landing opening (#2378): B1 walls 2,810 -> 2,793 and B5 759 -> 758. The hash covers every level; B3 and the others are identical (previous hash 662347b0…).
-  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("7a7a130ef3e45e54f29a0026935559373ed96e0806f79a6baf68ab96283e7e98");
+  // 2026-12-29 JST: the opening at the B3 foot of the sign 453ea111 escalators is 0.4 m higher (#1976): the bottoms of five B3 header pieces move up; putting them back gives the previous hash 7a7a130e….
+  expect(createHash("sha256").update(JSON.stringify(layout.levels.map((lv) => lv.walls))).digest("hex")).toBe("d9f9bebf1b647ccfefbd9c07989210d4f630f0d2e0f9abe8bc789e9c2af69e97");
 }, 30_000);
