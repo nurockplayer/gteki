@@ -783,6 +783,11 @@ setCasters	function	apps/web/src/explorer/shadows.ts
 shadowFitRange	function	apps/web/src/explorer/shadows.ts
 shadowYRange	function	apps/web/src/explorer/shadows.ts
 shadowsActive	function	apps/web/src/explorer/shadows.ts
+SOUTH_LINK	const	apps/web/src/explorer/southLink.ts
+SOUTH_LINK_M	const	apps/web/src/explorer/southLink.ts
+buildSouthLink	function	apps/web/src/explorer/southLink.ts
+southLinkNav	function	apps/web/src/explorer/southLink.ts
+southLinkRoute	function	apps/web/src/explorer/southLink.ts
 STAIRWELL_VERTEX_LIMIT	const	apps/web/src/explorer/stairwellCut.ts
 StairwellCut	interface	apps/web/src/explorer/stairwellCut.ts
 StairwellOptions	interface	apps/web/src/explorer/stairwellCut.ts
@@ -1173,6 +1178,7 @@ ledBoard	function	apps/web/src/grand/station.ts
 lightPanels	function	apps/web/src/grand/station.ts
 mediaWall	function	apps/web/src/grand/station.ts
 movingSteps	function	apps/web/src/grand/station.ts
+passageRun	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
