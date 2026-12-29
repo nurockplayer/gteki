@@ -5,8 +5,8 @@ import { type SceneContext, type StationScene, WALKER_BODY } from "@gteki/scene-
 import * as THREE from "three";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
-import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
-import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
+import { currentBvh, prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { castAll, type ExplorerTargets, explorerTargets, hasClippedPortals } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, resolveWalls, type Segment2, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
@@ -83,32 +83,58 @@ function step(p: THREE.Vector3, toward: { x: number; z: number }, guided = false
   if (acceptGround(p.y, ground)) p.set(target.x, THREE.MathUtils.damp(p.y, ground!, 18, DT), target.z);
 }
 
-/** Walks the path with only the walls and meshes within 8 m of the walker, picked again every 4 m: no step reaches further. */
-function follow(path: readonly Spot[], from: Spot): THREE.Vector3 {
-  const p = new THREE.Vector3(from.x, from.y, from.z);
+/** The mesh with only its triangles in the box: rays then search those and not the whole station's. Same place, sides and layers. */
+function cut(o: THREE.Object3D, box: THREE.Box3): THREE.Object3D | null {
+  const mesh = o as THREE.Mesh, tree = mesh.geometry && currentBvh(mesh.geometry);
+  if (!tree || mesh.raycast !== THREE.Mesh.prototype.raycast || Array.isArray(mesh.material) || mesh.geometry.drawRange.count !== Infinity || hasClippedPortals(mesh)) return o;
+  const { min, max } = box.clone().applyMatrix4(mesh.matrixWorld.clone().invert()), kept: number[] = [];
+  tree.boxCandidates(min.x, min.y, min.z, max.x, max.y, max.z, kept);
+  if (!kept.length) return null;
+  const { index, attributes: { position } } = mesh.geometry, points: number[] = [];
+  for (const t of kept.sort((a, b) => a - b)) for (let j = t * 3; j < t * 3 + 3; j++) {
+    const i = index ? index.getX(j) : j;
+    points.push(position!.getX(i), position!.getY(i), position!.getZ(i));
+  }
+  const part = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)), mesh.material);
+  part.matrixWorld.copy(mesh.matrixWorld);
+  part.layers = mesh.layers; // Doors open and shut by their layers.
+  return part;
+}
+
+/** Runs a walk with only the walls and triangles within 8 m of `p`, picked again by `pick` once it is 4 m on: no step reaches further. */
+function nearby<T>(p: THREE.Vector3, walk: (pick: () => void) => T): T {
   const allWalls = walls, all = targets, boxes = new Map([...all.ground, ...all.collider].map(o => [o, new THREE.Box3().setFromObject(o)]));
   let picked: THREE.Vector3 | null = null;
   const pick = () => {
+    if (picked && p.distanceTo(picked) <= 4) return;
     picked = p.clone();
-    const near = new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(16, 1000, 16));
-    const close = (o: THREE.Object3D) => near.intersectsBox(boxes.get(o)!);
+    const near = new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(16, 16, 16));
+    const close = (list: readonly THREE.Object3D[]) => list.filter(o => near.intersectsBox(boxes.get(o)!)).flatMap(o => cut(o, near) ?? []);
     walls = allWalls.filter(w => Math.min(w.ax, w.bx) < near.max.x && Math.max(w.ax, w.bx) > near.min.x && Math.min(w.az, w.bz) < near.max.z && Math.max(w.az, w.bz) > near.min.z);
-    targets = { ...all, ground: all.ground.filter(close), collider: all.collider.filter(close) };
+    targets = { ...all, ground: close(all.ground), collider: close(all.collider) };
+    prepareRayTrees([...targets.ground, ...targets.collider]);
   };
-  try {
+  try { return walk(pick); } finally { walls = allWalls; targets = all; }
+}
+
+function follow(path: readonly Spot[], from: Spot): THREE.Vector3 {
+  const p = new THREE.Vector3(from.x, from.y, from.z);
+  return nearby(p, pick => {
     for (const q of path) {
       for (let i = 0, best = Infinity, at = 0; ; i++) {
         const left = Math.hypot(q.x - p.x, q.z - p.z);
         if (left <= 0.12) break;
         if (left < best - 0.01) { best = left; at = i; }
         if (i - at > 400) throw new Error(`stuck at ${S.from(p.x, p.z).map(v => v.toFixed(1))}, y ${p.y.toFixed(2)}`);
-        if (!picked || p.distanceTo(picked) > 4) pick();
+        pick();
         step(p, q);
       }
     }
     return p;
-  } finally { walls = allWalls; targets = all; }
+  });
 }
+/** Three seconds of walking straight at a point. */
+const push = (p: THREE.Vector3, to: { x: number; z: number }, guided: boolean) => nearby(p, pick => { for (let i = 0; i < 180; i++) { pick(); step(p, to, guided); } });
 
 const routes = [
   ...[1, 3, 5, 8, 10, 12, 14, 16].flatMap(n => [["east-plaza", `track-${n}`], [`track-${n}`, "south-gate"]]),
@@ -132,7 +158,7 @@ describe("a Grand area under the Explorer's walker", () => {
     const cross = (guided = false) => {
       const [x, z] = S.to(edge - t.side, w), [tx, tz] = S.to(t.u, w);
       const p = new THREE.Vector3(x, Y.platform, z);
-      for (let i = 0; i < 180; i++) step(p, { x: tx, z: tz }, guided);
+      push(p, { x: tx, z: tz }, guided);
       return (S.from(p.x, p.z)[0] - edge) * t.side;
     };
     for (const guided of [false, true]) expect(cross(guided)).toBeLessThan(BODY);
@@ -148,7 +174,7 @@ describe("a Grand area under the Explorer's walker", () => {
     const line = wall[0][1], u = g.u0 - 1;
     const [x, z] = S.to(u, line - g.out), [tx, tz] = S.to(u, line + 3 * g.out);
     const p = new THREE.Vector3(x, g.y, z);
-    for (let i = 0; i < 180; i++) step(p, { x: tx, z: tz }, who === "guide");
+    push(p, { x: tx, z: tz }, who === "guide");
     const past = (S.from(p.x, p.z)[1] - line) * g.out;
     expect(past).toBeLessThan(BODY);
     expect(past).toBeGreaterThan(-0.5);
