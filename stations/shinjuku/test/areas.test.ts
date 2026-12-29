@@ -1,19 +1,19 @@
 import { createHash } from "node:crypto";
 import type { StationBundle } from "@gteki/schema";
 import { type Area, mountAreas } from "@gteki/scene-api/areas";
-import type { SceneContext, StationScene } from "@gteki/scene-api";
+import { type SceneContext, type StationScene, WALKER_BODY } from "@gteki/scene-api";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
-import { acceptGround } from "../../../apps/web/src/explorer/walker.ts";
+import { acceptGround, resolveWalls, type Segment2, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
 import { buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
-import { previewBundle } from "../gteki/scene.ts";
+import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { navGround } from "../scene/areas/nav-mesh.ts";
 
 const DT = 1 / 60, WALK = 1.45 * DT;
@@ -22,6 +22,8 @@ const BODY = -0.25;
 const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id, place.at]));
 const nav = new Nav();
 const ray = new THREE.Raycaster();
+/** The Explorer's own walls, once its station is there too. */
+let walls: Segment2[] = [];
 let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
@@ -65,6 +67,10 @@ function step(p: THREE.Vector3, toward: { x: number; z: number }, guided = false
   scene.carryWalker!(p, DT, guided);
   const d = Math.hypot(toward.x - p.x, toward.z - p.z), k = Math.min(WALK, d) / (d || 1);
   let target = new THREE.Vector3(p.x + (toward.x - p.x) * k, p.y, p.z + (toward.z - p.z) * k);
+  if (walls.length) {
+    const clear = resolveWalls(target.x, target.z, 0.3, p.y, WALKER_BODY.bodyTopM, walls);
+    target.set(clear.x, p.y, clear.z);
+  }
   const block = bodyBlock(p, target, cast, 0.3);
   if (block) {
     const slid = slideAlong(p, target, block.normal);
@@ -152,6 +158,107 @@ describe("a Grand area under the Explorer's walker", () => {
 
   it("leaves the station's navigation as it was", () => {
     expect(before.nodes).toMatch(/^\d{4} /);
+    expect(graph(bundle)).toEqual(before);
+  });
+});
+
+describe("the west side streets in the Explorer", () => {
+  /** On the pavement at the foot of Exit 1. */
+  const exit1: Spot = { x: -60.73, y: 0, z: -220.5 };
+  const chunks: Pick<StationScene, "walkable" | "colliders">[] = [];
+  /** Grand's map with the Explorer's walls in it, to plan the walks as a player would who sees both. */
+  const both = new Nav();
+  let ctx: SceneContext;
+  const drawing = () => scene.root.getObjectByName("west-street");
+  const visit = async (at: THREE.Vector3) => { scene.approach!(at); await scene.railLoadingAt!(at); };
+
+  beforeAll(async () => {
+    const paint = new Proxy({}, { get: (_, key) => (_x: number, _y: number, w: number, h: number) =>
+      key === "getImageData" ? { data: new Uint8ClampedArray(w * h * 4) } : key === "measureText" ? { width: 1 } : { addColorStop() {}, data: [] }, set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => paint }), fonts: { load: async () => [] } });
+    class Pmrem { fromScene() { return new THREE.WebGLRenderTarget(1, 1); } dispose() {} }
+    ctx = {
+      THREE: { ...THREE, PMREMGenerator: Pmrem }, renderer: {}, bundle, baseBundle: loadShinjukuBundle().bundle, quality: "low", previewNext: true,
+      enuToRenderer: ({ x, y, z }: { x: number; y: number; z: number }) => [x, z, -y],
+      mountChunk: (chunk: (typeof chunks)[number]) => { chunks.push(chunk); },
+    } as unknown as SceneContext;
+    scene = await assembleScene(ctx);
+    walls = scene.walls!.map(wallToRenderer);
+    buildNav(both, []);
+    for (const w of walls) both.wall([w.ax, w.az], [w.bx, w.bz], w.yMin, w.yMax);
+    scene.root.updateMatrixWorld(true);
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    targets = explorerTargets([...scene.walkable, ...chunks.flatMap(c => c.walkable)], [...scene.colliders ?? [], ...chunks.flatMap(c => c.colliders ?? [])]);
+    prepareRayTrees(targets.camera);
+  }, 240_000);
+  afterAll(() => { scene.dispose(); vi.unstubAllGlobals(); });
+
+  it.each([["west-plaza", 243], ["south-meeting", 391]] as const)("walks from Exit 1 to %s and back", (id, metres) => {
+    const there = spots.get(id)!;
+    for (const [from, to] of [[exit1, there], [there, exit1]] as const) {
+      const path = [...both.route(S, from, to)!, to]; // The planner stops up to two cells short.
+      const length = path.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - path[i]!.x, q.y - path[i]!.y, q.z - path[i]!.z), 0);
+      expect(Math.abs(length / metres - 1)).toBeLessThanOrEqual(0.05);
+      const end = follow(path.slice(1), from);
+      expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
+    }
+  }, 120_000);
+
+  it("keeps the Explorer's stairs down at Exit 1 open", () => {
+    expect(groundsBelow(-59.6, 0.5, -209.1, 0.6).filter(y => Math.abs(y) < 0.05)).toEqual([]);
+  });
+
+  it("does not move the walker off one of its own walls into the Explorer's", () => {
+    // A 0.7 m gap between an area wall and an Explorer wall.
+    const own = new Nav(), host = new Nav();
+    own.wall([0, -2], [0, 2], 0, 3);
+    host.wall([0.7, -2], [0.7, 2], 0, 3);
+    const carried = (other?: Nav) => { const p = new THREE.Vector3(0.05, 0, 0); navGround(own, other).carryWalker!(p, DT, false); return p.x; };
+    expect(carried(host)).toBeCloseTo(0.32); // Room for the walker on both sides.
+    host.wall([0.5, -2], [0.5, 2], 0, 3);
+    expect(carried(host)).toBeCloseTo(0.05);
+    expect(carried()).toBeCloseTo(0.32);
+  });
+
+  it("draws the low tier in few, small batches", () => {
+    const batches: number[] = [];
+    drawing()!.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      const g = o.geometry as THREE.BufferGeometry, n = (g.index ?? g.getAttribute("position")).count / 3;
+      batches.push(n * (o instanceof THREE.InstancedMesh ? o.count : 1));
+    });
+    console.info("West street, low tier:", batches.length, "draws, largest", Math.max(...batches));
+    expect(batches.length).toBeGreaterThan(4);
+    expect(batches.length).toBeLessThanOrEqual(30);
+    expect(Math.max(...batches)).toBeLessThanOrEqual(60_000);
+  });
+
+  it("leaves nothing drawn and gives the Explorer its paving back after three visits", async () => {
+    const paving = scene.root.getObjectByName("surface-ground") as THREE.Mesh;
+    const material = () => paving.material as THREE.Material;
+    const near = new THREE.Vector3(exit1.x, exit1.y, exit1.z), far = new THREE.Vector3(2000, 0, 2000);
+    for (let i = 0; i < 3; i++) {
+      await visit(near);
+      expect(material().clippingPlanes).toHaveLength(4);
+      const live = new Set<THREE.EventDispatcher<{ dispose: object }>>();
+      drawing()!.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (const thing of [o.geometry, ...[o.material].flat()] as THREE.EventDispatcher<{ dispose: object }>[]) {
+          live.add(thing);
+          thing.addEventListener("dispose", () => live.delete(thing));
+        }
+      });
+      await visit(far);
+      expect(drawing()).toBeUndefined();
+      expect(live.size).toBe(0);
+      expect(material().clippingPlanes).toBeNull();
+    }
+    expect(chunks).toHaveLength(1);
+  }, 60_000);
+
+  it("adds nothing to the station's navigation", () => {
+    expect(graph(ctx.bundle)).toEqual(before);
     expect(graph(bundle)).toEqual(before);
   });
 });

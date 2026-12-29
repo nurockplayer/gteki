@@ -37,8 +37,21 @@ function nudge(nav: Nav, p: THREE.Vector3): void {
   }
 }
 
-/** Collision for the Explorer's walker from a Grand nav: its floors, its walls, and its doors as they open and shut. */
-export function navGround(nav: Nav): AreaGround {
+/** The Explorer's walker radius. Its own walls hold the walker's middle this far away. */
+const BODY = 0.3;
+/** Whether a walker standing at `p` would be inside one of these walls. */
+const touches = (walls: Nav, p: THREE.Vector3) => walls.near(p.x, p.z).some(w => {
+  if (w.y1 < p.y + 0.35 || w.y0 > p.y + 1.6) return false;
+  const ex = w.bx - w.ax, ez = w.bz - w.az;
+  const t = Math.max(0, Math.min(1, ((p.x - w.ax) * ex + (p.z - w.az) * ez) / (ex * ex + ez * ez || 1)));
+  return Math.hypot(p.x - w.ax - ex * t, p.z - w.az - ez * t) < BODY - 0.005;
+});
+
+/**
+ * Collision for the Explorer's walker from a Grand nav: its floors, its walls, and its doors as they open and shut.
+ * `host`: the walls the Explorer already has there. The walker is not moved off a nav wall into one of them.
+ */
+export function navGround(nav: Nav, host?: Nav): AreaGround {
   // Everything that opens and shuts on the same condition shares a mesh.
   const collect = <T extends { on?: () => boolean }>(items: readonly T[], write: (item: T, out: number[]) => void) => {
     const groups = new Map<On, number[]>();
@@ -68,7 +81,9 @@ export function navGround(nav: Nav): AreaGround {
       if (guided) return false;
       const flow = nav.at(position.x, position.z, position.y)?.floor.flow;
       if (flow) nav.move(position, flow[0] * dt, flow[1] * dt);
+      const { x, z } = position;
       nudge(nav, position);
+      if (host && touches(host, position)) { position.x = x; position.z = z; }
       return false;
     },
   };

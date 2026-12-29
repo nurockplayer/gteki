@@ -252,6 +252,12 @@ export function surfaceCanopyWalls(layout: Layout, bundle: StationBundle): Canop
   });
 }
 
+/**
+ * The JR south hall opens onto the Kōshū-kaidō deck through the front of the station building. Ends of the opening
+ * as station x and y, then its floor and ceiling; Grand's HALL in apps/web/src/grand/plan.ts has the same hall.
+ */
+const SOUTH_HALL = { building: "bldg_df40b0c1", a: { x: 100.3, y: 257.0 }, b: { x: 133.8, y: 263.7 }, zMin: 6.9, zMax: 11.2 };
+
 /** Call once after buildLayout. It adds only obstacles, never walkable context. */
 export function surfaceWalls(layout: Layout, bundle: StationBundle, surface?: SurfaceData, previewNext = false): WallSeg[] {
   const walls = [...surfacePadWalls(layout, bundle, previewNext), ...surfaceColumns(layout, bundle), ...surfaceCanopyWalls(layout, bundle)];
@@ -264,6 +270,14 @@ export function surfaceWalls(layout: Layout, bundle: StationBundle, surface?: Su
         const hit = dist({ x: door.point[0]!, y: -door.point[1]! }, a, b);
         return hit.d < 0.1 ? [{ t: hit.t, top: door.elevation + 2.8 }] : [];
       }).sort((a, b) => a.t - b.t);
+      if (previewNext && building.id.startsWith(SOUTH_HALL.building)) {
+        const [p, q] = [SOUTH_HALL.a, SOUTH_HALL.b].map(end => dist(end, a, b));
+        if (p!.d < 2.5 && q!.d < 2.5) {
+          const [from, to] = [p!.t, q!.t].sort((a, b) => a - b).map(t => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }));
+          walls.push({ ...wall, b: from! }, { ...wall, a: to! }, { ...wall, a: from!, b: to!, zMax: SOUTH_HALL.zMin }, { ...wall, a: from!, b: to!, zMin: SOUTH_HALL.zMax });
+          continue;
+        }
+      }
       if (!cuts.length) { walls.push(wall); continue; }
       const half = 2 / stableHypot(b.x - a.x, b.y - a.y);
       const point = (t: number) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });

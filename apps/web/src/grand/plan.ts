@@ -344,8 +344,11 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   streetNav(nav, blocks);
 }
 
-/** What the station stands in: the south deck, the street and the city's blocks. */
-export function streetNav(nav: Nav, blocks: readonly Block[]) {
+/**
+ * What the station stands in: the south deck, the street and the city's blocks. With a `part`, the street is only that
+ * piece of it and ends in the open, for a host that has its own buildings and ground around it.
+ */
+export function streetNav(nav: Nav, blocks: readonly Block[], part?: { ring: P2[]; holes: P2[][] }) {
   // Deck: a fan of quads, each on its own plane.
   const { north, south } = deckEdge;
   for (let i = 0; i + 1 < DECK.length; i++) {
@@ -364,8 +367,10 @@ export function streetNav(nav: Nav, blocks: readonly Block[]) {
   }
   // Street, less the cutting, the deck and the exits.
   const deckRing = [...north, ...[...south].reverse()];
-  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))] });
-  nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3); nav.ring(WORKS, 0, 4);
+  nav.floor({ id: "street", zone: "street", poly: part?.ring ?? GROUND, a: 0, b: 0, c: 0, holes: [...(part?.holes ?? []), CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))] });
+  nav.ring(WORKS, 0, 4);
+  if (part) return;
+  nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3);
   for (const b of blocks) b.ring.forEach((p, i) => {
     const q = b.ring[(i + 1) % b.ring.length]!;
     if (!inCorridor((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) nav.wall(p, q, 0, b.h);
