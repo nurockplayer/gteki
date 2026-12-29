@@ -32,9 +32,11 @@
 | [JY09 #2703](https://github.com/nurockplayer/gteki/issues/2703) | [JY19 #2684](https://github.com/nurockplayer/gteki/issues/2684) | [JY29 #2698](https://github.com/nurockplayer/gteki/issues/2698) |
 | [JY10 #2702](https://github.com/nurockplayer/gteki/issues/2702) | [JY20 #2685](https://github.com/nurockplayer/gteki/issues/2685) | [JY30 #2699](https://github.com/nurockplayer/gteki/issues/2699) |
 
+專案的[繁體中文](https://github.com/users/nurockplayer/projects/3/views/3)、[日本語](https://github.com/users/nurockplayer/projects/3/views/4)與 [English](https://github.com/users/nurockplayer/projects/3/views/5) 檢視共用原議題、Status 和 PR。每站同一張卡維護三個文字欄位。私人看板資料留在本機。
+
 每次收到指派、重啟或完成事件，Astra 在同一輪執行以下紀錄工作，只有狀態變化時寫入。既有 inbox 與 watchdog 負責喚醒。看板不會自行派工。
 
-1. 讀取 #2681、所有 yamanote 議題及 PR。用 `gh project item-list 3 --owner nurockplayer --limit 50 --format json` 核對看板。先補齊上次中斷的回填。若有歧義保留限制，禁止重複派工。開工前確認擴站已明確解除，在 #2681 記錄依據，將 JY18-EXIT 由 BLOCKED 轉 STALE。時間到或 CI 綠燈都不能自動解除。
+1. 讀取 #2681、所有 yamanote 議題及 PR。用 `gh project item-list 3 --owner nurockplayer --limit 50 --format json` 核對看板。先補齊上次中斷的回填。若有歧義保留限制，禁止重複派工。[2026-12-29 JST 已解除擴站暫停](https://github.com/nurockplayer/gteki/issues/2681#issuecomment-8170766262)，池袋品質試行並行。先完成新宿、代々木、原宿、渋谷各站兩列與 JY-PILOT，合計九列，交付首期報告後續行至 64 列。新暫停及其他個別限制仍須遵守。
 2. 總議題及未輪到的站保留 deferred。初期一次只開放一站。只對已解鎖的下一列將其站卡移到 Ready，移除該站 deferred，記錄列 ID、唯一經手者和下一步。動工後轉 Developing 並恢復 deferred 防止重派。連結 PR 用 Refs，禁止由單一 PR 自動關閉整站。準備獨立審查轉 Review，候選可實走轉 Playtest。
 3. 逐列在原議題更新核取方塊。每次實質變更以一則紀錄寫明時區、列 ID、第一個失敗步驟或結果、修復次數、候選 SHA、PR、證據與下一步。變更看板 Status 後重讀確認。只公開可分享的資訊。遇阻先標 deferred，再轉 Blocked，記錄解鎖條件。EXIT 通過而 SHOP 未輪到時回 Backlog。兩列都通過才 Accepted 並關閉。退回重驗時重開原議題並撤銷失效的勾選。
 4. 階段完成、阻塞變更、交接時在 #2681 更新四個里程碑及通過數、未解決問題和下一列。同步 plan.yaml 的驗收變更走既有 PR 流程。每次交接留下待處理事件、檢查中的 PR 與證據位置。使用已綁定的主責收件匣，禁止啟動第二個巡檢程序。
