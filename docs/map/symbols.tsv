@@ -2196,6 +2196,9 @@ pennant	asset	pilots/koenji/scene/look-south.ts
 street arch	asset	pilots/koenji/scene/look-south.ts
 twin lantern	asset	pilots/koenji/scene/look-south.ts
 ルック商店街	asset	pilots/koenji/scene/look-south.ts
+JR slit gates	asset	pilots/koenji/scene/railway.ts
+Platform doors	asset	pilots/koenji/scene/railway.ts
+ホームドア	asset	pilots/koenji/scene/railway.ts
 PAL	asset	pilots/koenji/scene/south-pal.ts
 Shopping arcade	asset	pilots/koenji/scene/south-pal.ts
 welcome gate	asset	pilots/koenji/scene/south-pal.ts
