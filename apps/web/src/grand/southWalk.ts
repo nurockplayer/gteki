@@ -108,7 +108,9 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
         group.visible = inside || (u >= -97 && u < -87 && Math.abs(w-139)<5 && Math.abs(p.y-Y.b1)<1);
         light.intensity = THREE.MathUtils.smoothstep(u, -87, -82) * 2;
         light.visible = inside;
-        return inside && u > -82;
+        // The B1 opening comes into view partway down the first flight. Keep the public
+        // station rendered until its top (u=-60), where the landing still hides the opening.
+        return inside && u > -60;
       },
       move(pos: THREE.Vector3, dx: number, dz: number, dt: number) {
         if (!inside) return false;

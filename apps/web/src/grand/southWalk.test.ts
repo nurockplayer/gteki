@@ -7,6 +7,18 @@ import { southWalk } from "./southWalk.ts";
 
 vi.mock("./station.ts", () => ({ buildSouthHall: () => new THREE.Group() }));
 
+it("keeps the public B1 rendered from the lower approach until the top of the first flight", () => {
+  const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
+  const leg = walk.build();
+  // The first guide point is u=-74, w=139 on B1. Step back to u=-81, w=141.1.
+  const foot = walk.points[0]!;
+  const lower = new THREE.Vector3(foot.x - 7, foot.z, -foot.y + 2.1);
+  expect(leg.update(lower, 0, true)).toBe(false);
+  expect(leg.group.visible).toBe(true);
+  const hall = walk.points.at(-1)!;
+  expect(leg.update(new THREE.Vector3(hall.x, hall.z, -hall.y), 0, true)).toBe(true);
+});
+
 it.each([14, 15] as const)("walks through the ticket aisle and down to a door on track %i", no => {
   // Heading 90 aligns the paid transfer's u,w axes with world x,z.
   const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
