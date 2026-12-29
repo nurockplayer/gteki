@@ -2138,6 +2138,10 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
+PAL	asset	pilots/koenji/scene/south-pal.ts
+Shopping arcade	asset	pilots/koenji/scene/south-pal.ts
+welcome gate	asset	pilots/koenji/scene/south-pal.ts
+商店街	asset	pilots/koenji/scene/south-pal.ts
 interior	function	stations/asakusa/interior.js
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
@@ -2757,6 +2761,8 @@ Blocks	class	stations/shared/plateau-city/parts.ts
 DEPTH	const	stations/shared/plateau-city/parts.ts
 Draw	type	stations/shared/plateau-city/parts.ts
 Finish	type	stations/shared/plateau-city/parts.ts
+PAL	asset	stations/shared/plateau-city/parts.ts
+Shopping arcade	asset	stations/shared/plateau-city/parts.ts
 SignSheet	class	stations/shared/plateau-city/parts.ts
 Signs	class	stations/shared/plateau-city/parts.ts
 TRADES	const	stations/shared/plateau-city/parts.ts
@@ -2770,6 +2776,8 @@ shopfront	function	stations/shared/plateau-city/parts.ts
 stairs	function	stations/shared/plateau-city/parts.ts
 text	function	stations/shared/plateau-city/parts.ts
 tree	function	stations/shared/plateau-city/parts.ts
+welcome gate	asset	stations/shared/plateau-city/parts.ts
+商店街	asset	stations/shared/plateau-city/parts.ts
 Gate	interface	stations/shared/plateau-city/plan.ts
 HallBay	interface	stations/shared/plateau-city/plan.ts
 Rect	type	stations/shared/plateau-city/plan.ts

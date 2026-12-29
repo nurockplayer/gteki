@@ -3,6 +3,7 @@
 import { rng, shopfront, tree } from "../../../stations/shared/plateau-city/parts.ts";
 import { gateReader, platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { southPal } from "./south-pal.ts";
 
 const pi = Math.PI, east = pi / 2, west = -east, green = 0x138143, yellow = 0xffcf24;
 const silver = 0xb8bfc0, charcoal = 0x37414a, porcelain = 0xe5e1d7;
@@ -183,13 +184,24 @@ function squares(stage: Drawing, { b, box, board, signs }: Pick<ReturnType<Drawi
       if (typeof document !== "undefined") for (const x of [7, 11, 15, 19])
         shopfront(b, signs, { x: x * e, y: -0.01, z: s * 16.01, yaw, w: 4 }, x + e + (south ? 4 : 0));
       wall(e * 8.5, 1.55, s * 16.34, 7, 3.1, 0.68);
-      for (let j = 0; j < 6; j++) put("rail", e * 11.93, 0, s * (33 - 2.83 * j), yaw, 1, 2.83 / 3);
+      const pal = south && e < 0;
+      for (let j = 0; j < 6; j++) {
+        if (pal && (j === 2 || j === 3)) continue;
+        put("rail", e * 11.93, 0, s * (33 - 2.83 * j), yaw, 1, 2.83 / 3);
+      }
       for (const x of [4.36, 10.78]) {
         const z = s * (south ? 19.25 : 21.25);
         put("column", e * x, 0, z, 0, 1, 1, 3.73 / 2.8);
         box(e * x, 0.52, z, 0.64, 1.04, 0.64, charcoal, "metal");
       }
       put("light", e * 7.7, 0, s * 30.6, yaw);
+      if (pal) {
+        put("planter", -9.75, 0, 31.8);
+        put("bench", -7.8, 0, 29.8, yaw);
+        for (const x of [-35, -41]) tree(b, x, -0.12, 26, rand);
+        southPal(stage, b, signs);
+        continue;
+      }
       put("bench", e * 7.8, 0, s * 25.2, yaw);
       for (const z of [23, 28.3, 31.8]) put("planter", e * 9.75, 0, s * z);
       for (const z of [23, 28.3]) {

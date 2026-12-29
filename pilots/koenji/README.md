@@ -8,6 +8,13 @@ In a development build import scene/route.ts and tools/qa/explorer-walk.mjs. Run
 
 Public [paid hall](https://www.eki-kanban.com/east/advertising/26703.html) and [gate approach](https://www.eki-kanban.com/east/advertising/54279.html) photos by ニューアド社, reviewed 2026-12-27 JST, image dates unknown, rights reserved. They inform the navy pillar jackets, poster cases and transverse floor bands. Placements and artwork are illustrative.
 
+## South square to PAL · K1
+Link-only free walk, reviewed 2026-12-29 JST. At player height the ordinary opening faces the south station sign. Turning west from the square previously led to furniture, a rail and the end of the floor at x −12. Replay `paths.southPal` in both directions with the same blocked probes. At y 0 the (x, z) waypoints are public passage (0, 1.85), right turn (0, 24.5), across the stripes to the welcome gate (−17.5, 24.5), left under the red arch at (−26, 24.5) and turnaround (−26, 32). The shop windows and gate posts are solid. This compressed bend and its shop order, crossing, heights and end of walk are illustrative. No verified route or shop access.
+
+References checked 2026-12-29 JST. The station-facing view is [Kakidai, September 2018](https://commons.wikimedia.org/wiki/File:Koenji_station_southgate_2018.jpg) (CC BY-SA 4.0, view S). The remaining photos are rights reserved with capture years unknown. The [association's access page](https://www.koenji-pal.jp/access) supplies the right turn and [arcade photo and description](https://www.koenji-pal.jp/about) the white supports, exposed truss, granite and projecting lights. [ケムリバ photos 1–3](https://kemuriba.jp/access.html) show daylight from the passage, the recessed gate across the crossing with the viaduct on the right, then the red arch and left turn. [街てく。](https://machiteku.com/kobetsu/koenjipal/) (top4, top1/3, sub1–4/7) and [勝手に高円寺。](https://katteni-kouenji.com/pal-street/) (02/03) inform the pale vault, warm pink-brown paving, varied upper windows and clothing racks. The threshold has no calibrated west view. No photos, logos or tenant identities are used in game.
+
+Reuse the square's street kit and the shared `shopfront` displays, `Blocks` and `Signs` on both tiers. The catalog's pitched and curved exit canopies cover 3 m of depth without an open space truss. The Yamanote indoor arcade ends at a mural. [The local variant](scene/south-pal.ts) adapts the shared parts for the paired round supports, curved lattice and turning skylight. Plain red PAL 商店街 lettering and generic trade panels only.
+
 ## Rebuild
 Use the [2025 Suginami PLATEAU archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025) with the two pinned files under SOURCE_DIR/udx/bldg.
 
