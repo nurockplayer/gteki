@@ -100,7 +100,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const corner = rack.clone();
   corner.position.set(-22.15, 0, 27.18);
   corner.rotation.y = Math.PI;
-  root.add(rack, corner);
+  // Inside the open west shop, the mended coat faces the back room.
+  // pal-vintage.ts owns the collider.
+  const inside = rack.clone();
+  inside.position.set(-32.95, 0, 31.9);
+  inside.rotation.y = 0;
+  root.add(rack, corner, inside);
   // Upstairs record shop. south-pal.ts owns the wall, door and colliders.
   sign.position.set(-23, 0, 38);
   records.position.set(-23, 0.85, 39.75);

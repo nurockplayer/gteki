@@ -3,6 +3,7 @@
 import { DEPTH, rng, shopfront, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
 import { lookJunction } from "./look-junction.ts";
+import { palVintage } from "./pal-vintage.ts";
 
 const east = Math.PI / 2, white = 0xf5f3e9, steel = 0x899599, red = 0xc92135;
 
@@ -87,14 +88,19 @@ export function southPal(stage: Drawing, b: Blocks, signs: Signs) {
   });
 
   // Frames face local +Z. Keep the shared displays and their trade labels paired.
-  function bay(x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number, blade = true) {
+  function bay(x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number, blade = true, openVintage = false) {
     const side = Math.sin(yaw), front = Math.cos(yaw), wide = Math.abs(front) > 0.5;
     const back = z > 45 ? 0.12 : 0.64, depth = DEPTH + back, offset = DEPTH - depth / 2;
-    wall(x + side * offset, 2.5, z + front * offset, wide ? w : depth, 5, wide ? depth : w);
-    if (typeof document !== "undefined") shopfront(b, signs, { x, y: 0, z, yaw, w }, index);
+    if (openVintage) palVintage(stage, b, signs);
+    else {
+      wall(x + side * offset, 2.5, z + front * offset, wide ? w : depth, 5, wide ? depth : w);
+      if (typeof document !== "undefined") shopfront(b, signs, { x, y: 0, z, yaw, w }, index);
+    }
     b.at(x, 0, z, yaw, () => {
       const top = 5.45 + random() * 1.55, setback = random() * 0.28;
-      box(0, top / 2 - 0.06, -back / 2, w, top + 0.12, back, tone, "wallTiles");
+      // The open shop keeps only the upper storey of this wall.
+      const base = openVintage ? 3.05 : -0.12;
+      box(0, (top + base) / 2, -back / 2, w, top - base, back, tone, "wallTiles");
       box(0, (top + 3.05) / 2, 0.22 - setback, w, top - 3.05, 0.44, tone);
       const n = w > 4 ? 4 : 2, ww = (w - 0.46) / n;
       for (let j = 0; j < n; j++) {
@@ -128,25 +134,13 @@ export function southPal(stage: Drawing, b: Blocks, signs: Signs) {
   bay(-29.62, 42.475, east, 6.05, 0, "本・文具", 0xc49979);
   for (const s of [-1, 1]) {
     const yaw = -s * east, x = -26 + s * 3.62;
-    bay(x, s > 0 ? 29 : 31.9, yaw, 2.9, 4, "古着", 0x877869);
+    bay(x, s > 0 ? 29 : 31.9, yaw, 2.9, 4, "古着", 0x877869, true, s < 0);
     bay(x, s > 0 ? 31.9 : 29, yaw, 2.9, s > 0 ? 16 : 22, s > 0 ? "パン" : "喫茶", 0xd1bd9c);
-    const z = s > 0 ? 29.3 : 31.6, rack = -26 + s * 2.46;
-    wall(rack, 0.74, z, 0.62, 1.48, 1.54);
-    // scene.ts places the vintage rack model on the east side. Keep the eleven
-    // draws of the boxes it replaces so the seeded sequence does not shift.
-    if (s > 0) for (let j = 0; j < 11; j++) random();
-    else b.at(rack, 0, z, yaw, () => {
-      for (const end of [-0.72, 0.72]) {
-        b.rod(end, 0.74, 0, 0.023, 1.48, steel);
-        box(end, 0.06, 0, 0.08, 0.09, 0.58, steel, "metal");
-      }
-      b.rod(0, 1.48, 0, 0.023, 1.5, steel, "metal", 0, east);
-      for (let j = 0; j < 11; j++) {
-        const u = (j - 5) * 0.123, h = 0.56 + random() * 0.33;
-        b.rod(u, 1.42, 0, 0.01, 0.14, steel);
-        box(u, 1.35 - h / 2, 0, 0.089, h, 0.44, [0x374057, 0xad5c43, 0xe5c897, 0x47655f][j % 4]!, "paint", 0, 0.18);
-      }
-    });
+    // scene.ts places the vintage rack models, one here on the east side and one
+    // inside the west shop. Keep the eleven draws of the boxes each side had so
+    // the seeded sequence does not shift.
+    if (s > 0) wall(-23.54, 0.74, 29.3, 0.62, 1.48, 1.54);
+    for (let j = 0; j < 11; j++) random();
     for (const v of [28.1, 31.1]) {
       const u = -26 + s * 2.18;
       box(u, 4.46, v, 1.38, 0.05, 0.05, steel, "metal");

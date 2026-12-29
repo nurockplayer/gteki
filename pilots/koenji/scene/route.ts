@@ -43,11 +43,24 @@ const palLook = [
 ];
 const lookCafe = [palLook[2]!, p("cafeDoor", -21, 0, 56), p("cafeWindow", -21, 0, 52.4)];
 const lookArms = [p("lookWest", -32.5, 0, 48.6), p("lookEast", -19.5, 0, 48.6)];
-export const paths = { passage, southPal, palLook, lookCafe, lookArms, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+// K5: through the open vintage shop front, round the rack and back out.
+const vintageOut = p("vintageOut", -26, 0, 31.9), vintageRoom = p("vintageRoom", -31.4, 0, 31.9);
+const palVintage = [
+  vintageOut, p("vintageDoor", -29.3, 0, 31.9), vintageRoom, p("vintageSouthAisle", -31.4, 0, 33.25),
+  p("vintageBack", -34.7, 0, 33.25), p("vintageCoat", -34.7, 0, 31.9), p("vintageCurtain", -34.7, 0, 30.52),
+  p("vintageNorthAisle", -31.4, 0, 30.52), vintageRoom, vintageOut,
+];
+export const paths = { passage, southPal, palVintage, palLook, lookCafe, lookArms, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
   { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
+  { from: [-27.1, 0, 30.9], to: [-29.7, 0, 30.9] }, // vintage shop door frame
+  { from: [-27.1, 0, 32.91], to: [-29.7, 0, 32.91] },
+  { from: [-34.7, 0, 31.9], to: [-32.95, 0, 31.9] }, // rack inside
+  { from: [-34, 0, 30.52], to: [-34, 0, 28.9] }, // side shelves
+  { from: [-33.4, 0, 33.25], to: [-33.4, 0, 34.96] },
+  { from: [-34.7, 0, 31.9], to: [-36.6, 0, 31.9] }, // back wall
   { from: [-24.5, 0, 38.75], to: [-22, 0, 38.75] }, // record shop stair door
   { from: [-26, 0, 60], to: [-26, 0, 62.5] }, // planters across the street south
   { from: [-32, 0, 48.6], to: [-35, 0, 48.6] }, // west side street
