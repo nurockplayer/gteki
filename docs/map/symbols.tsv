@@ -3547,6 +3547,7 @@ parseRoads	function	stations/shinjuku/tools/import-surface.ts
 simplifyRing	function	stations/shinjuku/tools/import-surface.ts
 surfaceEnu	function	stations/shinjuku/tools/import-surface.ts
 buildSurveyCity	function	stations/shinjuku/tools/import-survey-city.ts
+undergroundEnu	function	stations/shinjuku/tools/import-underground.ts
 CATALOG_PATH	const	stations/shinjuku/tools/kit-catalog.ts
 renderCatalog	function	stations/shinjuku/tools/kit-catalog.ts
 shopBays	function	stations/shinjuku/tools/shop-bays.ts
