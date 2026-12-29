@@ -136,8 +136,8 @@ export function southPal(stage: Drawing, b: Blocks, signs: Signs) {
     const yaw = -s * east, x = -26 + s * 3.62;
     bay(x, s > 0 ? 29 : 31.9, yaw, 2.9, 4, "古着", 0x877869, true, s < 0);
     bay(x, s > 0 ? 31.9 : 29, yaw, 2.9, s > 0 ? 16 : 22, s > 0 ? "パン" : "喫茶", 0xd1bd9c);
-    // scene.ts places the vintage rack models, one here on the east side and one
-    // inside the west shop. Keep the eleven draws of the boxes each side had so
+    // scene.ts places the vintage rack models, one here on the east side, one
+    // inside the west shop and one beside its door. Keep the eleven draws of the boxes each side had so
     // the seeded sequence does not shift.
     if (s > 0) wall(-23.54, 0.74, 29.3, 0.62, 1.48, 1.54);
     for (let j = 0; j < 11; j++) random();

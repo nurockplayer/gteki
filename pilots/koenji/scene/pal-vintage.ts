@@ -42,9 +42,10 @@ export function palVintage({ floor, wall, volume }: Pick<Drawing, "floor" | "wal
   volume("camera_blocker", -29.725, 2.985, 31.9, 1.45, 0.13, 2.9);
   volume("camera_blocker", -29.09, 2.65, 31.9, 0.18, 0.8, 2.9);
   box(-29.81, 2.895, 31.9, 0.24, 0.052, 1.05, light, "lit");
-  // The front of the cloned rack faces -X. Leave room to walk round either end.
-  wall(-32.95, 0.75, 31.9, 1.54, 1.5, 0.64);
-  wall(-35.73, 0.49, 33.43, 0.705, 0.98, 1.885);
+  // Keep the exit sightline clear behind the walker. The second rack is on the street side of the south jamb.
+  wall(-32.95, 0.75, 32.8, 1.54, 1.5, 0.64);
+  wall(-28.1, 0.75, 33.55, 1.54, 1.5, 0.64);
+  wall(-35.73, 0.49, 34.02, 0.705, 0.98, 1.03);
   wall(-35.81, 1.08, 30.015, 1.02, 2.16, 1.67);
   box(-35.81, 1.08, 30.815, 1.02, 2.16, 0.072, dark);
   // Keep the dark indigo and persimmon repair motif low on the entrance jambs.
@@ -68,7 +69,7 @@ export function palVintage({ floor, wall, volume }: Pick<Drawing, "floor" | "wal
       text(g, "古着　継ぎめ", w / 2, h * 0.39, h * 0.61, "#fff3d5", "center", w * 0.98, 800);
       text(g, "VINTAGE   /   REPAIR", w / 2, h * 0.854, h * 0.195, "#efbe88", "center", w * 0.94, 600);
     });
-    signs.add("pal-vintage-patch", 0.49, 0.398, -28.924, 1.185, 32.985, east, 310, (g, w, h) => {
+    for (const z of [30.815, 32.985]) signs.add("pal-vintage-patch", 0.49, 0.398, -28.924, 1.185, z, east, 310, (g, w, h) => {
       g.fillStyle = "#bd5939"; g.fillRect(0, 0, w, h);
       text(g, "古着", w / 2, h * 0.353, h * 0.474, "#fff6d9", "center", w * 0.87, 800);
       text(g, "お直し", w / 2, h * 0.791, h * 0.255, "#fff6d9", "center", w * 0.82, 600);
@@ -118,14 +119,14 @@ export function palVintage({ floor, wall, volume }: Pick<Drawing, "floor" | "wal
     box(x, 1.102, z, 0.068, 1.846, 0.096, j % 2 ? 0x54726a : 0x39514e);
     box(x + 0.036, 0.302, z, 0.01, 0.053, 0.096, cotton);
   }
-  box(-35.73, 0.47, 33.43, 0.61, 0.94, 1.82, dark);
-  box(-35.73, 0.945, 33.43, 0.705, 0.073, 1.885, oak);
+  box(-35.73, 0.47, 34.02, 0.61, 0.94, 0.965, dark);
+  box(-35.73, 0.945, 34.02, 0.705, 0.073, 1.03, oak);
   for (let j = 0; j < 6; j++) {
-    const z = 32.638 + j * 0.137;
+    const z = 33.585 + j * 0.111;
     const h = j % 2 ? 0.129 : 0.178;
     rod(-35.662, 0.991 + h / 2, z, 0.045, h, cloth[j]!, "paint");
     for (const y of [0.989, 0.993 + h]) rod(-35.662, y, z, 0.054, 0.014, cotton, "paint");
   }
-  box(-35.686, 0.995, 33.905, 0.464, 0.028, 0.723, blue);
-  box(-35.63, 1.015, 33.865, 0.25, 0.012, 0.19, patch);
+  box(-35.686, 0.995, 34.345, 0.464, 0.028, 0.354, blue);
+  box(-35.63, 1.015, 34.31, 0.25, 0.012, 0.19, patch);
 }

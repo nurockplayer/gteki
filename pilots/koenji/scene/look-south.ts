@@ -211,4 +211,12 @@ export function lookSouth({ floor, wall, put }: Pick<Drawing, "floor" | "wall" |
   for (const z of [108, 111]) put("bars", -26, 0, z);
   // Temporary central rail only. Remove at handover to the M03 world change.
   put("rail", -27.35, 0, 112, -east, 1, 0.9);
+  // The notice hangs on that rail and goes away with it.
+  box(-26, 0.8, 111.934, 0.92, 0.68, 0.02, iron, "metal");
+  if (canvas) signs.add("look-notice", 0.9, 0.66, -26, 0.8, 111.922, Math.PI, 420, (g, W, H) => {
+    g.fillStyle = "#fff8e1"; g.fillRect(0, 0, W, H);
+    text(g, "この先は", W / 2, H * 0.21, H * 0.27, "#282224", "center", W * 0.92, 800);
+    text(g, "準備中です", W / 2, H * 0.52, H * 0.27, "#282224", "center", W * 0.92, 800);
+    text(g, "Not open yet", W / 2, H * 0.83, H * 0.19, "#b22d41", "center", W * 0.92, 700);
+  });
 }
