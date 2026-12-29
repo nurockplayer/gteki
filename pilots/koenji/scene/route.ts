@@ -36,12 +36,25 @@ const southPal = [
   passage[1]!, p("southTurn", 0, 0, 24.5), p("palGate", -17.5, 0, 24.5),
   p("palArch", -26, 0, 24.5), p("palShops", -26, 0, 32), p("palRecords", -26, 0, 43.5),
 ];
-export const paths = { passage, southPal, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+// K4: out from under the roof, over the crossing, then into the corner café,
+// past the counter to the window bar. The street south stops at the planters.
+const palLook = [
+  southPal.at(-1)!, p("lookCrossing", -26, 0, 48.6), p("lookCafeFront", -26, 0, 56), p("lookSouth", -26, 0, 60),
+];
+const lookCafe = [palLook[2]!, p("cafeDoor", -21, 0, 56), p("cafeWindow", -21, 0, 52.4)];
+const lookArms = [p("lookWest", -32.5, 0, 48.6), p("lookEast", -19.5, 0, 48.6)];
+export const paths = { passage, southPal, palLook, lookCafe, lookArms, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
   { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
   { from: [-24.5, 0, 38.75], to: [-22, 0, 38.75] }, // record shop stair door
+  { from: [-26, 0, 60], to: [-26, 0, 62.5] }, // planters across the street south
+  { from: [-32, 0, 48.6], to: [-35, 0, 48.6] }, // west side street
+  { from: [-20, 0, 48.6], to: [-17, 0, 48.6] }, // east side street
+  { from: [-25, 0, 53], to: [-21.5, 0, 53] }, // café street window
+  { from: [-21, 0, 50], to: [-21, 0, 52.4] }, // café crossing window
+  { from: [-21, 0, 56], to: [-18, 0, 56] }, // café counter
   { from: [-3.4, 0, 1.01], to: [-5, 0, 1.01] }, // reader cabinet
   { from: [-3, 0, 8], to: [-5, 0, 8] }, // ticket machine
   { from: [3, 0, 2], to: [5, 0, 2] }, // east frontage

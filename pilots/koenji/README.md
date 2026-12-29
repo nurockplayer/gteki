@@ -27,6 +27,14 @@ References checked 2026-12-30 00:14 JST, rights reserved, capture dates unknown.
 
 Reuse only: the blade family's body, rods, cream face and red band from [south-pal.ts](scene/south-pal.ts), the red block of the record door plate with a drawn arrow, and a second instance of `gteki_vintage_rack` on both tiers. No new model.
 
+## Open crossing and café · K4
+
+2026-12-30 JST. The bookshop moves from the old end wall to the last bay on the west side, and the roof now stops at z 45.5 with a red end frame, two portal posts and a south-facing name board. An illustrative, compressed open-air crossing follows: a dark granite band, 5 m of asphalt with side streets closed by planters at x −33.5 and −18.5, then grey-beige pavers with a brick centre course running south to planters at z 61.35. Shop bays continue to z 73 as scenery. On the south-east corner an original café under a descriptive board, 「珈琲と焼菓子」, has a doorway on the street side at (−23.4, 56), a counter along the back, a table for two and a window bar facing the arcade mouth; the walk ends at the bar, (−21, 0, 52.4). [Code](scene/look-junction.ts). The stretch is not the real LOOK street, is not to scale and does not reach Shin-Koenji; both stations still load separately.
+
+References: only the pages already listed in the K4 junction survey were used (arcade ends, daylight returns, first crossing). No new photographs were inspected in this run, so the crossing layout, the paving south of the roof, the corner windows and the café are authored, not observed. No photos, logos or tenant names are used in game.
+
+Reuse: `bay`, the vault end frame and the name board from [south-pal.ts](scene/south-pal.ts), `gteki_street_planter_box_1200x600_h600` from the station kit, shared `Blocks` and `Signs`. Gap: the library has no café table, chair, stool, counter or espresso machine; they are drawn with `Blocks` for now and listed in the [family index](../../docs/assets/reuse.md#family-index) as pending a shared model. The city backdrop is only cleared to z 34, so PLATEAU shells may stand in the open stretch until the exclusion is rebuilt.
+
 ## Rebuild
 Use the [2025 Suginami PLATEAU archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025) with the two pinned files under SOURCE_DIR/udx/bldg.
 

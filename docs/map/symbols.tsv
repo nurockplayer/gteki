@@ -2170,6 +2170,13 @@ Ticket wall	asset	pilots/koenji/scene/hall.ts
 tilted header lightbox	asset	pilots/koenji/scene/hall.ts
 券売機コーナー	asset	pilots/koenji/scene/hall.ts
 指定席券売機	asset	pilots/koenji/scene/hall.ts
+Street retail	asset	pilots/koenji/scene/look-junction.ts
+café	asset	pilots/koenji/scene/look-junction.ts
+café table and stool	asset	pilots/koenji/scene/look-junction.ts
+coffee shop	asset	pilots/koenji/scene/look-junction.ts
+counter	asset	pilots/koenji/scene/look-junction.ts
+window bar	asset	pilots/koenji/scene/look-junction.ts
+喫茶	asset	pilots/koenji/scene/look-junction.ts
 PAL	asset	pilots/koenji/scene/south-pal.ts
 Shopping arcade	asset	pilots/koenji/scene/south-pal.ts
 welcome gate	asset	pilots/koenji/scene/south-pal.ts
