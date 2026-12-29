@@ -1636,3 +1636,67 @@ describe("low crowd packed stride (shader attribute budget)", () => {
     c.dispose();
   });
 });
+
+// #2736: the guided walk back from Exit 35 follows the middle of these stairs, so people keep to their own left there.
+describe("ikebukuro crowd on the Exit 35 stairs", () => {
+  const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+  type RealEdge = Parameters<typeof buildCrowd>[1][number];
+  const edges = (graph as { edges: RealEdge[] }).edges;
+  const gates = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
+  const line = edges.find((e) => e.id === "e_low__x35")!.geometry.map((p) => toRenderer(p.x, p.y, p.z!));
+  const FLIGHT_FROM = 21.5; // horizontal metres from e_low to the foot of the flight
+  /** Horizontal distance along the edge and signed distance to the left going up, or null away from the stairs' line. */
+  const locate = (p: THREE.Vector3) => {
+    let best: { along: number; left: number } | null = null, from = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1]!, b = line[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+      const t = Math.min(len, Math.max(0, (p.x - a.x) * ux + (p.z - a.z) * uz));
+      const y = a.y + (b.y - a.y) * t / len, off = Math.hypot(p.x - a.x - ux * t, p.z - a.z - uz * t);
+      if (Math.abs(p.y - y) < 0.4 && off < 1.5 && (!best || off < Math.abs(best.left))) {
+        best = { along: from + t, left: off * Math.sign((p.x - a.x) * uz - (p.z - a.z) * ux) };
+      }
+      from += len;
+    }
+    return best;
+  };
+
+  it.each([["phone", 56, 390 / 844], ["desktop", 150, 1280 / 800]] as const)("leaves the guide line clear for the walk down on %s", (_, count, aspect) => {
+    const dt = 1 / 60;
+    const crowd = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), crowdLanes.lanes as Record<string, Lane>, "evening", gates);
+    const mesh = named(crowd, "torso");
+    const camera = new THREE.PerspectiveCamera(60, aspect, 0.05, 2000);
+    const top = line.at(-1)!, down = line.at(-2)!.clone().sub(top).normalize();
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), cat = new THREE.Vector3();
+    const last = new Map<number, { along: number; left: number }>();
+    const climbers = new Set<number>(), near: string[] = [], outside: string[] = [];
+    let slide = 0;
+    // A minute at the top fills the stairs, then the first 8 s of the return at 1 m/s; three times over.
+    for (let frame = 0; frame < 3 * 68 * 60; frame++) {
+      cat.copy(top).addScaledVector(down, Math.max(0, frame % (68 * 60) / 60 - 60));
+      camera.position.copy(cat).addScaledVector(down, -2.6).add(new THREE.Vector3(0, 1.2, 0));
+      camera.lookAt(cat.clone().addScaledVector(down, 2));
+      camera.updateMatrixWorld(true);
+      mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+      crowd.update(dt, frame * dt);
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, m);
+        const at = m.elements[5] ? locate(feet.setFromMatrixPosition(m)) : null, was = last.get(i);
+        if (!at || at.along < FLIGHT_FROM) { last.delete(i); continue; }
+        last.set(i, at);
+        // Drawn geometry: the rail stands about 0.85 to 1.05 m to the left going up, the parapet 0.68 to 0.9 m to the right.
+        if (at.left > 0.8 || at.left < -0.66) outside.push(`${i} @${at.along.toFixed(1)}: ${at.left.toFixed(2)}`);
+        if (!was || Math.abs(at.along - was.along) > 0.2) continue;
+        slide = Math.max(slide, Math.abs(at.left - was.left));
+        if (at.along <= was.along) continue; // coming up only
+        climbers.add(i);
+        if (at.left < 0.45) near.push(`${i} @${at.along.toFixed(1)}: ${at.left.toFixed(2)}`);
+      }
+    }
+    crowd.dispose();
+    console.info(`Exit 35 ${count}: ${climbers.size} climbers, ${near.length} near the line, slide ${slide.toFixed(3)} m/frame`);
+    expect(climbers.size).toBeGreaterThanOrEqual(3);
+    expect(near.slice(0, 5)).toEqual([]);
+    expect(outside.slice(0, 5)).toEqual([]);
+    expect(slide).toBeLessThan(0.05);
+  }, 60_000);
+});
