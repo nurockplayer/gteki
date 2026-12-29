@@ -1431,6 +1431,7 @@ rideMotion	function	apps/web/src/ui/railRideScene.ts
 railDemoLink	function	apps/web/src/ui/railRoutes.ts
 railRides	function	apps/web/src/ui/railRoutes.ts
 southPlatformRide	function	apps/web/src/ui/railRoutes.ts
+yoyogiOnwardRide	function	apps/web/src/ui/railRoutes.ts
 yoyogiReturnRide	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
