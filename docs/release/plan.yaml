@@ -628,18 +628,21 @@ workstreams:
       - id: shops
         title: 每站三店與全線回歸
     current_phase: pilot
-    next_step: 從一般入口走新宿南口至山手線月台，記錄第一個無法到代々木下車的步驟。
+    next_step: 擴站暫停。池袋品質試行解除限制後，從一般入口走新宿南口至山手線月台，記錄第一個無法到代々木下車的步驟。
     context:
       - 每站分開驗收出站往返與逛店。商圈及業種是取材方向，須先查證，示意場景不提供實地導航。
       - 各列依可玩旅程排序。僅計入同一候選版本的桌機、實機手機與獨立審查證據。既有發版門檻不變。
     references:
+      - label: 山手線總議題與 30 站進度
+        url: https://github.com/nurockplayer/gteki/issues/2681
       - label: JR 東日本山手線站序
         url: https://www.jreast.co.jp/equipment/equipment_1/wheelchair/pdf/yamanote.pdf
     criteria:
       - id: JY18-EXIT
         requirement: JY18 代々木｜從JY17 新宿抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與實機手機，獨立複核
-        status: NOT JUDGED
+        status: BLOCKED
+        status_detail: 池袋中央 2 改札至 35 號出口品質試行期間暫停擴站。整合者確認解除紀錄後重驗，見總議題 2681。
       - id: JY17-EXIT
         requirement: JY17 新宿｜從JY18 代々木抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與實機手機，獨立複核

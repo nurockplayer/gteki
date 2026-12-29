@@ -15,6 +15,30 @@
 
 [JR 東日本站序](https://www.jreast.co.jp/equipment/equipment_1/wheelchair/pdf/yamanote.pdf) 的內回為 JY01 → 02 → … → 30 → 01，外回逆序。編號只用於識別，不能自行推測月台或出入口。沿線商圈及三種業態是美術調研題，逐站查核公共資料與授權後才能選店。若方向不符現況，改用同區有來源的目的地並記錄理由。
 
+## GitHub 紀錄與喚醒
+
+[總議題 #2681](https://github.com/nurockplayer/gteki/issues/2681) 追蹤四個跨站里程碑。[專案 3](https://github.com/users/nurockplayer/projects/3) 是工作看板，需專案權限。每站沿用同一張子議題，勿重開。驗收依此分支整合後的 plan.yaml，工作中狀態依 GitHub。Owner 暫停優先。
+
+| JY01–10 | JY11–20 | JY21–30 |
+|---|---|---|
+| [JY01 #2711](https://github.com/nurockplayer/gteki/issues/2711) | [JY11 #2701](https://github.com/nurockplayer/gteki/issues/2701) | [JY21 #2690](https://github.com/nurockplayer/gteki/issues/2690) |
+| [JY02 #2710](https://github.com/nurockplayer/gteki/issues/2710) | [JY12 #2700](https://github.com/nurockplayer/gteki/issues/2700) | [JY22 #2691](https://github.com/nurockplayer/gteki/issues/2691) |
+| [JY03 #2709](https://github.com/nurockplayer/gteki/issues/2709) | [JY13 #2689](https://github.com/nurockplayer/gteki/issues/2689) | [JY23 #2692](https://github.com/nurockplayer/gteki/issues/2692) |
+| [JY04 #2708](https://github.com/nurockplayer/gteki/issues/2708) | [JY14 #2688](https://github.com/nurockplayer/gteki/issues/2688) | [JY24 #2693](https://github.com/nurockplayer/gteki/issues/2693) |
+| [JY05 #2707](https://github.com/nurockplayer/gteki/issues/2707) | [JY15 #2687](https://github.com/nurockplayer/gteki/issues/2687) | [JY25 #2694](https://github.com/nurockplayer/gteki/issues/2694) |
+| [JY06 #2706](https://github.com/nurockplayer/gteki/issues/2706) | [JY16 #2686](https://github.com/nurockplayer/gteki/issues/2686) | [JY26 #2695](https://github.com/nurockplayer/gteki/issues/2695) |
+| [JY07 #2705](https://github.com/nurockplayer/gteki/issues/2705) | [JY17 #2683](https://github.com/nurockplayer/gteki/issues/2683) | [JY27 #2696](https://github.com/nurockplayer/gteki/issues/2696) |
+| [JY08 #2704](https://github.com/nurockplayer/gteki/issues/2704) | [JY18 #2682](https://github.com/nurockplayer/gteki/issues/2682) | [JY28 #2697](https://github.com/nurockplayer/gteki/issues/2697) |
+| [JY09 #2703](https://github.com/nurockplayer/gteki/issues/2703) | [JY19 #2684](https://github.com/nurockplayer/gteki/issues/2684) | [JY29 #2698](https://github.com/nurockplayer/gteki/issues/2698) |
+| [JY10 #2702](https://github.com/nurockplayer/gteki/issues/2702) | [JY20 #2685](https://github.com/nurockplayer/gteki/issues/2685) | [JY30 #2699](https://github.com/nurockplayer/gteki/issues/2699) |
+
+每次收到指派、重啟或完成事件，Astra 在同一輪執行以下紀錄工作，只有狀態變化時寫入。既有 inbox 與 watchdog 負責喚醒。看板不會自行派工。
+
+1. 讀取 #2681、所有 yamanote 議題及 PR。用 `gh project item-list 3 --owner nurockplayer --limit 50 --format json` 核對看板。先補齊上次中斷的回填。若有歧義保留限制，禁止重複派工。開工前確認擴站已明確解除，在 #2681 記錄依據，將 JY18-EXIT 由 BLOCKED 轉 STALE。時間到或 CI 綠燈都不能自動解除。
+2. 總議題及未輪到的站保留 deferred。初期一次只開放一站。只對已解鎖的下一列將其站卡移到 Ready，移除該站 deferred，記錄列 ID、唯一經手者和下一步。動工後轉 Developing 並恢復 deferred 防止重派。連結 PR 用 Refs，禁止由單一 PR 自動關閉整站。準備獨立審查轉 Review，候選可實走轉 Playtest。
+3. 逐列在原議題更新核取方塊。每次實質變更以一則紀錄寫明時區、列 ID、第一個失敗步驟或結果、修復次數、候選 SHA、PR、證據與下一步。變更看板 Status 後重讀確認。只公開可分享的資訊。遇阻先標 deferred，再轉 Blocked，記錄解鎖條件。EXIT 通過而 SHOP 未輪到時回 Backlog。兩列都通過才 Accepted 並關閉。退回重驗時重開原議題並撤銷失效的勾選。
+4. 階段完成、阻塞變更、交接時在 #2681 更新四個里程碑及通過數、未解決問題和下一列。同步 plan.yaml 的驗收變更走既有 PR 流程。每次交接留下待處理事件、檢查中的 PR 與證據位置。使用已綁定的主責收件匣，禁止啟動第二個巡檢程序。
+
 ## 每次接手與完成事件
 
 1. 僅由已受指派的單一主責處理。依現行規則查 fleet-mode、pane-role、herdr、lead-inbox、現行 Owner 指示、GitHub issue/PR、工作樹與待驗收紀錄。已有工作先接續。另一位整合者在處理時只交接。既有 hold、緊急暫停、資料權利與審查優先。
