@@ -99,6 +99,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - StationLookV2 (2026-12-03 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]. Ikebukuro Central B1 derives its preview fill and contact from the lit GLB, fitted signs and column footprints in `stations/ikebukuro/scene/central-look.ts`.
 - Shared cat camera (2026-12-06 JST): opt-in low-angle follow rig, spring damping, reduced-motion framing and obstacle pull-in · `stations/shared/cat-camera-rig.ts`.
 - Shared texture streaming (2026-12-06 JST) · desktop and phone VRAM budgets, prioritized KTX2 and image fallbacks, and asset audits in `stations/shared/ktx2-budget.ts`.
+- Shared rolling stock (2026-12-29 JST) · E233 and E235 car bodies, liveries, door leaves and door positions, loaded on demand; only Grand uses them so far · `stations/shared/rolling-stock/`, with the finishes in `stations/shared/finish.ts` · [[web-grand]]
 - Shared film grade (2026-12-05 JST): per-zone ACES exposure, fog transitions and tier-aware bloom presets in `stations/shared/film-grade.ts`.
 - Shared WebGPU readiness (2026-12-05 JST) · Material audit, opt-in backend detection and PBR normalization in `stations/shared/webgpu-compat.ts`.
 - Shared reflection probes (2026-12-05 JST): procedural zone palettes, offline PMREM baking and a next-preview material helper · `stations/shared/reflection-probes.ts`

@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Kit, dispose } from "./kit.ts";
 import { LINES, SERIES, doorOffsets } from "./plan.ts";
-import { LIVERIES, LIVERY_SERIES, loadShells, shell, type LiveryId } from "./rolling.ts";
+import { LIVERIES, LIVERY_SERIES, loadShells, shell, type LiveryId } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildTrain } from "./trains.ts";
 
 const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../public/trains/${name}`, import.meta.url)));

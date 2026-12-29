@@ -1038,7 +1038,6 @@ dragLook	function	apps/web/src/grand/dragLook.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
-Finish	type	apps/web/src/grand/kit.ts
 G	type	apps/web/src/grand/kit.ts
 JP	const	apps/web/src/grand/kit.ts
 Kit	class	apps/web/src/grand/kit.ts
@@ -1050,7 +1049,6 @@ dispose	function	apps/web/src/grand/kit.ts
 glass	function	apps/web/src/grand/kit.ts
 hash	const	apps/web/src/grand/kit.ts
 lamp	const	apps/web/src/grand/kit.ts
-material	function	apps/web/src/grand/kit.ts
 seeded	function	apps/web/src/grand/kit.ts
 text	function	apps/web/src/grand/kit.ts
 arrival	function	apps/web/src/grand/links.ts
@@ -1082,8 +1080,6 @@ DOOR	const	apps/web/src/grand/plan.ts
 DOORS	const	apps/web/src/grand/plan.ts
 Dest	type	apps/web/src/grand/plan.ts
 Door	interface	apps/web/src/grand/plan.ts
-E233	asset	apps/web/src/grand/plan.ts
-E235	asset	apps/web/src/grand/plan.ts
 EXITS	const	apps/web/src/grand/plan.ts
 EXIT_W	const	apps/web/src/grand/plan.ts
 EXPLORER_SOUTH	const	apps/web/src/grand/plan.ts
@@ -1100,16 +1096,12 @@ Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
-Rolling stock	asset	apps/web/src/grand/plan.ts
-Rolling stock	asset	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
-SERIES	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
 SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
-Series	type	apps/web/src/grand/plan.ts
 SouthPlace	interface	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
@@ -1134,35 +1126,10 @@ southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
-中央線快速 JC	asset	apps/web/src/grand/plan.ts
-京浜東北線 JK	asset	apps/web/src/grand/plan.ts
-埼京線 JA	asset	apps/web/src/grand/plan.ts
-山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/plan.ts
-電車	asset	apps/web/src/grand/plan.ts
-電車	asset	apps/web/src/grand/plan.ts
 RIDES	const	apps/web/src/grand/ride.ts
 Ride	class	apps/web/src/grand/ride.ts
 RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
-CarInfo	interface	apps/web/src/grand/rolling.ts
-E233	asset	apps/web/src/grand/rolling.ts
-E235	asset	apps/web/src/grand/rolling.ts
-LIVERIES	const	apps/web/src/grand/rolling.ts
-LIVERY_SERIES	const	apps/web/src/grand/rolling.ts
-Livery	type	apps/web/src/grand/rolling.ts
-LiveryId	type	apps/web/src/grand/rolling.ts
-Rolling stock	asset	apps/web/src/grand/rolling.ts
-Rolling stock	asset	apps/web/src/grand/rolling.ts
-Shell	interface	apps/web/src/grand/rolling.ts
-isLivery	const	apps/web/src/grand/rolling.ts
-loadShells	function	apps/web/src/grand/rolling.ts
-shell	function	apps/web/src/grand/rolling.ts
-中央線快速 JC	asset	apps/web/src/grand/rolling.ts
-京浜東北線 JK	asset	apps/web/src/grand/rolling.ts
-埼京線 JA	asset	apps/web/src/grand/rolling.ts
-山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/rolling.ts
-電車	asset	apps/web/src/grand/rolling.ts
-電車	asset	apps/web/src/grand/rolling.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
@@ -1204,16 +1171,10 @@ storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
 Consist	interface	apps/web/src/grand/trains.ts
-E235	asset	apps/web/src/grand/trains.ts
-LeafSkin	type	apps/web/src/grand/trains.ts
-Rolling stock	asset	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
-doorMaterial	function	apps/web/src/grand/trains.ts
 lcd	const	apps/web/src/grand/trains.ts
 platformScreens	function	apps/web/src/grand/trains.ts
-山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/trains.ts
-電車	asset	apps/web/src/grand/trains.ts
 HOURS_MAX_AGE_DAYS	const	apps/web/src/hours.ts
 HOURS_STALE_DAYS	const	apps/web/src/hours.ts
 hoursStale	function	apps/web/src/hours.ts
@@ -2808,6 +2769,8 @@ applyFogToScene	function	stations/shared/film-grade.ts
 blendFilmGradeProfiles	function	stations/shared/film-grade.ts
 computeBloomParams	function	stations/shared/film-grade.ts
 resolveZoneFilmGrade	function	stations/shared/film-grade.ts
+Finish	type	stations/shared/finish.ts
+material	function	stations/shared/finish.ts
 Ktx2AssetEntry	interface	stations/shared/ktx2-budget.ts
 StreamingPlan	interface	stations/shared/ktx2-budget.ts
 TextureFallbackPolicy	type	stations/shared/ktx2-budget.ts
@@ -2880,6 +2843,52 @@ bakeZoneEnvMap	function	stations/shared/reflection-probes.ts
 buildZoneProbeScene	function	stations/shared/reflection-probes.ts
 createZoneEnvMap	function	stations/shared/reflection-probes.ts
 resolveNearestProbe	function	stations/shared/reflection-probes.ts
+CarInfo	interface	stations/shared/rolling-stock/bodies.ts
+E233	asset	stations/shared/rolling-stock/bodies.ts
+E235	asset	stations/shared/rolling-stock/bodies.ts
+LIVERIES	const	stations/shared/rolling-stock/bodies.ts
+LIVERY_SERIES	const	stations/shared/rolling-stock/bodies.ts
+Livery	type	stations/shared/rolling-stock/bodies.ts
+LiveryId	type	stations/shared/rolling-stock/bodies.ts
+Rolling stock	asset	stations/shared/rolling-stock/bodies.ts
+Rolling stock	asset	stations/shared/rolling-stock/bodies.ts
+Shell	interface	stations/shared/rolling-stock/bodies.ts
+isLivery	const	stations/shared/rolling-stock/bodies.ts
+loadShells	function	stations/shared/rolling-stock/bodies.ts
+shell	function	stations/shared/rolling-stock/bodies.ts
+中央線快速 JC	asset	stations/shared/rolling-stock/bodies.ts
+京浜東北線 JK	asset	stations/shared/rolling-stock/bodies.ts
+埼京線 JA	asset	stations/shared/rolling-stock/bodies.ts
+山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/bodies.ts
+電車	asset	stations/shared/rolling-stock/bodies.ts
+電車	asset	stations/shared/rolling-stock/bodies.ts
+E233	asset	stations/shared/rolling-stock/doors.ts
+E235	asset	stations/shared/rolling-stock/doors.ts
+Leaf	interface	stations/shared/rolling-stock/doors.ts
+LeafSkin	type	stations/shared/rolling-stock/doors.ts
+Rolling stock	asset	stations/shared/rolling-stock/doors.ts
+Rolling stock	asset	stations/shared/rolling-stock/doors.ts
+doorMaterial	function	stations/shared/rolling-stock/doors.ts
+leaves	function	stations/shared/rolling-stock/doors.ts
+pane	const	stations/shared/rolling-stock/doors.ts
+中央線快速 JC	asset	stations/shared/rolling-stock/doors.ts
+京浜東北線 JK	asset	stations/shared/rolling-stock/doors.ts
+埼京線 JA	asset	stations/shared/rolling-stock/doors.ts
+山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/doors.ts
+電車	asset	stations/shared/rolling-stock/doors.ts
+電車	asset	stations/shared/rolling-stock/doors.ts
+E233	asset	stations/shared/rolling-stock/series.ts
+E235	asset	stations/shared/rolling-stock/series.ts
+Rolling stock	asset	stations/shared/rolling-stock/series.ts
+Rolling stock	asset	stations/shared/rolling-stock/series.ts
+SERIES	const	stations/shared/rolling-stock/series.ts
+Series	type	stations/shared/rolling-stock/series.ts
+中央線快速 JC	asset	stations/shared/rolling-stock/series.ts
+京浜東北線 JK	asset	stations/shared/rolling-stock/series.ts
+埼京線 JA	asset	stations/shared/rolling-stock/series.ts
+山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/series.ts
+電車	asset	stations/shared/rolling-stock/series.ts
+電車	asset	stations/shared/rolling-stock/series.ts
 BAY_PLATE_M	const	stations/shared/shuttered-bay.ts
 SHUTTER_HOOD	const	stations/shared/shuttered-bay.ts
 SHUTTER_SLAT_M	const	stations/shared/shuttered-bay.ts

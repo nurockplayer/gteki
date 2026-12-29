@@ -10,14 +10,15 @@
  */
 import { Frame, inside, type Floor, type Nav, type P2 } from "./nav.ts";
 import { modeledStores } from "./frontages.ts";
+import { SERIES, type Series } from "../../../../stations/shared/rolling-stock/series.ts";
+
+export { SERIES };
 
 export const S = new Frame(80, -420, 0.0749);
 export const Y = { platform: 1.1, b1: -5.4, b1Ceil: -1.95, south: 7, southCeil: 11.2, train: 1.14 } as const;
 export const HALF = 4.3, TRACK = 5.9, CAR = 20, DOORS = [-7.5, -2.5, 2.5, 7.5] as const, DOOR = 1.3;
 
 export type LineId = "yamanote" | "chuo" | "sobu" | "saikyo" | "azusa" | "nex";
-/** A vehicle series with its own car body, see rolling.ts. Lines of one series differ only in livery. */
-export type Series = "e233" | "e235";
 export interface Line { ja: string; en: string; code: string; color: string; cars: number; express?: boolean; series?: Series }
 export const LINES: Record<LineId, Line> = {
   yamanote: { ja: "山手線", en: "Yamanote Line", code: "JY", color: "#9acd32", cars: 11, series: "e235" },
@@ -49,13 +50,6 @@ export const TRACKS: Track[] = ISLANDS.flatMap((s, island) => s.faces.map((f, i)
 }));
 export const trackNo = (n: number) => TRACKS.find(t => t.no === n)!;
 export const carCentres = (t: Track) => { const n = LINES[t.line].cars; return Array.from({ length: n }, (_, i) => t.wc + (i - (n - 1) / 2) * CAR); };
-/** Door centres along a car, from the midpoint between its bogies, and the depth of the cab from the car end.
- * `lead` is written with the cab toward −w. rolling.test.ts keeps these equal to what the car GLBs record. */
-export const SERIES: Record<Series, { mid: readonly number[]; lead: readonly number[]; cab: number }> = {
-  e233: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.1 },
-  // Same door layout as the E233; the cab depth has no published figure.
-  e235: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.2 },
-};
 /** −1 for the first car, whose cab faces −w, +1 for the last, 0 between. */
 export const carEnd = (i: number, cars: number): -1 | 0 | 1 => i === 0 ? -1 : i === cars - 1 ? 1 : 0;
 export const doorOffsets = (line: LineId, end: -1 | 0 | 1 = 0): readonly number[] => {
