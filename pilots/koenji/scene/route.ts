@@ -70,7 +70,7 @@ const recordReturn = [...palRecords].reverse();
 const pubAisle = p("pubAisle", -20.6, 0, 67.1);
 const lookPub = [
   lookStreet[1]!, p("pubDoor", -23.5, 0, 67.1), p("pubRoom", -21.5, 0, 67.1), pubAisle,
-  p("pubSouthSeats", -20.6, 0, 68.6), p("pubNorthSeats", -20.6, 0, 66.4), pubAisle, p("pubMenu", -20.1, 0, 67.1),
+  p("pubSouthSeats", -20.6, 0, 68.6), p("pubNorthSeats", -20.6, 0, 66.4), pubAisle,
 ];
 const pubReturn = [...lookPub].reverse();
 export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, lookPub, pubReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
