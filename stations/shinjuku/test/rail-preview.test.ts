@@ -10,7 +10,7 @@ vi.mock("@gteki/scene-api/rail-registry", { spy: true });
 it("discovers only Shinjuku railway lanes", async () => {
   await import("../scene/rail-registry.ts");
   const lanes: ReturnType<typeof discoverRailLanes> = vi.mocked(discoverRailLanes).mock.results[0]!.value;
-  expect(lanes.map(({ prefix }) => prefix).sort()).toEqual(["jr-yamanote", "metro-m08", "odakyu"]);
+  expect(lanes.map(({ prefix }) => prefix).sort()).toEqual(["metro-m08", "odakyu"]);
 });
 
 const rail = (id: string) => id.startsWith("rail:");
@@ -41,7 +41,7 @@ it("closes the sourceless JR and Odakyu preview attachments as unverified (#2255
   const exits = [1, 2, 3, 4, 5, 6].map(n => preview.pois.find(p => p.id === `poi:exit:${n}`)!);
   const oedo = preview.pois.find(p => p.id === "poi:platform:oedo")!;
   const platforms = preview.nodes.filter(n => rail(n.id) && n.kind === "platform").map(n => n.id);
-  expect(platforms).toEqual(["rail:jr-yamanote:14", ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `rail:odakyu:p${n}`)]);
+  expect(platforms).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `rail:odakyu:p${n}`));
 
   // Attach walks to the nearest E27 node, long gate edges, transfer gates and preview connectors have no public source.
   const laneEdges = preview.edges.filter(e => rail(e.from) || rail(e.to));
