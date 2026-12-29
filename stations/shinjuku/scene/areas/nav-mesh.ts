@@ -2,6 +2,7 @@ import type { AreaGround } from "@gteki/scene-api/areas";
 import pc from "polygon-clipping";
 import * as THREE from "three";
 import type { Floor, Nav, P2, Wall } from "../../../../apps/web/src/grand/nav.ts";
+import { stableHypot } from "../stable-hypot.ts";
 
 /** Metres a walker keeps from a wall. More than the walker's 0.3 m radius, so that corners do not catch it. */
 const CLEAR = 0.32;
@@ -30,7 +31,7 @@ function nudge(nav: Nav, p: THREE.Vector3): void {
     if (w.y1 < p.y + 0.35 || w.y0 > p.y + 1.6 || (w.on && !w.on())) continue;
     const ex = w.bx - w.ax, ez = w.bz - w.az;
     const t = Math.max(0, Math.min(1, ((p.x - w.ax) * ex + (p.z - w.az) * ez) / (ex * ex + ez * ez || 1)));
-    const ox = p.x - w.ax - ex * t, oz = p.z - w.az - ez * t, d = Math.hypot(ox, oz);
+    const ox = p.x - w.ax - ex * t, oz = p.z - w.az - ez * t, d = stableHypot(ox, oz);
     if (d >= CLEAR || d < 1e-6) continue;
     p.x += (ox / d) * (CLEAR - d);
     p.z += (oz / d) * (CLEAR - d);
@@ -44,7 +45,7 @@ const touches = (walls: Nav, p: THREE.Vector3) => walls.near(p.x, p.z).some(w =>
   if (w.y1 < p.y + 0.35 || w.y0 > p.y + 1.6) return false;
   const ex = w.bx - w.ax, ez = w.bz - w.az;
   const t = Math.max(0, Math.min(1, ((p.x - w.ax) * ex + (p.z - w.az) * ez) / (ex * ex + ez * ez || 1)));
-  return Math.hypot(p.x - w.ax - ex * t, p.z - w.az - ez * t) < BODY - 0.005;
+  return stableHypot(p.x - w.ax - ex * t, p.z - w.az - ez * t) < BODY - 0.005;
 });
 
 /**

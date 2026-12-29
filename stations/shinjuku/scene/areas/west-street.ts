@@ -9,6 +9,7 @@ import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
 import surface from "../../data/surface.json" with { type: "json" };
+import { stableHypot } from "../stable-hypot.ts";
 import { navGround } from "./nav-mesh.ts";
 
 /** The ground this area takes over from the Explorer, up to the edge of the JR tracks. Convex, for the clipping planes. */
@@ -82,11 +83,11 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
   const plan = root?.userData.streetPlan as { walls: number[][]; exit1: { x: number; y: number; halfLength: number } | null } | undefined;
   /** What the Explorer's skin puts on the buildings, on their roofs and at Exit 1 itself. */
   const onBuilding = (p: THREE.Vector3) => p.y > ROOFS
-    || !!plan?.exit1 && Math.hypot(p.x - plan.exit1.x, -p.z - plan.exit1.y) < plan.exit1.halfLength + 2
+    || !!plan?.exit1 && stableHypot(p.x - plan.exit1.x, -p.z - plan.exit1.y) < plan.exit1.halfLength + 2
     || !!plan?.walls.some(([ax, ay, bx, by]) => {
       const dx = bx! - ax!, dy = by! - ay!;
       const t = THREE.MathUtils.clamp(((p.x - ax!) * dx + (-p.z - ay!) * dy) / (dx * dx + dy * dy), 0, 1);
-      return Math.hypot(p.x - ax! - dx * t, -p.z - ay! - dy * t) < 1.6;
+      return stableHypot(p.x - ax! - dx * t, -p.z - ay! - dy * t) < 1.6;
     });
   const update = () => {
     // The Explorer swaps these materials, and adds its kerb rails and lamp heads, when its skin loads or changes.
