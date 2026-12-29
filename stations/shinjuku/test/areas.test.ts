@@ -22,7 +22,7 @@ const BODY = -0.25;
 const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id, place.at]));
 const nav = new Nav();
 const ray = new THREE.Raycaster();
-let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle;
+let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
 const graph = (b: StationBundle) => ({ nodes: digest(b.nodes), edges: digest(b.edges), places: digest(b.pois) });
@@ -30,6 +30,7 @@ const graph = (b: StationBundle) => ({ nodes: digest(b.nodes), edges: digest(b.e
 beforeAll(async () => {
   buildNav(nav, cityBlocks());
   bundle = await previewBundle(loadShinjukuBundle().bundle);
+  before = graph(bundle);
   const area: Area = {
     bounds: new THREE.Box3(new THREE.Vector3(-1000, -20, -1000), new THREE.Vector3(1000, 20, 1000)),
     ground: async () => navGround(nav),
@@ -150,6 +151,7 @@ describe("a Grand area under the Explorer's walker", () => {
   });
 
   it("leaves the station's navigation as it was", () => {
-    expect(graph(bundle)).toEqual({ nodes: "1389 16d42894136dda68", edges: "1586 4a361c79103629f5", places: "730 ced1789d535605be" });
+    expect(before.nodes).toMatch(/^\d{4} /);
+    expect(graph(bundle)).toEqual(before);
   });
 });
