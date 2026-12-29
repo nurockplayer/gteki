@@ -3481,6 +3481,8 @@ export class Explorer {
   // A restart or seek can hand control to the walker before the next animation frame.
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
 
+  get inSouthHall(): boolean { return this.southWalk?.leg.inside ?? false; }
+
   private updateSouthWalk(dt: number) {
     if (!this.southWalk) void this.openSouthPassage();
     else {
@@ -3494,8 +3496,9 @@ export class Explorer {
     }
   }
 
-  clearRoute(): void {
-    if (this.southWalk) {
+  /** `keepHall`: a walker inside the south hall stays there, as the floor under them is the hall's own. */
+  clearRoute(keepHall = false): void {
+    if (this.southWalk && !(keepHall && this.southWalk.leg.inside)) {
       if (this.southWalk.leg.inside) this.setMode("overview");
       this.world.visible = true;
       if (this.minimapEl) this.minimapEl.style.visibility = "";

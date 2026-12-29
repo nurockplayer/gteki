@@ -430,14 +430,7 @@ export class App {
     const look = resolveStationLook(params);
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
       onMode: (mode) => this.onMode(mode),
-      onWalkPosition: (x, y, z) => {
-        this.exitWalk?.update();
-        if (this.southThrough) this.updateSouthBoard();
-        if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
-        const show = this.crossing?.near({ x, y, z }) ?? false;
-        if (this.toRally.hidden === show) this.toRally.hidden = !show;
-        if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
-      },
+      onWalkPosition: (x, y, z) => this.onWalkPosition(x, y, z),
       onWalkStart: () => {
         this.ui.centralBack.hidden = true;
         if (this.coldOpen && this.root.querySelector(".exit35-entry")) this.beginExitWalk(false);
@@ -3634,6 +3627,8 @@ export class App {
 
   private southThrough: ReturnType<typeof import("../grand/southWalk.ts").southWalk> | null = null;
   private readonly southBoard = el("button", "primary south-board");
+  /** Whether the HUD on screen is the hall's. */
+  private southHud = false;
   private southTrack(id = this.s.destination?.id) {
     return id === "poi:jreast-platform:14" ? 14 : id === "poi:jreast-platform:15" ? 15 : null;
   }
@@ -3737,6 +3732,25 @@ export class App {
     this.renderHud();
   }
 
+  private onWalkPosition(x: number, y: number, z: number): void {
+    this.exitWalk?.update();
+    const hall = this.inSouthHall;
+    if (hall !== this.southHud) {
+      // The opening card stays up for a first walk; the hall's note and boarding button are in the HUD it covers.
+      if (hall) this.dismissColdOpen();
+      this.renderHud();
+    } else if (hall) this.updateSouthBoard();
+    if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
+    const show = this.crossing?.near({ x, y, z }) ?? false;
+    if (this.toRally.hidden === show) this.toRally.hidden = !show;
+    if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
+  }
+
+  /** Where the walker stands decides, so a hall reached without a route has the same HUD. */
+  private get inSouthHall(): boolean {
+    return Boolean(this.southThrough || this.explorer.inSouthHall);
+  }
+
   private updateSouthBoard() {
     const no = this.explorer.southBoardingTrack;
     this.southBoard.hidden = !no || !this.s.entries.some(e => e.key === (no === 14 ? "tokyo" : "ikebukuro"));
@@ -3770,7 +3784,7 @@ export class App {
     this.s.instructions = [];
     this.shopRowApproach = undefined;
     this.seibuGuide = false;
-    this.explorer.clearRoute();
+    this.explorer.clearRoute(true);
     // A shown level's strokes belong to the route just cleared; a new good route resets the level view below.
     if (this.levels) this.dropLevelInk(this.levels);
     this.ui.minimap.setRoute(null, null);
@@ -4282,11 +4296,12 @@ export class App {
     }
     if (mode === "guide" && ins) hud.append(this.guideBox(ins));
     if (mode === "walk") hud.append(this.toRally);
-    if (mode === "walk" && (this.southThrough || this.s.entry?.key === "yoyogi")) {
+    this.southHud = this.inSouthHall;
+    if (mode === "walk" && (this.southHud || this.s.entry?.key === "yoyogi")) {
       hud.append(el("p", "guide-provisional-note", this.s.lang === "ja"
         ? "3Dイメージ・現地案内用ではありません" : "Illustrative 3D walk · Do not use for navigation"));
     } else if (mode === "walk" && (this.onPreview || this.freePreview)) hud.append(el("p", "guide-provisional-note", t.routePreview));
-    if (mode === "walk" && this.southThrough) {
+    if (mode === "walk" && this.southHud) {
       this.updateSouthBoard();
       hud.append(this.southBoard);
     } else if (mode !== "guide") placeRide(hud);

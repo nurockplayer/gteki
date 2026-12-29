@@ -45,11 +45,11 @@ function entry(key: string, bundle: StationBundle): StationEntry {
 }
 type Shell = {
   s: { entries: StationEntry[]; entry: StationEntry; lang: string };
-  stationReady: boolean; explorer: Explorer; southThrough: ReturnType<typeof southWalk>;
+  stationReady: boolean; coldOpen: boolean; explorer: Explorer; southThrough: ReturnType<typeof southWalk>;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   startRailRide(walk?: undefined, chosen?: Ride[1], track?: 14): Promise<void>;
   chooseRailRide(): Promise<void>; loadRailRoutes(): Promise<typeof routes>;
-  updateYoyogiBoard(): void; dispose(): void;
+  onWalkPosition(x: number, y: number, z: number): void; computeRoute(): void; dispose(): void;
 };
 
 function mount() {
@@ -89,7 +89,7 @@ function mount() {
       Object.assign(this, { station, stationScene: station.key === "yoyogi" ? built : null, phase: "ready" });
       return true;
     },
-    events: { onWalkPosition: () => a.updateYoyogiBoard() },
+    events: { onWalkPosition: (x: number, y: number, z: number) => a.onWalkPosition(x, y, z) },
     coreEnvMap: new THREE.Texture(), // no renderer here to make the real one
   });
   a.explorer = ex;
@@ -346,4 +346,72 @@ it("opens the passage to a walker without a route at the B1 north end, and only 
   expect(ex["world" as never]).toMatchObject({ visible: true });
   ex.clearRoute();
   expect(inner.southWalk).toBeUndefined();
+});
+
+it.each(["en", "ja"])("lets a walker without a route board at any open door of 14 and 15 (%s)", async lang => {
+  const { a, ex, root } = mount();
+  a.s.lang = lang;
+  a.s.entries.push(entry("ikebukuro", sj));
+  ex.setMode("walk");
+  /** A frame of the walk: the hall follows the walker, then the App hears the position. */
+  const at = (x: number, y: number, z: number) => {
+    ex.pos.set(x, y, z);
+    ex.updateSouthWalk(0);
+    ex.events.onWalkPosition(x, -z, y);
+  };
+  const board = () => {
+    const b = root.querySelector<HTMLButtonElement>(".south-board");
+    return b && !b.hidden ? b : null;
+  };
+  const note = () => root.querySelector(".guide-provisional-note")?.textContent;
+  Object.assign(ex, { station: a.s.entry });
+  // The ordinary page opens on the cold-open card, which covers the HUD and stays up for the first steps.
+  a.coldOpen = true;
+  root.classList.add("cold-opening");
+  at(-47.57, -7.8, -223);
+  await vi.waitFor(() => expect(ex.southWalk).toBeDefined());
+  at(-47.57, -7.8, -223);
+  expect(note()).toBeUndefined();
+  expect(root.classList.contains("cold-opening")).toBe(true);
+  at(-47.645, -7.8, -225);
+  at(-47.645, -7.8, -225);
+  expect(root.classList.contains("cold-opening")).toBe(false);
+  expect(note()).toMatch(lang === "ja" ? /3Dイメージ/ : /illustrative/i);
+  expect(board()).toBeNull();
+  expect(a.southThrough).toBeNull();
+
+  const everyDoor = async () => {
+    for (const no of [14, 15] as const) {
+      const points = outward().platform(no).points, door = points.at(-1)!, aisle = points.at(-2)!;
+      at(aisle.x, aisle.z, -aisle.y);
+      expect(board()).toBeNull();
+      at(door.x, door.z, -door.y);
+      expect(board()?.textContent).toMatch(no === 14 ? /14.*東京|Tokyo · 14/ : /15.*池袋|Ikebukuro · 15/);
+      at(aisle.x, aisle.z, -aisle.y);
+      expect(board()).toBeNull();
+      at(door.x, door.z, -door.y);
+      rides.length = 0;
+      board()!.click();
+      await vi.dynamicImportSettled();
+      expect(rides).toHaveLength(1);
+      expect(rides[0]![1].to).toBe(no === 14 ? "tokyo" : "ikebukuro");
+      rides[0]![4]();
+    }
+  };
+  await everyDoor();
+  // Cancelling a route while standing there leaves the walker on the platform, not over an overview.
+  a.southThrough = outward();
+  a.s.lang = lang;
+  a.computeRoute();
+  expect(a.southThrough).toBeNull();
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.southWalk.leg.inside).toBe(true);
+  expect(note()).toMatch(lang === "ja" ? /3Dイメージ/ : /illustrative/i);
+  await everyDoor();
+  // Back out of the passage, the station's own HUD returns.
+  ex.southWalk.leg.update(ex.pos, 0, false);
+  at(-47.57, -7.8, -223);
+  expect(note()).toBeUndefined();
+  expect(root.querySelector(".south-board")).toBeNull();
+  expect(root.querySelector(".rail-launch")).not.toBeNull();
 });
