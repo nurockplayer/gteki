@@ -65,7 +65,9 @@
       "stairFeatures": [
         { "name": "x35 roof", "surface": "ikebukuro-exit-stair-enclosures", "points": [[151.28, 20.63, 32.66]] },
         { "name": "x35 side wall", "surface": "ikebukuro-exit-stair-enclosures", "points": [[148.63, 24.45, 30.63]] },
-        { "name": "x35 lower floor", "surface": "floor", "points": [[145.49, 25.15, 26.88]] }
+        { "name": "x35 lower floor", "surface": "floor", "points": [[145.213, 24.795, 26.88]] },
+        { "name": "x35 lower floor right", "surface": "floor", "points": [[145.767, 25.505, 26.88]] },
+        { "name": "x35 tactile approach", "surface": "central-tactile", "points": [[145.49, 25.15, 26.88]] }
       ]
     },
     {

@@ -30,6 +30,7 @@ import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME } from "./exit35-finish.ts";
+import { buildExit35Rails } from "./exit35-rails.ts";
 import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
 import { addStreetMatte } from "./street-matte.ts";
@@ -1770,6 +1771,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Exit 25: lining, coping and handrails inside the surveyed opening under the street kiosk; visual only (exit25_finish.ts).
   const x25Finish = buildExit25Finish(THREE, toRenderer);
   root.add(x25Finish.mesh);
+  // Exit 35: the two handrails on the left wall of the lower flight; visual only (exit35-rails.ts).
+  const x35Rails = buildExit35Rails(THREE, toRenderer);
+  root.add(x35Rails.mesh);
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
@@ -1833,6 +1837,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       x18Mouth.dispose();
       x32Finish.dispose();
       x25Finish.dispose();
+      x35Rails.dispose();
       stairEnclosureNormal.dispose();
       railGeometry.dispose();
       railMaterial.dispose();
