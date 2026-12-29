@@ -4,7 +4,8 @@
 import * as THREE from "three";
 import { Kit, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
 import { CAR, DOOR, LINES, S, TRACKS, Y, cabDepth, carCentres, carEnd, doorOffsets, type LineId, type Track } from "./plan.ts";
-import { shell } from "./rolling.ts";
+import { shell } from "../../../../stations/shared/rolling-stock/bodies.ts";
+import { doorMaterial, leaves, pane, type Leaf, type LeafSkin } from "../../../../stations/shared/rolling-stock/doors.ts";
 
 const steel = material("metal", { metal: 0.85, rough: 0.34, local: true }), paint = material("plain", { rough: 0.42, local: true }), rubber = material("plain", { rough: 0.9, local: true });
 const cloth = material("plain", { rough: 0.95, local: true }), light = lamp(2.6);
@@ -15,59 +16,6 @@ const STYLE: Record<LineId, { seat: number; body: number; front: number; mask: n
   sobu: { seat: 0x3a6c94, body: 0xbfc5c9, front: 0xf5cc18, mask: 0x11161a }, saikyo: { seat: 0x9c3f55, body: 0xbfc5c9, front: 0x159a86, mask: 0x11161a },
   azusa: { seat: 0x54506e, body: 0xeceef0, front: 0x4b2a7b, mask: 0x15131c }, nex: { seat: 0x3a3d44, body: 0xf1f1ef, front: 0xc4141d, mask: 0x141416 },
 };
-
-/** Smoked glass, with a rubber seal and the reflection of the platform lights. */
-const pane: Draw = (g, w, h) => {
-  g.fillStyle = "#303941"; g.fillRect(0, 0, w, h);
-  const r = h * 0.035;
-  g.beginPath(); g.roundRect(r, r, w - 2 * r, h - 2 * r, r * 1.4); g.clip();
-  const tint = g.createLinearGradient(0, 0, 0, h);
-  tint.addColorStop(0, "#132128"); tint.addColorStop(0.36, "#3e5662"); tint.addColorStop(0.67, "#25363f"); tint.addColorStop(1, "#506671");
-  g.fillStyle = tint; g.fillRect(0, 0, w, h);
-  g.fillStyle = "#deedf122"; g.transform(1, 0, -0.42, 1, h * 0.36, 0);
-  g.fillRect(w * 0.21, 0, w * 0.15, h); g.fillRect(w * 0.39, 0, w * 0.04, h);
-  g.fillStyle = "#e7faff66"; g.fillRect(-h, h * 0.15, w + 2 * h, h * 0.013);
-};
-let doorSkin: THREE.CanvasTexture | undefined;
-function carDoor() {
-  const canvas = document.createElement("canvas"), g = canvas.getContext("2d")!;
-  canvas.width = 192; canvas.height = 544;
-  g.fillStyle = "#e7ebed"; g.fillRect(0, 0, 192, 544);
-  for (const edge of [0, 189]) { g.fillStyle = "#343a40"; g.fillRect(edge, 0, 3, 544); }
-  for (const stripe of [5, 178]) { g.fillStyle = "#ffbd16"; g.fillRect(stripe, 291, 9, 253); }
-  g.translate(28, 48);
-  g.beginPath(); g.roundRect(0, 0, 136, 232, 16); g.clip(); pane(g, 136, 232);
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
-  return map;
-}
-
-/** The instance carries its full travel in metres. The shared opening is a fraction in [0, 1]. */
-export type LeafSkin = "car" | "plain" | "band";
-/** `band` is the painted line colour on a car body's doors: the body's own paint finish, so the two read as one stripe. */
-export function doorMaterial(open: { value: number }, skin: LeafSkin = "car"): THREE.MeshStandardMaterial {
-  const car = skin === "car";
-  const m = new THREE.MeshStandardMaterial(skin === "band" ? { metalness: 0, roughness: 0.44 } : { metalness: car ? 0.35 : 0.6, roughness: 0.38 });
-  if (car) m.map = (doorSkin ??= carDoor());
-  m.onBeforeCompile = s => {
-    s.uniforms.uOpen = open;
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aSlide;uniform float uOpen;")
-      .replace("#include <project_vertex>", `vec4 mvPosition=vec4(transformed,1.);
-        #ifdef USE_INSTANCING
-        mvPosition=instanceMatrix*mvPosition;
-        #endif
-        mvPosition.z+=aSlide*uOpen;mvPosition=modelViewMatrix*mvPosition;gl_Position=projectionMatrix*mvPosition;`);
-  };
-  m.customProgramCacheKey = () => "grand-door";
-  return m;
-}
-interface Leaf { x: number; y: number; z: number; w: number; h: number; d: number; slide: number; color: number }
-function leaves(list: Leaf[], mat: THREE.Material): THREE.InstancedMesh {
-  const g = new THREE.BoxGeometry(), mesh = new THREE.InstancedMesh(g, mat, list.length), t = new THREE.Matrix4(), c = new THREE.Color();
-  g.setAttribute("aSlide", new THREE.InstancedBufferAttribute(new Float32Array(list.map(l => l.slide)), 1));
-  list.forEach((l, i) => { mesh.setMatrixAt(i, t.makeScale(l.w, l.h, l.d).setPosition(l.x, l.y, l.z)); mesh.setColorAt(i, c.set(l.color)); });
-  mesh.receiveShadow = true; mesh.userData.noAO = true;
-  return mesh;
-}
 
 const destination = (t: Pick<Track, "line" | "ja" | "en">): Draw => (g, w, h) => {
   g.fillStyle = "#07090b"; g.fillRect(0, 0, w, h);
@@ -98,7 +46,7 @@ export { advert };
 
 export interface Consist { group: THREE.Group; open: { value: number } }
 /** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side.
- * A line with a loaded car body (rolling.ts) gets that outside; the inside and the sliding doors are built here either way. */
+ * A line with a loaded car body (stations/shared/rolling-stock/bodies.ts) gets that outside; the inside and the sliding doors are built here either way. */
 export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "side">, cars = LINES[line].cars, only?: number, boards?: Draw): Consist {
   const kit = new Kit(`train-${line}`), st = STYLE[line], l = LINES[line], color = parseInt(l.color.slice(1), 16), open = { value: 0 }, list: Leaf[] = [];
   const near = -t.side, express = !!l.express, body = shell(line), skin = !body, bands: Leaf[] = [], placed: { z: number; end: -1 | 0 | 1; pantograph: boolean }[] = [];

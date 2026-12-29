@@ -107,9 +107,11 @@ const library = (file: string) => JSON.parse(readFileSync(new URL(`../../../asse
 // lists of station-owned stair collision. Geometry, appearance, textures, meshes and bytes are unchanged.
 // 2026-12-26 JST: one lintel height per landing opening (#2378): geometryDigest (b0b799be…), bytes (-2,520), listsDigest (4633183c…) and walls (14,878 -> 14,860).
 // Appearance, nodes, textures, meshes and the other counts are unchanged.
+// 2026-12-29 JST: the opening at the B3 foot of the sign 453ea111 escalators is 0.4 m higher (#1976): geometryDigest (6ad01e49…) and listsDigest
+// (c300d219…). Putting the five moved B3 header pieces back gives both previous values; everything else is unchanged.
 const MAIN_BASELINE = {
   "station": {
-    "geometryDigest": "6ad01e49985b7f0e5482fd7025dd1706a55baac10e0c682907d9b7638d149682",
+    "geometryDigest": "2af0b7333f8b6cd0dcd993769a1ff1d947fb2a81bdc33bb9ae45c4da6e60fce9",
     "appearanceDigest": "24d157c3f251fbaceaeb7b02ed4431bd47776c2719770890bb69cfd2c696e4c7",
     // The root records the unpaid lift riding line separately from its stationary cabin centre.
     "nodesDigest": "1fcc626f345c0bcd595578ceb6f067de8053befe06c048cb863ac58c9c162f18",
@@ -119,7 +121,7 @@ const MAIN_BASELINE = {
     "bytes": 17866636
   },
   "lists": {
-    "listsDigest": "c300d2191c8283a322a83580c39416684b31d069c6680a9e4fcd9e34bb67a440",
+    "listsDigest": "368ea1259899eaf537044b0b288e845ceaf9047d6c9ea6085940141c336429e2",
     "counts": {
       "walkable": 442,
       "colliders": 2,

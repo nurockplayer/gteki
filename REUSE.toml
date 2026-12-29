@@ -71,7 +71,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# Original car bodies exported from the GTEki train CAD models (apps/web/src/grand/rolling.ts).
+# Original car bodies exported from the GTEki train CAD models (stations/shared/rolling-stock/bodies.ts).
 [[annotations]]
 path = ["apps/web/public/trains/**"]
 precedence = "override"
