@@ -16,6 +16,6 @@
     "2026-12-28 JST re-export: lead car body 19.6 m (from a side photograph, about 30 mm accuracy), upper face leaning 225 mm over 1.6 m, wing-shaped skirt, four roof antennas as on the Saikyo cars (positions along the roof from photographs, sideways positions by eye); faces not seen from 363 outside directions are dropped",
     "2026-12-28 JST second re-export: the windscreen is one glass pane with the black surround kept; a driver's desk, instrument hood and seat stand behind it (role cab); a pleated bellows ring surrounds the gangway at each coupled end and reaches the car pitch boundary (role gangway). The windscreen outline, cab furniture and bellows sizes are by eye",
     "Wheels are redrawn as 24-sided discs and axles as 8-sided bars",
-    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in apps/web/src/grand/rolling.ts"
+    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in stations/shared/rolling-stock/bodies.ts"
   ]
 }

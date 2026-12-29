@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-/** Car bodies from the CAD models. A vehicle series is one lead car and one middle car, in `public/trains/`;
- * a line is a livery: colours by the role each GLB material records. The interior and the sliding doors stay in trains.ts. */
+/** Car bodies from the CAD models. A vehicle series is one lead car and one middle car, in `apps/web/public/trains/`;
+ * a line is a livery: colours by the role each GLB material records. The door leaves are in doors.ts. Grand's trains.ts builds the interior. */
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { material } from "./kit.ts";
-import { LINES, type LineId, type Series } from "./plan.ts";
+import { material } from "../finish.ts";
+import type { Series } from "./series.ts";
 
 /** A role left out keeps the colour stored in the GLB. */
 export type Livery = Readonly<Record<string, number>>;
@@ -22,7 +22,7 @@ export const LIVERIES = {
 export type LiveryId = keyof typeof LIVERIES;
 /** The series each livery is painted on; a line only wears a livery of its own series. */
 export const LIVERY_SERIES: Record<LiveryId, Series> = { saikyo: "e233", keihin: "e233", chuo: "e233", yamanote: "e235" };
-/** Liveries whose door leaves carry the line colour. The leaves are drawn in trains.ts. */
+/** Liveries whose door leaves carry the line colour. The leaves are drawn by doors.ts. */
 const DOOR: Partial<Record<LiveryId, number>> = { yamanote: LIVERIES.yamanote.accent };
 export const isLivery = (s: string | null): s is LiveryId => !!s && s in LIVERIES;
 
@@ -31,7 +31,7 @@ export interface CarInfo { doors_z: number[]; door_y?: [number, number]; cab_dep
 type Kind = "lead" | "mid";
 interface Piece { role: string; bucket: string; color: THREE.Color; geometry: THREE.BufferGeometry }
 interface Model { pieces: Piece[]; info: CarInfo }
-const models = new Map<string, Model>(), merged = new Map<string, Map<string, THREE.BufferGeometry>>(), wear: Partial<Record<LineId, LiveryId>> = {};
+const models = new Map<string, Model>(), merged = new Map<string, Map<string, THREE.BufferGeometry>>(), wear: Partial<Record<string, LiveryId>> = {};
 
 const skin = {
   metal: () => material("metal", { metal: 0.85, rough: 0.34, local: true, side: THREE.DoubleSide }),
@@ -62,8 +62,8 @@ function read(scene: THREE.Object3D): Model {
 const SERIES: readonly Series[] = ["e233", "e235"];
 const fetched = async (file: string) => (await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}trains/${file}`)).scene as THREE.Object3D;
 /** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them. */
-export async function loadShells(as: Partial<Record<LineId, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched) {
-  for (const line of Object.keys(wear) as LineId[]) delete wear[line];
+export async function loadShells(as: Partial<Record<string, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched) {
+  for (const line of Object.keys(wear)) delete wear[line];
   Object.assign(wear, as);
   await Promise.all(SERIES.flatMap(s => (["lead", "mid"] as const).map(async k => {
     const key = `${s}-${k}`;
@@ -84,7 +84,7 @@ function dressed(series: Series, kind: Kind, id: LiveryId) {
     groups.set(p.bucket, [...(groups.get(p.bucket) ?? []), g]);
   }
   const out = new Map([...groups].map(([bucket, list]) => [bucket, mergeGeometries(list)!] as const));
-  // Every train of this livery draws these, so leaving a ride must not free them (kit.ts dispose).
+  // Every train of this livery draws these, so leaving a ride must not free them (dispose in Grand's kit.ts).
   for (const g of out.values()) g.userData.shared = true;
   merged.set(key, out);
   return out;
@@ -93,9 +93,9 @@ function dressed(series: Series, kind: Kind, id: LiveryId) {
 export interface Shell { livery: Livery; display?: CarInfo["display"]; band?: [number, number]; door?: number; /** Top of the door opening above the rail. */ doorTop?: number;
   /** Add the bodies of these cars: `z` is the car centre, `end` −1 for a cab facing −z, +1 for one facing +z. */
   add(to: THREE.Group, cars: readonly { z: number; end: -1 | 0 | 1; pantograph: boolean }[]): void }
-/** The body for this line's trains, or nothing when the line has no series or its GLBs are not loaded. */
-export function shell(line: LineId): Shell | undefined {
-  const series = LINES[line].series, lead = series && models.get(`${series}-lead`);
+/** The body for this line's trains, or nothing when no livery is named after the line or its GLBs are not loaded. */
+export function shell(line: string): Shell | undefined {
+  const series = isLivery(line) ? LIVERY_SERIES[line] : undefined, lead = series && models.get(`${series}-lead`);
   if (!series || !lead || !models.has(`${series}-mid`)) return undefined;
   const worn = wear[line], id: LiveryId | undefined = worn && LIVERY_SERIES[worn] === series ? worn : isLivery(line) ? line : undefined;
   if (!id || LIVERY_SERIES[id] !== series) return undefined;

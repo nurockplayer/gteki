@@ -15,7 +15,7 @@ import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
 import { arrival, rideOf, tokyoHref } from "./links.ts";
-import { isLivery, loadShells } from "./rolling.ts";
+import { isLivery, loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
