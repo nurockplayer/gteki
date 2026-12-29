@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { departures, type LineGuide } from "../../../../stations/shared/yamanote/graphics.ts";
 import type { Kit } from "../../../../stations/shared/yamanote/kit.ts";
 import { drawOedoGuide, OEDO_GUIDE, segmentToFootprint, type Footprint } from "./astraShinjukuDress.ts";
@@ -40,18 +39,11 @@ describe("Shinjuku boards say only what the data says (#2204)", () => {
     expect(printed.filter((t) => FAKE.test(t) || /[◀▶←→]|番線|\d+番/.test(t))).toEqual([]);
   });
 
-  it("gives track 14's JR kit boards the lane's line and the POI's direction, and keeps the game's board", async () => {
-    type Guide = (lane: RailLane, bundle: unknown) => LineGuide;
-    // Loaded by path (as the rail registry does) so the app typecheck does not pull the station's scene modules.
-    const path = "../../../../stations/shinjuku/scene/rail/jr-yamanote.ts";
-    const { yamanoteGuide } = (await import(/* @vite-ignore */ path)) as { yamanoteGuide: Guide };
-    const guide = yamanoteGuide(data("data/rail/jr-yamanote.json"), { station: data("gteki/station.json").station, pois: data("gteki/pois.json").pois });
-    expect(guide).toEqual({
+  it("prints only a given line guide on a JR kit board, and keeps the game's board", () => {
+    const guide: LineGuide = {
       station: { ja: "新宿", en: "Shinjuku" },
       rows: [{ number: "14", line: { ja: "山手線内回り", en: "Yamanote Line" }, code: "JY", color: "#82c737", direction: { ja: "渋谷・品川方面" } }],
-    });
-    // No POI direction: the row drops it rather than guess.
-    expect(yamanoteGuide(data("data/rail/jr-yamanote.json"), { station: data("gteki/station.json").station, pois: [] }).rows[0]!.direction).toBeNull();
+    };
     const honest = board(guide);
     expect(honest.filter((t) => FAKE.test(t))).toEqual([]);
     expect(honest).toEqual(expect.arrayContaining(["14", "山手線内回り", "Yamanote Line  JY", "渋谷・品川方面"]));

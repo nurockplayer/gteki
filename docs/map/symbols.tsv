@@ -3353,8 +3353,6 @@ shinjukuShopfronts	function	stations/shinjuku/scene/opening-shops.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
-buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
-yamanoteGuide	function	stations/shinjuku/scene/rail/jr-yamanote.ts
 buildMetroM08	function	stations/shinjuku/scene/rail/metro-m08.ts
 LayoutBed	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutFace	interface	stations/shinjuku/scene/rail/preview-platforms.ts
