@@ -3,7 +3,7 @@ import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import type { StationBundle } from "@gteki/schema";
 import { type Area, mountAreas } from "@gteki/scene-api/areas";
-import type { SceneContext, StationScene } from "@gteki/scene-api";
+import { WALKER_BODY, type SceneContext, type StationScene } from "@gteki/scene-api";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
@@ -27,7 +27,7 @@ const BODY = -0.25;
 const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id, place.at]));
 const nav = new Nav();
 const ray = new THREE.Raycaster();
-let walls: Segment2[] = [];
+let push = wallResolver([]);
 let targets: ReturnType<typeof replayTargets>, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
 // All probes in a short stretch of the walk share a search box. Only exclude a
@@ -50,7 +50,7 @@ function localTargets(objects: THREE.Object3D[]) {
       tree.boxCandidates(min.x, min.y, min.z, max.x, max.y, max.z, ids);
       const vertex = (i: number) => object.geometry.index?.getX(i) ?? i;
       return ids.some(id => {
-        triangle.setFromAttributeAndIndices(object.geometry.attributes.position, vertex(id * 3), vertex(id * 3 + 1), vertex(id * 3 + 2));
+        triangle.setFromAttributeAndIndices(object.geometry.getAttribute("position"), vertex(id * 3), vertex(id * 3 + 1), vertex(id * 3 + 2));
         return bounds.intersectsTriangle(triangle);
       });
     });
@@ -65,6 +65,26 @@ function replayTargets(all: ExplorerTargets) {
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
 const graph = (b: StationBundle) => ({ nodes: digest(b.nodes), edges: digest(b.edges), places: digest(b.pois) });
+
+// Index the first possible contact only. Once a push is possible, resolve
+// against the entire ordered list, including walls beyond this cell.
+function wallResolver(walls: Segment2[]) {
+  const cells = new Map<string, Segment2[]>();
+  const cell = (x: number) => Math.floor(x / 2);
+  for (const w of walls) {
+    for (let i = cell(Math.min(w.ax, w.bx) - .3); i <= cell(Math.max(w.ax, w.bx) + .3); i++)
+      for (let j = cell(Math.min(w.az, w.bz) - .3); j <= cell(Math.max(w.az, w.bz) + .3); j++) {
+        const key = `${i},${j}`, list = cells.get(key) ?? [];
+        list.push(w);
+        cells.set(key, list);
+      }
+  }
+  return (x: number, z: number, y: number) => {
+    const near = cells.get(`${cell(x)},${cell(z)}`);
+    const contact = near?.some(w => w.yMax >= y + WALKER_BODY.bodyBottomM && w.yMin <= y + 1.7);
+    return resolveWalls(x, z, .3, y, 1.7, contact ? walls : []);
+  };
+}
 
 beforeAll(async () => {
   buildNav(nav, cityBlocks());
@@ -102,13 +122,13 @@ const groundsBelow = (x: number, y: number, z: number, drop: number) => {
 function step(p: THREE.Vector3, toward: { x: number; z: number }, guided = false): void {
   scene.carryWalker!(p, DT, guided);
   const d = Math.hypot(toward.x - p.x, toward.z - p.z), k = Math.min(WALK, d) / (d || 1);
-  const pushed = resolveWalls(p.x + (toward.x - p.x) * k, p.z + (toward.z - p.z) * k, .3, p.y, 1.7, walls);
+  const pushed = push(p.x + (toward.x - p.x) * k, p.z + (toward.z - p.z) * k, p.y);
   let target = new THREE.Vector3(pushed.x, p.y, pushed.z);
   const block = bodyBlock(p, target, cast, 0.3);
   if (block) {
     const slid = slideAlong(p, target, block.normal);
     if (!slid) return;
-    const along = resolveWalls(slid.x, slid.z, .3, p.y, 1.7, walls);
+    const along = push(slid.x, slid.z, p.y);
     target = new THREE.Vector3(along.x, p.y, along.z);
     if (bodyBlock(p, target, cast, 0.3)) return;
   }
@@ -199,84 +219,90 @@ describe("a Grand area under the Explorer's walker", () => {
   });
 });
 
-it("crosses JR B1 both ways in the low-tier Explorer preview", { timeout: 60_000 }, async () => withCanvasStub(async () => {
-  const point = (u: number, w: number, y: number = Y.b1) => {
-    const [x, z] = S.to(u, w);
-    return new THREE.Vector3(x, y, z);
-  };
-  const path = [point(-113, -51, 0), point(-96, -51), point(-96, -63), point(108, -63), point(108, -51), point(125, -51, 0)];
+describe("JR B1", () => {
+  let preview: StationScene;
   const chunks: Parameters<NonNullable<SceneContext["mountChunk"]>>[0][] = [];
-  const ctx = {
-    THREE, bundle, baseBundle: loadShinjukuBundle().bundle, previewNext: true, quality: "low",
-    enuToRenderer: ({ x, y, z }) => [x, z, -y],
-    mountChunk: chunk => { chunks.push(chunk); },
-  } as SceneContext;
-  const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
-  const base = assembleScene(ctx, undefined, undefined, { layoutBakeText });
-  const old = { scene, targets };
-  scene = attachRailScene(ctx, attachDepatoPreview(ctx, base));
-  const enter = async () => {
-    scene.approach!(path[0]!);
-    await scene.railLoadingAt!(path[0]!);
-    scene.root.updateMatrixWorld(true);
-    return scene.root.children.find(c => c.name === "jr-b1");
-  };
-  try {
-    const root = await enter();
-    targets = replayTargets(explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? [])));
-    walls = scene.walls!.map(wallToRenderer);
-    expect(root?.userData.illustrative).toBe(true);
-    for (const route of [path, [...path].reverse()]) {
-      const start = route[0]!, to = route.at(-1)!;
-      expect(groundsBelow(start.x, .1, start.z, .2)[0]).toBeCloseTo(0, 4);
-      const end = follow(route.slice(1), start);
-      expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
-      expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(.05);
+  beforeAll(() => withCanvasStub(() => {
+    const ctx = {
+      THREE, bundle, baseBundle: loadShinjukuBundle().bundle, previewNext: true, quality: "low",
+      enuToRenderer: ({ x, y, z }) => [x, z, -y],
+      mountChunk: chunk => { chunks.push(chunk); },
+    } as SceneContext;
+    const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
+    const base = assembleScene(ctx, undefined, undefined, { layoutBakeText });
+    preview = attachRailScene(ctx, attachDepatoPreview(ctx, base));
+  }), 60_000);
+
+  it("crosses JR B1 both ways in the low-tier Explorer preview", { timeout: 60_000 }, async () => withCanvasStub(async () => {
+    const point = (u: number, w: number, y: number = Y.b1) => {
+      const [x, z] = S.to(u, w);
+      return new THREE.Vector3(x, y, z);
+    };
+    const path = [point(-113, -51, 0), point(-96, -51), point(-96, -63), point(108, -63), point(108, -51), point(125, -51, 0)];
+    const old = { scene, targets, push };
+    scene = preview;
+    const enter = async () => {
+      scene.approach!(path[0]!);
+      await scene.railLoadingAt!(path[0]!);
+      scene.root.updateMatrixWorld(true);
+      return scene.root.children.find(c => c.name === "jr-b1");
+    };
+    try {
+      const root = await enter();
+      targets = replayTargets(explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? [])));
+      push = wallResolver(scene.walls!.map(wallToRenderer));
+      expect(root?.userData.illustrative).toBe(true);
+      for (const route of [path, [...path].reverse()]) {
+        const start = route[0]!, to = route.at(-1)!;
+        expect(groundsBelow(start.x, .1, start.z, .2)[0]).toBeCloseTo(0, 4);
+        const end = follow(route.slice(1), start);
+        expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
+        expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(.05);
+      }
+      for (const g of B1_GATES) for (const dir of [-1, 1]) {
+        const cross = (u: number) => {
+          const p = point(u, g.w - dir * 3.5), to = point(u, g.w + dir * 3.5);
+          for (let i = 0; i < 300; i++) step(p, to);
+          return (S.from(p.x, p.z)[1] - g.w) * dir;
+        };
+        expect(cross(g.u0 + 1)).toBeGreaterThan(3);
+        expect(cross(g.u0 + 3)).toBeLessThanOrEqual(0);
+        expect(cross(g.u0 + .5)).toBeLessThanOrEqual(-.95);
+        expect(cross(g.u0 - 1)).toBeLessThanOrEqual(-2);
+      }
+      const street = scene.root.getObjectByName("surface-render-only")!.children.filter(c => c instanceof THREE.Mesh);
+      prepareRayTrees(street);
+      const wellTargets = [...targets.all.ground, ...street];
+      for (const e of EXITS) for (let u = e.u0 + .25; u < e.u1; u += .5) for (let w = EXIT_W.hole[0] + .25; w < EXIT_W.hole[1]; w += .5) {
+        ray.set(point(u, w, .05), new THREE.Vector3(0, -1, 0));
+        ray.far = .12;
+        expect(castAll(ray, wellTargets).length).toBe(0);
+      }
+      expect(graph(bundle)).toEqual(before);
+      for (let i = 0; i < 3; i++) {
+        const drawing = i ? await enter() : root;
+        const live = new Set<THREE.BufferGeometry | THREE.Texture>();
+        const track = (r: THREE.BufferGeometry | THREE.Texture) => {
+          live.add(r);
+          r.addEventListener("dispose", () => live.delete(r));
+        };
+        let draws = 0;
+        drawing!.traverse(o => {
+          if (!(o instanceof THREE.Mesh)) return;
+          draws++;
+          track(o.geometry);
+          for (const value of Object.values(o.material)) if (value instanceof THREE.Texture && value !== scene.generatedMeshEnvMap) track(value);
+          const triangles = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+          expect(triangles * (o instanceof THREE.InstancedMesh ? o.count : 1)).toBeLessThanOrEqual(60_000);
+        });
+        console.log({draws, resources: live.size});
+        expect(draws).toBeLessThanOrEqual(30);
+        scene.approach!(new THREE.Vector3(600, 0, 0));
+        expect(live.size).toBe(0);
+      }
+    } finally {
+      scene.dispose();
+      ({ scene, targets, push } = old);
     }
-    for (const g of B1_GATES) for (const dir of [-1, 1]) {
-      const cross = (u: number) => {
-        const p = point(u, g.w - dir * 3.5), to = point(u, g.w + dir * 3.5);
-        for (let i = 0; i < 300; i++) step(p, to);
-        return (S.from(p.x, p.z)[1] - g.w) * dir;
-      };
-      expect(cross(g.u0 + 1)).toBeGreaterThan(3);
-      expect(cross(g.u0 + 3)).toBeLessThanOrEqual(0);
-      expect(cross(g.u0 + .5)).toBeLessThanOrEqual(-.95);
-      expect(cross(g.u0 - 1)).toBeLessThanOrEqual(-2);
-    }
-    const street = scene.root.getObjectByName("surface-render-only")!.children.filter(c => c instanceof THREE.Mesh);
-    prepareRayTrees(street);
-    const wellTargets = [...targets.all.ground, ...street];
-    for (const e of EXITS) for (let u = e.u0 + .25; u < e.u1; u += .5) for (let w = EXIT_W.hole[0] + .25; w < EXIT_W.hole[1]; w += .5) {
-      ray.set(point(u, w, .05), new THREE.Vector3(0, -1, 0));
-      ray.far = .12;
-      expect(castAll(ray, wellTargets).length).toBe(0);
-    }
-    expect(graph(bundle)).toEqual(before);
-    for (let i = 0; i < 3; i++) {
-      const drawing = i ? await enter() : root;
-      const live = new Set<THREE.BufferGeometry | THREE.Texture>();
-      const track = (r: THREE.BufferGeometry | THREE.Texture) => {
-        live.add(r);
-        r.addEventListener("dispose", () => live.delete(r));
-      };
-      let draws = 0;
-      drawing!.traverse(o => {
-        if (!(o instanceof THREE.Mesh)) return;
-        draws++;
-        track(o.geometry);
-        for (const value of Object.values(o.material)) if (value instanceof THREE.Texture && value !== scene.generatedMeshEnvMap) track(value);
-        const triangles = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
-        expect(triangles * (o instanceof THREE.InstancedMesh ? o.count : 1)).toBeLessThanOrEqual(60_000);
-      });
-      console.log({draws, resources: live.size});
-      expect(draws).toBeLessThanOrEqual(30);
-      scene.approach!(new THREE.Vector3(600, 0, 0));
-      expect(live.size).toBe(0);
-    }
-  } finally {
-    scene.dispose();
-    walls = [];
-    ({ scene, targets } = old);
-  }
-}));
+  }));
+});
