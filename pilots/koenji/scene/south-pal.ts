@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { DEPTH, rng, shopfront, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { palRecords } from "./pal-records.ts";
 import { lookJunction } from "./look-junction.ts";
 import { palVintage } from "./pal-vintage.ts";
 
@@ -158,43 +159,11 @@ export function southPal(stage: Drawing, b: Blocks, signs: Signs) {
   bay(-22.38, 42.975, -east, 5.05, 4, "洋服", 0xc7a98b);
   bay(-29.62, 36.4, east, 6.1, 12, "雑貨", 0xd9b98f);
 
-  // Upstairs record shop between the two clothes shops. Local +X runs south and
-  // +Z into the street. scene.ts stands the lightbox and hanging sign at -1 and
-  // hangs the record case at 0.75. The glazed door stays shut: no upper floor.
-  wall(-21.75, 2.5, 39, 2.5, 5, 2.9);
-  wall(-23.15, 0.7, 38, 0.3, 1.4, 0.5);
+  // Upstairs record shop between the two clothes shops. pal-records.ts owns the
+  // front wall, stairs and room. Local +X runs south and +Z into the street.
+  palRecords(stage, b, signs);
   b.at(-23, 0, 39, -east, () => {
-    const plaster = 0xd9cfbd, dark = 0x38322f, warm = 0xffd392;
-    box(-1.05, 1.025, -0.1, 0.8, 2.05, 0.2, plaster);
-    box(0.8, 1.025, -0.1, 1.3, 2.05, 0.2, plaster);
-    box(0, 2.6, -0.1, 2.9, 1.1, 0.2, dark);
-    box(0, 4.75, -0.1, 2.9, 3.2, 0.2, 0x9a8c7c, "wallTiles");
-    for (const u of [-1.075, 1.075]) box(u, 3.15, -1.35, 0.75, 6.3, 2.3, 0x9a8c7c, "wallTiles");
-    box(0, 4.2, -1.35, 1.4, 4.2, 2.3, 0x9a8c7c, "wallTiles");
-    // Two upstairs windows with the lights on.
-    for (const u of [-0.72, 0.72]) {
-      box(u, 4.3, 0.01, 1.1, 1.3, 0.04, dark, "metal");
-      box(u, 4.3, 0.03, 0.98, 1.18, 0.02, warm, "lit");
-      box(u, 4.3, 0.045, 0.04, 1.18, 0.02, dark, "metal");
-    }
-    // Stairwell: eight risers climb away from the street toward a warm landing.
-    for (const u of [-0.68, 0.18]) box(u, 1.05, -1.35, 0.06, 2.1, 2.3, 0xead2a6);
-    box(-0.25, 2.07, -1.35, 0.8, 0.04, 2.3, 0xf3dcae);
-    box(-0.25, 1.75, -2.48, 0.8, 0.62, 0.04, warm, "lit");
-    box(-0.25, 0.005, -0.12, 0.8, 0.01, 0.24, 0x4a4541, "stone");
-    for (let k = 0; k < 8; k++) {
-      const rise = (k + 1) * 0.18, v = -0.37 - k * 0.26;
-      box(-0.25, rise / 2, v, 0.8, rise, 0.26, k % 2 ? 0x8d7c69 : 0x7d6d5c, "stone");
-      box(-0.25, rise + 0.006, v + 0.11, 0.8, 0.012, 0.04, 0xf0e2c4);
-    }
-    // Door frame, one glazed leaf and its push bar.
-    for (const u of [-0.675, 0.175]) box(u, 1.025, -0.02, 0.05, 2.05, 0.1, dark, "metal");
-    box(-0.25, 2.03, -0.02, 0.8, 0.05, 0.1, dark, "metal");
-    box(-0.25, 1.0, -0.04, 0.8, 2.0, 0.02, 0xd8eef2, "glass");
-    // Dark stiles and rails so the shut leaf reads before the stairs do.
-    for (const u of [-0.61, 0.11]) box(u, 1.0, -0.04, 0.08, 2.0, 0.04, dark, "metal");
-    for (const y of [0.11, 1.95]) box(-0.25, y, -0.04, 0.8, y < 1 ? 0.22 : 0.1, 0.04, dark, "metal");
-    b.rod(0.02, 1.08, 0.02, 0.016, 0.5, steel);
+    const dark = 0x38322f;
     // Trade and floor over the stair door. Set toward the lightbox so the phone
     // minimap does not cover it from the door.
     box(-0.49, 2.21, 0.02, 0.86, 0.28, 0.04, steel, "metal");

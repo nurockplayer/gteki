@@ -41,9 +41,10 @@ function drawing(ctx: SceneContext) {
     m.position.set(x, y, z);
     m.scale.set(w, h, d);
     root.add(m);
+    return m;
   }
   function wall(x: number, y: number, z: number, w: number, h: number, d: number) {
-    volume("collider", x, y, z, w, h, d);
+    return volume("collider", x, y, z, w, h, d);
   }
   function floor(x: number, y: number, z: number, w: number, d: number) {
     volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
@@ -110,7 +111,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   outside.position.set(-28.1, 0, 33.55);
   outside.rotation.y = Math.PI;
   root.add(rack, corner, inside, outside);
-  // Upstairs record shop. south-pal.ts owns the wall, door and colliders.
+  // Upstairs record shop. pal-records.ts owns the opening, stairs, room and colliders.
   sign.position.set(-23, 0, 38);
   records.position.set(-23, 0.85, 39.75);
   sign.rotation.y = records.rotation.y = -Math.PI / 2;

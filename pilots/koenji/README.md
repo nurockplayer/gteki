@@ -17,7 +17,7 @@ Reuse the square's street kit and the shared `shopfront` displays, `Blocks` and 
 
 ## PAL extension · K3
 
-2026-12-29 JST. The side street runs 12 m further to the relocated bookshop; the walk turns back at (-26, 0, 43.5). On the east side, between two clothes shops, a shut glazed stair door, a dark floor lightbox, a two-sided hanging sign and a shallow record case announce a record shop upstairs under a coined name. A plate over the door reads 「レコード 2F ↑」 and the hanging sign carries 「2F」. The upper floor is not built and the door does not open. Still inside PAL; LOOK is not reached. Illustrative frontage, not the real shops or their position. [References and decisions](../../docs/assets/reuse.md#family-index).
+2026-12-29 JST. The side street runs 12 m further to the relocated bookshop; the walk turns back at (-26, 0, 43.5). On the east side, between two clothes shops, a stair door, a dark floor lightbox, a two-sided hanging sign and a shallow record case announce a record shop upstairs under a coined name. A plate over the door reads 「レコード 2F ↑」 and the hanging sign carries 「2F」. The stairs and the upper floor followed in K6 below. Still inside PAL; LOOK is not reached. Illustrative frontage, not the real shops or their position. [References and decisions](../../docs/assets/reuse.md#family-index).
 
 ## PAL entrance sign · K2
 
@@ -40,6 +40,12 @@ Reference: the entrance depth, dense display and warm light of [STEP AHEAD](http
 References: only the pages already listed in the K4 junction survey were used (arcade ends, daylight returns, first crossing). No new photographs were inspected in this run, so the crossing layout, the paving south of the roof, the corner windows and the café are authored, not observed. No photos, logos or tenant names are used in game.
 
 Reuse: `bay`, the vault end frame and the name board from [south-pal.ts](scene/south-pal.ts), `gteki_street_planter_box_1200x600_h600` from the station kit, shared `Blocks` and `Signs`. Gap: the library has no café table, chair, stool, counter or espresso machine; they are drawn with `Blocks` for now and listed in the [family index](../../docs/assets/reuse.md#family-index) as pending a shared model. The city backdrop is only cleared to z 34; the street volumes were placed clear of the remaining PLATEAU shells.
+
+## Record shop upstairs · K6
+
+2026-12-30 JST. The false door and its eight false steps are gone. An open doorway at (−22.9, 38.75) leads up real stairs, 0 to 1.92 to 4 m, past a landing into a room of 5.2 × 5.5 m. Replay `paths.palRecords`: from (−26, 38.75) to the stair head at x −13, then round the middle bins by z 36.95, the window aisle at x −8.5 and z 40.7. A record half out of its sleeve faces the stairs; divider cards stand in every bin. Two 1F signs, over the stair head and beside it, show the way down. Lightbox, display case, stair sides, walls beside the stair head and both rows of bins are solid. The K3 sign, lightbox and case have not moved. Turning back in front of the middle bins puts them behind the follow camera, so their collider carries `gtekiCameraLevel`, like the railing at the end of LOOK street. Layout, depth, sleeves and labels are illustrative, not a real shop. [Code](scene/pal-records.ts).
+
+References: the waist-high timber bins, divider cards and square wall displays of [BE-IN RECORDS](https://www.koenji-pal.jp/shop/038) and [UNIVERSOUNDS](https://www.koenji-pal.jp/shop/058), rights reserved, used only for checking. Reuse: `gteki_stairs_landing_w2400_r4000` at 75 % width on both tiers with its own ramps and landing, shared `Blocks` and `Signs`. No new model.
 
 ## LOOK street south · K8
 

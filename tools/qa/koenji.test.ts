@@ -37,7 +37,7 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
   const v = new THREE.Vector3();
   // At 1.2 m into each placement the walking ramp passes below the second tread.
-  for (const [x, base, z] of [[-12.2, 0, 0], [-27.2, 4, 7.5], [-20.2, 4, -7.5]] as const) {
+  for (const [x, base, z] of [[-12.2, 0, 0], [-27.2, 4, 7.5], [-20.2, 4, -7.5], [-21.6, 0, 38.75]] as const) {
     v.set(x, base + 0.213, z);
     expect(scene.catStairAt?.(v)?.height(x, z)).toBeCloseTo(base + 0.322, 3);
   }

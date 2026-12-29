@@ -58,7 +58,14 @@ const palVintage = [
   p("vintageBack", -34.7, 0, 33.62), p("vintageCoat", -34.7, 0, 32.8), p("vintageCurtain", -34.7, 0, 30.52),
   p("vintageNorthAisle", -31.4, 0, 30.52), vintageRoom, vintageOut,
 ];
-export const paths = { passage, southPal, palVintage, palLook, lookCafe, lookArms, lookStreet, lookReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+// K6: up the real stairs to the record shop and round the middle bins.
+const recordTop = p("recordTop", -10.75, 4, 38.75);
+const palRecords = [
+  p("recordOut", -26, 0, 38.75), p("recordDoor", -23, 0, 38.75), ...climb("record", -22.8, 0, 38.75, 1),
+  recordTop, p("recordNorthAisle", -10.75, 4, 36.95), p("recordWindow", -8.5, 4, 36.95),
+  p("recordSouthAisle", -8.5, 4, 40.7), p("recordTurn", -10.75, 4, 40.7), recordTop,
+];
+export const paths = { passage, southPal, palVintage, palRecords, palLook, lookCafe, lookArms, lookStreet, lookReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
@@ -73,7 +80,14 @@ export const blocked = [
   { from: [-34, 0, 30.52], to: [-34, 0, 28.9] }, // side shelves
   { from: [-33.4, 0, 33.62], to: [-33.4, 0, 34.96] },
   { from: [-34.7, 0, 31.9], to: [-36.6, 0, 31.9] }, // back wall
-  { from: [-24.5, 0, 38.75], to: [-22, 0, 38.75] }, // record shop stair door
+  { from: [-24.2, 0, 38], to: [-22.6, 0, 38] }, // record shop: lightbox and display case beside the opening
+  { from: [-24, 0, 39.75], to: [-22.6, 0, 39.75] },
+  { from: [-18, 1.92, 38.75], to: [-18, 1.92, 37.4] }, // stair sides
+  { from: [-18, 1.92, 38.75], to: [-18, 1.92, 40.12] },
+  { from: [-11.8, 4, 37], to: [-13.1, 4, 37] }, // walls beside the stair head
+  { from: [-11.8, 4, 40.55], to: [-13.1, 4, 40.55] },
+  { from: [-10.75, 4, 38.75], to: [-9.55, 4, 38.75] }, // middle bins
+  { from: [-8.5, 4, 38.75], to: [-6.75, 4, 38.75] }, // window bins
   ...[77.9, 99.7, 108.65].flatMap(z => [-1, 1].map(s => (
     { from: [-26, 0, z], to: [-26 + s * 3.2, 0, z] }))), // LOOK shopfronts and end railings
   ...[-1, 1].map(s => ({ from: [-20, 0, 85.3], to: [-20, 0, 85.3 + s * 2.6] })), // LOOK side lane
