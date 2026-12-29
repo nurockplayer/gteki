@@ -27,6 +27,10 @@
       "candidatePoiId": "poi:tokyometro-gate:1",
       "level": "metro-m08-b1",
       "side": "public",
+      "positionId": "m08-east-gate",
+      "positionId": "m08-east-gate",
+      "positionId": "m08-west-gate",
+      "positionId": "m08-west-gate",
       "position": null,
       "source": "metro-accessibility"
     },
@@ -90,8 +94,8 @@
     }
   ],
   "connectors": [
-    { "from": "metro-m08-east-public", "to": "metro-m08-east-paid", "kind": "gate", "source": "metro-yardmap" },
-    { "from": "metro-m08-west-public", "to": "metro-m08-west-paid", "kind": "gate", "source": "metro-yardmap" },
+    { "from": "metro-m08-east-public", "to": "metro-m08-east-paid", "kind": "gate", "access": "illustrative", "source": "metro-yardmap" },
+    { "from": "metro-m08-west-public", "to": "metro-m08-west-paid", "kind": "gate", "access": "illustrative", "source": "metro-yardmap" },
     { "from": "metro-m08-east-paid", "to": "metro-m08-platform-1", "kind": "stairs", "source": "metro-yardmap" },
     { "from": "metro-m08-east-paid", "to": "metro-m08-platform-2", "kind": "stairs", "source": "metro-yardmap" },
     { "from": "metro-m08-east-paid", "to": "metro-m08-platform-1", "kind": "lift", "source": "metro-accessibility" },
