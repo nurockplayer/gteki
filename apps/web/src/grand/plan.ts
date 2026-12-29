@@ -17,10 +17,10 @@ export const HALF = 4.3, TRACK = 5.9, CAR = 20, DOORS = [-7.5, -2.5, 2.5, 7.5] a
 
 export type LineId = "yamanote" | "chuo" | "sobu" | "saikyo" | "azusa" | "nex";
 /** A vehicle series with its own car body, see rolling.ts. Lines of one series differ only in livery. */
-export type Series = "e233";
+export type Series = "e233" | "e235";
 export interface Line { ja: string; en: string; code: string; color: string; cars: number; express?: boolean; series?: Series }
 export const LINES: Record<LineId, Line> = {
-  yamanote: { ja: "山手線", en: "Yamanote Line", code: "JY", color: "#9acd32", cars: 11 },
+  yamanote: { ja: "山手線", en: "Yamanote Line", code: "JY", color: "#9acd32", cars: 11, series: "e235" },
   chuo: { ja: "中央線快速", en: "Chūō Line Rapid", code: "JC", color: "#f15a22", cars: 10, series: "e233" },
   sobu: { ja: "中央・総武線各駅停車", en: "Chūō-Sōbu Line", code: "JB", color: "#ffd400", cars: 10 },
   saikyo: { ja: "埼京線・湘南新宿ライン", en: "Saikyō / Shōnan-Shinjuku", code: "JA", color: "#00ac9a", cars: 10, series: "e233" },
@@ -53,6 +53,8 @@ export const carCentres = (t: Track) => { const n = LINES[t.line].cars; return A
  * `lead` is written with the cab toward −w. rolling.test.ts keeps these equal to what the car GLBs record. */
 export const SERIES: Record<Series, { mid: readonly number[]; lead: readonly number[]; cab: number }> = {
   e233: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.1 },
+  // Same door layout as the E233; the cab depth has no published figure.
+  e235: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.2 },
 };
 /** −1 for the first car, whose cab faces −w, +1 for the last, 0 between. */
 export const carEnd = (i: number, cars: number): -1 | 0 | 1 => i === 0 ? -1 : i === cars - 1 ? 1 : 0;
