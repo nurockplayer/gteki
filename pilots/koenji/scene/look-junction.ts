@@ -4,6 +4,7 @@
 // crossing follows, then the uncovered street with an original corner café.
 // Nothing here is surveyed. look-south.ts carries the street on from z = 61.1.
 import { rng, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { lookIzakaya } from "./look-izakaya.ts";
 import { lookSouth } from "./look-south.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
@@ -81,7 +82,7 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
   bay(-29.12, 60.1, east, 6, 16, "パン", 0xdfba92);
   bay(-29.12, 66.1, east, 6, 4, "洋服", 0xb9a48c);
   bay(-22.88, 61.1, -east, 6, 38, "軽食", 0xa4705d);
-  bay(-22.88, 67.1, -east, 6, 4, "古着", 0x877869);
+  lookIzakaya({ floor, wall }, b, signs);
   lookSouth({ floor, wall, put }, b, signs);
 
   cafe();

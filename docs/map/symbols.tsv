@@ -1708,6 +1708,24 @@ platformX	const	apps/web/src/yamanote/service.ts
 queueDepth	const	apps/web/src/yamanote/service.ts
 edogawabashi	function	apps/web/src/yamanote/yurakuchoSquares.ts
 gokokuji	function	apps/web/src/yamanote/yurakuchoSquares.ts
+Street retail	asset	assets/library/pub-noren/full/manifest.json
+bar counter	asset	assets/library/pub-noren/full/manifest.json
+izakaya	asset	assets/library/pub-noren/full/manifest.json
+noren	asset	assets/library/pub-noren/full/manifest.json
+paper lantern	asset	assets/library/pub-noren/full/manifest.json
+pub	asset	assets/library/pub-noren/full/manifest.json
+居酒屋	asset	assets/library/pub-noren/full/manifest.json
+提灯	asset	assets/library/pub-noren/full/manifest.json
+暖簾	asset	assets/library/pub-noren/full/manifest.json
+Street retail	asset	assets/library/pub-noren/mobile/manifest.json
+bar counter	asset	assets/library/pub-noren/mobile/manifest.json
+izakaya	asset	assets/library/pub-noren/mobile/manifest.json
+noren	asset	assets/library/pub-noren/mobile/manifest.json
+paper lantern	asset	assets/library/pub-noren/mobile/manifest.json
+pub	asset	assets/library/pub-noren/mobile/manifest.json
+居酒屋	asset	assets/library/pub-noren/mobile/manifest.json
+提灯	asset	assets/library/pub-noren/mobile/manifest.json
+暖簾	asset	assets/library/pub-noren/mobile/manifest.json
 Fare control	asset	assets/library/rally/full/manifest.json
 coin inlet	asset	assets/library/rally/full/manifest.json
 ticket machine	asset	assets/library/rally/full/manifest.json
@@ -2170,6 +2188,15 @@ Ticket wall	asset	pilots/koenji/scene/hall.ts
 tilted header lightbox	asset	pilots/koenji/scene/hall.ts
 券売機コーナー	asset	pilots/koenji/scene/hall.ts
 指定席券売機	asset	pilots/koenji/scene/hall.ts
+Street retail	asset	pilots/koenji/scene/look-izakaya.ts
+bar counter	asset	pilots/koenji/scene/look-izakaya.ts
+izakaya	asset	pilots/koenji/scene/look-izakaya.ts
+noren	asset	pilots/koenji/scene/look-izakaya.ts
+paper lantern	asset	pilots/koenji/scene/look-izakaya.ts
+pub	asset	pilots/koenji/scene/look-izakaya.ts
+居酒屋	asset	pilots/koenji/scene/look-izakaya.ts
+提灯	asset	pilots/koenji/scene/look-izakaya.ts
+暖簾	asset	pilots/koenji/scene/look-izakaya.ts
 Street retail	asset	pilots/koenji/scene/look-junction.ts
 café	asset	pilots/koenji/scene/look-junction.ts
 café table and stool	asset	pilots/koenji/scene/look-junction.ts
@@ -3731,6 +3758,15 @@ Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/pub-noren/build.py
+bar counter	asset	tools/blender/sculta/pub-noren/build.py
+izakaya	asset	tools/blender/sculta/pub-noren/build.py
+noren	asset	tools/blender/sculta/pub-noren/build.py
+paper lantern	asset	tools/blender/sculta/pub-noren/build.py
+pub	asset	tools/blender/sculta/pub-noren/build.py
+居酒屋	asset	tools/blender/sculta/pub-noren/build.py
+提灯	asset	tools/blender/sculta/pub-noren/build.py
+暖簾	asset	tools/blender/sculta/pub-noren/build.py
 Street retail	asset	tools/blender/sculta/record-case/build.py
 hanging sign	asset	tools/blender/sculta/record-case/build.py
 record display case	asset	tools/blender/sculta/record-case/build.py
