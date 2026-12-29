@@ -2,11 +2,12 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { queueMark } from "../../../stations/shared/plateau-city/platform-finish.ts";
 import { slitLeaves } from "../../../stations/shared/plateau-city/slit-gate.ts";
-import { text } from "../../../stations/shared/plateau-city/parts.ts";
+import { text, type Blocks } from "../../../stations/shared/plateau-city/parts.ts";
 import { buildOverheadConduitRun, buildWallVentGrilles } from "../../../stations/shared/station-wear-kit.ts";
 import { trackbed } from "../../../stations/shared/yamanote/platform.ts";
 import { Kit } from "../../../stations/shared/yamanote/kit.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { rapidDoors } from "./rapid-line.ts";
 
 const pi = Math.PI, steel = 0x78868a, dark = 0x384349, cream = 0xe6e4d8, teal = 0x426761;
 const yellow = 0xffcf24, orange = 0xec6019;
@@ -14,6 +15,26 @@ const destinations = [
   ["三鷹方面", "Mitaka"], ["新宿・千葉・東西線方面", "Shinjuku / Chiba / Tozai Line"],
   ["三鷹・立川方面", "Mitaka / Tachikawa"], ["新宿・東京方面", "Shinjuku / Tokyo"],
 ] as const;
+
+/** Half the width of a rapid doorway: 1 m of opening and a 0.55 m cabinet. */
+const JAMB = 1.55;
+
+/** The shared slit leaves between two short cabinets. The library cabinet is 2 m a side; the E233 rhythm leaves 0.8 m. */
+function rapidDoorway(b: Blocks, tone: number, detailed: boolean) {
+  const leaves = Object.create(b) as Blocks;
+  // Leave out the cap and seam at 2 m, which belong to the long cabinet.
+  leaves.box = (x, ...rest) => { if (Math.abs(x) < 2) b.box(x, ...rest); };
+  slitLeaves(leaves, tone, false, detailed);
+  b.box(0, 0.006, 0.15, 2, 0.012, 0.18, steel, "metal");
+  for (const s of [-1, 1]) {
+    const x = s * (1 + JAMB) / 2, w = JAMB - 1;
+    b.box(x, 0.075, 0.15, w, 0.15, 0.18, dark, "metal");
+    b.box(x, 0.7025, 0.1515, w, 1.105, 0.183, 0xf5f6f2);
+    b.box(x, 1.2775, 0.15, w, 0.045, 0.19, dark, "metal");
+    // 3 mm short at each end: flush with the body, the two colours would flicker.
+    b.box(x, 1.178, 0.151, w - 0.006, 0.082, 0.206, tone);
+  }
+}
 
 export function railway(stage: Drawing) {
   const { root, put, wall, floor, section, quality, volume } = stage;
@@ -44,6 +65,16 @@ export function railway(stage: Drawing) {
   }
   box(0, 6.32, 0, 276, 0.16, 6, 0x9a9990, "stone");
   volume("camera_blocker", 0, 6.33, 0, 276, 0.16, 6);
+  /** Glass fence from the platform end to the first door, between doors, and on to the other end. */
+  function rapidFence(e: number, end: number) {
+    const xs = rapidDoors.filter(d => d.track === (e > 0 ? 3 : 4)).map(d => d.x);
+    const cuts = [-end, ...xs.flatMap(x => [x - JAMB, x + JAMB]), end];
+    for (let i = 0; i < cuts.length; i += 2) {
+      const from = cuts[i]!, n = Math.ceil((cuts[i + 1]! - from) / 3.65), length = (cuts[i + 1]! - from) / n;
+      // The part is 3.65 m over its end posts and starts 25 mm before its origin.
+      for (let k = 0; k < n; k++) put("fence", from + (k + 0.025 / 3.65) * length, 8, -7.5 + e * 4.35, 0, length / 3.65);
+    }
+  }
   // A separate concrete trough carries each island. Its underside is also the ceiling seen from M2F.
   for (const s of [1, -1]) {
     const local = s > 0, z = s * 7.5, end = local ? 102 : 120, tone = local ? yellow : orange;
@@ -72,10 +103,13 @@ export function railway(stage: Drawing) {
       for (let j = -1; j <= 1; j++) put("guard", e * (end - 0.15), 8, z + 3 * j, pi / 2, 3 / 3.6);
       for (const y of [7.31, 7.86]) box(0, y, z + e * 4.5, 2 * end, 0.125, 0.105, 0x565b5e, "metal");
       wall(0, 8.65, z + e * 4.35, 2 * end, 1.3, 0.2);
-      for (let x = -end; x < end; x += 6) {
-        put("doors", x + 3 + 2.999 * e, 8, z + e * 4.5, e * pi / 2);
-        put("edge", x + 3 + 3 * e, 8.002, z + e * 4.24, e * pi / 2);
+      // The rapid doors follow the E233, whose rhythm repeats per 20 m car; four edge lengths fill one.
+      const pitch = local ? 6 : 5;
+      for (let x = -end; x < end; x += pitch) {
+        if (local) put("doors", x + 3 + 2.999 * e, 8, z + e * 4.5, e * pi / 2);
+        put("edge", x + pitch / 2 * (1 + e), 8.002, z + e * 4.24, e * pi / 2, 1, pitch / 6);
       }
+      if (!local) rapidFence(e, end);
     }
     put("guard", foot + s * 0.08, 8, z, pi / 2, 2.96 / 3.6);
     const yaw = local ? westFacing : -westFacing;
@@ -164,18 +198,20 @@ export function railway(stage: Drawing) {
       for (const dx of [-1.18, 1.18]) b.rod(x + dx, 10.38, z, 0.023, 2.08, steel);
     }
     // Independent instance bounds for the repetitive door and queue hardware.
-    for (let left = -end; left < end; left += 36) {
+    const span = local ? 36 : 40;
+    for (let left = -end; left < end; left += span) {
       const bay = section(code + " · " + left);
-      for (let x = left + 3; x < Math.min(end, left + 36); x += 6) for (const e of [-1, 1]) {
-        bay.b.at(x, 8, z + e * 4.5, e > 0 ? pi : 0, () => {
-          slitLeaves(bay.b, tone, local, quality === "high");
-          bay.b.at(0, 0, 1.14, 0, () => queueMark(bay.b));
-          for (const dx of [-0.71, 0.71]) {
-            bay.box(dx, 0.003, 1.21, 0.081, 0.006, 0.62, 0xe14937, "stone");
-            bay.box(dx, 0.004, 0.94, 0.23, 0.008, 0.07, 0xf2edda);
-          }
-        });
-      }
+      const doorway = (x: number, e: number) => bay.b.at(x, 8, z + e * 4.5, e > 0 ? pi : 0, () => {
+        if (local) slitLeaves(bay.b, tone, local, quality === "high");
+        else rapidDoorway(bay.b, tone, quality === "high");
+        bay.b.at(0, 0, 1.14, 0, () => queueMark(bay.b));
+        for (const dx of [-0.71, 0.71]) {
+          bay.box(dx, 0.003, 1.21, 0.081, 0.006, 0.62, 0xe14937, "stone");
+          bay.box(dx, 0.004, 0.94, 0.23, 0.008, 0.07, 0xf2edda);
+        }
+      });
+      if (local) for (let x = left + 3; x < Math.min(end, left + span); x += 6) for (const e of [-1, 1]) doorway(x, e);
+      else for (const d of rapidDoors) if (d.x > left && d.x < left + span) doorway(d.x, d.track === 3 ? 1 : -1);
       bays.push(bay.finish());
     }
     root.add(buildOverheadConduitRun(Array.from({ length: half / 3 }, (_, i) =>
