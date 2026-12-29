@@ -3,6 +3,7 @@
 import * as THREE from "three";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import type { City } from "./city.ts";
+import { dragLook } from "./dragLook.ts";
 import { clock, dispose } from "./kit.ts";
 import { Frame, GUIDE_REACH, Nav, type Floor, type Spot } from "./nav.ts";
 import { ISLANDS, LINES, S, TRACKS, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
@@ -266,7 +267,7 @@ addEventListener("keydown", e => { if ((e.target as HTMLElement).tagName === "IN
 addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", () => keys.clear());
 let drag = -1, px = 0, py = 0; const canvas = stage.renderer.domElement;
 canvas.addEventListener("pointerdown", e => { if (drag >= 0) return; drag = e.pointerId; px = e.clientX; py = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); });
-canvas.addEventListener("pointermove", e => { if (e.pointerId !== drag) return; const k = e.pointerType === "touch" ? 0.0052 : 0.0034; me.yaw += (e.clientX - px) * k; me.pitch = Math.max(-1.25, Math.min(1.3, me.pitch + (e.clientY - py) * k)); px = e.clientX; py = e.clientY; });
+canvas.addEventListener("pointermove", e => { if (e.pointerId !== drag) return; dragLook(me, e.clientX - px, e.clientY - py, e.pointerType === "touch"); px = e.clientX; py = e.clientY; });
 for (const n of ["pointerup", "pointercancel"] as const) canvas.addEventListener(n, e => { if (e.pointerId === drag) drag = -1; });
 const knob = (e: PointerEvent | null) => { if (!e) { pad.x = pad.y = 0; } else { const r = stick.getBoundingClientRect(), x = (e.clientX - r.left - 58) / 50, y = (e.clientY - r.top - 58) / 50, l = Math.max(1, Math.hypot(x, y)); pad.x = x / l; pad.y = y / l; } stick.style.setProperty("--x", `${pad.x * 38}px`); stick.style.setProperty("--y", `${pad.y * 38}px`); };
 stick.addEventListener("pointerdown", e => { stick.setPointerCapture(e.pointerId); knob(e); }); stick.addEventListener("pointermove", e => { if (stick.hasPointerCapture(e.pointerId)) knob(e); }); for (const n of ["pointerup", "pointercancel"] as const) stick.addEventListener(n, () => knob(null));

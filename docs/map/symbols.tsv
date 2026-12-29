@@ -1028,6 +1028,7 @@ flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
+dragLook	function	apps/web/src/grand/dragLook.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
@@ -2428,8 +2429,20 @@ ringSides	function	stations/ikebukuro/scene/exit32_mouth.ts
 EXIT35_FINISH	const	stations/ikebukuro/scene/exit35-finish.ts
 EXIT35_FRAME	const	stations/ikebukuro/scene/exit35-finish.ts
 EXIT35_IDENTITY	const	stations/ikebukuro/scene/exit35-finish.ts
+Exit hall	asset	stations/ikebukuro/scene/exit35-finish.ts
 buildExit35Finish	function	stations/ikebukuro/scene/exit35-finish.ts
+esc01	asset	stations/ikebukuro/scene/exit35-finish.ts
 exit35Enu	const	stations/ikebukuro/scene/exit35-finish.ts
+paintExit35Tile	function	stations/ikebukuro/scene/exit35-finish.ts
+poster lightbox	asset	stations/ikebukuro/scene/exit35-finish.ts
+stair017	asset	stations/ikebukuro/scene/exit35-finish.ts
+出口通路	asset	stations/ikebukuro/scene/exit35-finish.ts
+Exit hall	asset	stations/ikebukuro/scene/exit35-hall.ts
+buildExit35Hall	function	stations/ikebukuro/scene/exit35-hall.ts
+esc01	asset	stations/ikebukuro/scene/exit35-hall.ts
+poster lightbox	asset	stations/ikebukuro/scene/exit35-hall.ts
+stair017	asset	stations/ikebukuro/scene/exit35-hall.ts
+出口通路	asset	stations/ikebukuro/scene/exit35-hall.ts
 X35_LOWER	const	stations/ikebukuro/scene/exit35-rails.ts
 X35_RAILS	const	stations/ikebukuro/scene/exit35-rails.ts
 buildExit35Rails	function	stations/ikebukuro/scene/exit35-rails.ts
@@ -2647,14 +2660,19 @@ MetropolitanDeck	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 MetropolitanDeckOptions	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 TOBU_NOTCH_EAST_X	const	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 buildMetropolitanDeck	function	stations/ikebukuro/scene/rail/metropolitan-deck.ts
+Exit hall	asset	stations/ikebukuro/scene/scene.ts
 OPEN_DOORWAY_EDGES	const	stations/ikebukuro/scene/scene.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
 createStreetContextGate	function	stations/ikebukuro/scene/scene.ts
 doorwayRevealMaterials	function	stations/ikebukuro/scene/scene.ts
+esc01	asset	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
 openRouteDoorways	function	stations/ikebukuro/scene/scene.ts
+poster lightbox	asset	stations/ikebukuro/scene/scene.ts
+stair017	asset	stations/ikebukuro/scene/scene.ts
 tileCollision	function	stations/ikebukuro/scene/scene.ts
+出口通路	asset	stations/ikebukuro/scene/scene.ts
 Run	interface	stations/ikebukuro/scene/sign-atlas.ts
 Slot	interface	stations/ikebukuro/scene/sign-atlas.ts
 Span	interface	stations/ikebukuro/scene/sign-atlas.ts
@@ -3006,6 +3024,8 @@ catArrivalRise	function	stations/shinjuku/app/src/spawn-view.ts
 followCameraEnvironment	function	stations/shinjuku/app/src/spawn-view.ts
 spawnView	function	stations/shinjuku/app/src/spawn-view.ts
 loadShinjukuBundle	function	stations/shinjuku/data/bundle.ts
+passages	const	stations/shinjuku/data/rail/positions.ts
+positions	const	stations/shinjuku/data/rail/positions.ts
 createEscalatorSound	function	stations/shinjuku/gteki/escalator-sound.ts
 EXIT_1_OPENING_WALK	const	stations/shinjuku/gteki/explorer-crowd.ts
 crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
@@ -3322,6 +3342,7 @@ attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
 buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
 yamanoteGuide	function	stations/shinjuku/scene/rail/jr-yamanote.ts
+buildMetroM08	function	stations/shinjuku/scene/rail/metro-m08.ts
 LayoutBed	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutFace	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutIsland	interface	stations/shinjuku/scene/rail/preview-platforms.ts
@@ -3571,6 +3592,7 @@ parseRoads	function	stations/shinjuku/tools/import-surface.ts
 simplifyRing	function	stations/shinjuku/tools/import-surface.ts
 surfaceEnu	function	stations/shinjuku/tools/import-surface.ts
 buildSurveyCity	function	stations/shinjuku/tools/import-survey-city.ts
+undergroundEnu	function	stations/shinjuku/tools/import-underground.ts
 CATALOG_PATH	const	stations/shinjuku/tools/kit-catalog.ts
 renderCatalog	function	stations/shinjuku/tools/kit-catalog.ts
 shopBays	function	stations/shinjuku/tools/shop-bays.ts

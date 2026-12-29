@@ -1205,7 +1205,7 @@ button.ghost:hover { background: #ffffff1c; }
     max-width: calc(100vw - 448px); flex-wrap: wrap; justify-content: flex-end;
   }
   /* Long route notes can put the actions below the visible part of the sheet. */
-  .app[data-mode="walk"][data-panel="open"]:has(.panel:not(.collapsed)) .card.route > .actions {
+  .app[data-mode="walk"][data-panel="open"] .card.route > .actions {
     position: sticky; top: 0; bottom: 0; z-index: 1; padding-block: 8px; background: #0f1b24;
   }
 }

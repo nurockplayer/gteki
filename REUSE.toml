@@ -355,6 +355,14 @@ precedence = "override"
 SPDX-FileCopyrightText = "東京都都市整備局; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-S03"
 
+# Underground floor heights and gate positions from the same PLATEAU tile as section 4a (ubld 53394536,
+# 2023 survey, FY2025 release), under the default credit. After the lane row above, so that this one applies.
+[[annotations]]
+path = ["stations/shinjuku/data/rail/evidence/underground.json", "stations/shinjuku/data/rail/positions.ts"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
+
 [[annotations]]
 path = ["docs/qa/reports/2026-10-21-evidence/shinjuku-*.jpg", "docs/visual/crowd-vanish-1454/*.jpg", "docs/visual/crowd-vanish-1454/**/*.webp"]
 precedence = "override"

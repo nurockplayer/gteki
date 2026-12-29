@@ -16,13 +16,14 @@ export const LIVERIES = {
   // The Chūō face keeps a white centre; only the corners carry the orange.
   chuo: { band: 0xf26a21, face_panel: 0xf1f1ee, face_corners: 0xf26a21 },
   // The E235 has no waist band: the colour is on the panel over each door, the fade beside it and the lower face.
-  yamanote: { accent: 0x9acd32, face_panel: 0x9acd32 },
+  // Yellow-green No. 6 as it reads on the car (about #7bab4f), not the brighter line colour of the signs.
+  yamanote: { accent: 0x7bab4f, accent_fade: 0x9db88a, face_panel: 0x7bab4f },
 } as const satisfies Record<string, Livery>;
 export type LiveryId = keyof typeof LIVERIES;
 /** The series each livery is painted on; a line only wears a livery of its own series. */
 export const LIVERY_SERIES: Record<LiveryId, Series> = { saikyo: "e233", keihin: "e233", chuo: "e233", yamanote: "e235" };
 /** Liveries whose door leaves carry the line colour. The leaves are drawn in trains.ts. */
-const DOOR: Partial<Record<LiveryId, number>> = { yamanote: 0x9acd32 };
+const DOOR: Partial<Record<LiveryId, number>> = { yamanote: LIVERIES.yamanote.accent };
 export const isLivery = (s: string | null): s is LiveryId => !!s && s in LIVERIES;
 
 /** What a car GLB records about itself, in its own frame: metres, rail top at y = 0, cab toward +z. */
