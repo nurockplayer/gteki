@@ -1250,8 +1250,6 @@ stationClock	function	apps/web/src/stationClock.ts
 tokyoAccess	function	apps/web/src/tokyoDirectory.ts
 openAnnexVisit	function	apps/web/src/ui/annexVisit.ts
 App	class	apps/web/src/ui/app.ts
-App	class	apps/web/src/ui/app.ts
-App	class	apps/web/src/ui/app.ts
 Context	type	apps/web/src/ui/approxAreaDraw.ts
 H	const	apps/web/src/ui/approxAreaDraw.ts
 W	const	apps/web/src/ui/approxAreaDraw.ts

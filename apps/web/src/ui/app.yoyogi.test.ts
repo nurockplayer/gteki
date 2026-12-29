@@ -90,6 +90,7 @@ function mount() {
       return true;
     },
     events: { onWalkPosition: () => a.updateYoyogiBoard() },
+    coreEnvMap: new THREE.Texture(), // no renderer here to make the real one
   });
   a.explorer = ex;
   function stand(platform = 1, mode = "walk") {
