@@ -118,8 +118,8 @@ export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, 
     }
   }
   if (typeof document !== "undefined") {
-    // Stuck on the bins, not hanging: on its own sheet and outside the "signs" role, so the camera cut leaves it whole.
-    const label = new Signs(new SignSheet(T, 256, 4), b);
+    // Stuck on the bins, not hanging: on its own sheet and outside the "signs" role, so the camera cut leaves it whole. The phone minimap still yields to it.
+    const label = new Signs(new SignSheet(T, 256, 4), b, true);
     label.add("pal-crate", 0.56, 0.153, -10.063, 4.653, 38.75, west, 440, (g, w, h) => {
       g.fillStyle = "#fff1d3"; g.fillRect(0, 0, w, h);
       text(g, "新着盤  /  NEW IN", w / 2, h / 2, h * 0.52, "#432c22", "center", w * 0.89, 800);

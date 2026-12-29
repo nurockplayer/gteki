@@ -84,21 +84,21 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
     const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
     const cut = new CameraCut();
     cut.apply(scene.root, cuttableSigns(seeThroughMeshes(scene.root), [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? [])));
-    // Does the camera cut fade the sign face centred here?
-    const fades = (x: number, y: number, z: number) => {
-      const found: boolean[] = [];
+    // The sign face centred here: does the camera cut fade it, and does the phone minimap yield to it (by mesh name)?
+    const faces = (x: number, y: number, z: number) => {
+      const found: { fades: boolean; minimapYields: boolean }[] = [];
       scene.root.traverse((o: any) => {
         const p = o.isMesh && !o.isInstancedMesh && o.geometry.type === "BufferGeometry" && o.geometry.getAttribute("position");
         if (!p || Array.isArray(o.material)) return;
         for (let i = 0; i + 2 < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.002 && Math.abs(p.getY(i) - y) < 0.2 && Math.abs(p.getZ(i) - z) < 0.8) {
-          found.push(cut.cuts(o.material));
+          found.push({ fades: cut.cuts(o.material), minimapYields: o.name.startsWith("sign-faces:") });
           return;
         }
       });
       return found;
     };
-    expect(fades(-10.063, 4.653, 38.75), "label on the bins").toEqual([false]);
-    expect(fades(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([true]);
+    expect(faces(-10.063, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
+    expect(faces(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([{ fades: true, minimapYields: true }]);
     // Facing north in the window aisle, the follow camera backs onto this wall.
     const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, 40.7), new THREE.Vector3(0, 0, 1), 0, 2);
     expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle").toBe(true);
