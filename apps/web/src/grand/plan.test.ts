@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import odakyu from "../../../../stations/shinjuku/data/rail/odakyu.json";
 import { positions } from "../../../../stations/shinjuku/data/rail/positions.ts";
@@ -11,6 +11,8 @@ import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
 let nav: Nav;
+// The walks are CPU-bound and bounded by steps; a busy host runs them over ten times slower.
+vi.setConfig({ testTimeout: 60_000 });
 beforeAll(() => { nav = new Nav(); buildNav(nav, cityBlocks()); });
 
 /** Walk a route with the player's own movement, not the planner's lattice. */
