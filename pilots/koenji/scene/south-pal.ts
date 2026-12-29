@@ -126,7 +126,10 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
     bay(x, s > 0 ? 31.9 : 29, yaw, 2.9, s > 0 ? 16 : 22, s > 0 ? "パン" : "喫茶", 0xd1bd9c);
     const z = s > 0 ? 29.3 : 31.6, rack = -26 + s * 2.46;
     wall(rack, 0.74, z, 0.62, 1.48, 1.54);
-    b.at(rack, 0, z, yaw, () => {
+    // scene.ts places the vintage rack model on the east side. Keep the eleven
+    // draws of the boxes it replaces so the seeded sequence does not shift.
+    if (s > 0) for (let j = 0; j < 11; j++) random();
+    else b.at(rack, 0, z, yaw, () => {
       for (const end of [-0.72, 0.72]) {
         b.rod(end, 0.74, 0, 0.023, 1.48, steel);
         box(end, 0.06, 0, 0.08, 0.09, 0.58, steel, "metal");

@@ -66,9 +66,22 @@ test("search route: guide to Yamanote platform 6 from the walk view @phone", asy
   await expectRouteSheet(page, "Start guide", "Walk freely");
   if (!phone) {
     const original = page.viewportSize()!;
-    await page.setViewportSize({ width: 960, height: 500 });
-    await expectRouteSheet(page, "Start guide", "Walk freely");
+    const map = page.locator(".minimap");
+    const controls = page.locator(".hud-row > button:visible");
+    await expect(map).toBeVisible();
+    // #2717: the map steps aside and the walk controls wrap beside the open sheet.
+    for (const viewport of [{ width: 960, height: 500 }, { width: 721, height: 481 }]) {
+      await page.setViewportSize(viewport);
+      await expectRouteSheet(page, "Start guide", "Walk freely");
+      await expect(map).toBeHidden();
+      await expect(controls).toHaveCount(before.length);
+      for (const button of await controls.all()) {
+        await expect(button).toBeInViewport({ ratio: 1 });
+        await button.click({ trial: true });
+      }
+    }
     await page.setViewportSize(original);
+    await expect(map).toBeVisible();
   }
   await page.locator(".sheet").getByRole("button", { name: "Start guide", exact: true }).click({ timeout: 60_000 });
   await expect.poll(() => hooks.mode(page)).toBe("guide");
@@ -85,10 +98,20 @@ test("search route: JY13 and a free walk in Japanese @phone", async ({ page }, i
   await page.locator(".chips .chip", { hasText: "現在のアバター位置（仮想）" }).click({ timeout: 60_000 });
   await expectRouteSheet(page, "ガイド開始", "自由に歩く");
   await heldShot(page, info, "search-route-ja-sheet.png");
+  const desktop = !info.project.name.startsWith("phone");
+  const original = page.viewportSize()!;
+  if (desktop) {
+    await page.setViewportSize({ width: 960, height: 500 });
+    await expect(page.locator(".minimap")).toBeHidden();
+  }
   await page.locator(".sheet").getByRole("button", { name: "自由に歩く", exact: true }).click({ timeout: 60_000 });
   await expectSheetGone(page);
   expect(await hooks.mode(page)).toBe("walk");
   expect(await hooks.route(page)).not.toBeNull(); // The line stays drawn for the free walk.
+  if (desktop) {
+    await expect(page.locator(".minimap")).toBeVisible();
+    await page.setViewportSize(original);
+  }
   await heldShot(page, info, "search-route-ja-walk.png");
 });
 

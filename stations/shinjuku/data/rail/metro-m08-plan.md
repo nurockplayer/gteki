@@ -13,3 +13,29 @@ Tracks 1 and 2 are opposite boarding edges of one B2F island. Both B1F gate grou
 | SJ-M4 | 2, Ikebukuro side | Add track 2 and its boarding edge, barrier and signs on the same deck. Walk from both gates to both edges and back on desktop and phone. Check that unpaid routing rejects each boarding edge and that the escalator routes from B2 to B1 only. | 45 min |
 
 Load M08 geometry on approach under `?next=1`. The integration lane owns the shared scene, graph and sign wiring. Keep the baseline routes and golden cameras identical and use the existing E27 route as the baseline comparator. Measure the phone frame at the gate-to-platform transition against ≤30 draws per visible floor and ≤60,000 added triangles per slice. Check the 1,500 ms phone load budget with M08 off the initial station path. Running trains come after this programme's walking acceptance.
+
+## East gate hall, public side (#2527, round 1)
+
+2026-12-29 JST. Built by `stations/shinjuku/scene/rail/metro-m08.ts`. Illustrative, outside navigation. No photo is committed.
+
+| Reference | Author, date, licence | Seen | Used for |
+| --- | --- | --- | --- |
+| [東改札, front](https://commons.wikimedia.org/wiki/File:Tokyo-Metro_Shinjuku-STA_East-Gate.jpg) | MaedaAkihiko, 2022-10-26, CC BY-SA 4.0 | Viewed 2026-12-29 JST | Banks of 4 and 3 cabinets either side of the marked column, blue end panel with a screen, white header boards, brown slat ceiling with linear lights, speckled beige tiles, yellow exit signs (B9–B12 to the right), a round column and more gates behind on the right |
+| [東改札, from the left](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/27.jpg), on [日本駅巡り紀行](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8.html) | Site author. Visits 2021-12-26 and 2026-02-28, page updated 2026-09-06; the gate photo is from the earlier visit. No licence stated (all rights assumed) | Viewed 2026-12-29 JST | Blue panel at the west end of the line, column mark, header boards, yellow A8–A9 sign and a second gate line seen through the paid area, tactile line on the left |
+| [東改札](https://wadattsu261.com/content/shinjuku-metromarunouchihome-info/), わだっつログ | Updated 2025-10-06. All rights reserved | GAP: the photo is an inline image and was not viewed | Text only: the gate is on B1 and serves A6–A9 and B9–B13 |
+| [Exit A9 at the street](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/21.jpg), same page | Visit 2026-02-28. No licence stated | Viewed 2026-12-29 JST | Not the gate. Confirms A9 is signed toward the JR east exit and Lumine Est |
+
+Added 2026-12-29 16:20 JST, after the pre-review:
+
+| Reference | Author, date, licence | Seen | Used for |
+| --- | --- | --- | --- |
+| [東改札, front](https://xn--cck0a4ah6349a9b5a.com/wp-content/uploads/2022/06/20220623_013129469_iOS-scaled.jpg), on [ＪＲから丸ノ内線へのアクセス](https://xn--cck0a4ah6349a9b5a.com/archives/22679) | Site author. File name dates the photo 2022-06-23; page posted 2022-06-09, updated 2026-05-17. No licence stated (© site, all rights assumed) | Viewed 2026-12-29 JST | Front view: 3 and 2 lanes either side of a round stone column with the mark on two faces, a second gate line straight behind across a shallow paid area, B13 and B9–B12 signs beyond it, staffed window on the right, tan slat ceiling |
+| [東改札, from the side](https://tabidan.tokyo/wp/wp-content/uploads/2022/09/shinjuku-marunouchi8.jpg), on [東京一人旅男子](https://tabidan.tokyo/shinjuku-station-marunouchi-line/) | Site author. Published 2022-09-24, updated 2022-12-28; the screen in the photo shows a notice dated June 30th, 2022. All rights reserved | Viewed 2026-12-29 JST | Side view: blue end panel with a screen, header boards, column mark, cabinet row |
+| [Hall outside, from the side](https://1rankup.jp/shinjuku/ml-ee.html) (third photo), 行き方.jp | Site author. No date on the page (© 2020). [Terms](https://1rankup.jp/about-photo.html): use allowed with a link to the page, no resale, no direct links to the image | Viewed 2026-12-29 JST | Long hall beside the line, lockers, blue panel, tactile line parallel to the gates |
+| [Paid area, from inside](https://1rankup.jp/shinjuku/ml-ee.html) (second photo), 行き方.jp | As above | Viewed 2026-12-29 JST | The escalator arrives between two gate lines; passengers leave to either side |
+
+GAP: no photo from 2026 was found. The newest dated views of the gate are from 2022 (front 2022-06-23 and 2022-10-26, side about 2022-06 to 2022-09). Whether the finish changed since is not known.
+
+Facing, inferred from `evidence/underground.json`: floor `979911ab` (−7.55 m) has a slit along ENU x through the gate centre, between x 164.1 and 171.0, and the measured opening `bdry_7e5c8373` is 8.16 m wide there. The gate line is therefore taken to run east–west. The only level change next to it (`652f266a`, `0cd141c0`, down to −8.75 m at x 159.6–162.5, y 584.5–586.6) is north-west of the slit, toward the platform, so north is taken as the paid side and south as the public side. A second slit at y 589, 7.15 m north, and the 2022 photos (a second gate line straight behind, the escalator arriving between the two) place a rear bank on that slit, facing north.
+
+Guessed: the public hall's 16 m by 14.4 m size and its closing walls (the surveyed floor south of the line is only about 4.8 m deep), the 2.35 m ceiling (set just above the header boards, by proportion), column positions, cabinet spacing, the lane count of the rear bank, the wall 2.45 m behind it, sign positions and the arrow directions for B13, A8 and A9.

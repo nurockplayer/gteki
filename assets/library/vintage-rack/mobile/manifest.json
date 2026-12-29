@@ -1,0 +1,32 @@
+{
+  "source": "../../../../tools/blender/sculta/vintage-rack/build.py",
+  "source_commit": "dfaaa3d2c6cc11f4648a05b14e22dbef2a52d653",
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_vintage_rack",
+      "family": "street_retail",
+      "file": "glb/gteki_vintage_rack.glb",
+      "sha256": "c509eff6f15c9f6e5413240dfa45d812723b46e29a41d1af2e91c2b44d98aa03",
+      "bytes": 454580,
+      "triangles": 10224,
+      "materials": [
+        "chrome",
+        "satin",
+        "cloth"
+      ],
+      "length_depth_height_m": [
+        1.54,
+        0.632836,
+        1.501
+      ],
+      "dimension_basis": "synthetic",
+      "placement": "floor",
+      "collision_nodes": []
+    }
+  ]
+}

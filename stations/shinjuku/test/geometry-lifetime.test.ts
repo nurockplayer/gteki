@@ -79,7 +79,8 @@ describe("station geometry lifetime", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column. tachi-run: retired 66744, retained 0, live 128 (previous hash e8fb584a…).
     // 2026-12-25 JST: the stringers beside the stairs have two faces, and e:1cc1c5… its side wall (#1235) (previous hash 17b8a5cd…).
     // 2026-12-26 JST: one lintel height per landing opening (#2378) changes B1 and B5 wall pieces and the shaft faces beside them (previous hash fe580a84…).
-    expect(result.geometryHash).toBe("92b8b14ddc8067f7025b8923f6cbac5bfeefafdc823db9556b151834e2e6b4ca");
+    // 2026-12-29 JST: the opening at the B3 foot of the sign 453ea111 escalators is 0.4 m higher (#1976): five B3 header pieces, same buffer sizes; putting them back gives the previous hash 92b8b14d….
+    expect(result.geometryHash).toBe("1348e93567214d5ace10e048818c1962f1603fe19209c32a6eb8b79b0256a1db");
   }, 60_000);
 
   // #968: no closure defined inside assembleScene is reachable from the returned scene, so its scope (the

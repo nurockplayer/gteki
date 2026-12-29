@@ -783,6 +783,11 @@ setCasters	function	apps/web/src/explorer/shadows.ts
 shadowFitRange	function	apps/web/src/explorer/shadows.ts
 shadowYRange	function	apps/web/src/explorer/shadows.ts
 shadowsActive	function	apps/web/src/explorer/shadows.ts
+SOUTH_LINK	const	apps/web/src/explorer/southLink.ts
+SOUTH_LINK_M	const	apps/web/src/explorer/southLink.ts
+buildSouthLink	function	apps/web/src/explorer/southLink.ts
+southLinkNav	function	apps/web/src/explorer/southLink.ts
+southLinkRoute	function	apps/web/src/explorer/southLink.ts
 STAIRWELL_VERTEX_LIMIT	const	apps/web/src/explorer/stairwellCut.ts
 StairwellCut	interface	apps/web/src/explorer/stairwellCut.ts
 StairwellOptions	interface	apps/web/src/explorer/stairwellCut.ts
@@ -1028,6 +1033,7 @@ flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
+dragLook	function	apps/web/src/grand/dragLook.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
@@ -1079,9 +1085,11 @@ E233	asset	apps/web/src/grand/plan.ts
 E235	asset	apps/web/src/grand/plan.ts
 EXITS	const	apps/web/src/grand/plan.ts
 EXIT_W	const	apps/web/src/grand/plan.ts
+EXPLORER_SOUTH	const	apps/web/src/grand/plan.ts
 FLIGHTS	const	apps/web/src/grand/plan.ts
 Flight	interface	apps/web/src/grand/plan.ts
 GATES	const	apps/web/src/grand/plan.ts
+GRAND_SOUTH	const	apps/web/src/grand/plan.ts
 GROUND	const	apps/web/src/grand/plan.ts
 HALF	const	apps/web/src/grand/plan.ts
 HALL	const	apps/web/src/grand/plan.ts
@@ -1101,6 +1109,7 @@ SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 Series	type	apps/web/src/grand/plan.ts
+SouthPlace	interface	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
 Track	interface	apps/web/src/grand/plan.ts
@@ -1120,6 +1129,7 @@ places	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
+southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
@@ -1168,6 +1178,7 @@ ledBoard	function	apps/web/src/grand/station.ts
 lightPanels	function	apps/web/src/grand/station.ts
 mediaWall	function	apps/web/src/grand/station.ts
 movingSteps	function	apps/web/src/grand/station.ts
+passageRun	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
@@ -1744,6 +1755,14 @@ Fare control	asset	assets/library/rally/mobile/manifest.json
 coin inlet	asset	assets/library/rally/mobile/manifest.json
 ticket machine	asset	assets/library/rally/mobile/manifest.json
 券売機	asset	assets/library/rally/mobile/manifest.json
+Street retail	asset	assets/library/vintage-rack/full/manifest.json
+hangers	asset	assets/library/vintage-rack/full/manifest.json
+vintage clothes rack	asset	assets/library/vintage-rack/full/manifest.json
+古着	asset	assets/library/vintage-rack/full/manifest.json
+Street retail	asset	assets/library/vintage-rack/mobile/manifest.json
+hangers	asset	assets/library/vintage-rack/mobile/manifest.json
+vintage clothes rack	asset	assets/library/vintage-rack/mobile/manifest.json
+古着	asset	assets/library/vintage-rack/mobile/manifest.json
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
@@ -2420,8 +2439,20 @@ ringSides	function	stations/ikebukuro/scene/exit32_mouth.ts
 EXIT35_FINISH	const	stations/ikebukuro/scene/exit35-finish.ts
 EXIT35_FRAME	const	stations/ikebukuro/scene/exit35-finish.ts
 EXIT35_IDENTITY	const	stations/ikebukuro/scene/exit35-finish.ts
+Exit hall	asset	stations/ikebukuro/scene/exit35-finish.ts
 buildExit35Finish	function	stations/ikebukuro/scene/exit35-finish.ts
+esc01	asset	stations/ikebukuro/scene/exit35-finish.ts
 exit35Enu	const	stations/ikebukuro/scene/exit35-finish.ts
+paintExit35Tile	function	stations/ikebukuro/scene/exit35-finish.ts
+poster lightbox	asset	stations/ikebukuro/scene/exit35-finish.ts
+stair017	asset	stations/ikebukuro/scene/exit35-finish.ts
+出口通路	asset	stations/ikebukuro/scene/exit35-finish.ts
+Exit hall	asset	stations/ikebukuro/scene/exit35-hall.ts
+buildExit35Hall	function	stations/ikebukuro/scene/exit35-hall.ts
+esc01	asset	stations/ikebukuro/scene/exit35-hall.ts
+poster lightbox	asset	stations/ikebukuro/scene/exit35-hall.ts
+stair017	asset	stations/ikebukuro/scene/exit35-hall.ts
+出口通路	asset	stations/ikebukuro/scene/exit35-hall.ts
 X35_LOWER	const	stations/ikebukuro/scene/exit35-rails.ts
 X35_RAILS	const	stations/ikebukuro/scene/exit35-rails.ts
 buildExit35Rails	function	stations/ikebukuro/scene/exit35-rails.ts
@@ -2639,14 +2670,19 @@ MetropolitanDeck	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 MetropolitanDeckOptions	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 TOBU_NOTCH_EAST_X	const	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 buildMetropolitanDeck	function	stations/ikebukuro/scene/rail/metropolitan-deck.ts
+Exit hall	asset	stations/ikebukuro/scene/scene.ts
 OPEN_DOORWAY_EDGES	const	stations/ikebukuro/scene/scene.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
 createStreetContextGate	function	stations/ikebukuro/scene/scene.ts
 doorwayRevealMaterials	function	stations/ikebukuro/scene/scene.ts
+esc01	asset	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
 openRouteDoorways	function	stations/ikebukuro/scene/scene.ts
+poster lightbox	asset	stations/ikebukuro/scene/scene.ts
+stair017	asset	stations/ikebukuro/scene/scene.ts
 tileCollision	function	stations/ikebukuro/scene/scene.ts
+出口通路	asset	stations/ikebukuro/scene/scene.ts
 Run	interface	stations/ikebukuro/scene/sign-atlas.ts
 Slot	interface	stations/ikebukuro/scene/sign-atlas.ts
 Span	interface	stations/ikebukuro/scene/sign-atlas.ts
@@ -2998,6 +3034,8 @@ catArrivalRise	function	stations/shinjuku/app/src/spawn-view.ts
 followCameraEnvironment	function	stations/shinjuku/app/src/spawn-view.ts
 spawnView	function	stations/shinjuku/app/src/spawn-view.ts
 loadShinjukuBundle	function	stations/shinjuku/data/bundle.ts
+passages	const	stations/shinjuku/data/rail/positions.ts
+positions	const	stations/shinjuku/data/rail/positions.ts
 createEscalatorSound	function	stations/shinjuku/gteki/escalator-sound.ts
 EXIT_1_OPENING_WALK	const	stations/shinjuku/gteki/explorer-crowd.ts
 crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
@@ -3312,8 +3350,7 @@ shinjukuShopfronts	function	stations/shinjuku/scene/opening-shops.ts
 OEDO_MAGENTA	const	stations/shinjuku/scene/palette.ts
 attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
-buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
-yamanoteGuide	function	stations/shinjuku/scene/rail/jr-yamanote.ts
+buildMetroM08	function	stations/shinjuku/scene/rail/metro-m08.ts
 LayoutBed	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutFace	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutIsland	interface	stations/shinjuku/scene/rail/preview-platforms.ts
@@ -3563,6 +3600,7 @@ parseRoads	function	stations/shinjuku/tools/import-surface.ts
 simplifyRing	function	stations/shinjuku/tools/import-surface.ts
 surfaceEnu	function	stations/shinjuku/tools/import-surface.ts
 buildSurveyCity	function	stations/shinjuku/tools/import-survey-city.ts
+undergroundEnu	function	stations/shinjuku/tools/import-underground.ts
 CATALOG_PATH	const	stations/shinjuku/tools/kit-catalog.ts
 renderCatalog	function	stations/shinjuku/tools/kit-catalog.ts
 shopBays	function	stations/shinjuku/tools/shop-bays.ts
@@ -3634,6 +3672,10 @@ Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/vintage-rack/build.py
+hangers	asset	tools/blender/sculta/vintage-rack/build.py
+vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py
+古着	asset	tools/blender/sculta/vintage-rack/build.py
 gteki-asset-web-preview:build	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:dev	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:load-test	script	tools/blender/web_preview/package.json
