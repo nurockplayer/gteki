@@ -614,3 +614,349 @@ workstreams:
         requirement: every Shinjuku and Ikebukuro department store becomes walkable, first 1F + the basement food hall, eventually every floor.
         judge: Art director, then Owner
         status: NOT JUDGED
+  - id: YAMANOTE
+    title: 山手線全線下車逛街
+    outcome: 玩家從一般入口搭內回或外回列車，逐站下車、出站、逛店，再回月台繼續旅行。
+    lead: gteki-lead
+    phases:
+      - id: pilot
+        title: 新宿至渋谷四站
+      - id: west
+        title: 池袋至渋谷八站
+      - id: loop
+        title: 三十站雙向通車與出站
+      - id: shops
+        title: 每站三店與全線回歸
+    current_phase: pilot
+    next_step: 先打通新宿至代々木的下車與回程，再依序驗收四站。池袋品質試行同步進行。
+    context:
+      - 每站分開驗收出站往返與逛店。商圈及業種是取材方向，須先查證，示意場景不提供實地導航。
+      - 各列依可玩旅程排序。僅計入同一候選版本的桌機、實機手機與獨立審查證據。既有發版門檻不變。
+    references:
+      - label: 解除擴站限制與第一階段授權
+        url: https://github.com/nurockplayer/gteki/issues/2681#issuecomment-8170766262
+      - label: 山手線總議題與 30 站進度
+        url: https://github.com/nurockplayer/gteki/issues/2681
+      - label: JR 東日本山手線站序
+        url: https://www.jreast.co.jp/equipment/equipment_1/wheelchair/pdf/yamanote.pdf
+    criteria:
+      - id: JY18-EXIT
+        requirement: JY18 代々木｜從JY17 新宿抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: STALE
+        status_detail: 2026-12-29 JST 已解除擴站限制。正式站 7bd8375a2 新宿的 JR 乘車選單只將代々木列為渋谷的途經站，無法選為下車站。
+      - id: JY17-EXIT
+        requirement: JY17 新宿｜從JY18 代々木抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY18-EXIT]
+      - id: JY18-SHOP
+        requirement: JY18 代々木｜認出西口站前路口與小巷，沿商圈進出三店，再回站搭車。取材方向為咖啡、麵食、文具。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY18-EXIT]
+      - id: JY19-EXIT
+        requirement: JY19 原宿｜從JY18 代々木抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY18-EXIT]
+      - id: JY20-EXIT
+        requirement: JY20 渋谷｜從JY19 原宿抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY19-EXIT]
+      - id: JY17-SHOP
+        requirement: JY17 新宿｜認出南口與甲州街道，沿商圈進出三店，再回站搭車。取材方向為服飾、食品、旅行用品。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY17-EXIT]
+      - id: JY19-SHOP
+        requirement: JY19 原宿｜認出竹下通入口，沿商圈進出三店，再回站搭車。取材方向為服飾、飾品、可麗餅。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY19-EXIT]
+      - id: JY20-SHOP
+        requirement: JY20 渋谷｜認出站前廣場與大型行人交叉口，沿商圈進出三店，再回站搭車。取材方向為唱片、潮服、咖啡。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY20-EXIT]
+      - id: JY-PILOT
+        requirement: 新宿街頭進站，代々木下車逛店，回站搭至原宿下車，再搭至渋谷出站，全程不中斷。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY18-SHOP, JY17-SHOP, JY19-SHOP, JY20-SHOP]
+      - id: JY16-EXIT
+        requirement: JY16 新大久保｜從JY17 新宿抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-PILOT]
+      - id: JY16-SHOP
+        requirement: JY16 新大久保｜認出大久保通商圈入口，沿商圈進出三店，再回站搭車。取材方向為美妝、小吃、唱片。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY16-EXIT]
+      - id: JY15-EXIT
+        requirement: JY15 高田馬場｜從JY16 新大久保抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY16-EXIT]
+      - id: JY15-SHOP
+        requirement: JY15 高田馬場｜認出高架旁往學生街的路口，沿商圈進出三店，再回站搭車。取材方向為二手書、拉麵、遊戲。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY15-EXIT]
+      - id: JY14-EXIT
+        requirement: JY14 目白｜從JY15 高田馬場抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY15-EXIT]
+      - id: JY14-SHOP
+        requirement: JY14 目白｜認出站前林蔭大道，沿商圈進出三店，再回站搭車。取材方向為烘焙、文具、喫茶。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY14-EXIT]
+      - id: JY13-EXIT
+        requirement: JY13 池袋｜從JY14 目白抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY14-EXIT]
+      - id: JY13-SHOP
+        requirement: JY13 池袋｜認出東口百貨外牆與地下街出口，沿商圈進出三店，再回站搭車。取材方向為書籍、甜點、生活雜貨。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY13-EXIT]
+      - id: JY-WEST
+        requirement: 池袋至渋谷八站往返，每站均可下車、逛街、續乘，反向回程不跳站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-PILOT, JY16-SHOP, JY15-SHOP, JY14-SHOP, JY13-SHOP]
+      - id: JY21-EXIT
+        requirement: JY21 恵比寿｜從JY20 渋谷抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-WEST]
+      - id: JY22-EXIT
+        requirement: JY22 目黒｜從JY21 恵比寿抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY21-EXIT]
+      - id: JY23-EXIT
+        requirement: JY23 五反田｜從JY22 目黒抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY22-EXIT]
+      - id: JY24-EXIT
+        requirement: JY24 大崎｜從JY23 五反田抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY23-EXIT]
+      - id: JY25-EXIT
+        requirement: JY25 品川｜從JY24 大崎抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY24-EXIT]
+      - id: JY26-EXIT
+        requirement: JY26 高輪ゲートウェイ｜從JY25 品川抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY25-EXIT]
+      - id: JY27-EXIT
+        requirement: JY27 田町｜從JY26 高輪ゲートウェイ抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY26-EXIT]
+      - id: JY28-EXIT
+        requirement: JY28 浜松町｜從JY27 田町抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY27-EXIT]
+      - id: JY29-EXIT
+        requirement: JY29 新橋｜從JY28 浜松町抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY28-EXIT]
+      - id: JY30-EXIT
+        requirement: JY30 有楽町｜從JY29 新橋抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY29-EXIT]
+      - id: JY12-EXIT
+        requirement: JY12 大塚｜從JY13 池袋抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-WEST]
+      - id: JY11-EXIT
+        requirement: JY11 巣鴨｜從JY12 大塚抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY12-EXIT]
+      - id: JY10-EXIT
+        requirement: JY10 駒込｜從JY11 巣鴨抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY11-EXIT]
+      - id: JY09-EXIT
+        requirement: JY09 田端｜從JY10 駒込抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY10-EXIT]
+      - id: JY08-EXIT
+        requirement: JY08 西日暮里｜從JY09 田端抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY09-EXIT]
+      - id: JY07-EXIT
+        requirement: JY07 日暮里｜從JY08 西日暮里抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY08-EXIT]
+      - id: JY06-EXIT
+        requirement: JY06 鶯谷｜從JY07 日暮里抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY07-EXIT]
+      - id: JY05-EXIT
+        requirement: JY05 上野｜從JY06 鶯谷抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY06-EXIT]
+      - id: JY04-EXIT
+        requirement: JY04 御徒町｜從JY05 上野抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY05-EXIT]
+      - id: JY03-EXIT
+        requirement: JY03 秋葉原｜從JY04 御徒町抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY04-EXIT]
+      - id: JY02-EXIT
+        requirement: JY02 神田｜從JY03 秋葉原抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY03-EXIT]
+      - id: JY01-EXIT
+        requirement: JY01 東京｜從JY02 神田抵達，走過改札到街上，再回月台搭回出發站。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY02-EXIT]
+      - id: JY-RING
+        requirement: 從東京內外回各一圈，每方向三十段，含有楽町與東京、大塚與池袋雙向接縫，停靠、上下車、留車續乘均可。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-WEST, JY21-EXIT, JY22-EXIT, JY23-EXIT, JY24-EXIT, JY25-EXIT, JY26-EXIT, JY27-EXIT, JY28-EXIT, JY29-EXIT, JY30-EXIT, JY01-EXIT, JY02-EXIT, JY03-EXIT, JY04-EXIT, JY05-EXIT, JY06-EXIT, JY07-EXIT, JY08-EXIT, JY09-EXIT, JY10-EXIT, JY11-EXIT, JY12-EXIT]
+      - id: JY21-SHOP
+        requirement: JY21 恵比寿｜認出西口廣場與巷弄，沿商圈進出三店，再回站搭車。取材方向為烘焙、花店、洋食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY21-EXIT, JY-RING]
+      - id: JY22-SHOP
+        requirement: JY22 目黒｜認出行人坡道與權之助坂入口，沿商圈進出三店，再回站搭車。取材方向為家具、糕點、定食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY22-EXIT, JY-RING]
+      - id: JY23-SHOP
+        requirement: JY23 五反田｜認出目黑川橋頭，沿商圈進出三店，再回站搭車。取材方向為餐館、書店、咖啡。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY23-EXIT, JY-RING]
+      - id: JY24-SHOP
+        requirement: JY24 大崎｜認出步行天橋與辦公樓群，沿商圈進出三店，再回站搭車。取材方向為午餐、文具、麵包。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY24-EXIT, JY-RING]
+      - id: JY25-SHOP
+        requirement: JY25 品川｜認出港南口廣場與連通走廊，沿商圈進出三店，再回站搭車。取材方向為便當、旅行用品、伴手禮。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY25-EXIT, JY-RING]
+      - id: JY26-SHOP
+        requirement: JY26 高輪ゲートウェイ｜認出車站屋頂與步行廣場，沿商圈進出三店，再回站搭車。取材方向為設計雜貨、茶飲、甜點。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY26-EXIT, JY-RING]
+      - id: JY27-SHOP
+        requirement: JY27 田町｜認出三田側站前與商店街，沿商圈進出三店，再回站搭車。取材方向為麵食、咖啡、文具。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY27-EXIT, JY-RING]
+      - id: JY28-SHOP
+        requirement: JY28 浜松町｜認出通往大門方向的街口，沿商圈進出三店，再回站搭車。取材方向為旅行用品、便當、茶飲。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY28-EXIT, JY-RING]
+      - id: JY29-SHOP
+        requirement: JY29 新橋｜認出蒸汽機車廣場與高架街，沿商圈進出三店，再回站搭車。取材方向為烤物、喫茶、零食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY29-EXIT, JY-RING]
+      - id: JY30-SHOP
+        requirement: JY30 有楽町｜認出紅磚高架與商業街，沿商圈進出三店，再回站搭車。取材方向為電影周邊、時裝、洋菓子。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY30-EXIT, JY-RING]
+      - id: JY01-SHOP
+        requirement: JY01 東京｜認出丸之內站舍與站前廣場，沿商圈進出三店，再回站搭車。取材方向為伴手禮、書籍、甜點。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY01-EXIT, JY-RING]
+      - id: JY02-SHOP
+        requirement: JY02 神田｜認出高架橋下的商店街，沿商圈進出三店，再回站搭車。取材方向為咖啡、麵食、洋食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY02-EXIT, JY-RING]
+      - id: JY03-SHOP
+        requirement: JY03 秋葉原｜認出電氣街與零件招牌，沿商圈進出三店，再回站搭車。取材方向為電子零件、遊戲、模型。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY03-EXIT, JY-RING]
+      - id: JY04-SHOP
+        requirement: JY04 御徒町｜認出高架旁的市集入口，沿商圈進出三店，再回站搭車。取材方向為珠寶、鞋履、乾貨。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY04-EXIT, JY-RING]
+      - id: JY05-SHOP
+        requirement: JY05 上野｜認出公園口與阿美橫町方向分岔，沿商圈進出三店，再回站搭車。取材方向為果物、運動用品、零食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY05-EXIT, JY-RING]
+      - id: JY06-SHOP
+        requirement: JY06 鶯谷｜認出跨線橋與坡道街角，沿商圈進出三店，再回站搭車。取材方向為喫茶、便當、和菓子。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY06-EXIT, JY-RING]
+      - id: JY07-SHOP
+        requirement: JY07 日暮里｜認出織物街入口，沿商圈進出三店，再回站搭車。取材方向為布料、鈕扣、裁縫工具。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY07-EXIT, JY-RING]
+      - id: JY08-SHOP
+        requirement: JY08 西日暮里｜認出高架交錯的站前道路，沿商圈進出三店，再回站搭車。取材方向為麵包、書籍、定食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY08-EXIT, JY-RING]
+      - id: JY09-SHOP
+        requirement: JY09 田端｜認出橋上鐵道眺望點，沿商圈進出三店，再回站搭車。取材方向為咖啡、雜貨、熟食。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY09-EXIT, JY-RING]
+      - id: JY10-SHOP
+        requirement: JY10 駒込｜認出通往庭園方向的商店街，沿商圈進出三店，再回站搭車。取材方向為花店、茶葉、糕點。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY10-EXIT, JY-RING]
+      - id: JY11-SHOP
+        requirement: JY11 巣鴨｜認出地藏通商店街入口，沿商圈進出三店，再回站搭車。取材方向為和菓子、衣飾、茶舖。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY11-EXIT, JY-RING]
+      - id: JY12-SHOP
+        requirement: JY12 大塚｜認出都電軌道旁的站前廣場，沿商圈進出三店，再回站搭車。取材方向為飯糰、洋食、咖啡。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY12-EXIT, JY-RING]
+      - id: JY-FINAL
+        requirement: 同一候選版本重走全線三十站、九十店與雙向六十段，檢查跨站資源釋放及既有旅程。
+        judge: 一般入口連續實走，桌機與實機手機，獨立複核
+        status: NOT JUDGED
+        needs: [JY-RING, JY18-SHOP, JY17-SHOP, JY19-SHOP, JY20-SHOP, JY16-SHOP, JY15-SHOP, JY14-SHOP, JY13-SHOP, JY21-SHOP, JY22-SHOP, JY23-SHOP, JY24-SHOP, JY25-SHOP, JY26-SHOP, JY27-SHOP, JY28-SHOP, JY29-SHOP, JY30-SHOP, JY01-SHOP, JY02-SHOP, JY03-SHOP, JY04-SHOP, JY05-SHOP, JY06-SHOP, JY07-SHOP, JY08-SHOP, JY09-SHOP, JY10-SHOP, JY11-SHOP, JY12-SHOP]
