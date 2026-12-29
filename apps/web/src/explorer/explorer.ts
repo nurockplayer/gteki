@@ -2262,6 +2262,11 @@ export class Explorer {
 
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
+    setOpeningNearClip(this.openingClips, null);
+    this.openingClips = [];
+    this.openingState = "waiting";
+    this.openingOrigin = null;
+    this.openingRelease = null;
     if (this.surveyScene) this.setSurveyScene(null);
     this.endLiftRide(false);
     this.liftIndicator?.dispose();
@@ -2864,6 +2869,11 @@ export class Explorer {
       const clearGround = this.groundAt(clear.x, ground + 1.5, clear.z, 4);
       if (clearGround !== null) this.pos.set(clear.x, clearGround, clear.z);
     }
+    this.beginFreeWalk(headingDeg, framing);
+    return true;
+  }
+
+  private beginFreeWalk(headingDeg: number, framing: "identity" | "platform"): void {
     this.teleported = true;
     this.yaw = (-headingDeg * Math.PI) / 180;
     this.guideYawRate = 0;
@@ -2880,7 +2890,6 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
-    return true;
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -3432,6 +3441,19 @@ export class Explorer {
     const leg = walk.build();
     this.scene.add(leg.group);
     this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+    return leg;
+  }
+
+  /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
+  walkFromSouthTrain(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>): boolean {
+    const path = walk.platform(15).points;
+    const door = path.at(-1)!, aisle = path.at(-2)!;
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated hall, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return this.southBoardingTrack === 15;
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.

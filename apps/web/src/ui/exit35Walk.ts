@@ -390,7 +390,9 @@ export class Exit35Walk {
     const up = points[high]!.z > points[low]!.z;
     const east = [ "c_g2", "c_c", "c_e1", "c_n", "c_e2" ].includes(step?.fromNodeId ?? "");
     this.label.textContent = this.arrived ? dest : dest + (off || retracing ? "" : "   ·   " + meters + " m");
-    this.cue.textContent = this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
+    this.cue.textContent = !this.selected && this.error === "route" ? (ja ? "経路がありません · 「戻る」を再度押す" : "No route found · Press Return again")
+      : !this.selected && this.error === "path" ? (ja ? "通行未確認 · 「戻る」を再度押す" : "Path unconfirmed · Press Return again")
+      : this.error === "route" ? (ja ? "現在の条件では経路がありません" : "No route with the current settings")
       : this.error === "path" ? (ja ? "通行未確認 · 線まで戻ってください" : "Path unclear · walk back to the line")
       : this.arrived ? arrival
       : mode === "paused" || (guidingBack && paused) ? (ja ? "ルートへの復帰を一時停止中" : "Return paused")
