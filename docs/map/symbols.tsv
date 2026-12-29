@@ -1744,6 +1744,14 @@ Fare control	asset	assets/library/rally/mobile/manifest.json
 coin inlet	asset	assets/library/rally/mobile/manifest.json
 ticket machine	asset	assets/library/rally/mobile/manifest.json
 券売機	asset	assets/library/rally/mobile/manifest.json
+Street retail	asset	assets/library/vintage-rack/full/manifest.json
+hangers	asset	assets/library/vintage-rack/full/manifest.json
+vintage clothes rack	asset	assets/library/vintage-rack/full/manifest.json
+古着	asset	assets/library/vintage-rack/full/manifest.json
+Street retail	asset	assets/library/vintage-rack/mobile/manifest.json
+hangers	asset	assets/library/vintage-rack/mobile/manifest.json
+vintage clothes rack	asset	assets/library/vintage-rack/mobile/manifest.json
+古着	asset	assets/library/vintage-rack/mobile/manifest.json
 gteki:bake:stairwells	script	package.json
 gteki:bake:stairwells:check	script	package.json
 gteki:build	script	package.json
@@ -3634,6 +3642,10 @@ Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/vintage-rack/build.py
+hangers	asset	tools/blender/sculta/vintage-rack/build.py
+vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py
+古着	asset	tools/blender/sculta/vintage-rack/build.py
 gteki-asset-web-preview:build	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:dev	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:load-test	script	tools/blender/web_preview/package.json
