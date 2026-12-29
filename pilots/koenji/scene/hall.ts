@@ -198,7 +198,11 @@ function squares(stage: Drawing, { b, box, board, signs }: Pick<ReturnType<Drawi
       if (pal) {
         put("planter", -9.75, 0, 31.8);
         put("bench", -7.8, 0, 29.8, yaw);
-        for (const x of [-35, -41]) tree(b, x, -0.12, 26, rand);
+        const palTrees = rng(2713);
+        for (const x of [-35, -41]) tree(b, x, -0.12, 26, palTrees);
+        // Preserve the southeast trees and north hotel sequence. The old corner
+        // drew 21 values per tree plus a position for each of five street trees.
+        for (let i = 0; i < 2 * 21 + 5 * (1 + 21); i++) rand();
         southPal(stage, b, signs);
         continue;
       }
