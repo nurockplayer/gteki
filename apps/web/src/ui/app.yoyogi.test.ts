@@ -10,7 +10,11 @@ import sjTenants from "../../../../stations/shinjuku/gteki/tenants.json" with { 
 import yyStation from "../../../../stations/yoyogi/gteki/station.json" with { type: "json" };
 import yyGraph from "../../../../stations/yoyogi/gteki/graph.json" with { type: "json" };
 import yyPois from "../../../../stations/yoyogi/gteki/pois.json" with { type: "json" };
-import { openingPose } from "../../../../stations/yoyogi/gteki/scene.ts";
+import tkStation from "../../../../stations/tokyo/gteki/station.json" with { type: "json" };
+import tkGraph from "../../../../stations/tokyo/gteki/graph.json" with { type: "json" };
+import tkPois from "../../../../stations/tokyo/gteki/pois.json" with { type: "json" };
+import tkTenants from "../../../../stations/tokyo/gteki/tenants.json" with { type: "json" };
+import { openingPose, type YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { Explorer } from "../explorer/explorer.ts";
 import { southWalk } from "../grand/southWalk.ts";
 import type { StationEntry } from "../registry.ts";
@@ -31,6 +35,7 @@ vi.mock("./railRideDemo.ts", () => ({ RailRideDemo: class {
 
 const sj = parseStationFiles(sjStation, sjGraph, sjPois, sjTenants).bundle!;
 const yy = parseStationFiles(yyStation, yyGraph, yyPois).bundle!;
+const tk = parseStationFiles(tkStation, tkGraph, tkPois, tkTenants).bundle!;
 function outward() {
   const crossing = stationCrossing("shinjuku", sj)!;
   const gate = sj.nodes.find(n => n.id === crossing.node)!;
@@ -47,7 +52,8 @@ type Shell = {
   stationReady: boolean; explorer: Explorer; southThrough: ReturnType<typeof southWalk>;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   startRailRide(walk?: undefined, chosen?: Ride[1], track?: 14): Promise<void>;
-  chooseRailRide(): Promise<void>;
+  chooseRailRide(): Promise<void>; loadRailRoutes(): Promise<typeof routes>;
+  updateYoyogiBoard(): void; dispose(): void;
 };
 
 function mount() {
@@ -55,28 +61,61 @@ function mount() {
   document.body.append(root);
   const a = new App(root) as unknown as Shell;
   const home = entry("shinjuku", sj), stop = entry("yoyogi", yy);
-  const tokyo = entry("tokyo", sj), shibuya = entry("shibuya", sj);
+  const tokyo = entry("tokyo", tk), shibuya = entry("shibuya", sj);
   Object.assign(a.s, { lang: "en", entries: [home, stop, tokyo, shibuya], entry: home });
   a.layout();
   a.stationReady = true;
   vi.spyOn(a, "refreshAll").mockImplementation(() => {});
   const pos = new THREE.Vector3(), scene = new THREE.Scene(), world = new THREE.Group();
   const stationCamera = [world];
+  // Drive only the built scene's capability. Explorer still steps the scene and publishes the walk position.
+  const train = { service: Symbol() as symbol | null, door: 8, time: 0 };
+  const alight = vi.fn(() => { train.service = Symbol(); return train.time; });
+  const yoyogi: YoyogiScene["yoyogi"] = {
+    alight,
+    boardingAt({ x, y, z }) {
+      if (!train.service) return null;
+      for (const platform of [1, 2] as const) {
+        const p = yy.nodes.find(n => n.id === "platform-" + platform)!.position;
+        if (x === p.x && y === p.y && z === p.z) return { platform, door: train.door, service: train.service };
+      }
+      return null;
+    },
+  };
+  const built = { root: world, yoyogi, update(_dt: number, t: number) { train.time = t; } };
   const ex = Object.assign(Object.create(Explorer.prototype), {
     station: {}, previewNext: true, catAvatar: true, camera: { aspect: .5 }, mode: "overview",
     pos, lastAvatarPos: pos.clone(), scene, world, cameraTargets: stationCamera, colliders: [], walls: [],
     groundAt: (_x: number, y: number) => y - 1.5, endLiftRide() {}, clearRouteInk() {},
     setOpeningShot: vi.fn(), setMode(mode: string) { this.mode = mode; a.renderHud(); },
-    cancelPendingLoad() { a.explorer.clearRoute(); }, loadStation: async () => true,
+    cancelPendingLoad() { a.explorer.clearRoute(); },
+    async loadStation(station: StationEntry) {
+      Object.assign(this, { station, stationScene: station.key === "yoyogi" ? built : null, phase: "ready" });
+      return true;
+    },
+    events: { onWalkPosition: () => a.updateYoyogiBoard() },
   });
   a.explorer = ex;
-  const door = yy.nodes.find(n => n.id === "platform-1")!.position;
-  function stand(dx = 0, dz = 0, mode = "walk") {
-    pos.set(door.x + dx, door.z! + dz, -door.y);
+  function stand(platform = 1, mode = "walk") {
+    const p = yy.nodes.find(n => n.id === "platform-" + platform)!.position;
+    pos.set(p.x, p.z!, -p.y);
     ex.setMode(mode);
     return root.querySelector<HTMLButtonElement>(".rail-launch")!;
   }
-  return { a, ex, home, stop, tokyo, shibuya, stand, root, stationCamera };
+  function frame(t: number, service: symbol | null) {
+    // No input or rendering. Run Explorer.step with the service changing inside the scene update.
+    Object.assign(ex, {
+      arrivalBeaconTime: null, routeGroup: world, routeStairCat: new THREE.Vector4(), street: { update() {} },
+      camera: new THREE.PerspectiveCamera(), cameraCut: { update() {} }, streetProbe: { at: new THREE.Vector3() },
+      avatar: new THREE.Group(), pawShadows: [], interactionController: { state: {} },
+      updateLiftPrompt() {}, updateLiftRouteClip() {}, updateGreyboxLegend() {}, placeCamera() {},
+      updateStreetProbe() {}, classify() {}, updateZone() {}, updateMinimapYield() {}, stepCatTap() {},
+      stepPaws() {}, stepLiftCab() {}, stepAvatarRig() {}, updateShadows() {}, catRidingEscalator: () => false,
+    });
+    built.update = (_dt, time) => { train.time = time; train.service = service; };
+    ex.step(1 / 60, t);
+  }
+  return { a, ex, home, stop, tokyo, shibuya, stand, root, stationCamera, train, frame, alight };
 }
 beforeEach(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener() {} }));
@@ -93,7 +132,7 @@ afterEach(() => {
 });
 
 it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its first stop", async to => {
-  const { a, ex, stop, shibuya, tokyo, root } = mount();
+  const { a, ex, stop, shibuya, tokyo, root, frame, alight } = mount();
   if (to === "tokyo") {
     a.southThrough = outward();
     ex.mountSouthWalk(a.southThrough, 0);
@@ -106,7 +145,7 @@ it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its
     root.querySelector<HTMLButtonElement>('[data-to="shibuya"]')!.click();
     await vi.dynamicImportSettled();
   }
-  const [, link, , arrive, , , canAlight] = rides[0]!;
+  const [, link, , arrive, close, , canAlight] = rides[0]!;
   expect(link.to).toBe(to);
   const { to: key, arrivalNode } = link.via![0]!.alight!;
   expect(await arrive(key, arrivalNode)).toBe(true);
@@ -118,8 +157,21 @@ it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its
   expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === arrivalNode)!.position);
   expect(ex.getPose()?.headingDeg).toBeCloseTo(yy.spawnHeadings![arrivalNode]!);
   expect(ex.setOpeningShot).toHaveBeenCalledWith(openingPose);
-  expect(root.querySelector<HTMLButtonElement>(".rail-launch")!.hidden).toBe(true);
   expect(ex.southBoardingTrack).toBeNull();
+  const button = root.querySelector<HTMLButtonElement>(".rail-launch")!;
+  frame(42, null);
+  expect(button.hidden).toBe(true);
+  expect(alight).not.toHaveBeenCalled();
+  close();
+  expect(alight).toHaveReturnedWith(42);
+  expect(button.hidden).toBe(false);
+  a.renderHud();
+  frame(73, null);
+  expect(button.hidden).toBe(true);
+  frame(102, Symbol());
+  expect(button.hidden).toBe(false);
+  expect(alight).toHaveBeenCalledOnce();
+  expect(rides).toHaveLength(1);
 });
 
 it("does not offer an absent station or substitute a spawn for a missing platform", async () => {
@@ -134,16 +186,43 @@ it("does not offer an absent station or substitute a spawn for a missing platfor
   expect(ex.currentMode).toBe("overview");
 });
 
-it("checks the return door on foot, on click and after loading routes", async () => {
-  const { a, stop, stand, ex } = mount();
+it("does not restart a train on cancel, failed load or disposal during the arrival sheet", async () => {
+  const { a, ex, alight } = mount();
+  const link = routes.southPlatformRide(14);
+  await a.startRailRide(undefined, link);
+  rides[0]![4]();
+  expect(alight).not.toHaveBeenCalled();
+  await a.startRailRide(undefined, link);
+  vi.spyOn(ex, "loadStation").mockResolvedValueOnce(false);
+  expect(await rides[1]![3]("yoyogi", "platform-2")).toBe(false);
+  rides[1]![4]();
+  expect(alight).not.toHaveBeenCalled();
+  const next = mount();
+  await next.a.startRailRide(undefined, link);
+  expect(await rides[2]![3]("yoyogi", "platform-2")).toBe(true);
+  next.a.dispose();
+  rides[2]![4]();
+  expect(next.alight).not.toHaveBeenCalled();
+
+  const released = mount();
+  await released.a.startRailRide(undefined, link);
+  expect(await rides[3]![3]("yoyogi", "platform-2")).toBe(true);
+  rides[3]![4]();
+  expect(released.alight).toHaveBeenCalledOnce();
+});
+
+it("requires a live walk prompt on click and rejects a changed door or service across both imports", async () => {
+  const { a, stop, stand, ex, train, home } = mount();
   await a.openStation(stop);
-  expect(stand(1.5, .75).hidden).toBe(false);
-  expect(stand(1.51).hidden).toBe(true);
-  expect(stand(0, -.76).hidden).toBe(true);
-  expect(stand(0, -4).hidden).toBe(true);
-  expect(stand(0, 0, "overview").hidden).toBe(true);
+  expect(stand(1, "overview").hidden).toBe(true);
   const btn = stand();
   expect(btn.hidden).toBe(false);
+  train.service = null;
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  train.service = Symbol();
+  stand();
   ex.pos.x += 2;
   btn.click();
   await vi.dynamicImportSettled();
@@ -154,14 +233,77 @@ it("checks the return door on foot, on click and after loading routes", async ()
   await pending;
   expect(rides).toHaveLength(0);
   expect(stand().hidden).toBe(false);
+  const moving = a.chooseRailRide();
+  train.door++;
+  a.renderHud();
+  await moving;
+  expect(rides).toHaveLength(0);
+  vi.spyOn(a, "loadRailRoutes").mockResolvedValue(routes);
+  const loading = a.chooseRailRide();
+  await Promise.resolve();
+  train.service = Symbol();
+  a.renderHud();
+  await loading;
+  expect(rides).toHaveLength(0);
+  ex.sceneError = "failed";
+  expect(stand().hidden).toBe(true);
+  ex.sceneError = null;
+  a.s.entries = a.s.entries.filter(e => e !== home);
+  expect(stand().hidden).toBe(true);
+});
+
+it("boards once on 2 via Harajuku, checks the endpoint before leaving and lands at Tokyo 4", async () => {
+  const { a, ex, stand, stop, tokyo, root } = mount();
+  await a.openStation(stop);
+  a.s.entries = a.s.entries.filter(e => e !== tokyo);
+  expect(stand(2).hidden).toBe(true);
+  a.s.entries.push(tokyo);
+  const btn = stand(2);
+  expect(btn.hidden).toBe(false);
+  expect(btn.textContent).toMatch(/Shibuya/);
+  root.querySelector<HTMLButtonElement>(".lang")!.click();
+  expect(btn.textContent).toMatch(/渋谷/);
+  btn.click();
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, link, , arrive, close] = rides[0]!;
+  expect(link).toEqual(routes.yoyogiOnwardRide("platform-2"));
+  expect(link.via![0]!.en).toBe("Harajuku");
+  expect(link.via!.some(s => s.en === "Yoyogi")).toBe(false);
+  expect(await arrive("shinjuku", "platform-15")).toBe(false);
+  expect(await arrive("tokyo", "platform-5")).toBe(false);
+  expect(a.s.entry).toBe(stop);
+  expect(await arrive("tokyo", "platform-4")).toBe(true);
+  close();
+  expect(ex.avatarEnu).toEqual(tk.nodes.find(n => n.id === "platform-4")!.position);
+  expect(a.southThrough).toBeNull();
+  expect(btn.textContent).not.toMatch(/渋谷/);
+});
+
+it("does not substitute the default spawn if Tokyo 4 is missing", async () => {
+  const { a, stop, stand, ex, tokyo } = mount();
+  await a.openStation(stop);
+  a.s.entries = a.s.entries.filter(e => e !== tokyo).concat(entry("tokyo", sj));
+  stand(2).click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const walk = vi.spyOn(ex, "walkFromNode");
+  expect(await rides[0]![3]("tokyo", "platform-4")).toBe(false);
+  expect(walk).not.toHaveBeenCalled();
 });
 
 it("returns to the same SouthWalk 15 door, walks inland and releases the hall on station change", async () => {
   const { a, ex, stop, stand, root, stationCamera } = mount();
   await a.openStation(stop);
-  stand().click();
+  const btn = stand();
+  expect(btn.textContent).toMatch(/Shinjuku/);
+  btn.click();
   await vi.dynamicImportSettled();
   const [, link, , arrive, close] = rides[0]!;
+  expect(link).toEqual(routes.yoyogiReturnRide("platform-1"));
+  expect(await arrive("tokyo", "platform-4")).toBe(false);
+  expect(a.s.entry).toBe(stop);
   expect(await arrive(link.to, link.arrivalNode)).toBe(true);
   close();
   const path = outward().platform(15).points, door = path.at(-1)!, aisle = path.at(-2)!;

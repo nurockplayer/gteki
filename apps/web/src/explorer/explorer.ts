@@ -15,6 +15,7 @@ import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
 import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -1323,6 +1324,11 @@ export class Explorer {
   /** Avatar position in station ENU (a virtual position, never the user's real location). */
   get avatarEnu(): { x: number; y: number; z: number } {
     return { x: this.pos.x, y: -this.pos.z, z: this.pos.y };
+  }
+
+  get yoyogi() {
+    if (this.station?.key !== "yoyogi" || this.phase !== "ready" || this.sceneError) return null;
+    return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
   }
 
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
@@ -4774,7 +4780,8 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
-    if (this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
+    const yoyogi = this.station?.key === "yoyogi";
+    if (!yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
@@ -4800,6 +4807,8 @@ export class Explorer {
       else this.stepGuide(dt);
     }
     this.updateSouthWalk(dt);
+    // Doors can change even at rest. Publish this frame's train and walker together.
+    if (yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateLiftPrompt();
     this.updateLiftRouteClip();
