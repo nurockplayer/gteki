@@ -408,10 +408,13 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
    * move (e.g. symlink → real folder) never resolve through a stale cached `?url` module.
    * Build: `?url` so Vite fingerprints and emits the file; GLBs use a gzip sibling.
    */
+  const urlImport = (file: string) => fsPath(file + (file.endsWith(".glb") ? "?url&no-inline" : "?url"));
+  const urlSuffix = (file: string) => file.endsWith(".glb") ? ' + ".gz"' : "";
+  const kitModules = new Map<string, string>();
   const assetLoader = (file: string) =>
     serve
       ? `() => Promise.resolve(${JSON.stringify(fsUrl(fs.realpathSync(file)))})`
-      : `() => import(${fsPath(file + (file.endsWith(".glb") ? "?url&no-inline" : "?url"))}).then((m) => m.default${file.endsWith(".glb") ? ' + ".gz"' : ""})`;
+      : `() => import(${urlImport(file)}).then((m) => m.default${urlSuffix(file)})`;
   return {
     name: "gteki-stations",
     configResolved(config) {
@@ -425,21 +428,39 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
       for (const line of factsOnlyDataLines(discoverStations(roots, overlay, trials), privateBuild)) info(line);
     },
     resolveId(id) {
-      return id === VIRTUAL ? RESOLVED : null;
+      return id === VIRTUAL || kitModules.has(id) ? "\0" + id : null;
     },
     load(id) {
-      if (id !== RESOLVED) return null;
+      if (id !== RESOLVED) return id.startsWith("\0") ? kitModules.get(id.slice(1)) ?? null : null;
       const stations = discoverStations(roots, overlay, trials);
       // A production build publishes what it emits: only valid stations, and only their declared files.
       const published = serve ? null : publishableAssets(stations, { privateBuild });
       if (published) {
         declaredReal = new Set(declaredStationFiles(stations).flatMap((s) => [...s.declared]));
       }
+      kitModules.clear();
+      const loaders: string[] = [];
       const lines = ["export const stations = ["];
       for (const s of stations) {
         const f = (name: string) => fsPath(path.join(s.dataDir, name));
         const files = published ? s.assets.filter((a) => published.get(s.dir)?.has(a)) : s.assets;
-        const assets = files.map((a) => `${JSON.stringify(a)}: ${assetLoader(path.join(s.gtekiDir, a))}`);
+        // A kit can have hundreds of pieces. Resolve their URLs in one lazy module per station
+        // instead of importing a tiny JS wrapper per piece. Only the scene fetches the model bytes.
+        const kitImports: string[] = [], urls: string[] = [];
+        const loader = `kit${loaders.length}`;
+        const assets = files.map((a) => {
+          const file = path.join(s.gtekiDir, a);
+          if (serve || !a.startsWith("kit/")) return `${JSON.stringify(a)}: ${assetLoader(file)}`;
+          const i = urls.length;
+          kitImports.push(`import url${i} from ${urlImport(file)};`);
+          urls.push(`url${i}${urlSuffix(file)}`);
+          return `${JSON.stringify(a)}: () => ${loader}(${i})`;
+        });
+        if (urls.length) {
+          const specifier = `virtual:gteki-kit-${encodeURIComponent(s.dir)}`;
+          kitModules.set(specifier, [...kitImports, `export default [${urls.join(", ")}];`].join("\n"));
+          loaders.push(`const ${loader} = i => import(${JSON.stringify(specifier)}).then(m => m.default[i]);`);
+        }
         const scene = s.scene ? s.privateShops
           ? `() => Promise.all([import(${fsPath(s.scene)}), import(${fsPath(s.privateShops)})]).then(([scene, { default: privateShops }]) => ({ ...scene, buildScene: (ctx) => scene.buildScene({ ...ctx, privateShops }) }))`
           : `() => import(${fsPath(s.scene)})` : "null";
@@ -457,7 +478,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
       }
       lines.push("];");
       lines.push(`export const privateBuild = ${privateBuild};`);
-      return lines.join("\n");
+      return [...loaders, ...lines].join("\n");
     },
     /**
      * Build: a baked stairwell cut recipe (`stairwell-cut.*.b64.txt?raw`, #650) is inlined as base64 of its gzip
