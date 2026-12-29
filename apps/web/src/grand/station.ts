@@ -256,7 +256,7 @@ export function shopfront(k: Kit, x: number, y: number, z: number, ry: number, w
   });
 }
 
-function gateMachines(k: Kit, start: number, end: number, y: number, w: number, stripe: number) {
+export function gateMachines(k: Kit, start: number, end: number, y: number, w: number, stripe: number) {
     for (let u = start + 0.5, i = 0; u < end; u++, i++) k.in(u, y, w, 0, () => {
       k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, stripe, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, stripe, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
       for (const s of [-1, 1]) {
@@ -266,7 +266,7 @@ function gateMachines(k: Kit, start: number, end: number, y: number, w: number, 
     });
 }
 
-function staffedWindow(k: Kit, u: number, y: number, w: number) {
+export function staffedWindow(k: Kit, u: number, y: number, w: number) {
     k.in(u, y, w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
 }
 

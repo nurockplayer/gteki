@@ -15,6 +15,7 @@ import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { navGround } from "../scene/areas/nav-mesh.ts";
+import { BOARDS, crowd, PAID } from "../scene/areas/south-hall.ts";
 import { attachDepatoPreview } from "../scene/depato.ts";
 
 const DT = 1 / 60, WALK = 1.45 * DT;
@@ -209,13 +210,19 @@ describe("the west side streets in the Explorer", () => {
   /** Grand's map with the Explorer's walls in it, to plan the walks as a player would who sees both. */
   const both = new Nav();
   let ctx: SceneContext, mounted = 0;
+  /** The Explorer's place labels, as far as the area looks at them. */
+  const label = (poi: string, ...names: string[]) => {
+    const classes = new Set(names);
+    return { classes, dataset: { poi }, classList: { toggle: (c: string, on: boolean) => { if (on) classes.add(c); else classes.delete(c); } } };
+  };
+  const labels: ReturnType<typeof label>[] = [];
   const drawing = () => scene.root.getObjectByName("west-street");
   const visit = async (at: THREE.Vector3) => { scene.approach!(at); await scene.railLoadingAt!(at); };
 
   beforeAll(async () => {
     const paint = new Proxy({}, { get: (_, key) => (_x: number, _y: number, w: number, h: number) =>
       key === "getImageData" ? { data: new Uint8ClampedArray(w * h * 4) } : key === "measureText" ? { width: 1 } : { addColorStop() {}, data: [] }, set: () => true });
-    vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => paint }), fonts: { load: async () => [] } });
+    vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => paint }), fonts: { load: async () => [] }, querySelectorAll: (query: string) => labels.filter(l => query.slice(1).split(".").every(c => l.classes.has(c))) });
     class Pmrem { fromScene() { return new THREE.WebGLRenderTarget(1, 1); } dispose() {} }
     ctx = {
       THREE: { ...THREE, PMREMGenerator: Pmrem }, renderer: {}, bundle, baseBundle: loadShinjukuBundle().bundle, quality: "low", previewNext: true,
@@ -263,10 +270,10 @@ describe("the west side streets in the Explorer", () => {
     const store = [lumine, ...colliders, ...floors];
     let inHall = 0;
     for (const y of [7.1, 8.2, 9.02, 10, 11.1]) {
-      for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) inHall += hits(store, at(u, y, HALL.w0), at(u, y, HALL.w1));
-      for (let w = HALL.w0 + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(HALL.u0, y, w), at(HALL.u1, y, w));
+      for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) inHall += hits(store, at(u, y, PAID), at(u, y, HALL.w1));
+      for (let w = PAID + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(HALL.u0, y, w), at(HALL.u1, y, w));
     }
-    for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) for (let w = HALL.w0 + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
+    for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) for (let w = PAID + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
     expect(inHall).toBe(0);
     // A walker in the hall is not in the shop, whose front stays drawn. One beside the hall on 2F still is.
     expect(scene.insideIllustrativeInterior!(at(25, Y.south, 140))).toBe(false);
@@ -279,6 +286,94 @@ describe("the west side streets in the Explorer", () => {
     for (const y of [0.02, 13.52]) expect(hits(floors, new THREE.Vector3(108, y + 0.5, -290), new THREE.Vector3(108, y - 0.5, -290))).toBeGreaterThan(0);
     // The way in from the street.
     expect(hits(colliders, new THREE.Vector3(83.4, 1.2, -251.7), new THREE.Vector3(82.2, 1.2, -257.5))).toBe(0);
+  });
+
+  const inHall = (u: number, w: number): Spot => { const [x, z] = S.to(u, w); return { x, y: Y.south, z }; };
+
+  it("has a row of ticket gates across the south hall that lets a walker through its open lanes only", () => {
+    for (const u of [16, 25, 31]) for (const [a, b] of [[123, 112], [112, 123]] as const) {
+      const end = follow([inHall(u, b)], inHall(u, a));
+      expect(Math.abs(S.from(end.x, end.z)[1] - b)).toBeLessThan(0.2);
+    }
+    // A shut lane, the rails on both sides, the column and the office.
+    for (const u of [14, 10, 34.4, 36.6, 40]) for (const from of [121, 114]) {
+      const start = inHall(u, from), p = new THREE.Vector3(start.x, start.y, start.z);
+      push(p, inHall(u, 235 - from), false);
+      expect((S.from(p.x, p.z)[1] - 117.5) * Math.sign(from - 117.5), `u ${u} from w ${from}`).toBeGreaterThan(0.2);
+    }
+    // What stops the walker is drawn: a machine beside every lane, from the side.
+    for (let u = 13; u <= 33; u++) {
+      const a = inHall(u, 117.5), b = inHall(u + 1, 117.5);
+      ray.set(new THREE.Vector3(a.x, Y.south + 0.5, a.z), new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize());
+      ray.near = 0;
+      ray.far = 0.6;
+      expect(ray.intersectObject(drawing()!, true).length, `machine beside lane ${u}`).toBeGreaterThan(0);
+    }
+  });
+
+  it("signs only what can be reached the way it points, or says that it is not open", () => {
+    const rows = BOARDS.flatMap(b => [...b.front.map(row => ({ b, row, out: -1 })), ...b.back.map(row => ({ b, row, out: 1 }))]);
+    expect(rows.length).toBeGreaterThan(4);
+    for (const { b, row, out } of rows) {
+      const name = `${row.en} at u ${b.u}, w ${b.w}`;
+      if (!row.to) {
+        expect(row.ja, name).toContain("準備中");
+        expect(row.en, name).toContain("not open");
+        expect(row.arrow, name).toBeUndefined();
+        continue;
+      }
+      const from = inHall(b.u, b.w), to = typeof row.to === "string" ? spots.get(row.to)! : row.to;
+      const path = both.route(S, from, to)!;
+      expect(path, name).toBeTruthy();
+      const end = path.at(-1)!;
+      expect(Math.hypot(end.x - to.x, end.z - to.z), name).toBeLessThanOrEqual(1.5);
+      expect(groundsBelow(to.x, to.y + 0.5, to.z, 1).some(y => Math.abs(y - to.y) < 0.05), name).toBe(true);
+      // Where the way leads 40 m on, seen by someone who faces the board.
+      let on = path[0]!, left = 40;
+      for (const q of path.slice(1)) { const d = Math.hypot(q.x - on.x, q.z - on.z); on = q; if ((left -= d) <= 0) break; }
+      const [u, w] = S.from(on.x, on.z), ahead = (w - b.w) * out, right = (u - b.u) * -out;
+      expect(Math.abs(ahead) >= Math.abs(right) ? (ahead > 0 ? "↑" : "↓") : right > 0 ? "→" : "←", name).toBe(row.arrow);
+    }
+  });
+
+  it("keeps the people in the south hall out of its walls, its gates and the way through", () => {
+    const people = crowd(), ground = chunks[0]! as unknown as StationScene;
+    expect(people.length).toBeGreaterThan(9);
+    const ways = [[exit1, spots.get("south-meeting")!], [inHall(25, 123), inHall(25, 112)]].map(([a, b]) => both.route(S, a!, b!)!);
+    const spotsOf = (p: (typeof people)[number]) => p.path ? Array.from({ length: Math.ceil(p.path.total / 0.25) }, (_, i) => {
+      let left = i * 0.25;
+      const { pts } = p.path!;
+      for (let j = 1; j < pts.length; j++) {
+        const a = pts[j - 1]!, b = pts[j]!, d = Math.hypot(b.x - a.x, b.z - a.z);
+        if (left <= d) return { x: a.x + (b.x - a.x) * left / d, y: a.y, z: a.z + (b.z - a.z) * left / d };
+        left -= d;
+      }
+      return pts[0]!;
+    }) : [p];
+    for (const person of people) for (const { x, y, z } of spotsOf(person)) {
+      const p = new THREE.Vector3(x, y, z), name = S.from(x, z).map(v => v.toFixed(1)).join();
+      expect(groundsBelow(x, y + 0.5, z, 1), name).toContainEqual(expect.closeTo(Y.south, 2));
+      ground.carryWalker!(p, 0, false);
+      expect(Math.hypot(p.x - x, p.z - z), name).toBeLessThan(0.02);
+      if (person.path) continue;
+      for (const way of ways) for (let i = 1; i < way.length; i++) {
+        const a = way[i - 1]!, b = way[i]!, dx = b.x - a.x, dz = b.z - a.z, t = THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+        if (Math.abs(a.y - y) < 1) expect(Math.hypot(a.x + dx * t - x, a.z + dz * t - z), name).toBeGreaterThan(1.2);
+      }
+    }
+  });
+
+  it("does not show the label of a place under the south hall through its floor", () => {
+    const oedo = ctx.bundle.pois.find(p => p.category === "platform" && p.names.some(n => /大江戸/.test(n.text)))!;
+    labels.push(label(oedo.id, "poi-label", "selected", "occluded"));
+    const hidden = () => labels[0]!.classes.has("under-hall");
+    const camera = new THREE.PerspectiveCamera(), look = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); camera.position.set(x, y, z); scene.update!(DT, 0, camera); };
+    look(25, 9, 140);
+    expect(hidden()).toBe(true);
+    look(25, 2, 230);
+    expect(hidden()).toBe(false);
+    look(25, 9, 125);
+    expect(hidden()).toBe(true);
   });
 
   it("keeps the Explorer's stairs down at Exit 1 open", () => {
@@ -342,6 +437,7 @@ describe("the west side streets in the Explorer", () => {
       expect(live.size).toBe(0);
       expect(material().clippingPlanes).toBeNull();
     }
+    expect(labels.some(l => l.classes.has("under-hall"))).toBe(false);
     expect(chunks).toHaveLength(mounted);
   }, 60_000);
 

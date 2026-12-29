@@ -1186,6 +1186,7 @@ buildArea	function	apps/web/src/grand/station.ts
 buildSouthHall	function	apps/web/src/grand/station.ts
 buildStation	function	apps/web/src/grand/station.ts
 flight	function	apps/web/src/grand/station.ts
+gateMachines	function	apps/web/src/grand/station.ts
 hang	function	apps/web/src/grand/station.ts
 jr	const	apps/web/src/grand/station.ts
 ledBoard	function	apps/web/src/grand/station.ts
@@ -1194,6 +1195,7 @@ mediaWall	function	apps/web/src/grand/station.ts
 movingSteps	function	apps/web/src/grand/station.ts
 passageRun	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
+staffedWindow	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
 小田急改札	asset	apps/web/src/grand/station.ts
@@ -3108,6 +3110,13 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
 navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
+BOARDS	const	stations/shinjuku/scene/areas/south-hall.ts
+PAID	const	stations/shinjuku/scene/areas/south-hall.ts
+crowd	function	stations/shinjuku/scene/areas/south-hall.ts
+front	const	stations/shinjuku/scene/areas/south-hall.ts
+hall	function	stations/shinjuku/scene/areas/south-hall.ts
+hallGround	function	stations/shinjuku/scene/areas/south-hall.ts
+life	function	stations/shinjuku/scene/areas/south-hall.ts
 City street ground	asset	stations/shinjuku/scene/areas/west-street.ts
 crosswalk	asset	stations/shinjuku/scene/areas/west-street.ts
 draw	function	stations/shinjuku/scene/areas/west-street.ts
