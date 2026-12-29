@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
-import { createRouter } from "@gteki/navigation";
+import { createRouter, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import { polylineLengthM } from "../explorer/guidePace.ts";
+import { stationCrossing } from "./stationCrossing.ts";
 import type { LoadedStation, StationEntry } from "../registry.ts";
 import type { Lang } from "../i18n.ts";
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
@@ -290,6 +292,70 @@ describe("public brand search across stations", () => {
     expect(a.ui.toResults.querySelector('[data-station]')).toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
     expect(synthetic.loadDirectory).not.toHaveBeenCalled();
+  });
+
+  it("continues the Exit 1 guide at Gate 1 through the illustrative JR South walk to platform 14", async () => {
+    const a = mounted("shinjuku").a as Harness & {
+      crossing: ReturnType<typeof stationCrossing>;
+      s: { route: RouteResult; profile: { stepFree: boolean; unpaidOnly: boolean } };
+      renderHud(): void;
+      onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+    };
+    const crossing = a.crossing = stationCrossing("shinjuku", bundles.shinjuku)!;
+    const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
+      Object.assign(a.explorer as object, { currentMode: "guide" });
+      return { line: line.slice(), from };
+    });
+    const mountSouthWalk = vi.fn();
+    Object.assign(a.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null,
+      startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), catScreenBox: () => null, mountSouthWalk });
+    const action = () => document.querySelector<HTMLButtonElement>(".hud-line button.south-continue");
+    const arrive = (line: PolylinePoint[]) => a.onGuideProgress({ s: polylineLengthM(line), stepIndex: -1, done: true });
+    const gate = bundles.shinjuku.pois.find(p => p.id === "poi:gate:1")!;
+    type(a.ui.fromInput, "出口（地上・北側・階段に隣接・屋根あり）");
+    options(a.ui.fromResults).find(row => row.dataset.poi === "poi:exit:1")!.click();
+    type(a.ui.toInput, gate.names[0]!.text);
+    options(a.ui.toResults).find(row => row.dataset.poi === gate.id)!.click();
+    document.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+    const original = startGuide.mock.results[0]!.value.line;
+    const route = a.s.route;
+    expect(gate.connectorNodeIds).toContain(route.nodeIds.at(-1));
+    expect(action()).toBeNull();
+    arrive(original);
+    expect(a.s.destination?.id).toBe(gate.id);
+    const distance = polylineLengthM(original);
+    expect(action(), `Gate 1 at ${distance} m, ${JSON.stringify(original.at(-1))}`).not.toBeNull();
+    expect(action()!.textContent).toMatch(/JR南改札.*3Dイメージ/);
+    action()!.click();
+    for (const filter of ["stepFree", "unpaidOnly"] as const) {
+      a.s.profile[filter] = true;
+      a.renderHud();
+      expect(action()).toBeNull();
+      a.s.profile[filter] = false;
+    }
+    const { southWalk } = await import("../grand/southWalk.ts");
+    expect(startGuide).toHaveBeenCalledOnce();
+    a.s.lang = "en";
+    a.renderHud();
+    expect(action()?.textContent).toMatch(/JR South Gate.*3D preview/);
+    expect(document.querySelector(".hud-line")?.textContent).toMatch(/guidance ends.*B1/i);
+    action()!.click();
+    await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(2));
+    const south = startGuide.mock.results[1]!.value;
+    const expected = southWalk(original.at(-1)!, crossing.heading, route.steps.length, false);
+    expect(a.s.route).toBe(route);
+    expect(south.from).toBe(distance);
+    expect(south.line).toEqual([...original, ...expected.points]);
+    expect(mountSouthWalk.mock.calls[0]![1]).toBe(distance);
+    expect(document.querySelector(".hud-line")?.textContent).toContain("Illustrative beyond B1 gates");
+    arrive(south.line);
+    document.querySelector<HTMLButtonElement>('[data-south-track="14"]')!.click();
+    const track = startGuide.mock.results[2]!.value;
+    expect(track.from).toBe(polylineLengthM(south.line));
+    expect(track.line).toEqual([...south.line, ...expected.platform(14).points]);
+    expect(mountSouthWalk).toHaveBeenCalledOnce();
+    arrive(track.line);
+    expect(document.querySelector(".hud-instruction")?.textContent).toContain("Platform 14");
   });
 
   describe("first directions from the Oedo platform", () => {

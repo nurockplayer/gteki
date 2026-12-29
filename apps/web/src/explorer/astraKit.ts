@@ -204,11 +204,12 @@ const glslColor = (c: THREE.ColorRepresentation) => { const v = new THREE.Color(
  * between the luminaire rows. Inclined soffits (stair and escalator shafts) take the rally stair
  * soffit instead: grey slate with battens running down the slope. `finish: "panel"` gives an off-white
  * 0.6 m panel ceiling instead of the timber; `color` replaces the board or panel colour (linear); `fade`
- * makes it a transparent overlay that fades out at a hall edge.
+ * makes it a transparent overlay that fades out at a hall edge. `cut` adds one plan rectangle (uniforms `cutFrame`:
+ * centre x,z and unit axis; `cutHalf`: half extents along and across) inside which nothing is drawn; zero extents close it.
  */
 export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "astra-b1-soffit",
-  opts: { field?: AxisField; metro?: boolean; finish?: "timber" | "panel"; color?: THREE.ColorRepresentation; fade?: PlanFade } = {}) {
-  const { field, metro, fade } = opts;
+  opts: { field?: AxisField; metro?: boolean; finish?: "timber" | "panel"; color?: THREE.ColorRepresentation; fade?: PlanFade; cut?: boolean } = {}) {
+  const { field, metro, fade, cut } = opts;
   const panel = opts.finish === "panel";
   return new THREE.ShaderMaterial({
     name,
@@ -216,8 +217,9 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
       axis: { value: axis }, rowOffset: { value: rowOffset },
       ...(field ? { axisField: { value: field.texture }, fieldBox: { value: field.box } } : {}),
       ...(fade ? planFadeUniforms(fade) : {}),
+      ...(cut ? { cutFrame: { value: new THREE.Vector4(0, 0, 1, 0) }, cutHalf: { value: new THREE.Vector2() } } : {}),
     },
-    defines: { ...(field ? { AXIS_FIELD: "" } : {}), ...(metro ? { METRO: "" } : {}), ...(panel ? { PANEL: "" } : {}) },
+    defines: { ...(cut ? { CUT: "" } : {}), ...(field ? { AXIS_FIELD: "" } : {}), ...(metro ? { METRO: "" } : {}), ...(panel ? { PANEL: "" } : {}) },
     side: THREE.DoubleSide,
     ...(fade ? { transparent: true, depthWrite: false } : {}),
     vertexShader: /* glsl */ `
@@ -242,8 +244,16 @@ export function soffitMaterial(axis: THREE.Vector2, rowOffset: number, name = "a
         uniform sampler2D axisField;
         uniform vec4 fieldBox;
       #endif
+      #ifdef CUT
+        uniform vec4 cutFrame;
+        uniform vec2 cutHalf;
+      #endif
       ${astraNoiseGLSL}${fade ? planFadeGLSL(fade) : ""}
       void main(){
+        #ifdef CUT
+          vec2 cq = world.xz-cutFrame.xy;
+          if (abs(dot(cq, cutFrame.zw)) < cutHalf.x && abs(dot(cq, vec2(-cutFrame.w, cutFrame.z))) < cutHalf.y) discard;
+        #endif
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec2 p = world.xz;

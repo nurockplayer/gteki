@@ -15,6 +15,7 @@ import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
 import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -1325,6 +1326,11 @@ export class Explorer {
     return { x: this.pos.x, y: -this.pos.z, z: this.pos.y };
   }
 
+  get yoyogi() {
+    if (this.station?.key !== "yoyogi" || this.phase !== "ready" || this.sceneError) return null;
+    return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
+  }
+
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
   getPose(): ExplorerPose | null {
     if (!this.station) return null;
@@ -2262,6 +2268,11 @@ export class Explorer {
 
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
+    setOpeningNearClip(this.openingClips, null);
+    this.openingClips = [];
+    this.openingState = "waiting";
+    this.openingOrigin = null;
+    this.openingRelease = null;
     if (this.surveyScene) this.setSurveyScene(null);
     this.endLiftRide(false);
     this.liftIndicator?.dispose();
@@ -2864,6 +2875,11 @@ export class Explorer {
       const clearGround = this.groundAt(clear.x, ground + 1.5, clear.z, 4);
       if (clearGround !== null) this.pos.set(clear.x, clearGround, clear.z);
     }
+    this.beginFreeWalk(headingDeg, framing);
+    return true;
+  }
+
+  private beginFreeWalk(headingDeg: number, framing: "identity" | "platform"): void {
     this.teleported = true;
     this.yaw = (-headingDeg * Math.PI) / 180;
     this.guideYawRate = 0;
@@ -2880,7 +2896,6 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
-    return true;
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -3429,9 +3444,22 @@ export class Explorer {
   };
 
   mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
-    const leg = walk.build();
+    const leg = walk.build(this.stationScene?.root);
     this.scene.add(leg.group);
     this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+    return leg;
+  }
+
+  /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
+  walkFromSouthTrain(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>): boolean {
+    const path = walk.platform(15).points;
+    const door = path.at(-1)!, aisle = path.at(-2)!;
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated hall, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return this.southBoardingTrack === 15;
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.
@@ -3441,11 +3469,11 @@ export class Explorer {
     if (this.southWalk) {
       const { leg, entry, stationCamera } = this.southWalk;
       const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
-      const inHall = leg.update(this.pos, dt, active);
+      const inHall = leg.update(this.pos, dt, active, this.mode === "overview");
       if (this.mode === "overview") leg.group.visible = false;
       this.world.visible = !inHall;
       if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";
-      this.cameraTargets = inHall ? leg.camera : stationCamera;
+      this.cameraTargets = leg.walled ? leg.camera : stationCamera;
     }
   }
 
@@ -3685,6 +3713,16 @@ export class Explorer {
       }
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
+    // Yoyogi walk: only the nearest platform's chip stays, so the other side's never floats in this side's doorway.
+    let ownPlatform: PoiLabel | null = null;
+    if (this.station?.key === "yoyogi" && this.mode === "walk") {
+      let nearest = Infinity;
+      for (const l of labels) {
+        if (!l.poiId.startsWith("poi-platform-")) continue;
+        const d = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceToSquared(this.pos);
+        if (d < nearest) { nearest = d; ownPlatform = l; }
+      }
+    }
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3696,7 +3734,8 @@ export class Explorer {
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
+      const oppositePlatform = ownPlatform !== null && l !== ownPlatform && !l.selected && l.poiId.startsWith("poi-platform-");
+      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant || oppositePlatform ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
@@ -4758,7 +4797,8 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
-    if (this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
+    const yoyogi = this.station?.key === "yoyogi";
+    if (!yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
@@ -4784,6 +4824,8 @@ export class Explorer {
       else this.stepGuide(dt);
     }
     this.updateSouthWalk(dt);
+    // Doors can change even at rest. Publish this frame's train and walker together.
+    if (yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateLiftPrompt();
     this.updateLiftRouteClip();

@@ -50,6 +50,8 @@ BLOCKED_URL	const	apps/web/src/explorer/assetFence.ts
 fencedUrlResolver	function	apps/web/src/explorer/assetFence.ts
 joinStationPath	function	apps/web/src/explorer/assetFence.ts
 stationDir	function	apps/web/src/explorer/assetFence.ts
+CeilingCut	interface	apps/web/src/explorer/astraB1.ts
+cutAstraB1	function	apps/web/src/explorer/astraB1.ts
 dressAstraB1	function	apps/web/src/explorer/astraB1.ts
 aisleCampaign	function	apps/web/src/explorer/astraDepato.ts
 bayGoods	function	apps/web/src/explorer/astraDepato.ts
@@ -1459,8 +1461,11 @@ rideMotion	function	apps/web/src/ui/railRideScene.ts
 railDemoLink	function	apps/web/src/ui/railRoutes.ts
 railRides	function	apps/web/src/ui/railRoutes.ts
 southPlatformRide	function	apps/web/src/ui/railRoutes.ts
+yoyogiOnwardRide	function	apps/web/src/ui/railRoutes.ts
+yoyogiReturnRide	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
+RailAlight	type	apps/web/src/ui/railTravel.ts
 RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 hasRailRides	function	apps/web/src/ui/railTravel.ts
@@ -2860,6 +2865,7 @@ island	function	stations/shared/plateau-city/platforms.ts
 JR slit gates	asset	stations/shared/plateau-city/slit-gate.ts
 Platform doors	asset	stations/shared/plateau-city/slit-gate.ts
 slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
+slitLeaf	function	stations/shared/plateau-city/slit-gate.ts
 slitLeaves	function	stations/shared/plateau-city/slit-gate.ts
 ホームドア	asset	stations/shared/plateau-city/slit-gate.ts
 CityData	interface	stations/shared/plateau-city/station.ts
@@ -2944,6 +2950,7 @@ JY	asset	stations/shared/yamanote/train.ts
 Rolling stock	asset	stations/shared/yamanote/train.ts
 Yamanote	asset	stations/shared/yamanote/train.ts
 boardingZ	const	stations/shared/yamanote/train.ts
+formation	function	stations/shared/yamanote/train.ts
 parkedTrain	function	stations/shared/yamanote/train.ts
 train	function	stations/shared/yamanote/train.ts
 山手線	asset	stations/shared/yamanote/train.ts
@@ -3657,6 +3664,17 @@ VIADUCT	const	stations/tokyo/scene/layout.ts
 hallBays	const	stations/tokyo/scene/layout.ts
 platformSpan	const	stations/tokyo/scene/layout.ts
 sides	const	stations/tokyo/scene/layout.ts
+Drawing	type	stations/yoyogi/gteki/scene.ts
+Station entrance	asset	stations/yoyogi/gteki/scene.ts
+YoyogiScene	type	stations/yoyogi/gteki/scene.ts
+buildScene	function	stations/yoyogi/gteki/scene.ts
+fin screen	asset	stations/yoyogi/gteki/scene.ts
+openingPose	const	stations/yoyogi/gteki/scene.ts
+rail arch	asset	stations/yoyogi/gteki/scene.ts
+代々木西口	asset	stations/yoyogi/gteki/scene.ts
+library	function	stations/yoyogi/scene/library.ts
+railway	function	stations/yoyogi/scene/railway.ts
+west	function	stations/yoyogi/scene/west.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
