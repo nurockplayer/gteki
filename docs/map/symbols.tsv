@@ -1079,9 +1079,11 @@ E233	asset	apps/web/src/grand/plan.ts
 E235	asset	apps/web/src/grand/plan.ts
 EXITS	const	apps/web/src/grand/plan.ts
 EXIT_W	const	apps/web/src/grand/plan.ts
+EXPLORER_SOUTH	const	apps/web/src/grand/plan.ts
 FLIGHTS	const	apps/web/src/grand/plan.ts
 Flight	interface	apps/web/src/grand/plan.ts
 GATES	const	apps/web/src/grand/plan.ts
+GRAND_SOUTH	const	apps/web/src/grand/plan.ts
 GROUND	const	apps/web/src/grand/plan.ts
 HALF	const	apps/web/src/grand/plan.ts
 HALL	const	apps/web/src/grand/plan.ts
@@ -1101,6 +1103,7 @@ SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 Series	type	apps/web/src/grand/plan.ts
+SouthPlace	interface	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
 Track	interface	apps/web/src/grand/plan.ts
@@ -1120,6 +1123,7 @@ places	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
+southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
