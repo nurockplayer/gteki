@@ -1,6 +1,6 @@
 # Shinjuku JR scene plan
 
-Evidence read 2026-11-26 JST. This is the `?next=1` plan for the JR data in [plans/jr.json](plans/jr.json). The plan holds unplaced connectors for future island runs. The runtime registry loads the placed [Yamanote lane](jr-yamanote.json) from this directory.
+Evidence read 2026-11-26 JST. This is the `?next=1` plan for the JR data in [plans/jr.json](plans/jr.json). The plan holds unplaced connectors for future island runs. The placed [Yamanote lane](jr-yamanote.json) in this directory belongs to the `?play=` game; the Explorer no longer loads it (2026-12-29 JST).
 
 ## Facts to carry into the scene
 

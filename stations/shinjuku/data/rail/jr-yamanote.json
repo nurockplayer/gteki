@@ -24,7 +24,7 @@
   "sources": [
     { "id": "tokyo-s03-zip", "path": "stations/shinjuku/gteki/pois.json", "read_date": "2026-11-26 JST", "terms_ref": "OD-34" },
     { "id": "e27-b1", "path": "stations/shinjuku/data/plan.json", "read_date": "2026-11-26 JST", "terms_ref": "UNKNOWN" },
-    { "id": "preview", "path": "stations/shinjuku/scene/rail/jr-yamanote.ts", "read_date": "2026-11-26 JST", "terms_ref": "UNKNOWN" }
+    { "id": "preview", "path": "stations/shinjuku/data/rail/jr-yamanote.json", "read_date": "2026-11-26 JST", "terms_ref": "UNKNOWN" }
   ],
   "gaps": [
     "S03 March 2020 names and level labels identify JR West Gate and platform 14 Yamanote inner loop. Current access, exact placement, alignment and dimensions are unverified.",
