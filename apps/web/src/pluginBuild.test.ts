@@ -56,6 +56,28 @@ describe("production build publication allowlist", () => {
     expect(files.some((f) => /b1-.*\.glb$/.test(f))).toBe(true);
   }, 30_000);
 
+  it("loads a station's kit URLs in one lazy chunk and keeps same-named tier models separate", async () => {
+    const kit = ["kit/high/gate.glb", "kit/low/gate.glb", "kit/catalog/low/atlas/ao.png"];
+    const p = project(`export const buildScene = () => null;`, kit);
+    for (const uri of kit) {
+      const file = path.join(p.station, "gteki", uri);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, uri);
+    }
+    const result = await run(p);
+    const output = (Array.isArray(result) ? result : [result]).flatMap(b => "output" in b ? b.output : []);
+    const chunks = output.filter(o => o.type === "chunk").filter(o => o.moduleIds.some(id => id.includes("/gteki/kit/")));
+    expect(chunks).toHaveLength(1);
+    expect(chunks[0]).toMatchObject({ isDynamicEntry: true });
+    const assets = output.filter(o => o.type === "asset");
+    for (const uri of kit) {
+      const file = assets.find(o => Buffer.from(o.source).toString() === uri);
+      expect(file, uri).toBeDefined();
+      expect(chunks[0]!.code).toContain(file!.fileName);
+    }
+    expect(chunks[0]!.code.match(/\.gz/g)).toHaveLength(2);
+  }, 30_000);
+
   it("refuses a file a scene imports directly without declaring it", async () => {
     const p = project(`import url from "../private/traced.png?url";\nexport const buildScene = () => url;`);
     // The inline gate would fail this first (the ?url module is a module id too); warn lets the allowlist refuse it.

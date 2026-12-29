@@ -33,9 +33,15 @@ export function buildTactile(
   const material = new THREE.MeshStandardMaterial({
     name: "central-tactile", color: 0x25201a, map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: .64, roughness: .95,
   });
+  // The concourse floor is drawn with a -1/-1 depth offset (scene.ts), which grows with distance on a grazing floor:
+  // past about 7 m on a desktop view it covers tiles 9 mm above it. The Exit 35 approach must read from further away.
+  const exit35Material = material.clone();
+  exit35Material.polygonOffset = true;
+  exit35Material.polygonOffsetFactor = -2;
+  exit35Material.polygonOffsetUnits = -2;
   const chunks = new Map<string, { positions: number[]; uvs: number[]; indices: number[] }>();
   const tile = (x: number, y: number, z: number, dx: number, dy: number, length: number, dot: boolean) => {
-    const key = x < -25 ? "west" : x < 5 ? "central" : "east";
+    const key = x < -25 ? "west" : x < 5 ? "central" : x < 100 ? "east" : "exit35";
     const chunk = chunks.get(key) ?? { positions: [], uvs: [], indices: [] };
     chunks.set(key, chunk);
     const start = chunk.positions.length / 3;
@@ -48,7 +54,7 @@ export function buildTactile(
     chunk.indices.push(start, start + 2, start + 1, start, start + 3, start + 2);
   };
 
-  const { trunk, branches, axisDeg } = placements.tactile;
+  const { trunk, branches, axisDeg, exit35 } = placements.tactile;
   const rows = [trunk, ...branches].map(line => line.map(([x, y, z]): Point => [x!, y!, z!]));
   const grid = axisDeg * Math.PI / 180;
   const dots = new Map<string, Point>();
@@ -68,6 +74,21 @@ export function buildTactile(
   }
   for (const [x, y, z] of dots.values()) tile(x, y, z, Math.cos(grid), Math.sin(grid), .30, true);
 
+  // Exit 35 stair foot (#2665), after JR East's photo of it: bars along the flight to a band of dots across it.
+  // The band centre is .45 m before the first surveyed nosing (stair017). Lengths and that gap are design choices.
+  const [start, end] = exit35.approach.map(([x, y, z]): Point => [x!, y!, z!]) as [Point, Point];
+  const run = Math.hypot(end[0] - start[0], end[1] - start[1]);
+  const ux = (end[0] - start[0]) / run, uy = (end[1] - start[1]) / run;
+  const bars = Math.round((run - .15) / .30), barLength = (run - .15) / bars;
+  for (let n = 0; n < bars; n++) {
+    const along = (n + .5) * barLength;
+    tile(start[0] + ux * along, start[1] + uy * along, start[2], ux, uy, barLength, false);
+  }
+  for (let n = 0; n < exit35.bandTiles; n++) {
+    const across = (n - (exit35.bandTiles - 1) / 2) * .30;
+    tile(end[0] - uy * across, end[1] + ux * across, end[2], ux, uy, .30, true);
+  }
+
   const zones = new Map<string, Three.BufferGeometry>();
   for (const [key, { positions, uvs, indices }] of chunks) {
     const geometry = new THREE.BufferGeometry();
@@ -77,5 +98,5 @@ export function buildTactile(
     geometry.computeVertexNormals();
     zones.set(key, geometry);
   }
-  return { material, map, zones };
+  return { material, exit35Material, map, zones };
 }

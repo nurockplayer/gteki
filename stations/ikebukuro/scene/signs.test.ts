@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
+import signage from "./signage.json";
 import { buildSigns, type SignSpec } from "./signs.ts";
 
 it.each([
@@ -49,6 +50,31 @@ it.each([
       expect(mounts!.geometry.boundingBox!.max.y).toBeCloseTo(ceilingHeight);
       expect(mounts!.userData.missingCeiling).toEqual(missing);
     }
+    built.dispose();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("confirms Exit 35 after the fork with the number alone, without an arrow (#2676)", () => {
+  const calls: string[] = [];
+  vi.stubGlobal("document", {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => new Proxy({ measureText: (text: string) => ({ width: text.length * 25 }) }, {
+        get: (target, key) => Reflect.get(target, key) ?? ((...args: unknown[]) => { calls.push(key === "fillText" ? `text:${String(args[0])}` : String(key)); }),
+      }),
+    }),
+  });
+  try {
+    const sign = (signage as unknown as { signs: SignSpec[] }).signs.find((s) => s.id === "sign-e_low-e_low__x35")!;
+    expect(sign.arrow).toBe("none");
+    // The front alone: an arrow is the only shape drawn with lineTo.
+    const built = buildSigns(THREE, [{ ...sign, back: [] }], (x, y, z) => new THREE.Vector3(x, z, -y), 1);
+    expect(calls).toContain("text:35");
+    expect(calls).not.toContain("lineTo");
+    expect(calls.filter((c) => c.startsWith("text:"))).toEqual(["text:35"]);
     built.dispose();
   } finally {
     vi.unstubAllGlobals();

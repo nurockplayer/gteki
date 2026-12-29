@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { describe, expect, it } from "vitest";
-import { signProblems, routeProblems, exitStatus } from "./scene-quality.mjs";
+import { describe, expect, it, vi } from "vitest";
+import sceneQuality, { signProblems, routeProblems, exitStatus } from "./scene-quality.mjs";
 
 const rect = { x0: 10, y0: 20, x1: 90, y1: 40 };
 const sign = { inFrame: true, frontFacing: true, occluded: "none", coveredByChip: false, nameRect: rect };
@@ -35,4 +35,41 @@ describe("scene quality on the ordinary station page", () => {
     expect(exitStatus([{ status: "fail" }, { status: "error" }])).toBe(2);
     expect(exitStatus([])).toBe(2);
   });
+});
+
+import { settle } from "./commit-run.mjs";
+
+it("reports the last settle sample when frames stall", async () => {
+  vi.useFakeTimers();
+  try {
+    const page = { evaluate: async () => ({ key: "1/2/3/loaded", fonts: "loaded", frames: 17 }) };
+    const rejection = expect(settle(page, new Set(), true)).rejects.toMatchObject({
+      snapshot: { key: "1/2/3/loaded", fonts: "loaded", framesSinceReset: 0, openRequests: 0,
+        resetReason: "key", resetMs: 0 },
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    vi.setSystemTime(Date.now() + 419_750);
+    await Promise.all([rejection, vi.advanceTimersByTimeAsync(250)]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("keeps sign findings when the screenshot fails", async () => {
+  vi.useFakeTimers();
+  try {
+    let frames = 0;
+    const page = {
+      setDefaultTimeout() {}, on() {}, addInitScript() {}, exposeFunction() {},
+      goto: async () => ({ ok: () => true }), waitForFunction() {},
+      evaluate: async (fn, target) => target ? { sign: null, controls: [] }
+        : frames <= 8 ? { key: "stable", fonts: "loaded", frames: frames++ } : "high",
+      screenshot: async () => { throw new Error("screenshot timeout"); },
+    };
+    const browser = { newContext: async () => ({ newPage: async () => page, close() {} }) };
+    const run = { url: "https://gteki.pages.dev/", rows: [] };
+    const result = sceneQuality.capture(browser, run, ".", { id: "ikebukuro", station: "ikebukuro", sign: "gate" }, "desktop");
+    await vi.advanceTimersByTimeAsync(2000);
+    await result;
+    expect(run.rows[0]).toMatchObject({ status: "error", problems: ["missing sign"],
+      captureError: { stage: "screenshot", message: "screenshot timeout" } });
+  } finally { vi.useRealTimers(); }
 });

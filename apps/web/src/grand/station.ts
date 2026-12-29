@@ -121,10 +121,16 @@ export function flight(k: Kit, u: number, w0: number, w1: number, y0: number, y1
     k.box(M.steel, 0x3a4146, bc, my - 0.36, mw, bw + 0.36, 0.34, len, 0, -pitch);
     for (const s of [-1, 1]) {
       const x = bc + s * (bw / 2 + 0.1);
-      k.box(M.steel, 0xb9bfc2, x, my + 0.06, mw, 0.18, 0.24, len + 0.3, 0, -pitch); k.box(glass(), 0xbfd4d8, x, my + 0.52, mw, 0.02, 0.72, len, 0, -pitch); k.box(M.rough, 0x15181a, x, my + 0.93, mw, 0.09, 0.07, len + 0.7, 0, -pitch);
-      for (const [w, y] of [[w0, y0], [w1, y1]] as const) { k.put("cyl", M.rough, 0x15181a, x, y + 0.66, w + (w === w0 ? -0.35 : 0.35), 0.62, 0.09, 0.62, 0, 0, Math.PI / 2); k.box(M.steel, 0xaeb5b9, bc, y + 0.006, w + (w === w0 ? -0.5 : 0.5), bw, 0.012, 1); }
+      k.box(M.steel, 0xb9bfc2, x, my + 0.06, mw, 0.18, 0.24, len + 0.3, 0, -pitch); k.box(glass(), 0xbfd4d8, x, my + 0.52, mw, 0.02, 0.72, len, 0, -pitch); k.box(M.rough, 0x15181a, x, my + 0.93, mw, 0.09, 0.07, len + 0.04, 0, -pitch);
+      // Newel: the belt runs level for 0.35 m, turns round a 0.27 m half circle and returns into a steel base; glass fills the middle.
+      for (const [w, y, o] of [[w0, y0, -1], [w1, y1, 1]] as const) {
+        for (const h of [0.93, 0.39]) k.box(M.rough, 0x15181a, x, y + h, w + o * 0.175, 0.09, 0.07, 0.37);
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 2 - (i + 0.5) * Math.PI / 6; k.box(M.rough, 0x15181a, x, y + 0.66 + 0.27 * Math.sin(a), w + o * (0.35 + 0.27 * Math.cos(a)), 0.09, 0.07, 0.16, 0, o * (Math.PI / 2 - a)); }
+        k.box(glass(), 0xbfd4d8, x, y + 0.66, w + o * 0.25, 0.02, 0.46, 0.5); k.box(M.steel, 0xb9bfc2, x, y + 0.18, w + o * 0.2, 0.18, 0.36, 0.7);
+      }
       k.box(L, 0xdff2e4, x - s * 0.1, my - 0.03, mw, 0.012, 0.03, len, 0, -pitch);
     }
+    for (const [w, y, o] of [[w0, y0, -1], [w1, y1, 1]] as const) k.box(M.steel, 0xaeb5b9, bc, y + 0.006, w + o * 0.5, bw, 0.012, 1);
     const a = world(bc, y0 - 0.02, w0), z = world(bc, y1 - 0.02, w1), d = z.clone().sub(a), m = Math.round(len / 0.45);
     if (b.dir < 0) { a.copy(z); d.negate(); }
     for (let i = 0; i < m; i++) stepItems.push({ p: a, d, phase: i / m, len: bw, ry });
