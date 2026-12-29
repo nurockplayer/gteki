@@ -99,9 +99,11 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
     };
     expect(faces(-10.063, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
     expect(faces(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([{ fades: true, minimapYields: true }]);
-    // Facing north in the window aisle, the follow camera backs onto this wall.
-    const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, 40.7), new THREE.Vector3(0, 0, 1), 0, 2);
-    expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle").toBe(true);
+    // From either end of the window aisle, the follow camera backs onto the wall there.
+    for (const [z, dir] of [[40.7, 1], [36.95, -1]] as const) {
+      const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, z), new THREE.Vector3(0, 0, dir), 0, 2);
+      expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle at z " + z).toBe(true);
+    }
     cut.clear();
     scene.dispose?.();
   } finally { vi.unstubAllGlobals(); }
