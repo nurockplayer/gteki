@@ -72,7 +72,7 @@ export const streetMaterials = () => ({ stone: material("granite", { rough: 0.6 
 /** Draws the street inside `ring`, less `extraHoles`. Without a ring it is the whole district, with the carriageways nobody surveyed inferred. */
 export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[], rnd: () => number, ring: readonly P2[] = GROUND, extraHoles: readonly P2[][] = []) {
   const whole = ring === GROUND, map = region(ring), M = streetMaterials(), L = lamp(2.4);
-  const { north, south } = deckEdge, deckRing: P2[] = [...north, ...[...south].reverse()], exitRings = EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]));
+  const { north, south } = deckEdge, deckRing: P2[] = [...north, ...[...south].reverse()], exitRings = whole ? EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])) : [];
   const holes = [CORRIDOR, deckRing, ...exitRings, ...extraHoles];
 
   // Ground and roads.

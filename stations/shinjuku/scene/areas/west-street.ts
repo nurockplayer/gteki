@@ -20,6 +20,8 @@ const STAIRS: P2[][] = [
   [[-61, -212], [-58, -212], [-58, -207], [-61, -207]],
   [[-57, -151], [-45, -151], [-45, -141], [-57, -141]],
 ];
+/** Grand's paving is finished for daylight; the Explorer's street here is always at night. */
+const NIGHT = 0.3;
 /** The hall's covered part ends at the station building's front. */
 const FRONT = 160;
 /** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
@@ -150,6 +152,7 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
     for (const m of [object.material].flat() as THREE.MeshStandardMaterial[]) {
       m.fog = false;
       m.envMap = scene.generatedMeshEnvMap ?? null;
+      if (object.parent === root && m.vertexColors) m.color.setScalar(NIGHT);
       m.needsUpdate = true;
     }
   });

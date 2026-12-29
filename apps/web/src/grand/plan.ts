@@ -346,7 +346,8 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
 
 /**
  * What the station stands in: the south deck, the street and the city's blocks. With a `part`, the street is only that
- * piece of it and ends in the open, for a host that has its own buildings and ground around it.
+ * piece of it and ends in the open, for a host that has its own buildings and ground around it. The station's exits are
+ * not cut out of a part: a host that has their stairs passes them in `holes`.
  */
 export function streetNav(nav: Nav, blocks: readonly Block[], part?: { ring: P2[]; holes: P2[][] }) {
   // Deck: a fan of quads, each on its own plane.
@@ -367,7 +368,7 @@ export function streetNav(nav: Nav, blocks: readonly Block[], part?: { ring: P2[
   }
   // Street, less the cutting, the deck and the exits.
   const deckRing = [...north, ...[...south].reverse()];
-  nav.floor({ id: "street", zone: "street", poly: part?.ring ?? GROUND, a: 0, b: 0, c: 0, holes: [...(part?.holes ?? []), CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))] });
+  nav.floor({ id: "street", zone: "street", poly: part?.ring ?? GROUND, a: 0, b: 0, c: 0, holes: [...(part?.holes ?? []), CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...(part ? [] : EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])))] });
   nav.ring(WORKS, 0, 4);
   if (part) return;
   nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3);

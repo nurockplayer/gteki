@@ -209,6 +209,18 @@ describe("the west side streets in the Explorer", () => {
     expect(groundsBelow(-59.6, 0.5, -209.1, 0.6).filter(y => Math.abs(y) < 0.05)).toEqual([]);
   });
 
+  it("has paving where Grand's own exits go down, which this area does not have", () => {
+    const wells = EXITS.map(e => S.to((e.u0 + e.u1) / 2, (EXIT_W.hole[0] + EXIT_W.hole[1]) / 2)).filter(([x, z]) => x < 30 && z < -420);
+    expect(wells.length).toBeGreaterThan(0);
+    for (const [x, z] of wells) {
+      expect(groundsBelow(x, 0.5, z, 0.6).some(y => Math.abs(y) < 0.05)).toBe(true);
+      ray.set(new THREE.Vector3(x, 1, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0;
+      ray.far = 1.1;
+      expect(ray.intersectObject(drawing()!, true).length).toBeGreaterThan(0);
+    }
+  });
+
   it("does not move the walker off one of its own walls into the Explorer's", () => {
     // A 0.7 m gap between an area wall and an Explorer wall.
     const own = new Nav(), host = new Nav();
