@@ -2,6 +2,7 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
 import { type AccessFences, buildAccessFences } from "../../ikebukuro/scene/fences.ts";
+import { positions as gatePositions } from "../data/rail/positions.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { buildPreviewPlatforms } from "./rail/preview-platforms.ts";
 
@@ -12,6 +13,15 @@ const B1 = "toei-nwd-m1";
 const laneFiles = import.meta.glob<RailLane>("../data/rail/*.json", { eager: true, import: "default" });
 const sceneFiles = import.meta.glob<RailBuilder>(["./rail/*.ts", "!./rail/*.test.ts"], { import: "default" });
 const lanes = discoverRailLanes(laneFiles, sceneFiles);
+for (const entry of lanes) {
+  const gates = entry.lane.gates.map(gate => {
+    if (!gate.positionId) return gate;
+    const point = gatePositions.find(p => p.id === gate.positionId)!;
+    const position: XYZ = [...point.enu!];
+    return { ...gate, position };
+  });
+  entry.lane = { ...entry.lane, gates };
+}
 
 const names = (text: Names) => [{ lang: "ja", text: text.ja }, { lang: "en", text: text.en }];
 /**
@@ -47,7 +57,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
     });
     const positions = new Map<string, Node | null>();
     const paid = new Map<string, boolean>();
-    const add = (local: string, kind: "ticket_gate" | "platform", floorId: string, point: XYZ | null, isPaid: boolean, source: string, label: Names, poiId = id(local)) => {
+    const add = (local: string, kind: "ticket_gate" | "platform", floorId: string, point: XYZ | null, isPaid: boolean, source: string, label: Names, poiId: string | null = id(local)) => {
       positions.set(local, null);
       if (!point) return;
       const [x, y, z] = point;
@@ -55,7 +65,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       nodes.push(node);
       positions.set(local, node);
       paid.set(node.id, isPaid);
-      if (kind === "ticket_gate" && isPaid && poiId === id(local)) return;
+      if (poiId === null || (kind === "ticket_gate" && isPaid && poiId === id(local))) return;
       const existing = pois.get(poiId);
       const localized = existing?.names ?? [];
       const poi: Poi = { id: poiId, category: kind, aliases: [], ...existing,
@@ -65,13 +75,13 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       delete poi.approximatePosition;
       pois.set(poiId, poi);
     };
-    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string, verified = surveyed) => {
+    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string, verified = surveyed, direction: Edge["direction"] = "both") => {
       const p = a.position, q = b.position;
       const isPaid = (paid.get(a.id) ?? false) && (paid.get(b.id) ?? false);
       const step = mode === "stairs" || mode === "escalator";
       edges.push({
         id: `${a.id}__${b.id}${mode === "escalator" || mode === "elevator" ? `__${mode}` : ""}`,
-        from: a.id, to: b.id, direction: "both", mode,
+        from: a.id, to: b.id, direction, mode,
         lengthM: stableHypot(p.x - q.x, p.y - q.y, (a.renderZ ?? 0) - (b.renderZ ?? 0)),
         geometry: [p, q], geometryZ: "symbolic", paid: isPaid, crossesFareBoundary: mode === "gate",
         wheelchair: step ? false : null, steps: step, hours: null, closed: false,
@@ -85,13 +95,17 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
         intermediate: false, elevationM: null, elevationSource: "symbolic", renderElevationM: level.z_m,
         displayNames: names({ ja: level.label, en: level.label }) });
     }
+    // Illustrative crossings supply scene anchors only, without POIs or automatic E27 walks.
+    const illustrativeGates = new Set(lane.connectors
+      .filter(link => link.kind === "gate" && link.access === "illustrative")
+      .flatMap(link => [link.from, link.to]));
     for (const gate of lane.gates) {
-      // Public gates join B1. Place paid landings on the lane level at their height.
-      const floor = gate.side === "public" ? B1 : levelId(lane.levels.find(level => level.z_m === gate.position?.[2])?.id ?? B1);
+      const illustrative = illustrativeGates.has(gate.id);
+      const floor = gate.positionId ? levelId(gate.level!) : gate.side === "public" ? B1 : levelId(lane.levels.find(level => level.z_m === gate.position?.[2])?.id ?? B1);
       add(gate.id, "ticket_gate", floor, gate.position, gate.side === "paid", gate.source,
-        { ja: `${lane.line.ja} 改札`, en: `${lane.line.en} gate` }, gate.poiId ?? undefined);
+        { ja: `${lane.line.ja} 改札`, en: `${lane.line.en} gate` }, illustrative ? null : gate.poiId ?? undefined);
       const node = positions.get(gate.id);
-      if (gate.side !== "public" || !node) continue;
+      if (illustrative || gate.side !== "public" || !node) continue;
       const distance = (candidate: Node) => stableHypot(candidate.position.x - node.position.x, candidate.position.y - node.position.y);
       const nearest = concourse.reduce((a, b) => distance(a) <= distance(b) ? a : b);
       // The walk to the nearest E27 node is invented, whatever the gate's own source (#2255 A6).
@@ -115,7 +129,10 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
     for (const link of lane.connectors) {
       const a = positions.get(link.from), b = positions.get(link.to);
       if (a === undefined || b === undefined) throw new Error(`Rail lane ${prefix}: unknown connector ${link.from} → ${link.to}`);
-      if (a && b) connect(a, b, link.kind === "lift" ? "elevator" : link.kind, link.source);
+      if (a && b && link.access !== "illustrative") {
+        connect(a, b, link.kind === "lift" ? "elevator" : link.kind, link.source,
+          link.access === "sourced" || surveyed, link.direction === "from-to" ? "forward" : "both");
+      }
     }
   }
   return { ...bundle, floors, nodes, edges, pois: [...pois.values()] };

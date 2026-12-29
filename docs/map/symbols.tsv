@@ -3006,6 +3006,8 @@ catArrivalRise	function	stations/shinjuku/app/src/spawn-view.ts
 followCameraEnvironment	function	stations/shinjuku/app/src/spawn-view.ts
 spawnView	function	stations/shinjuku/app/src/spawn-view.ts
 loadShinjukuBundle	function	stations/shinjuku/data/bundle.ts
+passages	const	stations/shinjuku/data/rail/positions.ts
+positions	const	stations/shinjuku/data/rail/positions.ts
 createEscalatorSound	function	stations/shinjuku/gteki/escalator-sound.ts
 EXIT_1_OPENING_WALK	const	stations/shinjuku/gteki/explorer-crowd.ts
 crowdEdges	function	stations/shinjuku/gteki/explorer-crowd.ts
@@ -3322,6 +3324,7 @@ attachRailScene	function	stations/shinjuku/scene/rail-registry.ts
 mergeRailBundle	function	stations/shinjuku/scene/rail-registry.ts
 buildYamanote	function	stations/shinjuku/scene/rail/jr-yamanote.ts
 yamanoteGuide	function	stations/shinjuku/scene/rail/jr-yamanote.ts
+buildMetroM08	function	stations/shinjuku/scene/rail/metro-m08.ts
 LayoutBed	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutFace	interface	stations/shinjuku/scene/rail/preview-platforms.ts
 LayoutIsland	interface	stations/shinjuku/scene/rail/preview-platforms.ts
@@ -3571,6 +3574,7 @@ parseRoads	function	stations/shinjuku/tools/import-surface.ts
 simplifyRing	function	stations/shinjuku/tools/import-surface.ts
 surfaceEnu	function	stations/shinjuku/tools/import-surface.ts
 buildSurveyCity	function	stations/shinjuku/tools/import-survey-city.ts
+undergroundEnu	function	stations/shinjuku/tools/import-underground.ts
 CATALOG_PATH	const	stations/shinjuku/tools/kit-catalog.ts
 renderCatalog	function	stations/shinjuku/tools/kit-catalog.ts
 shopBays	function	stations/shinjuku/tools/shop-bays.ts
