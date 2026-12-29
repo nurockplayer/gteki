@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { browserExecutable } from "../../../tools/qa/browser.ts";
+import { browserExecutable } from "../../../tools/browser.ts";
 
 type Frame = { endMs: number; deltaMs: number; distanceM: number; step: number };
 const out = path.resolve(import.meta.dirname, "../artifacts/gpu-fps");

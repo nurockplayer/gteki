@@ -1,5 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
-import { browserExecutable } from "../../tools/qa/browser.ts";
+import { browserExecutable } from "../../tools/browser.ts";
 
 /**
  * Lane F browser QA for GTEki.

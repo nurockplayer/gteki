@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineConfig } from "@playwright/test";
-import { browserExecutable } from "../../tools/qa/browser.ts";
+import { browserExecutable } from "../../tools/browser.ts";
 
 const root = path.resolve(import.meta.dirname, "../..");
 

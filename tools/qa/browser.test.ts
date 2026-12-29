@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import fs from "node:fs";
 import { describe, expect, it } from "vitest";
-import { browserExecutable, EGO_LITE } from "./browser.ts";
+import { browserExecutable, EGO_LITE } from "../browser.ts";
 
 describe("the browser of the QA tools", () => {
   it("is GTEKI_BROWSER, then ego-lite where installed, then Playwright's own", () => {
@@ -17,7 +17,7 @@ describe("the browser of the QA tools", () => {
     "tests/e2e/playwright.config.ts", "tests/e2e/playwright.gpu-fps.config.ts",
   ])("%s takes it from here and names no browser of its own", (file) => {
     const source = fs.readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
-    expect(source).toMatch(/import \{ browserExecutable \} from "[./]*(tools\/qa\/)?browser\.ts"/);
+    expect(source).toMatch(/import \{ browserExecutable \} from "[./]*(tools\/)?browser\.ts"/);
     expect(source).not.toContain("/Applications/");
   });
 });

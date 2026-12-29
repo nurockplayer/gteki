@@ -3753,6 +3753,8 @@ findOnPath	function	tools/box-idle.mjs
 isOrbStackContext	function	tools/box-idle.mjs
 isVmIdle	function	tools/box-idle.mjs
 parseIgnoreList	function	tools/box-idle.mjs
+EGO_LITE	const	tools/browser.ts
+browserExecutable	const	tools/browser.ts
 CHECK	const	tools/ci-scope.mjs
 DRAFT	const	tools/ci-scope.mjs
 FULL_LABEL	const	tools/ci-scope.mjs
@@ -4660,8 +4662,6 @@ AvatarUnderTest	interface	tools/qa/avatar-baseline/procedural.ts
 Motion	interface	tools/qa/avatar-baseline/procedural.ts
 Obj	interface	tools/qa/avatar-baseline/procedural.ts
 procedural	const	tools/qa/avatar-baseline/procedural.ts
-EGO_LITE	const	tools/qa/browser.ts
-browserExecutable	const	tools/qa/browser.ts
 frameFile	const	tools/qa/capture-compare.mjs
 manifestRows	function	tools/qa/capture-compare.mjs
 parseList	function	tools/qa/capture-compare.mjs

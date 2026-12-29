@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { browserExecutable } from "./browser.ts";
+import { browserExecutable } from "../browser.ts";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
 // The explorer picks its tier from touch and the screen size: a 700 px screen without touch keeps the phone viewport on
