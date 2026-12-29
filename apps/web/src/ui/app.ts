@@ -4498,6 +4498,8 @@ export class App {
     const opposite = current?.kind === "turn_left" && next?.kind === "turn_right" ||
       current?.kind === "turn_right" && next?.kind === "turn_left";
     if (opposite && !current.junctions?.length && this.guideS >= this.guideStarts[index]! + 1 && this.guideStarts[index + 1]! - this.guideS <= 6 + 1e-6) return next;
+    // The south passage's mouth and corner come long after the turn before them: say where the route goes next.
+    if (next && this.southThrough && [0, 1].includes(this.southThrough.instructions.indexOf(next)) && this.guideStarts[index + 1]! - this.guideS <= 10) return next;
     return current;
   }
 

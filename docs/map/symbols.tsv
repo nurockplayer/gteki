@@ -787,6 +787,7 @@ MOUTH_AT	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK_M	const	apps/web/src/explorer/southLink.ts
 buildSouthLink	function	apps/web/src/explorer/southLink.ts
+ownLight	function	apps/web/src/explorer/southLink.ts
 southLinkNav	function	apps/web/src/explorer/southLink.ts
 southLinkRoute	function	apps/web/src/explorer/southLink.ts
 STAIRWELL_VERTEX_LIMIT	const	apps/web/src/explorer/stairwellCut.ts

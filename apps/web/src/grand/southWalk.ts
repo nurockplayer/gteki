@@ -8,7 +8,7 @@ import { Nav } from "./nav.ts";
 import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
 import { loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildSouthHall, standSouthTrains } from "./station.ts";
-import { MOUTH_AT, buildSouthLink, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
+import { MOUTH_AT, buildSouthLink, ownLight, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
 
 const F = EXPLORER_SOUTH.frame, B1 = EXPLORER_SOUTH.b1;
 /** Half the width a walker's centre keeps in the mouth. */
@@ -80,7 +80,8 @@ export function southWalk(index: number, ja: boolean) {
     const group = new THREE.Group(), hall = buildSouthHall(ESCALATOR_MPS, EXPLORER_SOUTH, null);
     const trains = hall.getObjectByName("south-trains") as THREE.Group | undefined;
     const light = new THREE.HemisphereLight(0xfffaf0,0xdde7ff,2);
-    group.add(buildSouthLink(), hall, light);
+    const link = buildSouthLink(), own = ownLight(link);
+    group.add(link, hall, light);
     group.updateMatrixWorld(true);
     group.visible = false;
     const barrier = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
@@ -140,8 +141,12 @@ export function southWalk(index: number, ja: boolean) {
         hall.visible = inside;
         // Below the 2F hall the platforms are out of view.
         if (group.visible) stand(inside && pos.y > 0);
-        light.intensity = (mouth ? THREE.MathUtils.smoothstep(mouth.on, 0, 5) : 1) * 2;
+        // The light would reach the station too, so it comes in over the first metres. The passage's own fill stands in
+        // for it until then, at the same brightness (irradiance over pi).
+        const lit = !inside ? 0 : mouth ? THREE.MathUtils.smoothstep(mouth.on, 0, 5) : 1;
+        light.intensity = lit * 2;
         light.visible = inside;
+        own.fill.value = (1 - lit) * 2 / Math.PI;
         walled = inside && !(mouth && mouth.on <= MOUTH_AT.opening);
         // The public station stays rendered while the opening can still come into view. Its street and shops cross
         // the approach further on.
@@ -163,6 +168,7 @@ export function southWalk(index: number, ja: boolean) {
         group.removeFromParent();
         if (trains) standSouthTrains(trains, null);
         dispose(group);
+        own.dispose();
         group.traverse(o => {
           if (o instanceof THREE.Mesh && (o.name === "escalator-steps")) o.material.dispose();
         });

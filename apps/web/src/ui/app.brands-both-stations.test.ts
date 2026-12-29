@@ -475,6 +475,37 @@ describe("public brand search across stations", () => {
       expect(document.querySelector(".hud-line a")).toBeNull();
     });
 
+    it.each(["ja", "en"] as const)("gives the direction the route takes at the passage mouth and at its corner (%s)", async lang => {
+      const a = swapped() as Planner & { s: { lang: string }; onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.s.lang = lang;
+      const startGuide = vi.fn((_points: PolylinePoint[]) => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      const mountSouthWalk = vi.fn();
+      Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), mountSouthWalk });
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector<HTMLButtonElement>(".south-through")!.click();
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
+      const line = startGuide.mock.calls[0]![0], entry = mountSouthWalk.mock.calls[0]![1] as number;
+      const at = line.map((_, i) => polylineLengthM(line.slice(0, i + 1)));
+      /** The route's bend within the next 10 m, from its own points. */
+      const ahead = (s: number) => {
+        for (let i = 1; i < line.length - 1; i++) if (at[i]! > s && at[i]! < s + 10) {
+          const [p, q, r] = [line[i - 1]!, line[i]!, line[i + 1]!];
+          const turn = Math.atan2((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x), (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y));
+          if (Math.abs(turn) > Math.PI / 6) return turn > 0 ? "left" : "right";
+        }
+        return "straight";
+      };
+      const corner = at.find(s => s > entry + 1)!;
+      const said = { left: /左へ|left/i, right: /右へ|right/i, straight: /直進|straight/i };
+      for (const [s, way] of [[entry - 5, "straight"], [entry + 5, "straight"], [corner - 8.6, "right"]] as const) {
+        expect(ahead(s)).toBe(way);
+        a.onGuideProgress({ s, stepIndex: line[at.findIndex(m => m > s)]!.stepIndex, done: false });
+        const text = document.querySelector(".hud-line .guide-card-line")!.textContent!;
+        for (const [other, pattern] of Object.entries(said)) expect(pattern.test(text), `${s.toFixed(1)} m: ${text}`).toBe(other === way);
+        expect(document.querySelector(".hud-line")!.textContent).toMatch(/B1改札から先はイメージ|Illustrative beyond B1 gates/);
+      }
+    });
+
     it.each([14, 15])("continues from JR South without resetting the guide, or plans to platform %i directly", async no => {
       const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
       const startGuide = vi.fn((line: { z: number }[], from: number) => {
