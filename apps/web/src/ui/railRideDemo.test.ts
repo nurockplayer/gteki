@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 import { RailRideDemo } from "./railRideDemo.ts";
-import { railRides } from "./railRoutes.ts";
+import { railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
 
 // Drive the real modal, including its animation callback, without a GPU.
 vi.mock("three", async (load) => ({
@@ -103,4 +103,113 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
     expect(document.activeElement, stage).toBe(stage === "arrived" ? document.body : launcher);
   }
   launcher.remove();
+});
+
+const shibuya = railRides("shinjuku").find(r => r.to === "shibuya")!;
+const tokyo = southPlatformRide(14);
+function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean) {
+  let frame: FrameRequestCallback;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
+  const host = document.createElement("main");
+  document.body.append(host);
+  const arrive = vi.fn(async () => true), close = vi.fn();
+  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available);
+  return {
+    host, arrive, close, tick: (ms: number) => frame(1000 + ms),
+    action: host.querySelector<HTMLButtonElement>(".rail-ride-action")!,
+    choice: () => host.querySelector<HTMLButtonElement>(".rail-ride-alight:not([hidden])"),
+    dispose() { demo.dispose(); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); },
+  };
+}
+
+it.each([shibuya, tokyo])("continues to $to without a request after the Yoyogi dwell", async link => {
+  const ride = board(link, "en", () => true);
+  try {
+    ride.action.click();
+    ride.tick(9000);
+    expect(ride.choice()?.textContent).toContain("Yoyogi");
+    expect(ride.arrive).not.toHaveBeenCalled();
+    ride.tick(11000);
+    expect(ride.choice()).toBeNull();
+    for (let ms = 12000; ms <= 170000; ms += 1000) ride.tick(ms);
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledExactlyOnceWith(link.to, link.arrivalNode);
+    expect(ride.host.textContent).toContain(link === shibuya ? "Arrived at Shibuya" : "Arrived at Tokyo");
+  } finally { ride.dispose(); }
+});
+
+it.each([shibuya, tokyo])("can request Yoyogi before boarding or on the way to $to", async link => {
+  const ja = link === tokyo;
+  const ride = board(link, ja ? "ja" : "en", (to, node) => to === "yoyogi" && node === "platform-2");
+  try {
+    expect(ride.choice()?.textContent).toContain(ja ? "代々木で降りる" : "Get off at Yoyogi");
+    if (ja) { ride.action.click(); ride.tick(5000); }
+    ride.choice()!.click();
+    expect(ride.choice()?.textContent).toContain(ja ? "東京" : "Shibuya");
+    if (!ja) ride.action.click();
+    ride.tick(8999);
+    expect(ride.arrive).not.toHaveBeenCalled();
+    ride.tick(9000);
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledExactlyOnceWith("yoyogi", "platform-2");
+    expect(ride.host.textContent).toContain(ja ? "代々木 に到着しました" : "Arrived at Yoyogi");
+    expect(ride.host.textContent).toContain(ja ? "2番線" : "platform 2");
+    expect(ride.choice()).toBeNull();
+  } finally { ride.dispose(); }
+});
+
+it("cancels a requested stop and ignores a queued frame after disposal", () => {
+  const ride = board(shibuya, "en", () => true);
+  try {
+    ride.choice()!.click();
+    ride.action.click();
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    ride.tick(10000);
+    expect(ride.close).toHaveBeenCalledOnce();
+    expect(ride.arrive).not.toHaveBeenCalled();
+    expect(ride.host.children).toHaveLength(0);
+  } finally { ride.dispose(); }
+});
+
+it("can undo the request, then alight during the actual stop", async () => {
+  const ride = board(shibuya, "en", () => true);
+  try {
+    ride.choice()!.click();
+    ride.choice()!.click();
+    ride.action.click();
+    ride.tick(9000);
+    expect(ride.arrive).not.toHaveBeenCalled();
+    ride.choice()!.click();
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledExactlyOnceWith("yoyogi", "platform-2");
+  } finally { ride.dispose(); }
+});
+
+it("keeps the original trip for unavailable, unconnected and opposite-track stops", () => {
+  const reverse = railRides("shibuya").find(r => r.to === "shinjuku")!;
+  for (const [link, available] of [[shibuya, undefined], [tokyo, () => false], [reverse, () => true]] as const) {
+    const ride = board(link, "en", available);
+    try {
+      expect(ride.choice()).toBeNull();
+      ride.action.click();
+      for (let ms = 1000; ms <= 170000; ms += 1000) {
+        ride.tick(ms);
+        expect(ride.choice()).toBeNull();
+      }
+      expect(ride.arrive).toHaveBeenCalledExactlyOnceWith(link.to, link.arrivalNode);
+    } finally { ride.dispose(); }
+  }
+});
+
+it("returns to Shinjuku South track 15 without directing the player to Oedo", async () => {
+  const ride = board(yoyogiReturnRide("platform-1")!, "en");
+  try {
+    ride.action.click();
+    ride.tick(9000);
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-15");
+    expect(ride.host.textContent).toContain("platform 15");
+    expect(ride.host.textContent).not.toContain("Oedo");
+  } finally { ride.dispose(); }
 });
