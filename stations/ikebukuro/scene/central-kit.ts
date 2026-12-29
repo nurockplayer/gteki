@@ -147,6 +147,7 @@ async function install(
   });
   const tactile = buildTactile(THREE, (x, y, z) => at(x, y, ground(x, y, z) + .009));
   owned.add(tactile.material);
+  owned.add(tactile.exit35Material);
   owned.add(tactile.map);
   const groupStats: Record<string, { triangles: number; draws: number }> = {};
   for (const [key, zone] of zones) {
@@ -247,6 +248,7 @@ async function install(
       }
     }
     if (key === "east") {
+      add(new THREE.Mesh(tactile.zones.get("exit35")!, tactile.exit35Material), new THREE.Matrix4());
       const { x, y, z, normalDeg } = placements.eastWall;
       const mount = pose(at(x, y, z), yaw((normalDeg + 90) * deg));
       const wash = new THREE.PlaneGeometry(7.2, 2.45).translate(0, 0, .012);

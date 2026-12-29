@@ -93,3 +93,43 @@ it("daily reports deduplicate notifications, skip incomplete runs and report rec
     }
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
+
+it.each([
+  ["HTML write failed after measurements", JSON.stringify({
+    rows: [{ id: "ikebukuro", status: "fail", problems: ["new obstruction"] }],
+  })],
+  ["truncated results", "{"],
+])("accounts for all batches after exit 2 with %s", (_, contents) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scene-batch-"));
+  const state = path.join(dir, "active.json");
+  const baseline = { ikebukuro: ["old finding"] };
+  const batches = [];
+  let original;
+  try {
+    fs.writeFileSync(state, JSON.stringify(baseline));
+    const code = patrol(dir, (cmd, args) => {
+      expect(cmd).toBe("tachi-run"); // No notification.
+      const [out, id, profile] = args.slice(-3);
+      const name = id + "-" + profile;
+      batches.push(name);
+      fs.mkdirSync(out);
+      const file = path.join(out, "results.json");
+      if (name === "ikebukuro-phone-low") {
+        original = file;
+        fs.writeFileSync(file, contents);
+        return { status: 2 };
+      }
+      fs.writeFileSync(file, JSON.stringify({ rows: [{ id: name, status: "pass", problems: [] }] }));
+      return { status: 0 };
+    }, "2026-12-01 10:15:00 JST");
+    expect(batches).toHaveLength(8);
+    const daily = JSON.parse(fs.readFileSync(path.join(dir, "latest/results.json"), "utf8"));
+    expect(daily.rows.map(row => row.id)).toEqual(batches);
+    expect(daily.rows.filter(row => row.status === "error")).toMatchObject([{ id: "ikebukuro-phone-low" }]);
+    expect(fs.readFileSync(path.join(dir, "latest/index.html"), "utf8")).toContain("ikebukuro-phone-low");
+    expect(code).toBe(2);
+    expect(JSON.parse(fs.readFileSync(state, "utf8")).ikebukuro).toEqual(baseline.ikebukuro);
+    expect(daily.added).toEqual([]);
+    expect(fs.readFileSync(original, "utf8")).toBe(contents);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

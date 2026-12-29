@@ -92,6 +92,12 @@ def turn(hin, hout):
 
 
 ARROW_ORDER = {"left": 0, "up": 1, "right": 2}
+# The E5 fork (#2665): the Exit 34 board, which also turns walkers right to Exit 35, hangs far enough ahead to be
+# read whole before the turn. The Exit 35 board past the bend (#2676) confirms the way with a yellow "35" plate and
+# no arrow, so it is true from before the turn too; it hangs 7 m along the edge, midway between the walls, where a
+# 390 px wide phone still holds the plate (at the board's left end) one metre after the turn.
+E5_FORK = {("e_low", "e_low__x34"): (133.806, 34.015), ("e_low", "e_low__x35"): (137.024, 30.917)}
+E5_CONFIRM = ("e_low", "e_low__x35")
 SIDE_MARGIN = 0.15  # m between a sign's end and the nearest wall or column
 MAX_SIGN_W = 6.0
 
@@ -563,6 +569,16 @@ def main():
                                            px + diry * half, py - dirx * half, geom[0]["z"] + 0.3)
                 if ceiling_z is None or ceiling_z - bottom < SIGN_H * scale + FLUSH_GAP:
                     raise ValueError("Exit 15 board lacks a clear mounting span")
+            if (nid, e["id"]) in E5_FORK:
+                # Same bearing, height and scale as fitted above; only the mount moves.
+                px, py = E5_FORK[nid, e["id"]]
+                top = bottom + SIGN_H * scale
+                half = min(wall_hit(segs, sgrid, px, py, k * diry, -k * dirx, bottom, top) for k in (-1, 1))
+                max_w = min(max_w, round(2 * half - 2 * SIDE_MARGIN, 2))
+                ceiling_z = lowest_ceiling(ceil, px - diry * max_w / 2, py + dirx * max_w / 2,
+                                           px + diry * max_w / 2, py - dirx * max_w / 2, geom[0]["z"] + 0.3)
+                if ceiling_z is None or ceiling_z - top < FLUSH_GAP - 1e-6:
+                    raise ValueError(f"{e['id']} board lacks a clear mounting span")
             offset[key] = best_d
             signs.append({
                 "id": f"sign-{nid}-{e['id']}{'-r' if rev else ''}",
@@ -575,7 +591,7 @@ def main():
                 "ceilingZ": ceiling_z,
                 "exits": [exit_item(p) for p in exits],
                 "gates": [gate_item(p) for p in gates],
-                "arrow": "up",
+                "arrow": "none" if (nid, e["id"]) == E5_CONFIRM else "up",
                 "back": sorted(blocks.values(), key=lambda b: ARROW_ORDER[b["arrow"]]),
             })
     signs += repeaters(graph, edges, ahead, offset, ceil, segs, sgrid, adj, dest, sight)

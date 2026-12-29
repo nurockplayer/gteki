@@ -32,9 +32,15 @@ function island(id: string, end: number, z: number) {
   const xs = [1 - end, -75, -37, 0, 37, 75, end - 1];
   return [1, -1].flatMap(s => (s === 1 ? xs : [...xs].reverse()).map(x => p(id + s + "x" + x, x, 8, z + 2.55 * s)));
 }
-export const paths = { passage, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+const southPal = [
+  passage[1]!, p("southTurn", 0, 0, 24.5), p("palGate", -17.5, 0, 24.5),
+  p("palArch", -26, 0, 24.5), p("palShops", -26, 0, 32),
+];
+export const paths = { passage, southPal, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
+  { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
+  { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
   { from: [-3.4, 0, 1.01], to: [-5, 0, 1.01] }, // reader cabinet
   { from: [-3, 0, 8], to: [-5, 0, 8] }, // ticket machine
   { from: [3, 0, 2], to: [5, 0, 2] }, // east frontage
