@@ -1,0 +1,134 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "yoyogi",
+ "pois": [
+  {
+   "id": "poi-platform-2",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "2 山手線 内回り"
+    },
+    {
+     "lang": "en",
+     "text": "2 Yamanote · Shibuya"
+    }
+   ],
+   "aliases": [],
+   "floorId": "platforms",
+   "displayPosition": {
+    "x": 10.68,
+    "y": 3.46,
+    "z": 4
+   },
+   "connectorNodeIds": [
+    "platform-2"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   }
+  },
+  {
+   "id": "poi-platform-1",
+   "category": "platform",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "1 山手線 外回り"
+    },
+    {
+     "lang": "en",
+     "text": "1 Yamanote · Shinjuku"
+    }
+   ],
+   "aliases": [],
+   "floorId": "platforms",
+   "displayPosition": {
+    "x": 3.46,
+    "y": 10.68,
+    "z": 4
+   },
+   "connectorNodeIds": [
+    "platform-1"
+   ],
+   "paid": true,
+   "evidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   }
+  },
+  {
+   "id": "poi-west-gate",
+   "category": "ticket_gate",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "西口改札"
+    },
+    {
+     "lang": "en",
+     "text": "West gates"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -15.06,
+    "y": 3.04,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "west-gate"
+   ],
+   "paid": null,
+   "evidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   }
+  },
+  {
+   "id": "poi-west",
+   "category": "exit",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "西口"
+    },
+    {
+     "lang": "en",
+     "text": "West Exit"
+    }
+   ],
+   "aliases": [],
+   "floorId": "street",
+   "displayPosition": {
+    "x": -20.15,
+    "y": 8.13,
+    "z": 0
+   },
+   "connectorNodeIds": [
+    "west"
+   ],
+   "paid": false,
+   "evidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   }
+  }
+ ]
+}

@@ -3578,6 +3578,16 @@ VIADUCT	const	stations/tokyo/scene/layout.ts
 hallBays	const	stations/tokyo/scene/layout.ts
 platformSpan	const	stations/tokyo/scene/layout.ts
 sides	const	stations/tokyo/scene/layout.ts
+Drawing	type	stations/yoyogi/gteki/scene.ts
+Station entrance	asset	stations/yoyogi/gteki/scene.ts
+buildScene	function	stations/yoyogi/gteki/scene.ts
+fin screen	asset	stations/yoyogi/gteki/scene.ts
+openingPose	const	stations/yoyogi/gteki/scene.ts
+rail arch	asset	stations/yoyogi/gteki/scene.ts
+代々木西口	asset	stations/yoyogi/gteki/scene.ts
+library	function	stations/yoyogi/scene/library.ts
+railway	function	stations/yoyogi/scene/railway.ts
+west	function	stations/yoyogi/scene/west.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json

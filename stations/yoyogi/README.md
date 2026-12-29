@@ -1,0 +1,31 @@
+# Yoyogi · JY18 · west exit
+
+Illustrative Explorer walk for #2682. At 7bd8375a2 the ordinary Shinjuku picker lists 代々木 only as a via on the Shibuya ride (checked the supplied shinjuku-choices.png). Ride selection and boarding UI belong to the integration work.
+
+## Reference and asset decision · 2026-12-29 JST, before modeling
+
+- [JR East](https://www.jreast.co.jp/estation/stations/1654.html) identifies a 1F–2F plan. The [PNG](https://www.jreast.co.jp/estation/stations/img/floormap/1654_1f-2f.png) returned HTTP 403 on direct access. Used the [Ecomo diagram](https://www.ecomo-rakuraku.jp/ja/station_map/YOYOGI/) dated October 2016 for relative layout. Tracks 1 and 2 face each other, 2 shares an island with 3. Separate stairs near the southern end lead down to a transverse passage. The east gate is distinct.
+- [Ekimeguri](https://www.ekimeguri.com/lines/jr-e/yamanote/18.html) descriptions and photos 1 and 15 show a small southwest street entrance with tall pale fins and offset lettering, old rail arches above the tracks, light half-height screens and yellow edge paving. [Tensho](https://www.tensho-office.com/blog/yoyogi14/) first photo shows metal fare machines, green surround and parallel lights opening onto the street. [I-tenpo](https://www.i-tenpo.com/news/town/10378) describes the scramble intersection. [Video](https://www.youtube.com/watch?v=Y9hwbjvOYzo) unavailable to the web reader.
+- Reference only. No images, logos, traced plans, commercial names or verified directions imported. Dimensions, origin, train length, doors, stair runs, street geometry and surroundings are illustrative. East and north exits, other platforms beyond the island, subway and step-free connections are outside this walk. No operating or accessibility claims.
+- Reuse the Koenji library placements as a sizing reference for the 4 m landing stairs, four-lane gate with reader caps, tactile platform edge, half gates and street furniture on both tiers. Use the shared Yamanote trackbed and parkedTrain with 4.8 m door pitch. The rally buildPlatform includes hub-specific signs and an uncut deck. Use the catalog parts around real stair voids instead, with slitCabinets for open doors. The catalog street canopies lack the deep fin screen, offset name and open soffit. Compose this frontage and the arched roof locally with shared Blocks, Signs and platformBay.
+
+## Explorer handoff
+
+Generate from the repository root with `pnpm exec tsx stations/yoyogi/pipeline/data.ts`. The station key is `yoyogi`. The graph is geometry-only. No published route reaches any part of this walk.
+
+Positions are ENU metres (east, north, up), headings clockwise from north. Renderer coordinates are (east, up, −north). The local −X axis faces southwest, +Z runs toward the southern stair ends. Door positions are on the platform, 1.1 m from the edge. Stay on foot. The train is static and the track collider continues across the opening.
+
+| Point | East | North | Up | Heading |
+| --- | ---: | ---: | ---: | ---: |
+| platform-2 arrival | 10.68 | 3.46 | 4 | 190° toward the yellow sign, 225° straight inland |
+| approach-2 | 12.73 | 1.41 | 4 | 135° down the stairs |
+| west-gate paid side | −15.06 | 3.04 | 0 | 225° out |
+| west threshold | −20.15 | 8.13 | 0 | 225° out |
+| crossing turnaround | −25.10 | 13.08 | 0 | 45° in |
+| approach-1 | 1.41 | 12.73 | 4 | 45° toward train |
+| platform-1 boarding | 3.46 | 10.68 | 4 | 45° into open door |
+
+1. From the track 2 train, move inland to the centre of the 2/3 island. Turn toward the yellow 西口 sign, descend both flights, then turn right onto the yellow strip. Pass the track 1 stairs and walk through the reader aisle on the strip. Continue out beneath the fins to the zebra crossing.
+2. Turn around to see 代々木駅 西口. Follow the strip back through the gates, turn left at the **first** stair marked 1 新宿・池袋, and climb both flights. Continue about 5 m beyond the top tread, then turn right to the marked open door. Boarding detection belongs to the ride UI within 1.5 m horizontally and 0.75 m vertically of platform-1.
+
+CPU geometry previews at eye height covered the island, descent, gates, frontage, crossing and track 1. They omit texture lettering, actual lighting and browser camera behaviour. The lead checks the integrated ride, signs, phone and desktop framing in Explorer.
