@@ -358,6 +358,7 @@ hitNormal	function	apps/web/src/explorer/bodyCollision.ts
 pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
+cameraCutMeshes	function	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
 catCameraEnabled	function	apps/web/src/explorer/catCameraWiring.ts
 placeStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { lookIzakaya } from "../../../../pilots/koenji/scene/look-izakaya.ts";
+import { Blocks } from "../../../../stations/shared/plateau-city/parts.ts";
 import { Explorer } from "./explorer.ts";
 import { CAT_SCALE, NO_SLOPE } from "./followCamera.ts";
 
@@ -14,7 +15,7 @@ function catInPub(aspect: number) {
     walls.push(mesh);
     return mesh;
   };
-  lookIzakaya({ floor() {}, wall } as never, { box() {}, rod() {} } as never, { add() {} } as never);
+  lookIzakaya({ floor() {}, wall } as never, new Blocks(THREE, "test"), { add() {} } as never);
   const avatar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.6).translate(0, 0.15, 0));
   const state = {
     pos: new THREE.Vector3(-20.6, 0, 67.1), lastAvatarPos: new THREE.Vector3(), avatar,

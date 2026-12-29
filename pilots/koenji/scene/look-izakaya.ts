@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 // An original counter pub on the east of LOOK. The exterior faces -X.
 // The noren and lantern are placed together at the centre of the threshold by scene.ts.
-import { text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { Blocks, text, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
 const wood = 0x77442b, dark = 0x392a23, cedar = 0xa76338, clay = 0xd3b698;
@@ -57,10 +57,13 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
   wall(-19.1, 0.52, 67.1, 0.82, 1.04, 4.64).userData.gtekiCameraLevel = true;
   rod(-19.56, 0.233, 67.1, 0.022, 4.47, 0x886139, "metal", Math.PI / 2);
   for (const z of [65.1, 67.1, 69.1]) box(-19.462, 0.233, z, 0.21, 0.04, 0.045, steel, "metal");
+  // Their own blocks so the camera cut sees the seats (shared street meshes stay solid).
+  const stools = new Blocks(b.T, "Koenji · izakaya stools");
+  stools.root.userData.gtekiCameraCut = true;
   for (const z of [65.6, 66.4, 67.8, 68.6]) {
-    rod(-19.94, 0.025, z, 0.17, 0.05, dark);
-    rod(-19.94, 0.339, z, 0.04, 0.64, steel);
-    rod(-19.94, 0.673, z, 0.185, 0.064, wine, "paint");
+    stools.rod(-19.94, 0.025, z, 0.17, 0.05, dark);
+    stools.rod(-19.94, 0.339, z, 0.04, 0.64, steel);
+    stools.rod(-19.94, 0.673, z, 0.185, 0.064, wine, "paint");
     // Stops the walker's lower body ray (0.5 m) and stays under the follow camera's boom.
     wall(-19.94, 0.26, z, 0.38, 0.52, 0.38);
     // Glazed plate, pair of chopsticks, ceramic rest and handleless cup.
@@ -71,6 +74,7 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
     rod(-19.23, 1.079, z - 0.185, 0.042, 0.105, 0x587577, "paint");
     rod(-19.23, 1.133, z - 0.185, 0.033, 0.004, dark, "paint");
   }
+  b.root.add(stools.build());
   // Back bar and warm pools of light. Only strips and lamps are emissive.
   box(-16.97, 0.445, 67.1, 0.54, 0.89, 5.52, 0x685040);
   box(-16.99, 0.91, 67.1, 0.58, 0.05, 5.55, steel, "metal");

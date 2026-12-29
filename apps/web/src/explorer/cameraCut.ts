@@ -147,6 +147,17 @@ const MAX_CUT_SAMPLES = 400;
 /** Own or inherited hook functions, captured to be restored. */
 type Hooks = Pick<THREE.Material, "onBeforeCompile" | "customProgramCacheKey">;
 
+/** Meshes under `root` marked `userData.gtekiCameraCut = true` (inherited by children), e.g. the pub stools. */
+export function cameraCutMeshes(root: THREE.Object3D): THREE.Object3D[] {
+  const meshes: THREE.Object3D[] = [];
+  root.traverse((o) => {
+    let marked = false;
+    for (let p: THREE.Object3D | null = o; p && !marked; p = p.parent) marked = p.userData?.gtekiCameraCut === true;
+    if (marked && (o as THREE.Mesh).isMesh === true) meshes.push(o);
+  });
+  return meshes;
+}
+
 function materialsOf(o: THREE.Object3D): THREE.Material[] {
   const m = (o as THREE.Mesh).material;
   return Array.isArray(m) ? m : m ? [m] : [];
