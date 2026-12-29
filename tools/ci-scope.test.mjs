@@ -98,7 +98,22 @@ describe("which browser jobs run", () => {
     expect(pr(files, { base: "claude/feature" })).toEqual(EVERYTHING);
   });
 
+  it("runs everything for the E233 model update in #2670", () => {
+    expect(pr([
+      "apps/web/public/trains/e233-lead.glb",
+      "apps/web/public/trains/e233-mid.glb",
+      "apps/web/public/trains/e233.provenance.json",
+    ])).toEqual(EVERYTHING);
+  });
+
+  it("leaves grand out for train provenance alone", () => {
+    expect(pr(["apps/web/public/trains/e233.provenance.json"])).toEqual(FULL);
+  });
+
   it.each([
+    "apps/web/public/trains/new-series.glb",
+    "apps/web/public/commuter-variants/low/person.glb",
+    "apps/web/public/commuter-variants/high/person.glb",
     "apps/web/src/grand/southWalk.ts",
     "apps/web/src/grand/station.ts",
     "apps/web/src/grand/plan.ts",

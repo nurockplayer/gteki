@@ -26,6 +26,7 @@ const BROWSER_DOCS = ["docs/research/field/ikebukuro-route.md", "docs/research/f
 // Only Grand's private modules can use the single-spec shortcut. The Explorer loads the south walk on demand.
 export const GRAND = ["apps/web/grand.html", "apps/web/src/grand/", "tests/e2e/specs/44-grand.spec.ts"];
 const isGrand = (file) => GRAND.some((entry) => entry.endsWith("/") ? file.startsWith(entry) : file === entry);
+const GRAND_MODEL = /^apps\/web\/public\/(?:trains|commuter-variants\/(?:low|high))\/[^/]+\.glb$/;
 const GRAND_SHARED = [
   ...["southWalk.ts", "station.ts", "nav.ts", "plan.ts", "kit.ts", "trains.ts", "rolling.ts",
     "frontages.ts", "blocks.ts", "marui-men.json"].map((file) => "apps/web/src/grand/" + file),
@@ -89,7 +90,7 @@ export function decideScope({ event, base, draft, fork, labels, files, changedFi
     golden: true,
     ikebukuro: !all(under(["stations/shinjuku/"])),
     shinjuku: !all(under(["stations/ikebukuro/gteki/"])),
-    grand: names.some((file) => GRAND_SHARED.includes(file) || (isGrand(file) && !UNIT_TEST.test(file))) || (full && !known),
+    grand: names.some((file) => GRAND_SHARED.includes(file) || GRAND_MODEL.test(file) || (isGrand(file) && !UNIT_TEST.test(file))) || (full && !known),
   };
 }
 
