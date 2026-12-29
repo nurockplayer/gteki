@@ -27,7 +27,10 @@ export function basementGround(scene: StationScene) {
     // The pavement under Grand's warning tiles is render-only. Stop support at the end of the tactile strip.
     const edge = e.head + Math.sign(e.head - e.foot) * 8.2;
     nav.slab(e.id + "-landing", "street", S, Math.min(e.head, edge), Math.max(e.head, edge), ...EXIT_W.hole, 0);
-    const ring = S.rect(e.u0, e.u1, ...EXIT_W.hole).map(([x, z]) => ({ x, y: -z }));
+    // The viewer can see outside from the lobby before stepping onto the flight.
+    // Extend visibility to the approach, keeping the actual street cut at the foot.
+    const lobby = e.foot + Math.sign(e.foot - e.head) * 10;
+    const ring = S.rect(Math.min(lobby, e.head), Math.max(lobby, e.head), ...EXIT_W.hole).map(([x, z]) => ({ x, y: -z }));
     street.userData.stairShafts.push({ rings: [[...ring, ring[0]]], minZ: Y.b1 });
   }
   return navGround(nav);

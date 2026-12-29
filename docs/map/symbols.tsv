@@ -3247,6 +3247,7 @@ buildPlatform	function	stations/shinjuku/scene/areas/m08-platform-plan.ts
 doorMatrices	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 drawPlatform	function	stations/shinjuku/scene/areas/m08-platform.ts
 platformGround	function	stations/shinjuku/scene/areas/m08-platform.ts
+jrB1Bounds	const	stations/shinjuku/scene/areas/index.ts
 JR free passage	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
 東改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
 東西自由通路	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
