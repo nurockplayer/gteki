@@ -65,7 +65,8 @@ const palRecords = [
   recordTop, p("recordNorthAisle", -10.75, 4, 36.95), p("recordWindow", -8.5, 4, 36.95),
   p("recordSouthAisle", -8.5, 4, 40.7), p("recordTurn", -10.75, 4, 40.7), recordTop,
 ];
-export const paths = { passage, southPal, palVintage, palRecords, palLook, lookCafe, lookArms, lookStreet, lookReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+const recordReturn = [...palRecords].reverse();
+export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
