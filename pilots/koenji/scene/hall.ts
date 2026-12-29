@@ -148,7 +148,8 @@ export function hall(stage: Drawing) {
     box(5.5, 1.485, 0.025, 3.5, 1.03, 0.05, white);
     for (const [i, plate] of [green, 0xd4358c, 0xd4358c, 0x23272b, 0x23272b].entries()) {
       const x = 4.1 + i * 0.62;
-      put("kiosk", -5, 0, 12.35 - x, east, 0.78, 1, 0.9);
+      // Shallower than the counter, so only the sloped head shows above the line.
+      put("kiosk", -5, 0, 12.35 - x, east, 0.78, 0.88, 0.9);
       box(x, 1.79, 0.06, 0.46, 0.28, 0.02, plate);
     }
     box(7.02, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
