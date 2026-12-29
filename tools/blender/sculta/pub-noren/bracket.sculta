@@ -1,0 +1,39 @@
+# Koenji. Exterior ironwork for short split curtains and a projecting lantern.
+# Metres. +Z up, wall y=0, exterior -Y. Floor origin at middle of door.
+N = 16
+X = -1.17
+Y = -0.32
+H = 2.50
+R = 0.156
+D = -0.132
+def stud(x,y,z) = cyl(0.009,0.008,axis="y",segs=8,at=(x,y,z))
+def post(x) = box(0.036,0.157,0.025,at=(x,-0.084,H-0.029))
+def plate(x) = box(0.060,0.014,0.158,at=(x,-0.007,H-0.046))
+def strap(x) = extrude2d([(-0.013,H-0.105),(-0.013,H-0.078),(-0.112,H-0.036),(-0.134,H-0.036)],x-0.007,x+0.007,plane="yz")
+def disk(z) = cyl(0.089,0.034,segs=N,at=(X,Y,z))
+def ring(z) = cyl(0.090,0.005,segs=N,at=(X,Y,z))
+dark = [plate(-0.882),plate(0.882),post(-0.882),post(0.882),strap(-0.882),strap(0.882)]
+  | mat("iron", color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+pole = cyl(0.019,1.89,segs=N,axis="x",at=(0,D,H))
+  | mat("cedar",color=(0.38,0.172,0.053),roughness=0.62)
+ends = cyl(0.022,0.042,segs=N,axis="x",at=[(-0.943,D,H),(0.943,D,H)])
+  | mat("brass",color=(0.505,0.28,0.073),metallic=0.74,roughness=0.44)
+lug = box(0.074,0.018,0.25,at=(X,-0.009,2.48))
+  | mat("iron",color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+bracket = extrude2d([(-0.015,2.37),(-0.015,2.413),(-0.252,2.531),(-0.313,2.531)],X-0.011,X+0.011,plane="yz")
+  | mat("iron",color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+arm = box(0.037,0.395,0.032,at=(X,-0.204,2.542))
+  | mat("iron",color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+hanger = cyl(0.006,0.139,segs=8,at=(X,Y,2.464))
+  | mat("iron",color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+bail = [cyl(0.004,0.138,segs=8) | rot(0,s*33,0) | move(X-s*0.036,Y,2.348) for s in [-1,1]]
+  | mat("iron",color=(0.032,0.029,0.027),metallic=0.66,roughness=0.48)
+collars = [disk(1.724),disk(2.276)]
+  | mat("lacquer",color=(0.022,0.013,0.014),roughness=0.28)
+trim = [ring(1.717),ring(2.283)]
+  | mat("brass",color=(0.505,0.28,0.073),metallic=0.74,roughness=0.44)
+# --- full only ---
+nails = [stud(X,-0.021,2.58),stud(X,-0.021,2.381),stud(-0.882,-0.017,2.511),stud(0.882,-0.017,2.511),stud(-0.882,-0.017,2.398),stud(0.882,-0.017,2.398)]
+  | mat("brass",color=(0.505,0.28,0.073),metallic=0.74,roughness=0.44)
+button = cyl(0.038,0.014,segs=N,at=(X,Y,1.704))
+  | mat("lacquer",color=(0.022,0.013,0.014),roughness=0.28)
