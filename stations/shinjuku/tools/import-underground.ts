@@ -141,7 +141,7 @@ function extract(folder: string, D: Awaited<ReturnType<typeof draco>>) {
   const url = (asset: string, lod: string) => `https://assets.cms.plateau.reearth.io/assets/${asset}/13104_shinjuku-ku_pref_2025_citygml_1_op_ubld_3dtiles_${lod}/tileset.json`;
   const manifest = {
     edition: "MLIT PLATEAU Shinjuku-ku FY2025, 53394536, 13104-ubld-1, 3D Tiles 1.0",
-    licence: "to be confirmed", faq: "https://www.mlit.go.jp/plateau/faq/",
+    licence: "PLATEAU site policy (PDL 1.0), https://www.mlit.go.jp/plateau/site-policy/", faq: "https://www.mlit.go.jp/plateau/faq/",
     survey: "2023 survey, creationDate 2024-03-15 JST, LOD4.1 公共測量成果, 地図情報レベル500, LidarSLAM計測の測量成果, lod1HeightType 点群から取得_最低値",
     urls: { lod4: url("7d/d6f2c5-80ca-4c58-ac34-a67de3786d04", "lod4"), lod1: url("e0/cde421-8b25-40de-9924-4e7d944f58cf", "lod1") },
     inputs: "Tilesets and leaf files only. LOD1 envelope hashed only. No parent geometry.",
