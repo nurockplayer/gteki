@@ -1647,14 +1647,14 @@ describe("ikebukuro crowd on the Exit 35 stairs", () => {
   const gates = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
   const line = edges.find((e) => e.id === "e_low__x35")!.geometry.map((p) => toRenderer(p.x, p.y, p.z!));
   const FLIGHT_FROM = 21.5; // horizontal metres from e_low to the foot of the flight
-  /** Horizontal distance along the edge and signed distance to the left going up, or null away from the stairs' line. */
+  /** From drawn feet (low tier) or chest (high tier): horizontal distance along the edge and signed distance to the left going up, or null away from the stairs' line. */
   const locate = (p: THREE.Vector3) => {
     let best: { along: number; left: number } | null = null, from = 0;
     for (let i = 1; i < line.length; i++) {
       const a = line[i - 1]!, b = line[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
       const t = Math.min(len, Math.max(0, (p.x - a.x) * ux + (p.z - a.z) * uz));
       const y = a.y + (b.y - a.y) * t / len, off = Math.hypot(p.x - a.x - ux * t, p.z - a.z - uz * t);
-      if (Math.abs(p.y - y) < 0.4 && off < 1.5 && (!best || off < Math.abs(best.left))) {
+      if (p.y > y - 0.4 && p.y < y + 1.8 && off < 1.5 && (!best || off < Math.abs(best.left))) {
         best = { along: from + t, left: off * Math.sign((p.x - a.x) * uz - (p.z - a.z) * ux) };
       }
       from += len;
@@ -1671,7 +1671,7 @@ describe("ikebukuro crowd on the Exit 35 stairs", () => {
     const m = new THREE.Matrix4(), feet = new THREE.Vector3(), cat = new THREE.Vector3();
     const last = new Map<number, { along: number; left: number }>();
     const climbers = new Set<number>(), near: string[] = [], outside: string[] = [];
-    let slide = 0;
+    let slide = 0, least = Infinity, most = -Infinity;
     // A minute at the top, facing the street, fills the stairs behind; then the first 8 s of the return at 1 m/s; three times over.
     for (let frame = 0; frame < 3 * 68 * 60; frame++) {
       const walked = frame % (68 * 60) / 60 - 60, facing = walked < 0 ? -1 : 1;
@@ -1692,11 +1692,13 @@ describe("ikebukuro crowd on the Exit 35 stairs", () => {
         slide = Math.max(slide, Math.abs(at.left - was.left));
         if (at.along <= was.along) continue; // coming up only
         climbers.add(i);
+        least = Math.min(least, at.left);
+        most = Math.max(most, at.left);
         if (at.left < 0.45) near.push(`${i} @${at.along.toFixed(1)}: ${at.left.toFixed(2)}`);
       }
     }
     crowd.dispose();
-    console.info(`Exit 35 ${count}: ${climbers.size} climbers, ${near.length} near the line, slide ${slide.toFixed(3)} m/frame`);
+    console.info(`Exit 35 ${count}: ${climbers.size} climbers, ${near.length} near the line, ${least.toFixed(2)} to ${most.toFixed(2)} m to the left, slide ${slide.toFixed(3)} m/frame`);
     expect(climbers.size).toBeGreaterThanOrEqual(3);
     expect(near.slice(0, 5)).toEqual([]);
     expect(outside.slice(0, 5)).toEqual([]);
