@@ -18,8 +18,8 @@
    "aliases": [],
    "floorId": "platforms",
    "displayPosition": {
-    "x": 10.68,
-    "y": 3.46,
+    "x": -3.46,
+    "y": 10.68,
     "z": 4
    },
    "connectorNodeIds": [
@@ -50,8 +50,8 @@
    "aliases": [],
    "floorId": "platforms",
    "displayPosition": {
-    "x": 3.46,
-    "y": 10.68,
+    "x": -10.68,
+    "y": 3.46,
     "z": 4
    },
    "connectorNodeIds": [
@@ -82,8 +82,8 @@
    "aliases": [],
    "floorId": "street",
    "displayPosition": {
-    "x": -15.06,
-    "y": 3.04,
+    "x": -3.04,
+    "y": -15.06,
     "z": 0
    },
    "connectorNodeIds": [
@@ -114,8 +114,8 @@
    "aliases": [],
    "floorId": "street",
    "displayPosition": {
-    "x": -20.15,
-    "y": 8.13,
+    "x": -8.13,
+    "y": -20.15,
     "z": 0
    },
    "connectorNodeIds": [

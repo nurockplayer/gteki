@@ -5,7 +5,7 @@ import { SCHEMA_VERSION as schema, parseStationFiles, type StationManifestFile, 
 import { contract, text } from "../../shared/plateau-city/contract.ts";
 
 const stationId = "yoyogi", operatorId = "jr-east", day = "2026-12-29", notes = "gteki-yoyogi";
-const k = contract({ axisDeg: 45, checked: day, notes, outline: notes, surveyed: { floors: [], source: notes } });
+const k = contract({ axisDeg: -45, checked: day, notes, outline: notes, surveyed: { floors: [], source: notes } });
 const drawn = k.ev([notes], "Illustrative west exit walk. Dimensions and access have not been surveyed.");
 const levels = [["street", "1F 西口", "1F West Exit", 0], ["landing", "踊り場", "Landing", 1.92], ["platforms", "2F ホーム", "2F Platforms", 4]] as const;
 const places = [

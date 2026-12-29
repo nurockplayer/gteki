@@ -103,7 +103,7 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
 }
 
 export const openingPose: OpeningPose = {
-  position: { x: 10.68, y: 3.46, z: 4 },
+  position: { x: -3.46, y: 10.68, z: 4 },
   desktop: { heading: 190, distance: 2.25, height: 1.46, pitch: 3, fov: 62, shoulder: 0.18 },
   phone: { heading: 190, distance: 2.55, height: 1.46, pitch: 3, fov: 68, shoulder: 0 },
 };

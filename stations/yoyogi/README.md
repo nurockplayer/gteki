@@ -17,13 +17,13 @@ Positions are ENU metres (east, north, up), headings clockwise from north. Rende
 
 | Point | East | North | Up | Heading |
 | --- | ---: | ---: | ---: | ---: |
-| platform-2 arrival | 10.68 | 3.46 | 4 | 190° toward the yellow sign, 225° straight inland |
-| approach-2 | 12.73 | 1.41 | 4 | 135° down the stairs |
-| west-gate paid side | −15.06 | 3.04 | 0 | 225° out |
-| west threshold | −20.15 | 8.13 | 0 | 225° out |
-| crossing turnaround | −25.10 | 13.08 | 0 | 45° in |
-| approach-1 | 1.41 | 12.73 | 4 | 45° toward train |
-| platform-1 boarding | 3.46 | 10.68 | 4 | 45° into open door |
+| platform-2 arrival | −3.46 | 10.68 | 4 | 190° toward the yellow sign, 225° straight inland |
+| approach-2 | −1.41 | 12.73 | 4 | 135° down the stairs |
+| west-gate paid side | −3.04 | −15.06 | 0 | 225° out |
+| west threshold | −8.13 | −20.15 | 0 | 225° out |
+| crossing turnaround | −13.08 | −25.10 | 0 | 45° in |
+| approach-1 | −12.73 | 1.41 | 4 | 45° toward train |
+| platform-1 boarding | −10.68 | 3.46 | 4 | 45° into open door |
 
 1. From the track 2 train, move inland to the centre of the 2/3 island. Turn toward the yellow 西口 sign, descend both flights, then turn right onto the yellow strip. Pass the track 1 stairs and walk through the reader aisle on the strip. Continue out beneath the fins to the zebra crossing.
 2. Turn around to see 代々木駅 西口. Follow the strip back through the gates, turn left at the **first** stair marked 1 新宿・池袋, and climb both flights. Continue about 5 m beyond the top tread, then turn right to the marked open door. Boarding detection belongs to the ride UI within 1.5 m horizontally and 0.75 m vertically of platform-1.
