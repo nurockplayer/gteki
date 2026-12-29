@@ -95,7 +95,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;
-  root.add(rack);
+  // Second cue for the turn, seen from the gate on desktop: the same rack at the
+  // inner corner against the 雑貨 front. south-pal.ts owns the collider.
+  const corner = rack.clone();
+  corner.position.set(-22.15, 0, 27.18);
+  corner.rotation.y = Math.PI;
+  root.add(rack, corner);
   // Upstairs record shop. south-pal.ts owns the wall, door and colliders.
   sign.position.set(-23, 0, 38);
   records.position.set(-23, 0.85, 39.75);

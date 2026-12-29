@@ -19,6 +19,14 @@ Reuse the square's street kit and the shared `shopfront` displays, `Blocks` and 
 
 2026-12-29 JST. The side street runs 12 m further to the relocated bookshop; the walk turns back at (-26, 0, 43.5). On the east side, between two clothes shops, a shut glazed stair door, a dark floor lightbox, a two-sided hanging sign and a shallow record case announce a record shop upstairs under a coined name. A plate over the door reads 「レコード 2F ↑」 and the hanging sign carries 「2F」. The upper floor is not built and the door does not open. Still inside PAL; LOOK is not reached. Illustrative frontage, not the real shops or their position. [References and decisions](../../docs/assets/reuse.md#family-index).
 
+## PAL entrance sign · K2
+
+2026-12-30 JST. From the gate the side street opens about 9 m to the left, outside the phone's first view. A two-sided lightbox reading 「古着 ←」 hangs on the centre line at x −24.5, from the truss frame before the turn, with its underside at 3.07 m, above the ramen sign and below the truss. Its far face reads 「古着 →」. For the desktop a second vintage rack stands at the inner corner, flat against the 雑貨 front and inside the gate posts' line, with its own collider. The arrow is a street sign, allowed by the lead; no HUD or guidance.
+
+References checked 2026-12-30 00:14 JST, rights reserved, capture dates unknown. [街てく。](https://machiteku.com/kobetsu/koenjipal/) top1 and [勝手に高円寺。](https://katteni-kouenji.com/pal-street/) 01/02 show box signs hung on two thin rods under the eaves on both sides, undersides at about 3 m and tops near 4 m, and plain bold arrows on floor plates such as 「2F」. Unknown: no photo shows a sign hung on the centre line or one that points into a side street, so the position and wording are illustrative. No photos, logos or tenant names are used in game.
+
+Reuse only: the blade family's body, rods, cream face and red band from [south-pal.ts](scene/south-pal.ts), the red block of the record door plate with a drawn arrow, and a second instance of `gteki_vintage_rack` on both tiers. No new model.
+
 ## Rebuild
 Use the [2025 Suginami PLATEAU archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025) with the two pinned files under SOURCE_DIR/udx/bldg.
 
