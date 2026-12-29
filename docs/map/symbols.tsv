@@ -1716,6 +1716,30 @@ Fare control	asset	assets/library/rally/mobile/manifest.json
 coin inlet	asset	assets/library/rally/mobile/manifest.json
 ticket machine	asset	assets/library/rally/mobile/manifest.json
 券売機	asset	assets/library/rally/mobile/manifest.json
+Street retail	asset	assets/library/record-case/full/manifest.json
+hanging sign	asset	assets/library/record-case/full/manifest.json
+record display case	asset	assets/library/record-case/full/manifest.json
+record shop	asset	assets/library/record-case/full/manifest.json
+upstairs shop lightbox	asset	assets/library/record-case/full/manifest.json
+レコード	asset	assets/library/record-case/full/manifest.json
+Street retail	asset	assets/library/record-case/mobile/manifest.json
+hanging sign	asset	assets/library/record-case/mobile/manifest.json
+record display case	asset	assets/library/record-case/mobile/manifest.json
+record shop	asset	assets/library/record-case/mobile/manifest.json
+upstairs shop lightbox	asset	assets/library/record-case/mobile/manifest.json
+レコード	asset	assets/library/record-case/mobile/manifest.json
+Street retail	asset	assets/library/record-sign/full/manifest.json
+hanging sign	asset	assets/library/record-sign/full/manifest.json
+record display case	asset	assets/library/record-sign/full/manifest.json
+record shop	asset	assets/library/record-sign/full/manifest.json
+upstairs shop lightbox	asset	assets/library/record-sign/full/manifest.json
+レコード	asset	assets/library/record-sign/full/manifest.json
+Street retail	asset	assets/library/record-sign/mobile/manifest.json
+hanging sign	asset	assets/library/record-sign/mobile/manifest.json
+record display case	asset	assets/library/record-sign/mobile/manifest.json
+record shop	asset	assets/library/record-sign/mobile/manifest.json
+upstairs shop lightbox	asset	assets/library/record-sign/mobile/manifest.json
+レコード	asset	assets/library/record-sign/mobile/manifest.json
 Street retail	asset	assets/library/vintage-rack/full/manifest.json
 hangers	asset	assets/library/vintage-rack/full/manifest.json
 vintage clothes rack	asset	assets/library/vintage-rack/full/manifest.json
@@ -3689,6 +3713,18 @@ Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/record-case/build.py
+hanging sign	asset	tools/blender/sculta/record-case/build.py
+record display case	asset	tools/blender/sculta/record-case/build.py
+record shop	asset	tools/blender/sculta/record-case/build.py
+upstairs shop lightbox	asset	tools/blender/sculta/record-case/build.py
+レコード	asset	tools/blender/sculta/record-case/build.py
+Street retail	asset	tools/blender/sculta/record-sign/build.py
+hanging sign	asset	tools/blender/sculta/record-sign/build.py
+record display case	asset	tools/blender/sculta/record-sign/build.py
+record shop	asset	tools/blender/sculta/record-sign/build.py
+upstairs shop lightbox	asset	tools/blender/sculta/record-sign/build.py
+レコード	asset	tools/blender/sculta/record-sign/build.py
 Street retail	asset	tools/blender/sculta/vintage-rack/build.py
 hangers	asset	tools/blender/sculta/vintage-rack/build.py
 vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py
