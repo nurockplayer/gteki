@@ -4,7 +4,7 @@ import { loadShinjukuBundle } from "../data/bundle.ts";
 import { assembleScene } from "../gteki/scene.ts";
 import { withCanvasStub } from "./helpers/scene-digest.ts";
 
-it("keeps all three rows of 453ea111 clear of the B3 header at the 10 m patrol pose", () => {
+it("keeps all three rows of 453ea111 clear of the B3 header at the 10 m patrol poses, both ways", () => {
   const { bundle } = loadShinjukuBundle();
   const scene = withCanvasStub(() => assembleScene({ THREE, bundle, quality: "low" } as never));
   try {
@@ -26,6 +26,23 @@ it("keeps all three rows of 453ea111 clear of the B3 header at the 10 m patrol p
           const delta = face.clone().add(new THREE.Vector3(column * x, row * height, column * z)).sub(eye);
           const ray = new THREE.Raycaster(eye, delta.clone().normalize(), 0, delta.length() - 0.018);
           expect(ray.intersectObjects(walls, false)).toHaveLength(0);
+        }
+      }
+    }
+    // Platform side: the follow camera of the 10 m patrol frame, desktop and phone (shoulder 0.11 and 0.07 m).
+    // The whole Exit row (top third of the face) and its arrow, edge to edge, against everything drawn but the board.
+    const drawn: THREE.Mesh[] = [];
+    scene.root.traverseVisible((object) => {
+      if (object instanceof THREE.Mesh) drawn.push(object);
+    });
+    for (const eye of [new THREE.Vector3(-54.879, -22.79, -160.201), new THREE.Vector3(-54.899, -22.79, -160.235)]) {
+      const side = Math.sign(normal.dot(eye.clone().sub(sign.position)));
+      const face = sign.position.clone().addScaledVector(normal, side * 0.04);
+      for (const row of [0.98, 2 / 3, 0.35]) {
+        for (const column of [-0.98, -0.5, 0, 0.5, 0.98]) {
+          const delta = face.clone().add(new THREE.Vector3(column * x, row * height, column * z)).sub(eye);
+          const ray = new THREE.Raycaster(eye, delta.clone().normalize(), 0, delta.length() - 0.018);
+          expect(ray.intersectObjects(drawn, false).map((hit) => `${hit.object.parent?.name}/${hit.object.name} ${hit.point.toArray().map((v) => v.toFixed(2))}`)).toEqual([]);
         }
       }
     }
