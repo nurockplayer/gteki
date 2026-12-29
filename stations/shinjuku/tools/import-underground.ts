@@ -162,5 +162,5 @@ function extract(folder: string, D: Awaited<ReturnType<typeof draco>>) {
 
 if (process.argv[1] && pathToFileURL(process.argv[1]).href === import.meta.url) {
   const data = extract(process.argv[2]!, await draco());
-  writeFileSync(new URL("../data/rail/underground.json", import.meta.url), JSON.stringify(data) + "\n");
+  writeFileSync(new URL("../data/rail/evidence/underground.json", import.meta.url), JSON.stringify(data) + "\n");
 }

@@ -1,7 +1,16 @@
 import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
-import { expect, it } from "vitest";
+import { discoverRailLanes } from "@gteki/scene-api/rail-registry";
+import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import { previewBundle } from "../gteki/scene.ts";
+
+vi.mock("@gteki/scene-api/rail-registry", { spy: true });
+
+it("discovers only Shinjuku railway lanes", async () => {
+  await import("../scene/rail-registry.ts");
+  const lanes: ReturnType<typeof discoverRailLanes> = vi.mocked(discoverRailLanes).mock.results[0]!.value;
+  expect(lanes.map(({ prefix }) => prefix).sort()).toEqual(["jr-yamanote", "metro-m08", "odakyu"]);
+});
 
 const rail = (id: string) => id.startsWith("rail:");
 

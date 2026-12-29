@@ -13,7 +13,7 @@ it("places a decoded LOD4 vertex at its independent EPSG:6697 survey position", 
 
 it("retains the surveyed B1 Promenade floor height in the derived file", () => {
   // 53394536_ubld_6697_op.gml, bdry_fda39502-89a8-4595-b6e4-27a77f75ae1a, TP 30.261.
-  const { levels } = JSON.parse(readFileSync(new URL("../data/rail/underground.json", import.meta.url), "utf8"));
+  const { levels } = JSON.parse(readFileSync(new URL("../data/rail/evidence/underground.json", import.meta.url), "utf8"));
   const floor = Object.entries<unknown[][]>(levels).find(([, rows]) => rows.some(([id]) => id === "fda39502"));
   expect(Number(floor?.[0])).toBeCloseTo(30.261 - 37.5, 1);
 });
