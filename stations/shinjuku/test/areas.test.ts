@@ -11,8 +11,10 @@ import { currentBvh, prepareRayTrees } from "../../../apps/web/src/explorer/mesh
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
+import { Kit, Signs, type Draw, type G } from "../../../apps/web/src/grand/kit.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
 import { B1_GATES, buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
@@ -220,6 +222,27 @@ describe("a Grand area under the Explorer's walker", () => {
 });
 
 describe("JR B1", () => {
+  it("names the exit ahead and points to the JR gates on every passage sign, walking either way", () => withCanvasStub(() => {
+    const faces: { u: number; east: boolean; words: string[] }[] = [];
+    class Reader extends Signs {
+      override add(m: THREE.Matrix4, w: number, h: number, key: string, draw: Draw) {
+        const at = new THREE.Vector3().setFromMatrixPosition(m);
+        if (!key.startsWith("pass-")) return;
+        const words: string[] = [];
+        draw(new Proxy({}, { get: (_t, call) => (s: string) => { if (call === "fillText") words.push(s); if (call === "arc") words.push("U-turn"); }, set: () => true }) as G, 1000, 1000 * h / w);
+        // A walker reads the face that looks back at them.
+        faces.push({ u: Math.round(at.x), east: new THREE.Vector3(0, 0, 1).transformDirection(m).x < 0, words });
+      }
+    }
+    previewBasement(new Kit("signs", new Reader(new THREE.Group())), true);
+    movingSteps(); // empties the shared step list
+    const read = (east: boolean) => faces.filter(f => f.east === east).sort((a, b) => a.u - b.u)
+      .map(({ u, words }) => [u, words.find(s => /^[東西]口$/.test(s)), words.filter(s => /^(←|→|↑|U-turn)$/.test(s))[1]]);
+    // West gates lie at u -20..-4, East gates at 44..62, both south of the passage: on the right walking east.
+    expect(read(true)).toEqual([[-84, "東口", "↑"], [-52, "東口", "↑"], [-10, "東口", "→"], [44, "東口", "→"], [82, "東口", "U-turn"]]);
+    expect(read(false)).toEqual([[-84, "西口", "U-turn"], [-52, "西口", "U-turn"], [-10, "西口", "←"], [44, "西口", "←"], [82, "西口", "↑"]]);
+  }));
+
   let preview: StationScene;
   const chunks: Parameters<NonNullable<SceneContext["mountChunk"]>>[0][] = [];
   beforeAll(() => withCanvasStub(() => {

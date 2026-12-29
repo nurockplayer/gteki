@@ -98,7 +98,8 @@ export class Kit {
 export type G = CanvasRenderingContext2D;
 /** Draws in millimetre-like units: the sign is 1000 units wide. */
 export type Draw = (g: G, w: number, h: number) => void;
-export interface SignOptions { lit?: number; density?: number; both?: boolean; pitch?: number }
+/** `guide`: people find their way by it, so it keeps its full size on the low tier. */
+export interface SignOptions { lit?: number; density?: number; both?: boolean; pitch?: number; guide?: boolean }
 export const JP = `"GTEki Sign JP","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif`;
 export function text(g: G, s: string, x: number, y: number, size: number, color: string, o: { align?: CanvasTextAlign; weight?: number; max?: number; font?: string } = {}) {
   g.font = `${o.weight ?? 600} ${size}px ${o.font ?? JP}`; g.fillStyle = color; g.textAlign = o.align ?? "left"; g.textBaseline = "middle";
@@ -123,10 +124,10 @@ export class Signs {
     const p: Page = { canvas, g: canvas.getContext("2d")!, x: 2, y: 2, row: 0, map, lit: quads(), paper: quads() };
     this.pages.push(p); return p;
   }
-  private slot(key: string, w: number, h: number, draw: Draw, density: number): Slot {
+  private slot(key: string, w: number, h: number, draw: Draw, density: number, guide = false): Slot {
     const hit = this.slots.get(key);
     if (hit) return hit;
-    const k = Math.min(density, 1000 / w, 1000 / h) * (this.size === PAGE ? 1 : 0.32), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
+    const k = Math.min(density, 1000 / w, 1000 / h) * (this.size === PAGE || guide ? 1 : 0.32), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
     let p = this.pages[this.pages.length - 1] ?? this.page();
     if (p.x + pw + 4 > this.size) { p.x = 2; p.y += p.row + 4; p.row = 0; }
     if (p.y + ph + 4 > this.size) p = this.page();
@@ -137,7 +138,7 @@ export class Signs {
     this.slots.set(key, slot); return slot;
   }
   add(m: THREE.Matrix4, w: number, h: number, key: string, draw: Draw, o: SignOptions) {
-    const s = this.slot(key, w, h, draw, o.density ?? 170), v = new THREE.Vector3(), light = Math.min(o.lit ?? 1, 0.94); // under the bloom threshold, or a pale board washes out its own text
+    const s = this.slot(key, w, h, draw, o.density ?? 170, o.guide), v = new THREE.Vector3(), light = Math.min(o.lit ?? 1, 0.94); // under the bloom threshold, or a pale board washes out its own text
     const n = new THREE.Vector3(0, 0, 1).transformDirection(m), q = light > 0 ? s.page.lit : s.page.paper, k = light || 1;
     for (const back of o.both ? [false, true] : [false]) {
       const i = q.pos.length / 3, d = back ? -1 : 1;
