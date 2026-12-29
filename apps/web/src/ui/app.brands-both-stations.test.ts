@@ -295,12 +295,12 @@ describe("public brand search across stations", () => {
   });
 
   it("continues the Exit 1 guide at Gate 1 through the illustrative JR South walk to platform 14", async () => {
-    const { a } = mounted("shinjuku") as { a: Harness & {
+    const a = mounted("shinjuku").a as Harness & {
       crossing: ReturnType<typeof stationCrossing>;
       s: { route: RouteResult; profile: { stepFree: boolean; unpaidOnly: boolean } };
       renderHud(): void;
       onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
-    } };
+    };
     const crossing = a.crossing = stationCrossing("shinjuku", bundles.shinjuku)!;
     const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
       Object.assign(a.explorer as object, { currentMode: "guide" });
