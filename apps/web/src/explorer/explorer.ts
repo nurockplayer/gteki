@@ -3473,7 +3473,7 @@ export class Explorer {
       if (this.mode === "overview") leg.group.visible = false;
       this.world.visible = !inHall;
       if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";
-      this.cameraTargets = inHall ? leg.camera : stationCamera;
+      this.cameraTargets = leg.walled ? leg.camera : stationCamera;
     }
   }
 

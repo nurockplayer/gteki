@@ -82,10 +82,12 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
     walls.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
     walls.applyMatrix4(transform);
     const barrier = new THREE.Mesh(walls,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
-    let inside = false, previousU = -Infinity;
+    let inside = false, walled = false, previousU = -Infinity;
     const rotation = new THREE.Matrix4().makeRotationY(-angle);
     return {
       get inside() { return inside; },
+      /** The corridor walls bound the camera. From u=-82 back to the gate the station's own targets do. */
+      get walled() { return walled; },
       group, camera: [barrier],
       boarding(pos: THREE.Vector3): 14 | 15 | null {
         if (!inside) return null;
@@ -108,6 +110,7 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
         group.visible = inside || (u >= -97 && u < -87 && Math.abs(w-139)<5 && Math.abs(p.y-Y.b1)<1);
         light.intensity = THREE.MathUtils.smoothstep(u, -87, -82) * 2;
         light.visible = inside;
+        walled = inside && u > -82;
         // The B1 opening comes into view partway down the first flight. Keep the public
         // station rendered until its top (u=-60), where the landing still hides the opening.
         return inside && u > -60;

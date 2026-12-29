@@ -23,6 +23,18 @@ it("keeps the public B1 rendered from the lower approach until the top of the fi
   expect(leg.update(new THREE.Vector3(hall.x, hall.z, -hall.y), 0, true)).toBe(true);
 });
 
+it("keeps the illustrated camera barrier on the flight while the public B1 stays rendered", () => {
+  const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
+  const leg = walk.build();
+  const foot = walk.points[0]!;
+  // u=-68, w=141.9 on the flight: the corridor walls bound the camera, the public world is not hidden.
+  expect(leg.update(new THREE.Vector3(foot.x + 6, foot.z + 3, -foot.y + 2.9), 0, true)).toBe(false);
+  expect(leg.walled).toBe(true);
+  // u=-84 on the B1 floor, back on the public side of the seam: the station's own camera targets apply.
+  expect(leg.update(new THREE.Vector3(foot.x - 10, foot.z, -foot.y), 0, true)).toBe(false);
+  expect(leg.walled).toBe(false);
+});
+
 it.each([14, 15] as const)("walks through the ticket aisle and down to a door on track %i", no => {
   // Heading 90 aligns the paid transfer's u,w axes with world x,z.
   const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
