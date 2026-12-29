@@ -75,11 +75,16 @@ describe("visible crowds recover in narrow station passages", () => {
 
     // Query the actual rendered feet against the surveyed lane (or the adapter's lane for Shinjuku).
     const cells = new Map<number, { start: THREE.Vector3; axis: THREE.Vector3; length: number;
-      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number; slack: number }[]>();
+      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number; bends: number[] }[]>();
     const key = (x: number, z: number) => x * 4096 + z;
     const cell = (coord: number) => Math.floor(coord / 4);
+    // Walkers round the two slight bends at the foot of the Exit 35 flight (9 to 11 degrees) instead of turning on them.
+    // Measured over this run (seed 7, 53 samples), they leave the 1 mm band only within 0.500 m of a bend, by up to
+    // 0.021 m along and 0.014 m in height. Everywhere else the band stays 1 mm.
+    const BEND_REACH = 0.52, BEND_ALONG = 0.025, BEND_HEIGHT = 0.017;
     for (const edge of edges) {
       if (edge.verification !== "verified" || edge.geometry.some((p) => p.z === null)) continue;
+      const bends = edge.id === "e_low__x35" ? [21.069, 21.776] : [];
       let along = 0;
       const path = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
       const lane = walkedLane(edge.id, lanes);
@@ -91,9 +96,7 @@ describe("visible crowds recover in narrow station passages", () => {
         const length = Math.hypot(axis.x, axis.z);
         if (length === 0) continue;
         axis.divideScalar(length);
-        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection,
-          // Walkers round the two slight bends at the foot of the Exit 35 flight (9 to 11 degrees) instead of turning on them.
-          slack: edge.id === "e_low__x35" && along + length > 21 ? 0.07 : 0.001 };
+        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection, bends };
         for (let x = cell(Math.min(start.x, end.x) - padding); x <= cell(Math.max(start.x, end.x) + padding); x++) {
           for (let z = cell(Math.min(start.z, end.z) - padding); z <= cell(Math.max(start.z, end.z) + padding); z++) {
             const id = key(x, z);
@@ -135,7 +138,9 @@ describe("visible crowds recover in narrow station passages", () => {
         for (const seg of cells.get(key(cell(feet.x), cell(feet.z))) ?? []) {
           rel.copy(feet).sub(seg.start);
           const d = rel.x * seg.axis.x + rel.z * seg.axis.z;
-          if (d < -seg.slack || d > seg.length + seg.slack || Math.abs(rel.y - seg.axis.y * d) > seg.slack) continue;
+          const bend = seg.bends.some((at) => Math.abs(seg.along + d - at) < BEND_REACH);
+          const over = bend ? BEND_ALONG : 0.001;
+          if (d < -over || d > seg.length + over || Math.abs(rel.y - seg.axis.y * d) > (bend ? BEND_HEIGHT : 0.001)) continue;
           const bin = seg.lane ? Math.max(0, Math.min(seg.lane.left.length - 1, Math.floor((seg.along + d) / seg.lane.stepM))) : 0;
           const across = rel.dot(seg.side);
           if (across < -(seg.lane?.left[bin] ?? 0) - 0.001 || across > (seg.lane?.right[bin] ?? 0) + 0.001 || Math.abs(across) >= closest) continue;
