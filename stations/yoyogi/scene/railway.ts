@@ -1,40 +1,115 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { Kit } from "../../shared/yamanote/kit.ts";
+import { Kit, type Platform } from "../../shared/yamanote/kit.ts";
 import { trackbed } from "../../shared/yamanote/platform.ts";
-import { parkedTrain } from "../../shared/yamanote/train.ts";
+import { formation } from "../../shared/yamanote/train.ts";
+import { ink } from "../../shared/yamanote/graphics.ts";
+import { Blocks } from "../../shared/plateau-city/parts.ts";
+import { slitLeaf } from "../../shared/plateau-city/slit-gate.ts";
 import { queueMark } from "../../shared/plateau-city/platform-finish.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
-export function railway({ T, b, box, root, board, put, wall, floor }: Drawing) {
-  const pi = Math.PI, pitch = 4.8, steel = 0x5b605e;
-  // Use the kit's daylight finish and loop directions. Relabel its hub-specific interior displays.
-  const spec = { station: "shibuya" as const, number: 1, length: 57.6, width: 8, cars: 3 };
-  const bed = new Kit(spec);
-  for (const x of [-2.23, 2.23, 13.77]) trackbed(bed, x);
+const pitch = 4.8;
+const spec: Platform = { station: "shibuya", number: 1, length: 57.6, width: 8, cars: 3 };
+
+function stop({ T, root }: Drawing, platform: 1 | 2) {
+  const s = platform === 2 ? 1 : -1, first = s > 0 ? 9.2 : -43.6;
+  const { root: train, left, right } = formation({ ...spec, number: platform });
+  train.name = "JY18 · " + platform;
+  train.scale.set(-s, 1, s);
+  train.position.set(s * 2.23, 4 - 0.084, first + s * 2.5);
+  // Reflect the coach onto the correct running side, but keep the LED lettering readable.
+  for (const m of train.children) if (m instanceof T.Mesh && m.material.map) {
+    m.material.map.repeat.x = -1;
+    m.material.map.offset.x = 1;
+  }
+  const display = train.children.find(m => m instanceof T.Mesh && m.scale.x === 1.45);
+  if (display instanceof T.Mesh) {
+    const canvas: HTMLCanvasElement = display.material.map.image;
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = "#f3f4e9"; g.fillRect(0, 0, 536, 215); g.textAlign = "left"; g.textBaseline = "alphabetic";
+    g.fillStyle = "#172b2d"; g.font = "bold 80px sans-serif"; g.fillText("代々木", 48, 98);
+    g.font = "bold 44px sans-serif"; g.fillText("JY 18   Yoyogi", 48, 177);
+  }
+  if (platform === 2) {
+    const cab = train.children.find(m => m instanceof T.Mesh && m.scale.x === 2.47) as InstanceType<typeof T.Mesh>;
+    const canvas = (cab.material as InstanceType<typeof T.MeshBasicMaterial>).map!.image as HTMLCanvasElement;
+    const g = canvas.getContext("2d")!;
+    g.fillStyle = "#080e12"; g.fillRect(640, 0, 360, 156);
+    ink(g, "渋谷・品川方面", 814, 56, 45, "#fff7db", "center", 339);
+    ink(g, "for Shibuya & Shinagawa", 816, 112, 23, "#fff", "center", 332);
+  }
+  root.add(train);
+
+  // Two batches per face slide into the original L6000 cabinets at the same 0.8 scale.
+  const gates = [-1, 1].map(side => {
+    const b = new Blocks(T, "JY18 · gates " + platform);
+    for (let i = 0; i < 12; i++)
+      b.at(i * 6, 0, 0, 0, () => slitLeaf(b, 0x8bc73f, true, side));
+    const gate = b.build();
+    gate.scale.x = pitch / 6;
+    gate.rotation.y = s * Math.PI / 2;
+    gate.position.set(s * 4, 4, first);
+    root.add(gate);
+    return { gate, side };
+  });
+
+  // Dissolve beyond the platform before recycling the set at the other end of the rails.
+  // Use the same screen coverage for opaque kit shaders, glass, displays and lamp sprites.
+  const coverage = { value: 1 };
+  train.traverse(o => {
+    if (!(o instanceof T.Mesh || o instanceof T.Sprite)) return;
+    const material = o.material as InstanceType<typeof T.Material>;
+    material.onBeforeCompile = shader => {
+      shader.uniforms.coverage = coverage;
+      shader.fragmentShader = "uniform float coverage;\n" + shader.fragmentShader.replace(
+        "#include <colorspace_fragment>",
+        `if (coverage < 1. && fract(52.982 * fract(dot(gl_FragCoord.xy, vec2(.06711,.00584)))) >= coverage) discard;
+         #include <colorspace_fragment>`);
+    };
+  });
+
+  let start = platform === 2 ? 0 : -46, cycle = -1, service: symbol | null = null;
+  function update(time: number) {
+    const elapsed = time - start, phase = elapsed % 60;
+    const travel = phase < 45 ? 100 * (Math.max(0, phase - 32) / 12) ** 2
+      : -100 * (Math.max(0, 58 - phase) / 12) ** 2;
+    train.position.z = first + s * (2.5 + travel);
+    coverage.value = 1 - T.MathUtils.smoothstep(Math.abs(travel), 76, 100);
+    train.visible = phase < 44 || phase > 46;
+    const open = phase <= 30 ? 1 : phase < 32 ? 1 - T.MathUtils.smoothstep(phase, 30, 31.5)
+      : T.MathUtils.smoothstep(phase, 58.5, 60);
+    left.position.z = -0.68 * open;
+    right.position.z = 0.68 * open;
+    for (const { gate, side } of gates) gate.position.z = first - s * side * open * pitch / 6;
+    if (phase > 30) service = null;
+    else if (cycle !== Math.floor(elapsed / 60)) {
+      service = Symbol();
+      cycle = Math.floor(elapsed / 60);
+    }
+  }
+  function boardingAt(x: number, z: number) {
+    const index = Math.round(s * (first - z) / pitch);
+    if (!service || !(s * x >= 4.23 && s * x <= 5.5) || index < 0 || index >= 12 ||
+        Math.abs(z - (first - s * index * pitch)) > 0.65) return null;
+    return { platform, door: index + 1, service };
+  }
+  return { update, boardingAt, alight(time: number) { start = time; cycle = -1; update(time); } };
+}
+
+export function railway(stage: Drawing) {
+  const { T, b, box, root, board, put, wall, floor } = stage;
+  const pi = Math.PI, steel = 0x5b605e;
+  const bed = new Kit({ ...spec });
+  trackbed(bed, 13.77);
+  bed.spec.length = 160; // 130 m of running rail each way, including the shared trackbed margin.
+  for (const x of [-2.23, 2.23]) trackbed(bed, x);
   bed.root.position.set(0, 4, -17.2);
   root.add(bed.build());
+  const one = stop(stage, 1), two = stop(stage, 2);
 
   for (const s of [-1, 1]) {
     const x = 8 * s, number = s > 0 ? 2 : 1;
-    const train = parkedTrain({ ...spec, number }, pitch);
-    train.scale.x = -s;
-    train.scale.z *= s;
-    train.position.set(s * 2.23, 4 + train.position.y, s > 0 ? 9.2 + 2.5 : -43.6 - 2.5);
-    // Reflect the coach onto the correct running side, but keep the LED lettering readable.
-    for (const m of train.children) if (m instanceof T.Mesh && m.material.map) {
-      m.material.map.repeat.x = -1;
-      m.material.map.offset.x = 1;
-    }
-    const display = train.children.find(m => m instanceof T.Mesh && m.scale.x === 1.45);
-    if (display instanceof T.Mesh) {
-      const canvas: HTMLCanvasElement = display.material.map.image;
-      const g = canvas.getContext("2d")!;
-      g.fillStyle = "#f3f4e9"; g.fillRect(0, 0, 536, 215); g.textAlign = "left"; g.textBaseline = "alphabetic";
-      g.fillStyle = "#172b2d"; g.font = "bold 80px sans-serif"; g.fillText("代々木", 48, 98);
-      g.font = "bold 44px sans-serif"; g.fillText("JY 18   Yoyogi", 48, 177);
-    }
-    root.add(train);
     // Longitudinal paving flanks the open stair on both sides. No deck under the flight.
     floor(x - 4, x + 4, -46, -5.4, 4);
     for (const e of [-1, 1]) {
@@ -111,4 +186,22 @@ export function railway({ T, b, box, root, board, put, wall, floor }: Drawing) {
     box(0, 8.06, z, 7.6, 0.07, 0.08, steel);
   }
   for (const x of [-2.23, 2.23]) b.rod(x, 7.89, -17.2, 0.026, 100, 0x393b3b, "metal", pi / 2);
+
+  let time = 0, disposed = false;
+  function update(_dt: number, elapsed: number) {
+    if (disposed) return;
+    time = elapsed;
+    one.update(time);
+    two.update(time);
+  }
+  update(0, 0);
+  const yoyogi = {
+    boardingAt({ x, y, z }: { x: number; y: number; z: number }) {
+      if (disposed || Math.abs(z - 4) > 0.1) return null;
+      const across = (x + y) * Math.SQRT1_2, along = (x - y) * Math.SQRT1_2;
+      return one.boardingAt(across, along) ?? two.boardingAt(across, along);
+    },
+    alight() { if (!disposed) two.alight(time); },
+  };
+  return { update, yoyogi, dispose() { disposed = true; } };
 }

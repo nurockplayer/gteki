@@ -203,7 +203,7 @@ function slidingLeaves(spec: Platform, side: number, cars: number) {
   return b.build();
 }
 
-function formation(spec: Platform) {
+export function formation(spec: Platform) {
   const b = new Kit(spec),
     cars = spec.cars ?? (spec.length > 40 ? 3 : 2);
   cab(b);

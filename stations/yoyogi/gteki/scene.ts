@@ -108,12 +108,14 @@ export const openingPose: OpeningPose = {
   phone: { heading: 104, distance: 2.55, height: 1.46, pitch: 3, fov: 68, shoulder: 0 },
 };
 
-export async function buildScene(ctx: SceneContext): Promise<StationScene> {
+export type YoyogiScene = StationScene & { yoyogi: ReturnType<typeof railway>["yoyogi"] };
+
+export async function buildScene(ctx: SceneContext): Promise<YoyogiScene> {
   const stage = drawing(ctx), { T, root, b, signs } = stage;
   root.name = "代々木 · JY18";
   root.rotation.y = Math.PI / 4;
   root.updateMatrixWorld(true);
-  railway(stage);
+  const rail = railway(stage);
   hall(stage);
   west(stage);
   const catStairAt = await stage.build();
@@ -131,6 +133,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root, ...sceneFromGlbRoles(root), catStairAt,
     spawnPoints: [{ ...openingPose.position, headingDeg: openingPose.desktop.heading, label: "代々木駅 2番線" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
-    dispose() { disposePlacement(root); },
+    update: rail.update, yoyogi: rail.yoyogi,
+    dispose() {
+      rail.dispose();
+      root.traverse(o => {
+        if (o instanceof T.Sprite) {
+          o.material.map?.dispose();
+          o.material.dispose();
+        }
+      });
+      disposePlacement(root);
+    },
   };
 }

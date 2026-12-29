@@ -2787,6 +2787,7 @@ island	function	stations/shared/plateau-city/platforms.ts
 JR slit gates	asset	stations/shared/plateau-city/slit-gate.ts
 Platform doors	asset	stations/shared/plateau-city/slit-gate.ts
 slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
+slitLeaf	function	stations/shared/plateau-city/slit-gate.ts
 slitLeaves	function	stations/shared/plateau-city/slit-gate.ts
 ホームドア	asset	stations/shared/plateau-city/slit-gate.ts
 CityData	interface	stations/shared/plateau-city/station.ts
@@ -2871,6 +2872,7 @@ JY	asset	stations/shared/yamanote/train.ts
 Rolling stock	asset	stations/shared/yamanote/train.ts
 Yamanote	asset	stations/shared/yamanote/train.ts
 boardingZ	const	stations/shared/yamanote/train.ts
+formation	function	stations/shared/yamanote/train.ts
 parkedTrain	function	stations/shared/yamanote/train.ts
 train	function	stations/shared/yamanote/train.ts
 山手線	asset	stations/shared/yamanote/train.ts
@@ -3582,6 +3584,7 @@ platformSpan	const	stations/tokyo/scene/layout.ts
 sides	const	stations/tokyo/scene/layout.ts
 Drawing	type	stations/yoyogi/gteki/scene.ts
 Station entrance	asset	stations/yoyogi/gteki/scene.ts
+YoyogiScene	type	stations/yoyogi/gteki/scene.ts
 buildScene	function	stations/yoyogi/gteki/scene.ts
 fin screen	asset	stations/yoyogi/gteki/scene.ts
 openingPose	const	stations/yoyogi/gteki/scene.ts
