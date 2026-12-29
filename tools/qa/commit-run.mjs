@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 // Shared by capture-compare.mjs and perf-replay.mjs: the commits of a list, each built in a temporary worktree of its own
 // and served one at a time to one browser, and nothing left behind afterwards.
+// The browser has no visible window unless a caller passes the headed option, which opens one; only an explicit CLI opt-in asks for it.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
@@ -103,7 +104,7 @@ for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => {
   process.exit(143); // Playwright kills its browser on exit
 });
 
-/** One browser for `use`. `headed` is for natural frame timing: the settings of tests/e2e/playwright.gpu-fps.config.ts. */
+/** One browser for `use`. `headed` opens a visible browser window for natural frame timing; it is off by default, and only an explicit CLI opt-in (perf-replay --headed, or Playwright --headed on tests/e2e/playwright.gpu-fps.config.ts) asks for it. */
 export async function withBrowser(trial, use, headed = false) {
   const { chromium } = createRequire(path.join(ROOT, "tests/e2e/package.json"))("@playwright/test");
   const browser = await chromium.launch({
@@ -196,7 +197,7 @@ export async function openPage(browser, device, trial) {
 
 // ---- one run of a tool ---------------------------------------------------------------
 
-/** Everything that can be refused before a build: commits, output folder and renderer. Throws; returns the output folder. */
+/** Everything that can be refused before a build: commits, output folder and renderer. Throws; returns the output folder. `headed` opens a visible window for the renderer probe too. */
 export async function prepare(plan, outDir, trial, headed = false) {
   for (const c of plan.commits) {
     try { c.sha = git("rev-parse", "--verify", `${c.ref}^{commit}`); } catch { throw new Error(`commit "${c.ref}" is not in this clone; fetch it first`); }

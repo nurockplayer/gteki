@@ -36,6 +36,12 @@ Outputs go to `tests/e2e/artifacts/`, which is git-ignored:
 
 `tools/qa/contact-sheet.sh` tiles frames for review.
 
+## Browsers and windows
+
+- Walking checks and screenshots done by an agent use the Owner's running ego-lite in the background, in the agent's own task space (the `ego-browser` skill). They start no second browser.
+- Tests and measurements in this repo (`run-candidate.sh`, `l2-pack.sh`, `shinjuku-b-checks.sh`, `pnpm measure:gpu-fps`, `perf-replay.mjs`, `capture-compare.mjs`, `scene-quality.mjs`) start their own ego-lite with a temporary profile, with no visible window (`headless: true`), and close it at the end. GPU runs pass `--use-angle=metal` and stop with a clear message on a software renderer.
+- A visible window opens only when someone asks for it explicitly on the command line: `--headed` on `pnpm --dir tests/e2e exec playwright test --config=playwright.gpu-fps.config.ts --headed` or `node tools/qa/perf-replay.mjs <list> <out> --headed`.
+
 ## Suites
 
 | Spec | Interaction | What it shows | Hard asserts | Recorded only |

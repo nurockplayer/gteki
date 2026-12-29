@@ -148,7 +148,7 @@ for (const next of [false, true]) test(`Ikebukuro concourse walk, next=${Number(
     if (!placed.placed) throw new Error("Could not place avatar at sp_e");
     return { renderer: gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), vendor: gl.getParameter(ext.UNMASKED_VENDOR_WEBGL), tier: g.quality(), viewport: [innerWidth, innerHeight], deviceScaleFactor: devicePixelRatio, drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
   });
-  expect(environment.renderer).not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
+  expect(environment.renderer, "software rendering is invalid for gpu-fps: it needs the Metal GPU renderer").not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
   expect(environment.tier, "quality tier of this profile").toBe(expectedTier(phone));
   const startedAt = new Date().toISOString();
   const result = await page.evaluate((legs) => new Promise((resolve, reject) => {

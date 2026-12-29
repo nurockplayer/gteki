@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 // The same walks and the same station changes on one or more commits, timed as a player gets them.
 // How to use it and what the numbers mean: docs/qa/perf-replay.md.
-// usage: node tools/qa/perf-replay.mjs <list.json> <out dir> [--trial]
+// usage: node tools/qa/perf-replay.mjs <list.json> <out dir> [--trial] [--headed]
+// --headed opens a visible browser window; the default is headless, with no window.
 // exit: 0 every scenario ran on every commit, 1 something is missing, 2 refused before any work.
 import fs from "node:fs";
 import os from "node:os";
@@ -429,7 +430,7 @@ function wayDifference(first, path) {
 }
 
 /** A new browser for every run, so no run finds the caches of another one. */
-const replay = (base, scenario, listed, trial) => withBrowser(trial, async (browser) => {
+const replay = (base, scenario, listed, trial, headed) => withBrowser(trial, async (browser) => {
   const device = { ...listed, deviceScaleFactor: 2, ...(trial && TRIAL_DEVICE) };
   const { context, page, inflight } = await openPage(browser, device, trial);
   await page.addInitScript(recorder);
@@ -441,17 +442,17 @@ const replay = (base, scenario, listed, trial) => withBrowser(trial, async (brow
   const use = checkRenderer(environment.renderer, trial);
   if (environment.quality !== device.quality) throw new Error(`the quality tier is ${environment.quality}, not ${device.quality}`);
   return { use, environment, way, segments };
-}, true);
+}, headed);
 
 // ---- main ----------------------------------------------------------------------------
 
 async function main(args) {
-  const trial = args.includes("--trial"), [listFile, outDir] = args.filter((a) => a !== "--trial");
+  const trial = args.includes("--trial"), headed = args.includes("--headed"), [listFile, outDir] = args.filter((a) => a !== "--trial" && a !== "--headed");
   let plan, out;
   try {
-    if (!listFile || !outDir) throw new Error("usage: node tools/qa/perf-replay.mjs <list.json> <out dir> [--trial]");
+    if (!listFile || !outDir) throw new Error("usage: node tools/qa/perf-replay.mjs <list.json> <out dir> [--trial] [--headed]");
     plan = parseList(JSON.parse(fs.readFileSync(listFile, "utf8")));
-    out = await prepare(plan, outDir, trial, true);
+    out = await prepare(plan, outDir, trial, headed);
   } catch (e) { console.error(e.message); return 2; }
 
   const runs = [], started = jst(), cache = "a new browser for every run: HTTP and shader caches of the browser are empty when the first station opens; a repeat visit finds what the first one left";
@@ -487,7 +488,7 @@ async function main(args) {
         if (runs.some((r) => same(r) && r.commit === commit.label && r.reason)) continue; // already missing
         const name = `${scenario}--${device.name}--${commit.label}--${repeat}`;
         try {
-          const result = await replay(await serve(trees.get(commit)), scenario, device, trial);
+          const result = await replay(await serve(trees.get(commit)), scenario, device, trial, headed);
           const first = runs.find((r) => same(r) && r.way), off = first && wayDifference(first.way, result.way);
           if (off) throw new Error(`not the way of ${first.commit}: ${off}`);
           fs.writeFileSync(path.join(out, "runs", `${name}.json`), JSON.stringify({ ...row, ...result, frameColumns: ["ms", "drawCalls", "triangles", "east", "north"] }) + "\n");

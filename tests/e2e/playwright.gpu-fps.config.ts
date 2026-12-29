@@ -14,7 +14,8 @@ export default defineConfig({
   outputDir: "./artifacts/gpu-fps/playwright",
   use: {
     baseURL: "http://127.0.0.1:5272",
-    headless: false,
+    // No visible window by default. Playwright's `--headed` on the command line opens one when asked for explicitly.
+    headless: true,
     deviceScaleFactor: 2,
     trace: "off",
     video: "off",
