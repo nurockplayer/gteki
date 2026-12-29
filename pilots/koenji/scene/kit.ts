@@ -118,7 +118,11 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
       const group = new T.Group();
       group.name = "kit " + part;
       placeCatalogPart(group, await sources.get(key)!, matrices);
-      for (const child of [...group.children]) if (child.userData.gteki_role) root.add(child);
+      for (const child of [...group.children]) if (child.userData.gteki_role) {
+        // At the end of LOOK street keep the view level, so the way back and its JR sign stay in frame.
+        if (key === "rail" && child.position.setFromMatrixPosition(child.matrix).z > 110) child.userData.gtekiCameraLevel = true;
+        root.add(child);
+      }
       root.add(group);
       if (key !== "bars" && key !== "edge" && key !== "dots") continue;
       const edge = key === "edge", bars = key === "bars", rows = edge ? 80 : bars ? 10 : 40;
