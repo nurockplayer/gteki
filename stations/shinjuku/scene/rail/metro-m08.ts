@@ -23,6 +23,8 @@ const MARUNOUCHI_RED = "#f62e36";
 /** Cabinet centres along the line: four west of the marked column, three east (the last lane is the wide one). */
 const WEST_BANK = [-2.32, -1.5, -0.68, 0.14], EAST_BANK = [1.36, 2.18, 3.2], COLUMN_X = 0.75;
 /** The gate line seen behind, across the paid area: on the floor's second slit, 7.15 m north of the first. */
+/** Header boards over the two banks, with the column between them (m along the line). */
+const HEADER = { x0: -2.85, west: 0.35, east: 1.15, x1: 3.05 };
 const REAR_BANK = { north: 7.15, x: [-1.5, -0.68, 0.14, 1.36, 2.18] };
 
 export default function buildMetroM08(ctx: SceneContext, lane: RailLane): StationScene {
@@ -58,8 +60,10 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   const depth = PUBLIC_DEPTH + PAID_DEPTH, middle = (PUBLIC_DEPTH - PAID_DEPTH) / 2;
   const tiles = tileTextures({ base: "#d6ccb6", grout: "#a79d88", n: 4, seed: 808, speckle: 0.16 });
   for (const map of Object.values(tiles)) { keep(map); map.repeat.set(2 * HALL_HALF / 2.4, depth / 2.4); }
-  const floor = new T.Mesh(keep(new T.PlaneGeometry(2 * HALL_HALF, depth)), keep(new T.MeshStandardMaterial(
-    high ? { ...tiles, bumpScale: 0.4 } : { map: tiles.map, roughness: 0.8 })));
+  // The station skin repaints lit lane materials in its own cool stone and drops their maps, so the two finishes
+  // that carry this gate's colour are unlit and kept off the skin (the lane's documented opt-out).
+  const floor = new T.Mesh(keep(new T.PlaneGeometry(2 * HALL_HALF, depth)), keep(new T.MeshBasicMaterial({ map: tiles.map })));
+  floor.userData.astraSkin = false;
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, 0, middle);
   root.add(floor);
@@ -75,7 +79,8 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   slats.colorSpace = T.SRGBColorSpace;
   slats.anisotropy = high ? 8 : 2;
   slats.repeat.set(2 * HALL_HALF / 1.2, depth / 1.2);
-  const ceiling = new T.Mesh(floor.geometry, keep(new T.MeshStandardMaterial({ map: slats, roughness: 0.7 })));
+  const ceiling = new T.Mesh(floor.geometry, keep(new T.MeshBasicMaterial({ map: slats })));
+  ceiling.userData.astraSkin = false;
   ceiling.rotation.x = Math.PI / 2;
   ceiling.position.set(0, H, middle);
   root.add(ceiling);
@@ -149,8 +154,9 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     map.anisotropy = high ? 8 : 4;
     return new T.MeshBasicMaterial({ map });
   };
-  plane(board(headerCanvas()), OPENING - 0.16, 0.5, 0, 2.45, 0.16);
-  plane(board(pillarCanvas()), 0.6, 1.5, COLUMN_X, 1.72, 0.21);
+  // Header boards end inside the banks and the column plate hangs below them, so no sign covers another.
+  plane(board(headerCanvas()), HEADER.x1 - HEADER.x0, 0.5, (HEADER.x0 + HEADER.x1) / 2, 2.45, 0.16);
+  plane(board(pillarCanvas()), 0.52, 1.3, COLUMN_X, 1.5, 0.21);
   const exits = [
     { x: 4.6, rows: [{ arrow: "right", ja: "B9〜B12", en: "Exits B9–B12" }, { arrow: "right", ja: "A8・A9", en: "Exits A8 / A9" }] },
     { x: -4.6, rows: [{ arrow: "left", ja: "B13", en: "Exit B13" }] },
@@ -160,8 +166,8 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     const sign = signTexture(rows.map(row => ({ ...row, icon: "exit" as const, tone: "exit" as const })));
     keep(sign.texture);
     const w = 2.4, h = w / sign.aspect, y = H - 0.18 - h / 2;
-    plane(new T.MeshBasicMaterial({ map: sign.texture }), w, h, x, y, 6);
-    backs.push([x, y, 5.97, w + 0.04, h + 0.04, 0.05], [x - 0.9, H - 0.09, 5.97, 0.03, 0.18, 0.03], [x + 0.9, H - 0.09, 5.97, 0.03, 0.18, 0.03]);
+    plane(new T.MeshBasicMaterial({ map: sign.texture }), w, h, x, y, 5);
+    backs.push([x, y, 4.97, w + 0.04, h + 0.04, 0.05], [x - 0.9, H - 0.09, 4.97, 0.03, 0.18, 0.03], [x + 0.9, H - 0.09, 4.97, 0.03, 0.18, 0.03]);
   }
   // A dark screen on the west panel, as in the photos.
   backs.push([-3.29, 1.5, 0.255, 0.95, 0.56, 0.02]);
@@ -189,7 +195,7 @@ function sheet(w: number, h: number) {
 /** Brown slat ceiling: eight slats with dark joints, tones varying a little from slat to slat. */
 function slatCanvas() {
   const [canvas, g] = sheet(64, 256);
-  ["#a98a5e", "#a28358", "#ad8f63", "#a58656", "#ab8c60", "#a08154", "#a7885b", "#ae9065"].forEach((tone, i) => {
+  ["#9c7445", "#94703f", "#a07a4a", "#987240", "#9e7647", "#916c3c", "#9a7343", "#a27c4c"].forEach((tone, i) => {
     g.fillStyle = "#4a3924";
     g.fillRect(0, i * 32, 64, 32);
     g.fillStyle = tone;
@@ -219,30 +225,28 @@ function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, text
   text.forEach((line, i) => g.fillText(line, x, y + (i - (text.length - 1) / 2) * size * 0.95 + size * 0.05));
 }
 
-/** White header over the banks: gate name and line name over each bank, split at the marked column. */
+/** White header boards: the line over the west bank, the gate name over the east bank, a gap at the column. */
 function headerCanvas() {
-  const [canvas, g] = sheet(2048, 128);
-  g.fillStyle = "#f7f7f4";
-  g.fillRect(0, 0, 2048, 128);
-  for (const [x0, x1] of [[0, 1180], [1260, 2048]] as const) {
+  const px = 2048 / (HEADER.x1 - HEADER.x0), h = Math.round(px * 0.5), k = h / 128;
+  const [canvas, g] = sheet(2048, h);
+  g.fillStyle = "#3a2a1a";
+  g.fillRect(0, 0, 2048, h);
+  const west = (HEADER.west - HEADER.x0) * px / k, east = (HEADER.east - HEADER.x0) * px / k, end = 2048 / k;
+  g.scale(k, k);
+  for (const [x0, x1, ja, en] of [[0, west, "丸ノ内線", "Marunouchi Line"], [east, end, "東改札", "East Gate"]] as const) {
+    g.fillStyle = "#f7f7f4";
+    g.fillRect(x0, 0, x1 - x0, 128);
     g.fillStyle = "#1d5fa8";
-    g.fillRect(x0, 0, 20, 128);
+    g.fillRect(x0, 0, 16, 128);
     g.fillStyle = "#1b1d20";
     g.textAlign = "left";
     g.textBaseline = "alphabetic";
-    g.font = `700 50px ${SIGN_FONT_STACK}`;
-    g.fillText("東改札", x0 + 44, 62);
-    g.font = `500 28px ${SIGN_FONT_STACK}`;
-    g.fillText("East Gate", x0 + 46, 102);
-    g.textAlign = "right";
     g.font = `700 56px ${SIGN_FONT_STACK}`;
-    g.fillText("丸ノ内線", x1 - 150, 64);
+    g.fillText(ja, x0 + 40, 64);
     g.font = `500 28px ${SIGN_FONT_STACK}`;
-    g.fillText("Marunouchi Line", x1 - 150, 104);
-    ring(g, x1 - 76, 64, 46, ["M"]);
+    g.fillText(en, x0 + 42, 104);
+    ring(g, x1 - 70, 64, 46, ["M"]);
   }
-  g.fillStyle = "#3a2a1a";
-  g.fillRect(1180, 0, 80, 128);
   return canvas;
 }
 
