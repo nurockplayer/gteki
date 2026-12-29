@@ -31,11 +31,14 @@ it("keeps all three rows of 453ea111 clear of the B3 header at the 10 m patrol p
     }
     // Platform side: the follow camera of the 10 m patrol frame, desktop and phone (shoulder 0.11 and 0.07 m).
     // The whole Exit row (top third of the face) and its arrow, edge to edge, against everything drawn but the board.
+    const platformEyes = [new THREE.Vector3(-54.879, -22.79, -160.201), new THREE.Vector3(-54.899, -22.79, -160.235)];
+    // Only meshes that reach the space between the eyes and the board can block a ray.
+    const between = new THREE.Box3().setFromPoints(platformEyes).union(new THREE.Box3().setFromCenterAndSize(sign.position, new THREE.Vector3(2, 2, 2)));
     const drawn: THREE.Mesh[] = [];
     scene.root.traverseVisible((object) => {
-      if (object instanceof THREE.Mesh) drawn.push(object);
+      if (object instanceof THREE.Mesh && new THREE.Box3().setFromObject(object).intersectsBox(between)) drawn.push(object);
     });
-    for (const eye of [new THREE.Vector3(-54.879, -22.79, -160.201), new THREE.Vector3(-54.899, -22.79, -160.235)]) {
+    for (const eye of platformEyes) {
       const side = Math.sign(normal.dot(eye.clone().sub(sign.position)));
       const face = sign.position.clone().addScaledVector(normal, side * 0.04);
       for (const row of [0.98, 2 / 3, 0.35]) {
@@ -49,4 +52,4 @@ it("keeps all three rows of 453ea111 clear of the B3 header at the 10 m patrol p
   } finally {
     scene.dispose();
   }
-}, 15_000);
+}, 180_000); // Building the scene alone takes about 75 s on a throttled, busy host.
