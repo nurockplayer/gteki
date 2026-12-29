@@ -9,6 +9,8 @@ import { brokenReferences } from "./check-refs.mjs";
 import { generateSymbols, repoRoot } from "./gen-symbols.mjs";
 
 const mapDir = path.join(repoRoot, "docs/map");
+// Parsing the sources and starting git can pass the 5 s default on one CPU (tachi-run) or a busy host.
+vi.setConfig({ testTimeout: 60_000 });
 
 // Parsing every source file takes 2 s, but almost 2 min at background priority on a busy host (tachi-run --host --cpu).
 vi.setConfig({ testTimeout: 300_000 });
