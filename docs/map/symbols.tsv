@@ -2155,6 +2155,11 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
+ATM kiosk	asset	pilots/koenji/scene/hall.ts
+Ticket wall	asset	pilots/koenji/scene/hall.ts
+tilted header lightbox	asset	pilots/koenji/scene/hall.ts
+券売機コーナー	asset	pilots/koenji/scene/hall.ts
+指定席券売機	asset	pilots/koenji/scene/hall.ts
 interior	function	stations/asakusa/interior.js
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
@@ -3598,12 +3603,17 @@ sides	const	stations/tokyo/scene/layout.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
+ATM kiosk	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 IC gate	asset	tools/blender/catalog/kit_v0_1.json
+Ticket wall	asset	tools/blender/catalog/kit_v0_1.json
 coin inlet	asset	tools/blender/catalog/kit_v0_1.json
 ticket machine	asset	tools/blender/catalog/kit_v0_1.json
+tilted header lightbox	asset	tools/blender/catalog/kit_v0_1.json
 券売機	asset	tools/blender/catalog/kit_v0_1.json
+券売機コーナー	asset	tools/blender/catalog/kit_v0_1.json
+指定席券売機	asset	tools/blender/catalog/kit_v0_1.json
 改札機	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
