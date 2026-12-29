@@ -10,6 +10,7 @@ import { CameraCut } from "../../apps/web/src/explorer/cameraCut.ts";
 import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
+import { BODY_HEIGHTS } from "../../apps/web/src/explorer/bodyCollision.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -65,14 +66,19 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
     }
   }
   for (const { from, to } of blocked) {
+    // The walker's body tests every height in BODY_HEIGHTS and stops if any of them is blocked.
     const start = new THREE.Vector3(...from), delta = new THREE.Vector3(...to).sub(start);
-    ray.far = delta.length();
-    start.y += 0.62;
-    ray.set(start, delta.normalize());
-    expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
+    const length = delta.length();
+    delta.normalize();
+    const hit = BODY_HEIGHTS.some((h) => {
+      ray.far = length;
+      ray.set(new THREE.Vector3(start.x, start.y + h, start.z), delta);
+      return ray.intersectObjects(scene.colliders).length > 0;
+    });
+    expect(hit, from.join(",")).toBe(true);
   }
-  // Turning round in the pub, the follow camera backs onto the counter, a stool or a side wall.
-  for (const [what, z, dx, dz] of [["counter", 67.1, 1, 0], ["stool", 66.4, 1, 0], ["north wall", 66.4, 0, -1], ["south wall", 68.6, 0, 1]] as const) {
+  // Turning round in the pub, the follow camera backs onto the counter or a side wall.
+  for (const [what, z, dx, dz] of [["counter", 67.1, 1, 0], ["north wall", 66.4, 0, -1], ["south wall", 68.6, 0, 1]] as const) {
     ray.set(new THREE.Vector3(-20.6, 0.62, z), new THREE.Vector3(dx, 0, dz));
     expect(ray.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "pub " + what).toBe(true);
   }

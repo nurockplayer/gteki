@@ -52,8 +52,8 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
   box(-19.05, 0.475, 67.1, 0.67, 0.95, 4.55, wood);
   box(-19.1, 0.985, 67.1, 0.82, 0.085, 4.64, 0xbc804c);
   box(-19.12, 0.905, 67.1, 0.77, 0.077, 4.6, dark);
-  // Turning round in here puts the counter, a stool or a side wall right behind the lens. All three keep the view level,
-  // so the way out stays in frame.
+  // Turning round in here puts the counter or a side wall right behind the lens. Both keep the view level, so the way out
+  // stays in frame.
   wall(-19.1, 0.52, 67.1, 0.82, 1.04, 4.64).userData.gtekiCameraLevel = true;
   rod(-19.56, 0.233, 67.1, 0.022, 4.47, 0x886139, "metal", Math.PI / 2);
   for (const z of [65.1, 67.1, 69.1]) box(-19.462, 0.233, z, 0.21, 0.04, 0.045, steel, "metal");
@@ -61,7 +61,8 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
     rod(-19.94, 0.025, z, 0.17, 0.05, dark);
     rod(-19.94, 0.339, z, 0.04, 0.64, steel);
     rod(-19.94, 0.673, z, 0.185, 0.064, wine, "paint");
-    wall(-19.94, 0.35, z, 0.38, 0.7, 0.38).userData.gtekiCameraLevel = true;
+    // Stops the walker's lower body ray (0.5 m) and stays under the follow camera's boom.
+    wall(-19.94, 0.26, z, 0.38, 0.52, 0.38);
     // Glazed plate, pair of chopsticks, ceramic rest and handleless cup.
     rod(-19.28, 1.042, z, 0.112, 0.027, white, "paint");
     rod(-19.28, 1.058, z, 0.083, 0.008, 0xb9caca, "paint");
