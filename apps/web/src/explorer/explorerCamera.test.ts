@@ -1309,4 +1309,4 @@ it.each([1280 / 800, 390 / 844])("looks down the Exit 35 flight from the first f
     expect(screenY(2) - screenY(0), `route at ${guide.s.toFixed(2)} m`).toBeGreaterThan(0.1);
     screenY(4);
   }
-});
+}, 30_000); // Loads the real station and its paths.
