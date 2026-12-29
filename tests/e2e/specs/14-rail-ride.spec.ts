@@ -55,6 +55,11 @@ async function leg(page: Page, testInfo: TestInfo, tag: string, from: string, to
     const s = (await ride(page).getAttribute("data-stage")) ?? "?";
     if (s !== last) { stages.push({ stage: s, ms: Date.now() - t0 }); last = s; }
     if (s === "arrived" || s === "error") break;
+    // The train waits with its doors open at a stop the player can get off at. Stay aboard, as this trip does.
+    if (s === "stopped") {
+      await expect(action(page)).toHaveText(/^Stay aboard for |まで乗る$/);
+      await action(page).click(rideClick);
+    }
     if (Date.now() - t0 > 4000 && Date.now() - t0 < 4600) await shot(`3-mid`);
     await page.waitForTimeout(100);
   }
