@@ -15,6 +15,10 @@ it("keeps the public B1 rendered from the lower approach until the top of the fi
   const lower = new THREE.Vector3(foot.x - 7, foot.z, -foot.y + 2.1);
   expect(leg.update(lower, 0, true)).toBe(false);
   expect(leg.group.visible).toBe(true);
+  // Mid-flight at u=-67.892, where the opening is already in view. The flight rises 7 m over 14 m from u=-74.
+  const flight = new THREE.Vector3(foot.x + 6.108, foot.z + 6.108 / 2, -foot.y + 2.1);
+  expect(leg.update(flight, 0, true)).toBe(false);
+  expect(leg.group.visible).toBe(true);
   const hall = walk.points.at(-1)!;
   expect(leg.update(new THREE.Vector3(hall.x, hall.z, -hall.y), 0, true)).toBe(true);
 });
