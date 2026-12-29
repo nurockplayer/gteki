@@ -44,6 +44,55 @@ const advert = (i: number): Draw => (g, w, h) => {
 };
 export { advert };
 
+/** Windows of the E235 body along the car, cab toward +z, measured from the car files. */
+const E235_WINDOWS = { mid: [[-9.56, -8.85], [-5.95, -3.92], [-1.01, 1.02], [3.93, 5.96], [8.86, 9.57]], lead: [[-9.56, -8.85], [-5.95, -3.92], [-1.01, 1.02], [3.92, 4.63]] } as const;
+/** The E235 file is the outer shell only. This lines it: pale walls around the windows, a ceiling with a central louvre and joints,
+ * and a framed gangway or cab partition at each end. Everything joins the car's own paint, steel and sign batches. */
+function lineE235(kit: Kit, end: -1 | 0 | 1, doorsAt: readonly number[], cab: number, ad: number) {
+  const wall = 0xe9e9e5, trim = 0xb9c0c3, dark = 0x59636a, back = 9.7, front = CAR / 2 - 0.25 - cab;
+  const lo = end < 0 ? -front : -back, hi = end > 0 ? front : back, mid = (lo + hi) / 2, len = hi - lo;
+  const windows = E235_WINDOWS[end ? "lead" : "mid"].map(([a, b]) => end < 0 ? [-b, -a] as const : [a, b] as const).sort((a, b) => a[0] - b[0]);
+  const cuts = [lo, ...doorsAt.flatMap(d => [d - DOOR / 2, d + DOOR / 2]), hi];
+  for (const s of [-1, 1]) {
+    // The open door leaves slide behind this lining, at x 1.425 and out.
+    kit.box(paint, wall, s * 1.4, 3.19, mid, 0.03, 0.42, len);
+    for (let i = 0; i < cuts.length; i += 2) {
+      const a = cuts[i]!, b = cuts[i + 1]!;
+      kit.box(paint, wall, s * 1.4, (FLOOR + 1.96) / 2, (a + b) / 2, 0.03, 1.96 - FLOOR, b - a);
+      let at = a;
+      for (const [from, to] of [...windows.filter(w => w[0] > a && w[1] < b), [b, b] as const]) {
+        if (from - at > 0.01) kit.box(paint, wall, s * 1.4, 2.47, (at + from) / 2, 0.03, 1.02, from - at);
+        at = to;
+      }
+    }
+    kit.box(steel, trim, s * 0.62, 3.388, mid, 0.21, 0.03, len - 0.3);
+    kit.box(paint, 0xc9ced0, s * 0.09, 3.366, mid, 0.03, 0.02, len);
+    for (const d of doorsAt) kit.box(paint, dark, s * 1, 3.39, d, 0.26, 0.02, 0.9);
+  }
+  kit.box(paint, dark, 0, 3.385, mid, 0.38, 0.03, len);
+  for (let z = lo + 1.2; z < hi - 0.4; z += 1.2) kit.box(paint, 0x8f989d, 0, 3.392, z, 2.7, 0.014, 0.03);
+  for (const e of [-1, 1]) {
+    if (e === end) {
+      // Cab partition: a crew door and two windows with their blinds down.
+      const z = e * (front - 0.05);
+      kit.box(steel, trim, 0, 2.13, z, 0.86, 2, 0.05); kit.box(paint, wall, 0, 2.11, z - e * 0.02, 0.74, 1.94, 0.05); kit.box(paint, 0x20282d, 0, 2.5, z - e * 0.04, 0.44, 0.8, 0.05);
+      kit.box(steel, dark, 0.29, 2.05, z - e * 0.05, 0.04, 0.2, 0.05);
+      for (const s of [-1, 1]) { kit.box(steel, trim, s * 0.88, 2.5, z, 0.7, 0.9, 0.05); kit.box(paint, 0x20282d, s * 0.88, 2.5, z - e * 0.02, 0.62, 0.82, 0.05); }
+      continue;
+    }
+    const z = e * back;
+    for (const s of [-1, 1]) {
+      kit.box(paint, wall, s * 0.93, (FLOOR + 3.4) / 2, z, 0.94, 3.4 - FLOOR, 0.04);
+      kit.box(steel, trim, s * 0.485, (FLOOR + 3.05) / 2, z - e * 0.03, 0.09, 3.05 - FLOOR, 0.08);
+      kit.box(steel, trim, s * 0.95, 2.68, z - e * 0.02, 0.54, 0.33, 0.03);
+      kit.sign(s * 0.95, 2.68, z - e * 0.04, 0.48, 0.27, e > 0 ? Math.PI : 0, `ad-${(ad + s + 8) & 7}`, advert((ad + s + 8) & 7), { density: 260 });
+    }
+    kit.box(paint, wall, 0, 3.22, z, 0.96, 0.36, 0.04); kit.box(steel, trim, 0, 3.01, z - e * 0.03, 0.88, 0.08, 0.08);
+    // The gangway door stands open: its leading edge and handle show at one side of the passage.
+    kit.box(paint, wall, 0.39, 2.05, z + e * 0.03, 0.13, 1.84, 0.03); kit.box(steel, dark, 0.36, 2.05, z, 0.025, 0.34, 0.04);
+  }
+}
+
 export interface Consist { group: THREE.Group; open: { value: number } }
 /** A whole train centred on z = 0, rail top at y = 0. `near` is the platform side.
  * A line with a loaded car body (stations/shared/rolling-stock/bodies.ts) gets that outside; the inside and the sliding doors are built here either way. */
@@ -71,6 +120,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
       kit.box(material("tile", { rough: 0.55, local: true }), 0x9b9a95, 0, FLOOR - 0.01, 0, 2.76, 0.03, L);
       // The ceiling, lights and grab rail of a car body stop at the wall behind its cab: the leaning face would cut through them.
       const room = body ? cab : 0, mid = -end * room / 2;
+      if (line === "yamanote" && body) lineE235(kit, end, doorsAt, cab, c);
       kit.box(paint, 0xf2f2ee, 0, 3.42, mid, 2.7, 0.05, L - room);
       for (const s of [-1, 1]) {
         // A passenger in the doorway is directly under this diffuser. Keep it below the platform bloom threshold.
@@ -109,6 +159,8 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
             }
           }
           if (len > 1.5) {
+            // The grab rail ends with the seats. Across a doorway it would cut through the display over the door.
+            kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, m, 0.016, len - 0.16, Math.PI / 2);
             kit.box(cloth, st.seat, s * 1.18, 1.52, m, 0.46, 0.14, len - 0.3); kit.box(cloth, st.seat, s * 1.39, 1.82, m, 0.1, 0.5, len - 0.3, 0, 0, -s * 0.1);
             kit.box(steel, 0xb4babd, s * 1.24, 1.28, m, 0.28, 0.3, len - 0.4);
             for (const e of [a + 0.08, b - 0.08]) {
@@ -121,7 +173,6 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
             }
           }
         }
-        kit.rod(steel, 0xd8dcde, s * 0.8, 3.02, mid, 0.016, L - 1 - room, Math.PI / 2);
         for (const d of doorsAt) {
           for (const k of [-1, 1]) {
             const slide = s === near ? k * DOOR / 2 : 0, z = zc + d + k * DOOR / 4;
@@ -179,8 +230,10 @@ export function platformScreens(t: Track, open: { value: number }): THREE.Group 
   let from = t.wc - 111;
   for (const d of carCentres(t).flatMap((c, i, all) => doorOffsets(t.line, carEnd(i, all.length)).map(k => c + k))) {
     const a = from, b = d - 0.95, m = (a + b) / 2;
-    kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, m, 0.24, 1.24, b - a); kit.box(body, 0x9acd32, edge, Y.platform + 1.17, m, 0.25, 0.08, b - a); kit.box(steel, 0x6c757b, edge, Y.platform + 0.08, m, 0.26, 0.16, b - a);
-    for (const k of [-1, 1]) list.push({ x: edge, y: Y.platform + 0.66, z: d + k * 0.475, w: 0.05, h: 1.1, d: 0.95, slide: k * 0.95, color: 0xc7d3d6 }, { x: edge, y: Y.platform + 1.2, z: d + k * 0.475, w: 0.07, h: 0.05, d: 0.95, slide: k * 0.95, color: 0x4a5257 });
+    // Base, panel, line colour and cap are stacked, and an open leaf stops 30 mm short of its pocket: no two faces share a plane.
+    kit.box(steel, 0x6c757b, edge, Y.platform + 0.08, m, 0.26, 0.16, b - a); kit.box(body, 0xe8ebec, edge, Y.platform + 0.645, m, 0.24, 0.97, b - a);
+    kit.box(body, 0x9acd32, edge, Y.platform + 1.17, m, 0.24, 0.08, b - a); kit.box(body, 0xe8ebec, edge, Y.platform + 1.225, m, 0.24, 0.03, b - a);
+    for (const k of [-1, 1]) list.push({ x: edge, y: Y.platform + 0.6425, z: d + k * 0.475, w: 0.05, h: 1.065, d: 0.95, slide: k * 0.92, color: 0xc7d3d6 }, { x: edge, y: Y.platform + 1.2, z: d + k * 0.475, w: 0.07, h: 0.05, d: 0.95, slide: k * 0.92, color: 0x4a5257 });
     from = d + 0.95;
   }
   kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, (from + t.wc + 111) / 2, 0.24, 1.24, t.wc + 111 - from);
