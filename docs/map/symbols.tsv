@@ -2276,6 +2276,7 @@ ShopkeeperPlacement	interface	stations/ikebukuro/scene/crowd.ts
 buildCrowd	function	stations/ikebukuro/scene/crowd.ts
 buildShopkeepers	function	stations/ikebukuro/scene/crowd.ts
 transformLowCrowdVertex	function	stations/ikebukuro/scene/crowd.ts
+walkedLane	function	stations/ikebukuro/scene/crowd.ts
 cutDepatoCeilings	function	stations/ikebukuro/scene/depato-ceiling.ts
 CaseFood	type	stations/ikebukuro/scene/depato/case-food.ts
 FoodBox	type	stations/ikebukuro/scene/depato/case-food.ts
