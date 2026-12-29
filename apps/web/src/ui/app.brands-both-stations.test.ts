@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
-import { createRouter, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, type PolylinePoint, type RouteResult } from "@gteki/navigation";
 import { polylineLengthM } from "../explorer/guidePace.ts";
 import { stationCrossing } from "./stationCrossing.ts";
 import type { LoadedStation, StationEntry } from "../registry.ts";
@@ -301,7 +301,7 @@ describe("public brand search across stations", () => {
       renderHud(): void;
       onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
     };
-    const crossing = a.crossing = stationCrossing("shinjuku", bundles.shinjuku)!;
+    a.crossing = stationCrossing("shinjuku", bundles.shinjuku)!;
     const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
       Object.assign(a.explorer as object, { currentMode: "guide" });
       return { line: line.slice(), from };
@@ -342,11 +342,19 @@ describe("public brand search across stations", () => {
     action()!.click();
     await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(2));
     const south = startGuide.mock.results[1]!.value;
-    const expected = southWalk(original.at(-1)!, crossing.heading, route.steps.length, false);
+    // Gate 1 → the public dead end where the passage starts, on the station's own graph.
+    const link = createRouter(bundles.shinjuku).route([route.nodeIds.at(-1)!], ["n:c01041e096fe4f6c8ed23520375ef2fd"], DEFAULT_PROFILE);
+    if (!link.ok) throw new Error(link.reason);
+    const expected = southWalk(route.steps.length + link.steps.length, false);
+    const entry = mountSouthWalk.mock.calls[0]![1] as number;
     expect(a.s.route).toBe(route);
     expect(south.from).toBe(distance);
-    expect(south.line).toEqual([...original, ...expected.points]);
-    expect(mountSouthWalk.mock.calls[0]![1]).toBe(distance);
+    expect(south.line.slice(0, original.length)).toEqual(original);
+    expect(south.line.slice(-expected.points.length)).toEqual(expected.points);
+    const mouth = south.line.at(-expected.points.length - 1)!;
+    expect(Math.hypot(mouth.x + 47.57, mouth.y - 224)).toBeLessThan(0.05);
+    expect(entry).toBe(polylineLengthM(south.line.slice(0, -expected.points.length)));
+    expect(entry - distance).toBeGreaterThan(50);
     expect(document.querySelector(".hud-line")?.textContent).toContain("Illustrative beyond B1 gates");
     arrive(south.line);
     document.querySelector<HTMLButtonElement>('[data-south-track="14"]')!.click();
@@ -457,7 +465,7 @@ describe("public brand search across stations", () => {
       const line = startGuide.mock.calls[0]![0];
       expect(line[0]!.floorId).toBe("toei-nwd-m6");
       const gate = line.findLast(p => p.floorId === "toei-nwd-m1")!;
-      expect(line.at(-1)!.z - gate.z).toBeCloseTo(12.4);
+      expect(line.at(-1)!.z - gate.z).toBeCloseTo(14.8);
       a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
       expect(document.querySelector(".hud-line")?.textContent).toMatch(/JR南改札.*改札外/);
       expect(document.querySelector(".hud-line a")).toBeNull();

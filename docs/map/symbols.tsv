@@ -50,8 +50,6 @@ BLOCKED_URL	const	apps/web/src/explorer/assetFence.ts
 fencedUrlResolver	function	apps/web/src/explorer/assetFence.ts
 joinStationPath	function	apps/web/src/explorer/assetFence.ts
 stationDir	function	apps/web/src/explorer/assetFence.ts
-CeilingCut	interface	apps/web/src/explorer/astraB1.ts
-cutAstraB1	function	apps/web/src/explorer/astraB1.ts
 dressAstraB1	function	apps/web/src/explorer/astraB1.ts
 aisleCampaign	function	apps/web/src/explorer/astraDepato.ts
 bayGoods	function	apps/web/src/explorer/astraDepato.ts
@@ -785,6 +783,7 @@ setCasters	function	apps/web/src/explorer/shadows.ts
 shadowFitRange	function	apps/web/src/explorer/shadows.ts
 shadowYRange	function	apps/web/src/explorer/shadows.ts
 shadowsActive	function	apps/web/src/explorer/shadows.ts
+MOUTH_AT	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK_M	const	apps/web/src/explorer/southLink.ts
 buildSouthLink	function	apps/web/src/explorer/southLink.ts

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /**
  * The illustrative passage from the E27 B1 north end to the south hall's approach at its recorded place. Unmeasured: no survey or plan
- * covers this stretch. For the 3D walk only, never an edge of the station graph. Not mounted yet.
+ * covers this stretch. For the 3D walk only, never an edge of the station graph. `../grand/southWalk.ts` mounts it with the hall.
  *
  * Seen for the look only, nothing copied: the pale stone floor with dark joints, white ceiling with light along its edges, stone piers with
  * lit posters, yellow tactile line and hanging boards between the Oedo Line and JR South Gate, in photos of 2023-09
@@ -20,8 +20,13 @@ const Y = EXPLORER_SOUTH.b1, HALF = 3, CEIL = 4.25;
 const [U, W] = S.from(-47.57, -224);
 /** Centre of the approach's first edge, in `S`. */
 const END = EXPLORER_SOUTH.runs[0]!.a + EXPLORER_SOUTH.du, AXIS = 140 + EXPLORER_SOUTH.dw;
-/** The station wall stands about 1.4 m past the junction with an opening 2.8 m wide. The passage widens behind it. */
-const MOUTH = 1.2, WALL = W - 1.5, FRONT = W - 2.2;
+/**
+ * The station wall crosses 1.41 m past the junction, up to 0.1 m nearer or further across its opening (rail-registry.ts).
+ * The stone frame starts in front of it, so no gap shows. The passage widens behind it.
+ */
+const MOUTH = 1.2, WALL = W - 1.28, FRONT = W - 2.2;
+/** The junction in `S`, and how far past it the station wall opens. */
+export const MOUTH_AT = { u: U, w: W, opening: 1.41 };
 
 /** Start, corner, end: renderer x, y, z. */
 export const SOUTH_LINK = ([[U, W], [U, AXIS], [END, AXIS]] as const).map(([u, w]) => {

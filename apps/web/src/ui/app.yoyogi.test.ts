@@ -2,7 +2,6 @@
 import * as THREE from "three";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
-import { nodeDisplayZ } from "@gteki/navigation";
 import sjStation from "../../../../stations/shinjuku/gteki/station.json" with { type: "json" };
 import sjGraph from "../../../../stations/shinjuku/gteki/graph.json" with { type: "json" };
 import sjPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
@@ -21,11 +20,11 @@ import type { StationEntry } from "../registry.ts";
 import { App } from "./app.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
 import * as routes from "./railRoutes.ts";
-import { stationCrossing } from "./stationCrossing.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 // Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
-vi.mock("../grand/station.ts", () => ({ buildSouthHall: () => new THREE.Group() }));
+vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
+vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
 type Ride = ConstructorParameters<typeof RailRideDemo>;
 const rides: Ride[] = [];
 vi.mock("./railRideDemo.ts", () => ({ RailRideDemo: class {
@@ -37,10 +36,7 @@ const sj = parseStationFiles(sjStation, sjGraph, sjPois, sjTenants).bundle!;
 const yy = parseStationFiles(yyStation, yyGraph, yyPois).bundle!;
 const tk = parseStationFiles(tkStation, tkGraph, tkPois, tkTenants).bundle!;
 function outward() {
-  const crossing = stationCrossing("shinjuku", sj)!;
-  const gate = sj.nodes.find(n => n.id === crossing.node)!;
-  const height = nodeDisplayZ(gate, sj.floors.find(f => f.id === gate.floorId));
-  return southWalk({ ...gate.position, z: height.z, zKnown: height.known, floorId: gate.floorId, stepIndex: 0 }, crossing.heading, 1, false);
+  return southWalk(1, false);
 }
 function entry(key: string, bundle: StationBundle): StationEntry {
   return { key, label: key, synthetic: false, loadDirectory: async () => bundle,
@@ -324,4 +320,29 @@ it("returns to the same SouthWalk 15 door, walks inland and releases the hall on
   expect(ex.world.visible).toBe(true);
   expect(ex.cameraTargets).toBe(stationCamera);
   expect(root.querySelector(".south-board")).toBeNull();
+});
+
+it("opens the passage to a walker without a route at the B1 north end, and only on the default page", async () => {
+  const { ex, home } = mount();
+  const inner = ex as unknown as { pos: THREE.Vector3; previewNext: boolean; mode: string; updateSouthWalk(dt: number): void;
+    southWalk?: { leg: { inside: boolean; move(p: THREE.Vector3, dx: number, dz: number, dt: number): boolean } } };
+  const settle = async () => { inner.updateSouthWalk(0); await new Promise(done => setTimeout(done, 20)); };
+  Object.assign(ex, { station: home, mode: "walk", previewNext: false });
+  inner.pos.set(-47.57, -7.8, -223);
+  await settle();
+  expect(inner.southWalk).toBeUndefined();
+  inner.previewNext = true;
+  inner.pos.set(-47.57, -7.8, -200);
+  await settle();
+  expect(inner.southWalk).toBeUndefined();
+  inner.pos.set(-47.57, -7.8, -223);
+  await settle();
+  expect(inner.southWalk!.leg.inside).toBe(false);
+  // One metre past the junction, along the passage.
+  inner.pos.set(-47.645, -7.8, -225);
+  inner.updateSouthWalk(0);
+  expect(inner.southWalk!.leg.inside).toBe(true);
+  expect(ex["world" as never]).toMatchObject({ visible: true });
+  ex.clearRoute();
+  expect(inner.southWalk).toBeUndefined();
 });

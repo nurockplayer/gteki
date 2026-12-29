@@ -3443,11 +3443,27 @@ export class Explorer {
     stationCamera: THREE.Object3D[];
   };
 
-  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
-    const leg = walk.build(this.stationScene?.root);
+  /** `entry`: metres along the guide to the public junction where the passage starts. */
+  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, entry: number) {
+    const stationCamera = this.southWalk?.stationCamera ?? this.cameraTargets;
+    this.southWalk?.leg.dispose();
+    const leg = walk.build();
     this.scene.add(leg.group);
-    this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+    this.southWalk = { leg, entry, stationCamera };
     return leg;
+  }
+
+  private southLoading = false;
+  /** The station wall is open there on the default page, so a walker without a route finds the passage too. */
+  private async openSouthPassage() {
+    const near = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku"
+      && Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
+    if (this.southLoading || !near()) return;
+    this.southLoading = true;
+    const mod = await import("../grand/southWalk.ts").catch(() => null);
+    if (!mod) return;
+    this.southLoading = false;
+    if (near()) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
   }
 
   /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
@@ -3466,7 +3482,8 @@ export class Explorer {
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
 
   private updateSouthWalk(dt: number) {
-    if (this.southWalk) {
+    if (!this.southWalk) void this.openSouthPassage();
+    else {
       const { leg, entry, stationCamera } = this.southWalk;
       const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
       const inHall = leg.update(this.pos, dt, active, this.mode === "overview");

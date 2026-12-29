@@ -80,6 +80,9 @@ import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
 
+/** Public dead end on E27's B1 where the illustrative passage to the JR South Gate starts. */
+const SOUTH_PASSAGE = "n:c01041e096fe4f6c8ed23520375ef2fd";
+
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
   /** Bumped on every open and close: a load that finishes after either is dropped. */
@@ -2539,12 +2542,7 @@ export class App {
             if (!this.crossing) return false;
             const { southWalk } = await import("../grand/southWalk.ts");
             if (this.railRide !== ride) return false;
-            // The crossing's landing is 1.6 m past the actual B1 gate used by the outward walk.
-            const gate = bundle.nodes.find(n => n.id === this.crossing!.node);
-            if (!gate) return false;
-            const height = nodeDisplayZ(gate, bundle.floors.find(f => f.id === gate.floorId));
-            this.southThrough = southWalk({ ...gate.position, z: height.z, zKnown: height.known,
-              floorId: gate.floorId, stepIndex: 0 }, this.crossing.heading, 1, this.s.lang === "ja");
+            this.southThrough = southWalk(1, this.s.lang === "ja");
             this.onPreview = true;
             if (!this.explorer.walkFromSouthTrain(this.southThrough)) return false;
             this.panelFold.fold();
@@ -3669,6 +3667,27 @@ export class App {
       : "The connection beyond the B1 gates is illustrative. Do not use it for navigation."), through);
   }
 
+  /** Join a guide ending at Gate 1 to the south walk by the public passage between them. Returns the walk's entry, m. */
+  private extendSouth(southWalk: typeof import("../grand/southWalk.ts").southWalk, step: number): number | null {
+    const { loaded, router, lang, polyline, instructions } = this.s;
+    const gate = loaded && stationCrossing(loaded.key, loaded.bundle)?.node;
+    if (!gate || !router) return null;
+    const { bundle } = loaded;
+    const route = router.route([gate], [SOUTH_PASSAGE], this.profile());
+    if (!route.ok) return null;
+    const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
+    polyline.push(...routePolyline(bundle, route, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins)
+      .slice(1).map(p => ({ ...p, stepIndex: p.stepIndex + step })));
+    const entry = polylineLengthM(polyline);
+    const walk = southWalk(step + route.steps.length, lang === "ja");
+    polyline.push(...walk.points);
+    instructions.splice(-1, 1, ...describeRoute(bundle, route, lang).filter(i => i.kind !== "start" && i.kind !== "arrive")
+      .map(i => ({ ...i, stepIndexes: i.stepIndexes.map(n => n + step) })), ...walk.instructions);
+    this.southThrough = walk;
+    this.onPreview = true;
+    return entry;
+  }
+
   private offerSouthAtGate(box: HTMLElement) {
     const { loaded, origin, destination, route, profile, lang } = this.s;
     const crossing = this.crossing;
@@ -3682,12 +3701,8 @@ export class App {
       const mod = await this.loadSouthWalk(button);
       if (!mod || !button.isConnected || !this.arrived || this.explorer.currentMode !== "guide" || route !== this.s.route) return;
       const from = polylineLengthM(this.s.polyline);
-      const walk = mod.southWalk(this.s.polyline.at(-1)!, crossing.heading, route.steps.length, lang === "ja");
-      this.southThrough = walk;
-      this.onPreview = true;
-      this.s.polyline.push(...walk.points);
-      this.s.instructions.splice(-1, 1, ...walk.instructions);
-      this.resumeSouth("poi:jreast-gate:7", from);
+      const entry = this.extendSouth(mod.southWalk, route.steps.length);
+      if (entry !== null) this.resumeSouth("poi:jreast-gate:7", from, entry);
     });
     box.append(el("p", "guide-provisional-note", lang === "ja"
       ? "案内はB1改札までです。ここから先はイメージで、現地の道案内には使えません。"
@@ -3707,13 +3722,13 @@ export class App {
     this.resumeSouth("poi:jreast-platform:" + no, from);
   }
 
-  private resumeSouth(id: string, from: number) {
+  private resumeSouth(id: string, from: number, entry?: number) {
     const target = this.s.loaded!.bundle.pois.find(p => p.id === id)!;
     this.s.destination = target;
     this.ui.toInput.value = this.destinationLabel();
     this.renderEndpointNote(this.ui.toNote, target);
     this.explorer.showRoute(this.s.polyline, this.escalatorSpans, false, true);
-    if (id === "poi:jreast-gate:7") this.explorer.mountSouthWalk(this.southThrough!, from);
+    if (entry !== undefined) this.explorer.mountSouthWalk(this.southThrough!, entry);
     this.renderSheet();
     this.updateUrl();
     this.startGuide(from);
@@ -3835,13 +3850,8 @@ export class App {
         const separator = this.s.lang === "ja" ? "。" : ". ";
         arrival.text = this.t.arrivedAt(this.poiName(destinationExit)) + separator + this.provisionalNote();
       }
-      const gateDistance = polylineLengthM(this.s.polyline);
-      const extension = south && crossing && south(this.s.polyline.at(-1)!, crossing.heading, best.steps.length, this.s.lang === "ja");
-      if (extension) {
-        this.southThrough = extension;
-        this.onPreview = true;
-        this.s.polyline.push(...extension.points);
-        this.s.instructions.splice(-1, 1, ...extension.instructions);
+      const southEntry = south ? this.extendSouth(south, best.steps.length) : null;
+      if (southEntry !== null) {
         const no = this.southTrack();
         if (no) this.appendPlatform(no);
       }
@@ -3849,7 +3859,7 @@ export class App {
       this.escalatorSpans = guidePaceSpans(this.s.polyline, best.steps, []).filter((span) => span.mode === "escalator");
       if (!keepLevel) this.releaseLevelForRoute();
       this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
-      if (extension) this.explorer.mountSouthWalk(extension, gateDistance);
+      if (southEntry !== null) this.explorer.mountSouthWalk(this.southThrough!, southEntry);
       else this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
       if (!keepLevel && this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
