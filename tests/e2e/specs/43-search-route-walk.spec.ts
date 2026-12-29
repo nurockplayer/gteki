@@ -102,6 +102,7 @@ test("search route: JY13 and a free walk in Japanese @phone", async ({ page }, i
   const original = page.viewportSize()!;
   if (desktop) {
     await page.setViewportSize({ width: 960, height: 500 });
+    await expectRouteSheet(page, "ガイド開始", "自由に歩く");
     await expect(page.locator(".minimap")).toBeHidden();
   }
   await page.locator(".sheet").getByRole("button", { name: "自由に歩く", exact: true }).click({ timeout: 60_000 });
