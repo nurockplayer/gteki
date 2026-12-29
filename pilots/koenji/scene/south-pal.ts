@@ -193,7 +193,9 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
     for (const u of [-0.675, 0.175]) box(u, 1.025, -0.02, 0.05, 2.05, 0.1, dark, "metal");
     box(-0.25, 2.03, -0.02, 0.8, 0.05, 0.1, dark, "metal");
     box(-0.25, 1.0, -0.04, 0.8, 2.0, 0.02, 0xd8eef2, "glass");
-    box(-0.25, 0.06, -0.04, 0.8, 0.12, 0.03, dark, "metal");
-    box(-0.25, 1.02, 0, 0.5, 0.035, 0.035, steel, "metal");
+    // Dark stiles and rails so the shut leaf reads before the stairs do.
+    for (const u of [-0.61, 0.11]) box(u, 1.0, -0.04, 0.08, 2.0, 0.04, dark, "metal");
+    for (const y of [0.11, 1.95]) box(-0.25, y, -0.04, 0.8, y < 1 ? 0.22 : 0.1, 0.04, dark, "metal");
+    b.rod(0.02, 1.08, 0.02, 0.016, 0.5, steel);
   });
 }
