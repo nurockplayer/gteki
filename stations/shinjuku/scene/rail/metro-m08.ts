@@ -18,10 +18,11 @@ import { SIGN_FONT_STACK, signTexture, tactileTexture, tileTextures } from "../t
  * Local frame (m): origin on the gate centre at floor height, +X east, +Y up, +Z south (public side).
  */
 const OPENING = 8.16, HALF = OPENING / 2;
-const H = 2.7, PUBLIC_DEPTH = 14.4, PAID_DEPTH = 9.6, HALL_HALF = 8, PAID_HALF = 6, WALL = 0.2;
+/** The ceiling sits just above the header boards, as in the photos: a proportion, not a measurement. */
+const BOARD = 0.36, BOARD_Y = 2.13, H = BOARD_Y + BOARD / 2 + 0.04, PUBLIC_DEPTH = 14.4, PAID_DEPTH = 9.6, HALL_HALF = 8, PAID_HALF = 6, WALL = 0.2;
 const MARUNOUCHI_RED = "#f62e36";
-/** Cabinet centres along the line: four west of the marked column, three east (the last lane is the wide one). */
-const WEST_BANK = [-2.32, -1.5, -0.68, 0.14], EAST_BANK = [1.36, 2.18, 3.2], COLUMN_X = 0.75;
+/** Cabinet centres along the line: four west of the marked column (the pink wide lane is the last one), three east. */
+const WEST_BANK = [-2.47, -1.65, -0.83, 0.14], EAST_BANK = [1.36, 2.18, 3], COLUMN_X = 0.75;
 /** The gate line seen behind, across the paid area: on the floor's second slit, 7.15 m north of the first. */
 /** Header boards over the two banks, with the column between them (m along the line). */
 const HEADER = { x0: -2.85, west: 0.35, east: 1.15, x1: 3.05 };
@@ -56,10 +57,11 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     return mesh;
   };
 
-  // Floor: speckled beige tiles (0.6 m). One sheet under both sides; only the public part is walkable.
+  // Floor: speckled beige tiles (0.45 m) defined by thin dark joints. One sheet under both sides; only the public part is walkable.
   const depth = PUBLIC_DEPTH + PAID_DEPTH, middle = (PUBLIC_DEPTH - PAID_DEPTH) / 2;
   const tiles = tileTextures({ base: "#d6ccb6", grout: "#a79d88", n: 4, seed: 808, speckle: 0.16 });
-  for (const map of Object.values(tiles)) { keep(map); map.repeat.set(2 * HALL_HALF / 2.4, depth / 2.4); }
+  for (const map of Object.values(tiles)) { keep(map); map.repeat.set(2 * HALL_HALF / 1.8, depth / 1.8); }
+  tileJoints(tiles.map.image as HTMLCanvasElement, 4);
   // The station skin repaints lit lane materials in its own cool stone and drops their maps, so the two finishes
   // that carry this gate's colour are unlit and kept off the skin (the lane's documented opt-out).
   const floor = new T.Mesh(keep(new T.PlaneGeometry(2 * HALL_HALF, depth)), keep(new T.MeshBasicMaterial({ map: tiles.map })));
@@ -89,18 +91,42 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     [0, H - 0.02, 1.1, 7.4, 0.04, 0.16], [0, H - 0.02, -3.6, 10, 0.04, 0.16], [0, H - 0.02, -8.4, 10, 0.04, 0.16],
   ]);
 
-  // Plain closed walls round both sides, and the wings and header that leave only the measured opening.
+  // Plain closed walls round both sides, and the wings and header that leave only the measured opening. The boxes
+  // only stop the walker; what shows is one sheet of warm white panels with vertical joints, unlit like the floor.
   const wing = HALL_HALF - HALF;
-  colliders.push(boxes(new T.MeshStandardMaterial({ color: 0xe6e2d6, roughness: 0.85 }), [
+  const shell = boxes(new T.MeshBasicMaterial(), [
     [0, H / 2, PUBLIC_DEPTH + WALL / 2, 2 * HALL_HALF + 2 * WALL, H, WALL],
     [-HALL_HALF - WALL / 2, H / 2, PUBLIC_DEPTH / 2, WALL, H, PUBLIC_DEPTH],
     [HALL_HALF + WALL / 2, H / 2, PUBLIC_DEPTH / 2, WALL, H, PUBLIC_DEPTH],
     [-HALF - wing / 2, H / 2, 0, wing, H, WALL], [HALF + wing / 2, H / 2, 0, wing, H, WALL],
-    [0, H / 2, -PAID_DEPTH - WALL / 2, 2 * PAID_HALF + 2 * WALL, H, WALL],
-    [-PAID_HALF - WALL / 2, H / 2, -PAID_DEPTH / 2, WALL, H, PAID_DEPTH],
-    [PAID_HALF + WALL / 2, H / 2, -PAID_DEPTH / 2, WALL, H, PAID_DEPTH],
-    [0, 2.45, 0, OPENING, 0.5, 0.3],
-  ]));
+  ]);
+  shell.visible = false;
+  colliders.push(shell);
+  /** End panels stop under the header boards; the soffit above them carries the boards. */
+  const PANEL = BOARD_Y - BOARD / 2 - 0.02, beam = H - PANEL;
+  /** Wall faces as [centre x, centre z, length, turn about Y, shade]. */
+  const faces: number[][] = [
+    [0, PUBLIC_DEPTH, 2 * HALL_HALF, Math.PI, 1], [-HALL_HALF, PUBLIC_DEPTH / 2, PUBLIC_DEPTH, Math.PI / 2, 0.94],
+    [HALL_HALF, PUBLIC_DEPTH / 2, PUBLIC_DEPTH, -Math.PI / 2, 0.94],
+    [-HALF - wing / 2, WALL / 2, wing, 0, 1], [HALF + wing / 2, WALL / 2, wing, 0, 1],
+    [0, -PAID_DEPTH, 2 * PAID_HALF, 0, 0.97], [-PAID_HALF, -PAID_DEPTH / 2, PAID_DEPTH, Math.PI / 2, 0.92],
+    [PAID_HALF, -PAID_DEPTH / 2, PAID_DEPTH, -Math.PI / 2, 0.92],
+  ];
+  const sheets = faces.map(([x, z, length, turn, shade]) => {
+    const face = new T.PlaneGeometry(length!, H);
+    const uv = face.getAttribute("uv");
+    for (let k = 0; k < uv.count; k++) uv.setX(k, uv.getX(k) * Math.round(length! / 0.9));
+    face.setAttribute("color", new T.Float32BufferAttribute(Array(12).fill(shade), 3));
+    return face.rotateY(turn!).translate(x!, H / 2, z!);
+  });
+  const panels = keep(new T.CanvasTexture(panelCanvas()));
+  panels.wrapS = T.RepeatWrapping;
+  panels.colorSpace = T.SRGBColorSpace;
+  panels.anisotropy = high ? 8 : 4;
+  const wallSheet = new T.Mesh(keep(mergeGeometries(sheets)), keep(new T.MeshBasicMaterial({ map: panels, vertexColors: true })));
+  wallSheet.userData.astraSkin = false;
+  root.add(wallSheet);
+  for (const face of sheets) face.dispose();
   // The fare line itself: nobody walks through or round the cabinets.
   const fareLine = new T.Mesh(unit, floor.material);
   fareLine.position.set(0, 1.2, 0);
@@ -111,7 +137,7 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
 
   // Blue end panels closing the opening either side of the banks, and one at the end of the rear line.
   boxes(new T.MeshStandardMaterial({ color: 0x2c5a8e, roughness: 0.55 }), [
-    [-3.29, 1.05, 0, 1.58, 2.1, 0.5], [3.74, 1.05, 0, 0.68, 2.1, 0.5], [-3.29, 1.05, -REAR_BANK.north, 1.58, 2.1, 0.5],
+    [-3.35, PANEL / 2, 0, 1.46, PANEL, 0.5], [3.615, PANEL / 2, 0, 0.93, PANEL, 0.5], [-3.29, PANEL / 2, -REAR_BANK.north, 1.58, PANEL, 0.5],
   ]);
 
   // Gate cabinets (the station's own close-range cabinet), merged to one draw per part.
@@ -133,18 +159,30 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     for (const geometry of [...parts, templates[1][part], templates[-1][part]]) geometry.dispose();
   }
 
-  // Round columns on gold bases; the one between the banks carries the station mark.
+  // Round columns with metal-grey kick plates; the one between the banks carries the station mark.
   const round = keep(new T.CylinderGeometry(1, 1, 1, high ? 24 : 12, 1, true));
   const columns = [[-5.2, 4.4], [5.2, 4.4], [-5.2, 10], [5.2, 10], [3.6, -3.4], [COLUMN_X, -0.2]];
   colliders.push(boxes(new T.MeshStandardMaterial({ color: 0xd9d2c2, roughness: 0.6 }),
     columns.map(([x, z], i) => { const r = i === 5 ? 0.38 : 0.42; return [x!, H / 2, z!, r, H, r]; }), round));
-  boxes(new T.MeshStandardMaterial({ color: 0xc49a33, metalness: 0.35, roughness: 0.45 }),
-    columns.slice(0, 5).map(([x, z]) => [x!, 0.16, z!, 0.46, 0.32, 0.46]), round);
+  boxes(new T.MeshBasicMaterial({ color: 0x8b8f93 }), columns.map(([x, z], i) => { const r = i === 5 ? 0.385 : 0.425; return [x!, 0.06, z!, r, 0.12, r]; }), round);
 
-  // Tactile line to the wide lane.
+  // Contact shadows: a soft dark patch on the floor under every cabinet, column and end panel.
+  const soft = keep(new T.CanvasTexture(shadowCanvas()));
+  const shade = keep(new T.PlaneGeometry().rotateX(-Math.PI / 2));
+  const shadows = boxes(new T.MeshBasicMaterial({ map: soft, transparent: true, depthWrite: false }), [
+    ...placed.map(({ dir, c }) => [c.x, 0.006, -c.y, dir.x ? 1.9 : 0.62, 1, dir.x ? 0.62 : 1.9]),
+    ...columns.map(([x, z]) => [x!, 0.006, z!, 1.5, 1, 1.5]),
+    [-3.35, 0.006, 0, 1.9, 1, 0.95], [3.615, 0.006, 0, 1.35, 1, 0.95], [-3.29, 0.006, -REAR_BANK.north, 2, 1, 0.95],
+  ], shade);
+  shadows.userData.astraSkin = false;
+  shadows.renderOrder = 1;
+  // The wide lane's pink side panels, on the two cabinets that face it.
+  boxes(new T.MeshBasicMaterial({ color: 0xe0669c }), [WEST_BANK[2]! + 0.113, WEST_BANK[3]! - 0.113].map(x => [x, 0.5, 0, 0.012, 0.56, 1.05]));
+
+  // Tactile line to the east bank.
   const tactile = keep(tactileTexture());
   tactile.repeat.set(1, 13.2 / 0.3);
-  const guide = plane(new T.MeshStandardMaterial({ map: tactile, roughness: 0.8 }), 0.3, 13.2, 2.69, 0.004, 7.5);
+  const guide = plane(new T.MeshStandardMaterial({ map: tactile, roughness: 0.8 }), 0.3, 13.2, 2.59, 0.004, 7.5);
   guide.rotation.x = -Math.PI / 2;
 
   // Signs: generic lettering and the line colour only.
@@ -155,8 +193,8 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
     return new T.MeshBasicMaterial({ map });
   };
   // Header boards end inside the banks and the column plate hangs below them, so no sign covers another.
-  plane(board(headerCanvas()), HEADER.x1 - HEADER.x0, 0.5, (HEADER.x0 + HEADER.x1) / 2, 2.45, 0.16);
-  plane(board(pillarCanvas()), 0.52, 1.3, COLUMN_X, 1.5, 0.21);
+  plane(board(headerCanvas()), HEADER.x1 - HEADER.x0, BOARD, (HEADER.x0 + HEADER.x1) / 2, BOARD_Y, 0.16);
+  plane(board(pillarCanvas()), 0.44, 1.1, COLUMN_X, 1.37, 0.21);
   const exits = [
     { x: 4.6, rows: [{ arrow: "right", ja: "B9〜B12", en: "Exits B9–B12" }, { arrow: "right", ja: "A8・A9", en: "Exits A8 / A9" }] },
     { x: -4.6, rows: [{ arrow: "left", ja: "B13", en: "Exit B13" }] },
@@ -165,19 +203,21 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   for (const { x, rows } of exits) {
     const sign = signTexture(rows.map(row => ({ ...row, icon: "exit" as const, tone: "exit" as const })));
     keep(sign.texture);
-    const w = 2.4, h = w / sign.aspect, y = H - 0.18 - h / 2;
+    const w = 1.8, h = w / sign.aspect, y = H - 0.06 - h / 2;
     plane(new T.MeshBasicMaterial({ map: sign.texture }), w, h, x, y, 5);
-    backs.push([x, y, 4.97, w + 0.04, h + 0.04, 0.05], [x - 0.9, H - 0.09, 4.97, 0.03, 0.18, 0.03], [x + 0.9, H - 0.09, 4.97, 0.03, 0.18, 0.03]);
+    backs.push([x, y, 4.97, w + 0.04, h + 0.04, 0.05], [x - 0.7, H - 0.03, 4.97, 0.03, 0.06, 0.03], [x + 0.7, H - 0.03, 4.97, 0.03, 0.06, 0.03]);
   }
   // A dark screen on the west panel, as in the photos.
-  backs.push([-3.29, 1.5, 0.255, 0.95, 0.56, 0.02]);
+  backs.push([-3.35, 1.45, 0.255, 0.95, 0.56, 0.02]);
+  // The dark soffit the header boards hang on, across the opening.
+  backs.push([0, H - beam / 2, 0, OPENING, beam, 0.3]);
   boxes(new T.MeshStandardMaterial({ color: 0x24272b, roughness: 0.6 }), backs);
   // The area is marked illustrative beside the gate and on the closing wall.
   const notice = signTexture([{ icon: "nomap", ja: "イメージ（未実測）", en: "Illustrative, not surveyed", tone: "warn" }]);
   keep(notice.texture);
   const noticeMaterial = new T.MeshBasicMaterial({ map: notice.texture });
-  plane(noticeMaterial, 2, 2 / notice.aspect, -HALF - wing / 2, 1.5, WALL / 2 + 0.005);
-  plane(noticeMaterial, 2, 2 / notice.aspect, 0, 1.5, PUBLIC_DEPTH - 0.005, Math.PI);
+  plane(noticeMaterial, 2, 2 / notice.aspect, -HALF - wing / 2, 1.5, WALL / 2 + 0.008);
+  plane(noticeMaterial, 2, 2 / notice.aspect, 0, 1.5, PUBLIC_DEPTH - 0.008, Math.PI);
 
   return {
     root, walkable: [deck], colliders,
@@ -190,6 +230,49 @@ function sheet(w: number, h: number) {
   canvas.width = w;
   canvas.height = h;
   return [canvas, canvas.getContext("2d")!] as const;
+}
+
+/** Thin dark joints over the kit's tile texture, and its tile-to-tile tone evened out: unlit, it read as a checkerboard. */
+function tileJoints(canvas: HTMLCanvasElement, n: number) {
+  const g = canvas.getContext("2d")!, size = canvas.width, cell = size / n;
+  g.fillStyle = "rgba(216,206,184,0.6)";
+  g.fillRect(0, 0, size, size);
+  g.fillStyle = "#857b68";
+  for (let i = 0; i < n; i++) {
+    g.fillRect(i * cell - 3, 0, 6, size);
+    g.fillRect(0, i * cell - 3, size, 6);
+  }
+  g.fillRect(size - 3, 0, 3, size);
+  g.fillRect(0, size - 3, size, 3);
+}
+
+/** One warm white wall panel, 0.9 m wide: a vertical joint, a shaded head under the ceiling and a grey skirting. */
+function panelCanvas() {
+  const [canvas, g] = sheet(128, 256);
+  const fade = g.createLinearGradient(0, 0, 0, 256);
+  fade.addColorStop(0, "#d2cabb");
+  fade.addColorStop(0.12, "#f1ece1");
+  fade.addColorStop(0.8, "#ece6da");
+  fade.addColorStop(1, "#ddd6c8");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 128, 256);
+  g.fillStyle = "#b9b1a1";
+  g.fillRect(0, 0, 3, 256);
+  g.fillStyle = "#9a958b";
+  g.fillRect(0, 244, 128, 12);
+  return canvas;
+}
+
+/** A soft dark patch, clear at the edges. */
+function shadowCanvas() {
+  const [canvas, g] = sheet(64, 64);
+  const fade = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+  fade.addColorStop(0, "rgba(30,24,16,0.55)");
+  fade.addColorStop(0.55, "rgba(30,24,16,0.3)");
+  fade.addColorStop(1, "rgba(30,24,16,0)");
+  g.fillStyle = fade;
+  g.fillRect(0, 0, 64, 64);
+  return canvas;
 }
 
 /** Brown slat ceiling: eight slats with dark joints, tones varying a little from slat to slat. */
@@ -227,7 +310,7 @@ function ring(g: CanvasRenderingContext2D, x: number, y: number, r: number, text
 
 /** White header boards: the line over the west bank, the gate name over the east bank, a gap at the column. */
 function headerCanvas() {
-  const px = 2048 / (HEADER.x1 - HEADER.x0), h = Math.round(px * 0.5), k = h / 128;
+  const px = 2048 / (HEADER.x1 - HEADER.x0), h = Math.round(px * BOARD), k = h / 128;
   const [canvas, g] = sheet(2048, h);
   g.fillStyle = "#3a2a1a";
   g.fillRect(0, 0, 2048, h);
