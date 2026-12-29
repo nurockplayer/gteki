@@ -30,7 +30,8 @@ function replay(kind) {
     }
     // The pilot also checks short bends a 4 m chord can miss. Follow the
     // 3 m heading on the walked path (+Z south), including the lower hall.
-    for (const at of [72, 92.75, 95.75, 122.5, 164.25]) {
+    // The step around the pillar at 92-96 m takes no cue (#2640, #2738).
+    for (const at of [72, 88.5, 122.5, 164.25]) {
       const a = point(at).sub(point(at-3)), b = point(at+3).sub(point(at));
       const side = a.x*b.z-a.z*b.x > 0 ? "right" : "left";
       if (!turns.some(t => t.side === side && Math.abs(t.at-at) < 2)) turns.push({ at, side, seen: [] });
