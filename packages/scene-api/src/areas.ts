@@ -20,6 +20,8 @@ export interface Area {
   draw(ctx: SceneContext, scene: StationScene): Promise<AreaDrawing>;
 }
 
+/** With a loading card up, how far the walker goes from the opening position before any area loads. */
+const FIRST_STEP_M = 1;
 /** Metres from the bounds. They differ so that pacing across one of them does not reload the area. */
 export const AREA_ENTER_M = 40;
 export const AREA_LEAVE_M = 60;
@@ -44,14 +46,16 @@ function release(drawing: AreaDrawing, keep: THREE.Texture | undefined): void {
 
 /**
  * Mounts areas around the walker. `files` import the area definitions, starting with the first approach so that
- * none of them is part of the scene's own load. Until an area's ground is there the walker has nothing to step
- * onto, and its ground and closed doors arrive in the same call.
+ * none of them is part of the scene's own load. A host with a loading card (`holdLift`) opens without them: they
+ * start with the first step, so an opening near an area does not pay for it. Until an area's ground is there the
+ * walker has nothing to step onto, and its ground and closed doors arrive in the same call.
  */
 export function mountAreas(ctx: SceneContext, scene: StationScene, files: readonly (() => Promise<Area>)[]): StationScene {
   if (!files.length) return scene;
   interface Entry { area: Area; inside: boolean; ground?: AreaGround; drawing?: AreaDrawing; loading?: Promise<void> }
   const entries: Entry[] = [];
   const walker = new THREE.Vector3();
+  let opening: THREE.Vector3 | undefined;
   let definitions: Promise<void> | undefined;
   let defined = false, disposed = false;
 
@@ -85,7 +89,6 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
         entry.loading = load(entry)
           .catch(error => console.error("[gteki] area failed", error))
           .finally(() => { entry.loading = undefined; });
-        ctx.holdLift?.(entry.loading);
       }
     }
   }
@@ -96,6 +99,8 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
     approach(position) {
       scene.approach?.(position);
       walker.copy(position);
+      opening ??= position.clone();
+      if (!definitions && ctx.holdLift && opening.distanceTo(position) < FIRST_STEP_M) return;
       if (defined) visit();
       definitions ??= Promise.all(files.map(file => file().then(
         area => { entries.push({ area, inside: false }); },
@@ -104,7 +109,6 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
         defined = true;
         if (!disposed) visit();
       });
-      if (!defined) ctx.holdLift?.(definitions);
     },
     railLoadingAt(position) {
       const own = scene.railLoadingAt?.(position);

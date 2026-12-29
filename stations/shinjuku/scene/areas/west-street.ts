@@ -22,6 +22,8 @@ const STAIRS: P2[][] = [
 ];
 /** The hall's covered part ends at the station building's front. */
 const FRONT = 160;
+/** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
+const ROOFS = 8;
 const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
 
 export function ground(scene: StationScene): AreaGround {
@@ -50,8 +52,8 @@ function around(ring: readonly P2[]): THREE.Plane[] {
 function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void; restore(): void } {
   const root = scene.root.getObjectByName("surface-render-only");
   const named = (test: (name: string) => boolean) => (root?.children ?? []).filter((o): o is THREE.Mesh => o instanceof THREE.Mesh && test(o.name));
-  const parts = [
-    { meshes: named(name => /^surface-(ground|asphalt|paint|stone)$/.test(name)), planes: around(RING) },
+  const parts = () => [
+    { meshes: named(name => /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(name)), planes: around(RING) },
     // The hall is behind the station building's front, which has no opening there.
     { meshes: named(name => name.startsWith("surface-facade")), planes: [
       ...around(S.rect(HALL.u0, HALL.u1, HALL.w0, HALL.w1 + 4)),
@@ -59,9 +61,34 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
     ] },
   ];
   const clipped = new Set<THREE.Material>();
+  const moved: [THREE.InstancedMesh, number, THREE.Matrix4][] = [], none = new THREE.Matrix4().makeScale(0, 0, 0);
+  const cleared = new Set<THREE.Object3D>();
+  /** Hides the pieces that stand in this area's streets. */
+  const clear = (mesh: THREE.InstancedMesh, stays: (at: THREE.Vector3) => boolean = () => false) => {
+    if (cleared.has(mesh)) return;
+    cleared.add(mesh);
+    for (let i = 0; i < mesh.count; i++) {
+      const at = new THREE.Matrix4();
+      mesh.getMatrixAt(i, at);
+      const p = new THREE.Vector3().setFromMatrixPosition(at);
+      if (!inside(RING, p.x, p.z) && !inside(DECK_RING, p.x, p.z) || stays(p)) continue;
+      moved.push([mesh, i, at]);
+      mesh.setMatrixAt(i, none);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+  const plan = root?.userData.streetPlan as { walls: number[][]; exit1: { x: number; y: number; halfLength: number } | null } | undefined;
+  /** What the Explorer's skin puts on the buildings, on their roofs and at Exit 1 itself. */
+  const onBuilding = (p: THREE.Vector3) => p.y > ROOFS
+    || !!plan?.exit1 && Math.hypot(p.x - plan.exit1.x, -p.z - plan.exit1.y) < plan.exit1.halfLength + 2
+    || !!plan?.walls.some(([ax, ay, bx, by]) => {
+      const dx = bx! - ax!, dy = by! - ay!;
+      const t = THREE.MathUtils.clamp(((p.x - ax!) * dx + (-p.z - ay!) * dy) / (dx * dx + dy * dy), 0, 1);
+      return Math.hypot(p.x - ax! - dx * t, -p.z - ay! - dy * t) < 1.6;
+    });
   const update = () => {
-    // The Explorer swaps these materials when its skin loads or changes.
-    for (const { meshes, planes } of parts) for (const m of meshes.flatMap(mesh => mesh.material)) {
+    // The Explorer swaps these materials, and adds its kerb rails and lamp heads, when its skin loads or changes.
+    for (const { meshes, planes } of parts()) for (const m of meshes.flatMap(mesh => mesh.material)) {
       if (clipped.has(m)) continue;
       clipped.add(m);
       m.clippingPlanes = planes;
@@ -69,20 +96,15 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
       if (m instanceof THREE.ShaderMaterial) m.clipping = true;
       m.needsUpdate = true;
     }
-  };
-  const moved: [THREE.InstancedMesh, number, THREE.Matrix4][] = [], none = new THREE.Matrix4().makeScale(0, 0, 0);
-  for (const name of ["surface-tree-crowns", "surface-tree-trunks", "surface-streetlights"]) {
-    const mesh = root?.getObjectByName(name) as THREE.InstancedMesh | undefined;
-    for (let i = 0; i < (mesh?.count ?? 0); i++) {
-      const at = new THREE.Matrix4();
-      mesh!.getMatrixAt(i, at);
-      const x = at.elements[12]!, z = at.elements[14]!;
-      if (!inside(RING, x, z) && !inside(DECK_RING, x, z)) continue;
-      moved.push([mesh!, i, at]);
-      mesh!.setMatrixAt(i, none);
-      mesh!.instanceMatrix.needsUpdate = true;
+    for (const name of ["surface-tree-crowns", "surface-tree-trunks", "surface-streetlights"]) {
+      const mesh = root?.getObjectByName(name);
+      if (mesh instanceof THREE.InstancedMesh) clear(mesh);
     }
-  }
+    for (const o of root?.children ?? []) {
+      if (o.name === "astra-street-glows") clear(o as THREE.InstancedMesh, onBuilding);
+      else if (o.name === "astra-street-furniture") for (const mesh of o.children) if (mesh instanceof THREE.InstancedMesh) clear(mesh, onBuilding);
+    }
+  };
   update();
   return {
     root, update,
