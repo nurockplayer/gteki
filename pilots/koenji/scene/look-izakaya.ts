@@ -22,8 +22,8 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
   wall(-16.6, 1.5, 67.1, 0.2, 3, 6);
   for (const side of [-1, 1]) {
     const z = 67.1 + side * 2.9;
-    wall(-20, 1.5, z, 7, 3, 0.2);
-    box(-20, 1.48, z, 7, 2.96, 0.2, clay);
+    wall(-20, 1.5, z, 7, 3, 0.2).userData.gtekiCameraLevel = true;
+    box(-19.99, 1.48, z, 6.96, 2.96, 0.2, clay);
     box(-20, 0.51, z - side * 0.105, 6.6, 1.02, 0.03, wood);
     box(-20, 1.04, z - side * 0.12, 6.6, 0.06, 0.08, dark);
     const face = 67.1 + side * 1.9;
@@ -36,14 +36,14 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
       box(-23.51, 0.47, u, 0.021, 0.82, 0.13, i % 3 ? wood : 0x865035);
     }
     for (const h of [0.08, 0.94, 1.55, 2.32]) box(-23.492, h, face, 0.068, 0.066, 2.2, dark);
-    for (const dz of [0.86, 2.94]) box(-23.4, 1.17, 67.1 + side * dz, 0.2, 2.34, 0.12, dark);
+    for (const dz of [0.86, 2.94]) box(-23.4, 1.17, 67.1 + side * dz, 0.212, 2.34, 0.128, dark);
     for (const dz of [0.73, 2.08]) {
       box(-23.52, 4.34, 67.1 + side * dz, 0.05, 1.39, 1.11, 0x4a4441, "metal");
       box(-23.552, 4.34, 67.1 + side * dz, 0.02, 1.24, 0.99, dz < 1 ? 0x846d59 : 0x4e5962);
       box(-23.57, 4.34, 67.1 + side * dz, 0.02, 1.24, 0.04, dark);
     }
   }
-  box(-23.4, 2.64, 67.1, 0.2, 0.62, 6, wood);
+  box(-23.4, 2.64, 67.1, 0.206, 0.62, 6, wood);
   box(-23.76, 2.83, 67.1, 0.58, 0.16, 6, dark);
   for (let i = 0; i < 30; i++) box(-23.76, 2.74, 64.2 + 0.2 * i, 0.56, 0.07, 0.084, wood);
   for (const z of [65.62, 67.1, 68.58]) box(-23.8, 2.695, z, 0.08, 0.022, 0.5, 0xffe5b0, "lit");
@@ -52,7 +52,8 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
   box(-19.05, 0.475, 67.1, 0.67, 0.95, 4.55, wood);
   box(-19.1, 0.985, 67.1, 0.82, 0.085, 4.64, 0xbc804c);
   box(-19.12, 0.905, 67.1, 0.77, 0.077, 4.6, dark);
-  // Turning back at the menu puts the counter right behind the lens. Keep the view level, so the way out stays in frame.
+  // Turning round in here puts the counter, a stool or a side wall right behind the lens. All three keep the view level,
+  // so the way out stays in frame.
   wall(-19.1, 0.52, 67.1, 0.82, 1.04, 4.64).userData.gtekiCameraLevel = true;
   rod(-19.56, 0.233, 67.1, 0.022, 4.47, 0x886139, "metal", Math.PI / 2);
   for (const z of [65.1, 67.1, 69.1]) box(-19.462, 0.233, z, 0.21, 0.04, 0.045, steel, "metal");
@@ -60,7 +61,7 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
     rod(-19.94, 0.025, z, 0.17, 0.05, dark);
     rod(-19.94, 0.339, z, 0.04, 0.64, steel);
     rod(-19.94, 0.673, z, 0.185, 0.064, wine, "paint");
-    wall(-19.94, 0.35, z, 0.38, 0.7, 0.38);
+    wall(-19.94, 0.35, z, 0.38, 0.7, 0.38).userData.gtekiCameraLevel = true;
     // Glazed plate, pair of chopsticks, ceramic rest and handleless cup.
     rod(-19.28, 1.042, z, 0.112, 0.027, white, "paint");
     rod(-19.28, 1.058, z, 0.083, 0.008, 0xb9caca, "paint");

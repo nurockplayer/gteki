@@ -49,7 +49,7 @@ References: the waist-high timber bins, divider cards and square wall displays o
 
 ## Izakaya on LOOK · K7
 
-2026-12-30 JST. The flat front on the east side at z 67.1 is now an open counter pub under a coined name, 「月と魚」. A lantern and a short noren hang over a 1.6 m opening between two lattice windows. Replay `paths.lookPub` and, back out to the street, `paths.pubReturn`: from (−26, 67.1) through the door at x −23.5, along the counter at x −20.6 from z 68.6 to z 66.4, then into the free place between the seats at (−20.1, 67.1), in front of the handwritten menu. Windows, side walls, back wall, stools and counter are solid. The counter's collider carries `gtekiCameraLevel`, so turning back at the menu keeps the way out in frame. Name, dishes, prices and layout are illustrative, not a real shop. [Code](scene/look-izakaya.ts).
+2026-12-30 JST. The flat front on the east side at z 67.1 is now an open counter pub under a coined name, 「月と魚」. A lantern and a short noren hang over a 1.6 m opening between two lattice windows. Replay `paths.lookPub` and, back out to the street, `paths.pubReturn`: from (−26, 67.1) through the door at x −23.5, along the counter at x −20.6 from z 68.6 to z 66.4, then to the free place between the seats at (−20.6, 67.1), in front of the handwritten menu. Windows, side walls, back wall, stools and counter are solid. The counter, stools and side walls carry `gtekiCameraLevel`, so turning back at the menu keeps the way out in frame. Name, dishes, prices and layout are illustrative, not a real shop. [Code](scene/look-izakaya.ts).
 
 Reuse: shared `Blocks` and `Signs`. New model: `gteki_pub_noren`, the curtain and lantern, on both tiers. [Source](../../tools/blender/sculta/pub-noren/README.md).
 
