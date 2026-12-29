@@ -152,6 +152,23 @@ function outside(from: THREE.Vector3, to: THREE.Vector3, pieces: readonly { rect
   return intervals.filter(([a, b]) => (b - a) * delta.length() > MIN_RAIL_M).map(([a, b]) => [from.clone().addScaledVector(delta, a), from.clone().addScaledVector(delta, b)]);
 }
 
+/**
+ * A plan segment in drawing parts: `inside` where it runs through the strict interior of one of `openings` (another
+ * well's hole in the same floor, so no floor edge is there to guard), outside elsewhere. A segment that enters none
+ * comes back whole, untouched.
+ */
+function drawnParts(from: THREE.Vector3, to: THREE.Vector3, openings: readonly { rect: StairwellRect; from: number; to: number }[]): { from: THREE.Vector3; to: THREE.Vector3; inside: boolean }[] {
+  const parts: { from: THREE.Vector3; to: THREE.Vector3; inside: boolean }[] = [];
+  let cursor = from;
+  for (const [a, b] of openings.length ? outside(from, to, openings) : [[from, to] as const]) {
+    if (cursor.distanceTo(a) > MIN_RAIL_M) parts.push({ from: cursor, to: a, inside: true });
+    parts.push({ from: a, to: b, inside: false });
+    cursor = b;
+  }
+  if (cursor.distanceTo(to) > MIN_RAIL_M) parts.push({ from: cursor, to, inside: true });
+  return parts.some((part) => part.inside) ? parts : [{ from, to, inside: false }];
+}
+
 /** The plan rectangle of one straight piece of a connector, in renderer coordinates. */
 export interface StairwellRect {
   center: THREE.Vector3;
@@ -430,6 +447,17 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   const heights = new Map<StairwellRect, number[]>();
   for (const well of live) for (const rect of well.rects) heights.set(rect, cut.heights.get(rect) ?? []);
 
+  // Where two wells' openings overlap in one floor (parallel escalators a lane apart), the floor between them is gone:
+  // what a well would draw inside its neighbour's opening has no floor edge under it (#1976). Walls, colliders and
+  // camera probes keep those parts; only the drawing leaves them out.
+  const openedOf = (well: StairwellWell) => well.rects.filter((rect) => (cut.maxHeights.get(rect) ?? []).some((y) => y >= well.upperY - 0.3 - 1e-6));
+  const neighbourOpenings = (well: StairwellWell, shallowest: number) => cutWells
+    .filter((other) => other !== well && Math.abs(other.upperY - well.upperY) < MIN_PIECE_RISE_M)
+    .flatMap((other) => openedOf(other).flatMap((rect) => {
+      const reach = depthInterval(rect, other.upperY, shallowest, HOLE_DEPTH_M);
+      return reach ? [{ rect, from: reach.from, to: reach.to }] : [];
+    }));
+
   const bands: number[] = [];
   // No band hangs into the head band of a level walk link passing beneath (a switchback landing, #2255).
   // At the east hall's last tread the two flights turn 45 degrees. Their square
@@ -498,7 +526,23 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
         if (atJoint(i) || atJoint(i+3)) cameraBands.push(...bands.splice(i, 18));
       }
     }
-    if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
+    if (probeOnlyEdges?.includes(well.edgeId)) { if (bands.length / 3 > first) probeOnly.push([first, bands.length / 3]); continue; }
+    // The upper slab's bands, split where they enter a neighbour's opening through that slab; those parts are probe-only.
+    const slabOpenings = neighbourOpenings(well, -Infinity);
+    if (!slabOpenings.length) continue;
+    const own = bands.splice(first * 3);
+    for (let i = 0; i < own.length; i += 18) {
+      // A quad is a, b, b-lower, a, b-lower, a-lower.
+      const [a, b, bLower, aLower] = [0, 3, 6, 15].map((offset) => new THREE.Vector3().fromArray(own, i + offset)) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+      const a0 = a.clone().setY(0), b0 = b.clone().setY(0), length = a0.distanceTo(b0);
+      const parts = Math.max(a.y, b.y) >= well.upperY - SLAB_BAND_M - 1e-6 ? drawnParts(a0, b0, slabOpenings) : [];
+      if (parts.length < 2 && !parts[0]?.inside) { bands.push(...own.slice(i, i + 18)); continue; }
+      for (const part of parts) {
+        const start = bands.length / 3, t0 = a0.distanceTo(part.from) / length, t1 = a0.distanceTo(part.to) / length;
+        quad(bands, a.clone().lerp(b, t0), a.clone().lerp(b, t1), aLower.clone().lerp(bLower, t1), aLower.clone().lerp(bLower, t0));
+        if (part.inside) probeOnly.push([start, bands.length / 3]);
+      }
+    }
   }
 
   const railPositions: number[] = [], railColors: number[] = [], glassPositions: number[] = [], walls: Segment2[] = [];
@@ -510,13 +554,19 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   for (const well of cutWells) {
     if (modelledRailEdges?.includes(well.edgeId)) continue;
     const metal = railPositions.length / 3, glass = glassPositions.length / 3;
-    const opened = well.rects.filter((rect) => (cut.maxHeights.get(rect) ?? []).some((y) => y >= well.upperY - 0.3 - 1e-6));
-    for (const [from, to] of wellRails(well, opened, unionRings, live, options.walkLinks)) {
-      addRail(railPositions, railColors, from, to, well.upperY, steel);
+    const hidden = !!hiddenRails?.includes(well.edgeId), holes = neighbourOpenings(well, WALKER_BODY.stepUpM);
+    for (const [from, to] of wellRails(well, openedOf(well), unionRings, live, options.walkLinks)) {
       walls.push({ ax: from.x, az: from.z, bx: to.x, bz: to.z, yMin: well.upperY, yMax: well.upperY + RAIL_HEIGHT_M });
-      if (options.tier === "high") addGlass(glassPositions, from, to, well.upperY);
+      for (const part of drawnParts(from, to, holes)) {
+        const partMetal = railPositions.length / 3, partGlass = glassPositions.length / 3;
+        addRail(railPositions, railColors, part.from, part.to, well.upperY, steel);
+        if (options.tier === "high") addGlass(glassPositions, part.from, part.to, well.upperY);
+        if (!part.inside || hidden) continue;
+        skipMetal.push([partMetal, railPositions.length / 3]);
+        if (glassPositions.length / 3 > partGlass) skipGlass.push([partGlass, glassPositions.length / 3]);
+      }
     }
-    if (hiddenRails?.includes(well.edgeId)) {
+    if (hidden) {
       if (railPositions.length / 3 > metal) skipMetal.push([metal, railPositions.length / 3]);
       if (glassPositions.length / 3 > glass) skipGlass.push([glass, glassPositions.length / 3]);
     }
