@@ -3713,6 +3713,16 @@ export class Explorer {
       }
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
+    // Yoyogi walk: only the nearest platform's chip stays, so the other side's never floats in this side's doorway.
+    let ownPlatform: PoiLabel | null = null;
+    if (this.station?.key === "yoyogi" && this.mode === "walk") {
+      let nearest = Infinity;
+      for (const l of labels) {
+        if (!l.poiId.startsWith("poi-platform-")) continue;
+        const d = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceToSquared(this.pos);
+        if (d < nearest) { nearest = d; ownPlatform = l; }
+      }
+    }
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3724,7 +3734,8 @@ export class Explorer {
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
+      const oppositePlatform = ownPlatform !== null && l !== ownPlatform && !l.selected && l.poiId.startsWith("poi-platform-");
+      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant || oppositePlatform ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
