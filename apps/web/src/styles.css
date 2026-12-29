@@ -1184,6 +1184,11 @@ button.ghost:hover { background: #ffffff1c; }
   .app[data-mode="overview"]:has(.sheet.open > .card:is(.route, .onward)) .hud .rail-launch { display: none; }
 }
 @media (max-width: 480px) { .card.route > .actions > button { padding: 7px 10px; font-size: 13px; } }
+/* At short desktop heights the minimap covers the wrapped walk controls. As on phones,
+   give the open route priority and restore the map when the planner folds. */
+@media (min-width: 721px) and (max-height: 660px) {
+  .app[data-mode="walk"][data-panel="open"]:has(.sheet.open > .card.route) .minimap { display: none; }
+}
 /* An expanded planner and a route share the desktop column. Reserve room for the route
    whenever they would overlap, even above 480px. Suggestions still escape the panel. */
 @media (min-width: 721px) {
