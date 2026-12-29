@@ -8,7 +8,7 @@ import { rng, text, type Blocks, type Signs } from "../../../stations/shared/pla
 import type { Drawing } from "../gteki/scene.ts";
 
 const east = Math.PI / 2, white = 0xf5f3e9, steel = 0x899599, red = 0xc92135;
-const dark = 0x38322f, wood = 0x6b4a33, plaster = 0xe9dfcd, green = 0x2f5a4a, warm = 0xffd392;
+const dark = 0x38322f, wood = 0x6b4a33, plaster = 0xe9dfcd, oak = 0xb98550, green = 0x2f5a4a, warm = 0xffd392;
 type Bay = (x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number, blade?: boolean) => void;
 
 export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Signs, bay: Bay) {
@@ -33,10 +33,10 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
   floor(-26, 0, 48.3, 15, 5.6);
   floor(-26, 0, 56.1, 5, 10);
   box(-26, -0.06, 45.8, 6, 0.12, 0.6, 0x6f5b52, "stone");
-  box(-26, -0.09, 48.6, 27.4, 0.16, 5, 0x66686a, "stone");
+  box(-26, -0.09, 48.6, 27.4, 0.16, 5, 0x2f3134, "paint");
   for (const z of [46.25, 50.95]) for (const x of [-34.6, -17.4])
     box(x, -0.005, z, 10.2, 0.01, 0.12, 0xeee9dc, "stone");
-  b.rod(-24.9, -0.004, 49.4, 0.3, 0.012, 0x4b4d4e, "metal");
+  b.rod(-24.9, -0.004, 49.4, 0.3, 0.012, 0x232527, "paint");
   for (let j = 0; j < 73; j++) for (let i = 0; i < 10 + j % 2; i++) {
     const start = Math.max(0, i * 0.5 - (j % 2) * 0.25), end = Math.min(5, (i + 1) * 0.5 - (j % 2) * 0.25);
     const x = -28.5 + (start + end) / 2;
@@ -116,11 +116,13 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
     for (const z of [52.63, 53.97]) box(-23.4, 1.6, z, 0.08, 1.8, 0.06, dark, "metal");
     box(-23.4, 2.75, 54.6, 0.2, 0.5, 7, dark);
     box(-23.4, 1.5, 51.2, 0.24, 3, 0.24, dark);
-    for (const z of [55.3, 56.7]) box(-23.4, 1.25, z, 0.2, 2.5, 0.1, dark);
+    for (const z of [55.3, 56.7]) box(-23.42, 1.25, z, 0.26, 2.5, 0.12, oak);
+    box(-23.42, 2.44, 56, 0.26, 0.12, 1.4, oak);
+    box(-24.05, 0.006, 56, 0.8, 0.012, 1.2, green);
     box(-23.4, 1.25, 57.4, 0.2, 2.5, 1.3, plaster);
-    // The leaf stands open against the inside of the menu wall.
-    box(-22.85, 1.2, 56.76, 1, 2.3, 0.05, wood);
-    box(-22.85, 1.45, 56.76, 0.7, 1.3, 0.06, 0xd8eef2, "glass");
+    // The leaf stands open inside, a little off the menu wall so its glass shows.
+    box(-22.87, 1.2, 56.58, 1, 2.3, 0.05, oak, "paint", 0, 0.3);
+    box(-22.87, 1.45, 56.58, 0.7, 1.3, 0.06, 0xd8eef2, "glass", 0, 0.3);
     wall(-22.85, 1.2, 56.78, 1, 2.4, 0.12);
     // Crossing face.
     box(-20.9, 0.35, 51.2, 4.8, 0.7, 0.2, wood);
@@ -135,14 +137,16 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
     box(-20.9, 2.6, 50.27, 5.2, 0.26, 0.04, green);
     box(-23.53, 3.5, 54, 0.06, 0.7, 3.4, dark, "metal");
     box(-20.9, 3.5, 51.07, 3.4, 0.7, 0.06, dark, "metal");
-    function board(g: CanvasRenderingContext2D, W: number, H: number) {
-      g.fillStyle = "#f6ecd8"; g.fillRect(0, 0, W, H);
-      // Cup with a handle and two wisps of steam.
-      const c = H * 0.6, m = H * 0.58, r = H * 0.2;
-      g.fillStyle = "#5b3a26"; g.fillRect(c - r, m - r * 0.7, r * 2, r * 1.6);
-      g.lineWidth = H * 0.06; g.strokeStyle = "#5b3a26";
+    // Cup with a handle and two wisps of steam.
+    function cup(g: CanvasRenderingContext2D, c: number, m: number, r: number, color: string) {
+      g.fillStyle = color; g.fillRect(c - r, m - r * 0.7, r * 2, r * 1.6);
+      g.lineWidth = r * 0.3; g.strokeStyle = color;
       g.beginPath(); g.arc(c + r * 1.15, m, r * 0.5, -Math.PI / 2, Math.PI / 2); g.stroke();
       for (const e of [-0.4, 0.4]) { g.beginPath(); g.moveTo(c + e * r, m - r * 0.95); g.lineTo(c + e * r + r * 0.2, m - r * 1.7); g.stroke(); }
+    }
+    function board(g: CanvasRenderingContext2D, W: number, H: number) {
+      g.fillStyle = "#f6ecd8"; g.fillRect(0, 0, W, H);
+      cup(g, H * 0.6, H * 0.58, H * 0.2, "#5b3a26");
       text(g, "珈琲と焼菓子", W * 0.6, H * 0.4, H * 0.42, "#32211a", "center", W * 0.7, 900);
       text(g, "COFFEE & BAKES", W * 0.6, H * 0.78, H * 0.2, "#2f5a4a", "center", W * 0.7, 700);
     }
@@ -157,6 +161,21 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
             text(g, row, W * 0.1, H * (0.3 + k * 0.14), H * 0.085, "#f6ecd8", "left", W * 0.82, 600);
         });
     }
+
+    // Blade of the arcade's hanging family. It faces the roof end, where both
+    // trade boards are edge-on or too high to read, and hangs far enough down
+    // the street to stay below the top bar there.
+    box(-24.6, 3.42, 53.6, 2.2, 0.08, 0.06, steel, "metal");
+    for (const x of [-25.4, -24.8]) b.rod(x, 3.3, 53.6, 0.019, 0.24, steel);
+    box(-25.1, 2.68, 53.6, 1.06, 1.06, 0.12, 0x334343, "metal");
+    if (canvas) for (const s of [-1, 1])
+      signs.add("look-cafe-blade", 1, 1, -25.1, 2.68, 53.6 + s * 0.065, s < 0 ? Math.PI : 0, 320, (g, W, H) => {
+        g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#2f5a4a"; g.fillRect(0, 0, W, H * 0.34);
+        cup(g, W * 0.47, H * 0.2, H * 0.1, "#fff3d5");
+        text(g, "珈琲", W / 2, H * 0.56, H * 0.4, "#32211a", "center", W * 0.92, 900);
+        text(g, "と焼菓子", W / 2, H * 0.86, H * 0.21, "#32211a", "center", W * 0.92, 900);
+      });
 
     // Counter with a cake case and machine, shelves and three pendants.
     box(-18.9, 0.5, 55.9, 0.8, 1, 3.4, wood);
