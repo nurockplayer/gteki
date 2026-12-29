@@ -364,6 +364,37 @@ export function mediaWall(): THREE.Mesh {
 }
 
 /** An indoor rehearsal. Local +z runs east toward JR. */
+interface PassageRun { a: number; b: number; low: number; high: number }
+/** One run of the 6 m transfer passage in the current frame, along +z: floor (when level), tactile line, ceiling, tiled walls and lamps.
+ * `rows`: tactile rows across the floor. `gaps`: openings in the wall on side −1 or 1. */
+export function passageRun(k: Kit, { a, b, low, high }: PassageRun,
+  { lift = 0, rows = [], line = [a, b], gaps = {} }: { lift?: number; rows?: readonly number[]; line?: readonly [number, number]; gaps?: { [side: number]: readonly [number, number] } } = {}) {
+  const z = (a + b) / 2, y = (low + high) / 2 + lift;
+  const pitch = -Math.atan2(high - low, b - a), len = Math.hypot(b - a, high - low);
+  if (low === high) {
+    k.span(M.granite, 0xd1d0c7, -3, 3, y - 0.28, y, a, b);
+    k.span(M.tile, 0xeac245, -1.55, -1.25, y, y + 0.012, line[0], line[1]);
+    for (const end of rows)
+      for (let i = 0; i < 18; i++) k.box(M.tile, 0xf7c748, -2.55 + i * 0.3, y + 0.009, end, 0.29, 0.018, 0.55);
+  }
+  k.box(M.ceil, 0xe5e4df, 0, y + 4.25, z, 6.2, 0.18, len + 0.15, 0, pitch);
+  for (const side of [-1, 1]) {
+    const wall = (start: number, end: number) => {
+      const mid = (start + end) / 2, h = low + (high - low) * (mid - a) / (b - a);
+      k.box(M.wall, 0xe3e4df, side * 3.1, h + 2, mid, 0.2, 4.5 + Math.abs(high - low), end - start);
+      for (const [height, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
+        k.box(M.panel, color, side * 2.985, h + height, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+    };
+    const gap = gaps[side];
+    if (!gap) wall(a, b);
+    else { if (gap[0] > a) wall(a, gap[0]); if (gap[1] < b) wall(gap[1], b); }
+    for (let t = a + 1.5; t < b; t += 3) {
+      const h = low + (high - low) * (t - a) / (b - a);
+      k.box(L, 0xfffaef, side * 1.65, h + 4.1, t, 0.28, 0.05, 2.3, 0, pitch);
+    }
+  }
+}
+
 function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_SOUTH) {
   const turn = Math.PI / 2;
   const world = (x: number, y: number, z: number) => {
@@ -371,36 +402,16 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
     return new THREE.Vector3(wx, y, wz);
   };
   k.in(0, 0, 140, turn, () => {
-    for (const { id, a, b, low, high } of runs) {
-      // The Explorer landing overlaps an existing tiled floor. Keep the finish above it.
-      const z = (a + b) / 2, y = (low + high) / 2 + (open && id === "south-b1" ? 0.025 : 0);
-      const pitch = -Math.atan2(high - low, b - a), len = Math.hypot(b - a, high - low);
-      if (low === high) {
-        k.span(M.granite, 0xd1d0c7, -3, 3, y - 0.28, y, a, b);
-        k.span(M.tile, 0xeac245, -1.55, -1.25, y, y + 0.012, a, b);
-        for (const end of [a + 0.75, b - 0.75]) {
-          if (end < -86 || end > 7) continue;
-          for (let i = 0; i < 18; i++) k.box(M.tile, 0xf7c748, -2.55 + i * 0.3, y + 0.009, end, 0.29, 0.018, 0.55);
-        }
-      } else {
-        flight(k, 0, a, b, low, high, 1, world, A + turn, [-3, low < high ? 0 : 3],
-          low < high ? [{ at: [0.35, 1.65], dir: 1 }, { at: [1.75, 3], dir: -1 }] : []);
-      }
-      k.box(M.ceil, 0xe5e4df, 0, y + 4.25, z, 6.2, 0.18, len + 0.15, 0, pitch);
-      for (const side of [-1, 1]) {
-        const wall = (start: number, end: number) => {
-          const mid = (start + end) / 2, h = low + (high - low) * (mid - a) / (b - a);
-          k.box(M.wall, 0xe3e4df, side * 3.1, h + 2, mid, 0.2, 4.5 + Math.abs(high - low), end - start);
-          for (const [height, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
-            k.box(M.panel, color, side * 2.985, h + height, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
-        };
-        if (id === "odakyu-front" && side === 1) { wall(a, -22); wall(-7, b); }
-        else wall(a, b);
-        for (let t = a + 1.5; t < b; t += 3) {
-          const h = low + (high - low) * (t - a) / (b - a);
-          k.box(L, 0xfffaef, side * 1.65, h + 4.1, t, 0.28, 0.05, 2.3, 0, pitch);
-        }
-      }
+    for (const run of runs) {
+      const { id, a, b, low, high } = run;
+      if (low !== high) flight(k, 0, a, b, low, high, 1, world, A + turn, [-3, low < high ? 0 : 3],
+        low < high ? [{ at: [0.35, 1.65], dir: 1 }, { at: [1.75, 3], dir: -1 }] : []);
+      passageRun(k, run, {
+        // On Grand's B1 height the Explorer landing overlaps an existing tiled floor. Keep the finish above it.
+        lift: open && id === "south-b1" && b1 === Y.b1 ? 0.025 : 0,
+        rows: [a + 0.75, b - 0.75].filter(end => end >= -86 && end <= 7),
+        ...(id === "odakyu-front" ? { gaps: { 1: [-22, -7] } } : {}),
+      });
     }
     if (!open) k.box(M.panel, 0xd8dad7, 0, b1 + 2, -87, 6, 4.5, 0.2);
     for (const [z, y] of [[runs[0]!.b - 4, b1], [-57.5, 1.6], [-36, 8.65], [-24, 7], [5, 7]] as const) {
@@ -580,4 +591,4 @@ export function buildStation(): Station {
   board(27, Y.b1 + 2.72, -30.2, 7, 1.15, 0); board(-28, Y.b1 + 2.72, -30.2, 7, 1.15, 0); board(25, Y.south + 3.2, 120.2, 9, 1.5, 0);
   return { group: root, boards, b1 };
 }
-export { poster, advert };
+export { poster, advert, M as FINISH, L as LAMP };
