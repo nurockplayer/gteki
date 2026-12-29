@@ -68,8 +68,8 @@ export function buildSouthLink() {
   /** Light along the ceiling's edge, and stone piers with a lit poster on both walls. */
   const finish = (a: number, b: number, sides: readonly (readonly [side: number, from: number])[], piers: readonly number[]) => {
     for (const [side, from] of sides) {
-      k.span(FINISH.ceil, 0xf1eee6, ...(side < 0 ? [-3, -2.5] as const : [2.5, 3] as const), Y + 3.86, Y + 3.94, from, b);
-      k.span(LAMP, 0xffedcf, ...(side < 0 ? [-2.52, -2.46] as const : [2.46, 2.52] as const), Y + 3.95, Y + 4.01, from, b);
+      k.span(FINISH.ceil, 0xf1eee6, side * 2.75 - 0.25, side * 2.75 + 0.25, Y + 3.86, Y + 3.94, from, b);
+      k.span(LAMP, 0xffedcf, side * 2.49 - 0.03, side * 2.49 + 0.03, Y + 3.95, Y + 4.01, from, b);
       for (const [i, z] of piers.entries()) if (z > from + 1 && z < b - 0.7) {
         const ad = (2 * i + (side + 1) / 2) % 6;
         k.span(FINISH.granite, 0xc9bda8, side < 0 ? -3 : 2.88, side < 0 ? -2.88 : 3, Y, Y + 3.86, z - 0.75, z + 0.75);
