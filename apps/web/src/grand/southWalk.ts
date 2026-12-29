@@ -8,6 +8,7 @@ import { Nav } from "./nav.ts";
 import { HALL, S, SOUTH_APPROACH, SOUTH_TRACKS, STAIR, Y, southApproach, southFlight, southTransfer } from "./plan.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { buildSouthHall } from "./station.ts";
+import { cutAstraB1, type CeilingCut } from "../explorer/astraB1.ts";
 
 /** Local to this rehearsal. No new edges in the public station graph. */
 export function southWalk(gate: PolylinePoint, heading: number, index: number, ja: boolean) {
@@ -68,7 +69,11 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
     return path;
   }
 
-  function build() {
+  /** `station`: the public station's root. Its B1 soffit opens over the first flight while the corridor shows. */
+  function build(station?: THREE.Object3D) {
+    const flight = SOUTH_APPROACH[1]!, centre = point((flight.a + flight.b) / 2, 140, 0);
+    const along = point((flight.a + flight.b) / 2 + 1, 140, 0).sub(centre);
+    const well: CeilingCut = { x: centre.x, z: centre.z, ax: along.x, az: along.z, along: (flight.b - flight.a) / 2, across: 3 };
     const group = buildSouthHall(ESCALATOR_MPS);
     group.applyMatrix4(transform);
     group.updateMatrixWorld(true);
@@ -100,7 +105,7 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
         }
         return null;
       },
-      update(pos: THREE.Vector3, dt: number, guideInside: boolean | undefined) {
+      update(pos: THREE.Vector3, dt: number, guideInside: boolean | undefined, overview = false) {
         clock.value += dt;
         const p = pos.clone().applyMatrix4(inverse);
         const [u,w] = S.from(p.x,p.z);
@@ -108,6 +113,8 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
         else if (!inside && previousU < -87 && u >= -87 && u < -86.5 && w > 137.3 && w < 142.7 && Math.abs(p.y-Y.b1)<0.25) inside = true;
         previousU = u;
         group.visible = inside || (u >= -97 && u < -87 && Math.abs(w-139)<5 && Math.abs(p.y-Y.b1)<1);
+        if (overview) group.visible = false;
+        if (station) cutAstraB1(station, group.visible ? well : null);
         light.intensity = THREE.MathUtils.smoothstep(u, -87, -82) * 2;
         light.visible = inside;
         walled = inside && u > -82;
@@ -130,6 +137,7 @@ export function southWalk(gate: PolylinePoint, heading: number, index: number, j
         return true;
       },
       dispose() {
+        if (station) cutAstraB1(station, null);
         group.removeFromParent();
         for (const no of SOUTH_TRACKS) {
           const train = group.getObjectByName("jy-boarding-" + no);

@@ -3444,7 +3444,7 @@ export class Explorer {
   };
 
   mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
-    const leg = walk.build();
+    const leg = walk.build(this.stationScene?.root);
     this.scene.add(leg.group);
     this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
     return leg;
@@ -3469,7 +3469,7 @@ export class Explorer {
     if (this.southWalk) {
       const { leg, entry, stationCamera } = this.southWalk;
       const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
-      const inHall = leg.update(this.pos, dt, active);
+      const inHall = leg.update(this.pos, dt, active, this.mode === "overview");
       if (this.mode === "overview") leg.group.visible = false;
       this.world.visible = !inHall;
       if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";

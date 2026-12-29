@@ -4,6 +4,8 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { BODY } from "./nav.ts";
 import { southWalk } from "./southWalk.ts";
+import { dressAstraB1 } from "../explorer/astraB1.ts";
+import { soffitMaterial } from "../explorer/astraKit.ts";
 
 vi.mock("./station.ts", () => ({ buildSouthHall: () => new THREE.Group() }));
 
@@ -33,6 +35,88 @@ it("keeps the illustrated camera barrier on the flight while the public B1 stays
   // u=-84 on the B1 floor, back on the public side of the seam: the station's own camera targets apply.
   expect(leg.update(new THREE.Vector3(foot.x - 10, foot.z, -foot.y), 0, true)).toBe(false);
   expect(leg.walled).toBe(false);
+});
+
+it("opens the Shinjuku B1 soffit and its luminaires over the first flight only while the corridor shows", () => {
+  // A B1 hall whose ceiling (3.45 m up) spans the corridor, dressed by the production Shinjuku dresser.
+  const root = new THREE.Group(), level = new THREE.Group();
+  level.name = "level-B1";
+  root.add(level);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(120, 60).rotateX(-Math.PI / 2).translate(10, -5.4, 0), new THREE.MeshStandardMaterial({ name: "mat.floor" }));
+  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(120, 60).rotateX(Math.PI / 2).translate(10, -1.95, 0), new THREE.MeshStandardMaterial({ name: "mat.ceiling" }));
+  level.add(floor, ceiling);
+  const undress = dressAstraB1(root, new THREE.PerspectiveCamera(), "", false);
+  const soffit = ceiling.material as unknown as THREE.ShaderMaterial;
+  const lamps = level.getObjectByName("astra-b1-luminaires") as THREE.InstancedMesh;
+  const matrices = () => Array.from(lamps.instanceMatrix.array);
+  const dressed = matrices();
+  // Another station's soffit from the same factory (Ikebukuro's panel ceiling).
+  const other = soffitMaterial(new THREE.Vector2(1, 0), 0, "astra-ikb-soffit", { finish: "panel" });
+  const state = () => JSON.stringify([other.uniforms, other.defines, other.fragmentShader]);
+  const otherBefore = state();
+
+  const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
+  const leg = walk.build(root);
+  const foot = walk.points[0]!;
+  // World x = foot.x + (u + 74), world z = -foot.y + (w - 139).
+  const at = (u: number, w: number, y = -5.4) => new THREE.Vector3(foot.x + u + 74, y, -foot.y + w - 139);
+  // The shader drops fragments inside this rectangle: centre, unit axis, half extents.
+  const cut = (u: number, w: number) => {
+    const f = soffit.uniforms.cutFrame!.value as THREE.Vector4, h = soffit.uniforms.cutHalf!.value as THREE.Vector2, p = at(u, w);
+    const x = p.x - f.x, z = p.z - f.y;
+    return Math.abs(x * f.z + z * f.w) < h.x && Math.abs(z * f.z - x * f.w) < h.y;
+  };
+  const lifted = () => {
+    const m = new THREE.Matrix4(), was = new THREE.Matrix4(), out: THREE.Vector3[] = [];
+    for (let i = 0; i < lamps.count; i++) {
+      lamps.getMatrixAt(i, m);
+      if (m.determinant() === 0) out.push(new THREE.Vector3().setFromMatrixPosition(was.fromArray(dressed, i * 16).premultiply(lamps.matrixWorld)));
+    }
+    return out;
+  };
+  expect(cut(-68, 141.9)).toBe(false);
+  expect(lifted()).toHaveLength(0);
+
+  // On the flight, inside the transfer.
+  leg.update(at(-68, 141.9, -2.4), 0, true);
+  expect(cut(-68, 141.9)).toBe(true);
+  expect(cut(-61, 137.5)).toBe(true);
+  expect(cut(-75, 140)).toBe(false);
+  expect(cut(-59, 140)).toBe(false);
+  expect(cut(-68, 144)).toBe(false);
+  const gone = lifted();
+  expect(gone.length).toBeGreaterThan(0);
+  expect(gone.length).toBeLessThan(lamps.count / 4);
+  // A 3.8 m fixture is lifted only when it reaches into the rectangle.
+  for (const p of gone) {
+    expect(p.x).toBeGreaterThan(at(-74, 0).x - 1.91);
+    expect(p.x).toBeLessThan(at(-60, 0).x + 1.91);
+    expect(p.z).toBeGreaterThan(at(0, 137).z - 1.91);
+    expect(p.z).toBeLessThan(at(0, 143).z + 1.91);
+  }
+  expect(state()).toBe(otherBefore);
+
+  // Overview hides the corridor, so the ceiling closes.
+  leg.update(at(-68, 141.9, -2.4), 0, false, true);
+  expect(cut(-68, 141.9)).toBe(false);
+  expect(matrices()).toEqual(dressed);
+  // Walking up to the gate from the public side, outside the flight's footprint, the corridor shows.
+  leg.update(at(-90, 139), 0, undefined);
+  expect(leg.inside).toBe(false);
+  expect(cut(-68, 141.9)).toBe(true);
+  // Away from the gate the public hall is whole again.
+  leg.update(at(-100, 139), 0, undefined);
+  expect(cut(-68, 141.9)).toBe(false);
+  expect(matrices()).toEqual(dressed);
+
+  leg.update(at(-68, 141.9, -2.4), 0, true);
+  expect(lifted().length).toBe(gone.length);
+  leg.dispose();
+  expect(cut(-68, 141.9)).toBe(false);
+  expect(matrices()).toEqual(dressed);
+  expect(state()).toBe(otherBefore);
+  undress();
+  other.dispose();
 });
 
 it.each([14, 15] as const)("walks through the ticket aisle and down to a door on track %i", no => {

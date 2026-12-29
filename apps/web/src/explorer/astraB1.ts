@@ -6,11 +6,20 @@
 // phones (quality low) never get it, like the rally. The shared pieces live in astraKit.ts.
 import * as THREE from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
-import { ceilingIndex, claddingTwin, drawnBox, eyeLevelMirror, levelMeshes, luminaireGrid, luminaires, markPiers, mirrorFloor, soffitMaterial, FIXTURE_PITCH, ROW_PITCH } from "./astraKit.ts";
+import { ceilingIndex, claddingTwin, drawnBox, eyeLevelMirror, levelMeshes, luminaireGrid, luminaires, markPiers, mirrorFloor, soffitMaterial, FIXTURE_PITCH, HOUSING_LENGTH, ROW_PITCH } from "./astraKit.ts";
 import { bindHallLights } from "./astraSkin.ts";
 
 /** Ceilings this far above the B1 floor belong to the hall (metres). */
 const CEILING_BAND: [number, number] = [2.4, 4.6];
+
+/** A plan rectangle in world x,z: centre, unit axis, half extents along and across the axis. */
+export interface CeilingCut { x: number; z: number; ax: number; az: number; along: number; across: number }
+const cuts = new WeakMap<THREE.Object3D, (cut: CeilingCut | null) => void>();
+/**
+ * Open the dressed B1 soffit over one rectangle and lift the luminaires that reach into it; `null` closes it.
+ * Does nothing for a root that is not dressed (any more). Pass the same object while the cut stays open.
+ */
+export function cutAstraB1(root: THREE.Object3D, cut: CeilingCut | null): void { cuts.get(root)?.(cut); }
 
 /**
  * Dress the Shinjuku B1 hall in the rally's look. Returns a disposer that restores the old
@@ -62,7 +71,35 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
     strips.instanceMatrix.needsUpdate = true;
   }
 
-  const soffit = soffitMaterial(axis, rowOffset);
+  const soffit = soffitMaterial(axis, rowOffset, "astra-b1-soffit", { cut: true });
+  let open: CeilingCut | null = null;
+  const lifted: Array<[number, THREE.Matrix4]> = [];
+  cuts.set(root, (cut) => {
+    if (cut === open) return;
+    open = cut;
+    for (const [i, matrix] of lifted) fixtures.setMatrixAt(i, matrix);
+    lifted.length = 0;
+    (soffit.uniforms.cutFrame!.value as THREE.Vector4).set(cut?.x ?? 0, cut?.z ?? 0, cut?.ax ?? 1, cut?.az ?? 0);
+    (soffit.uniforms.cutHalf!.value as THREE.Vector2).set(cut?.along ?? 0, cut?.across ?? 0);
+    if (cut) {
+      fixtures.updateWorldMatrix(true, false);
+      const zero = new THREE.Matrix4().makeScale(0, 0, 0);
+      for (let i = 0; i < fixtures.count; i++) {
+        fixtures.getMatrixAt(i, m);
+        const stored = m.clone();
+        m.premultiply(fixtures.matrixWorld);
+        // The housing runs along local z. Sample its length.
+        if (![-0.5, -0.25, 0, 0.25, 0.5].some((t) => {
+          pos.set(0, 0, t * HOUSING_LENGTH).applyMatrix4(m);
+          const x = pos.x - cut.x, z = pos.z - cut.z;
+          return Math.abs(x * cut.ax + z * cut.az) < cut.along && Math.abs(z * cut.ax - x * cut.az) < cut.across;
+        })) continue;
+        lifted.push([i, stored]);
+        fixtures.setMatrixAt(i, zero);
+      }
+    }
+    fixtures.instanceMatrix.needsUpdate = true;
+  });
   const swapped = ceilings.map((mesh) => [mesh, mesh.material] as const);
   for (const [mesh] of swapped) mesh.material = soffit;
 
@@ -90,6 +127,7 @@ export function dressAstraB1(root: THREE.Object3D, camera: THREE.Camera, search:
   root.userData.astraB1 = { floors: floors.length, mirrorVerts: (level.getObjectByName("astra-b1-mirror") as THREE.Mesh | undefined)?.geometry.attributes.position!.count ?? 0, fixtures: spots.length, piers: piers.piers, hiddenStrips: hidden.length, axisDeg: +(theta * 180 / Math.PI).toFixed(1), floorY };
 
   return () => {
+    cuts.delete(root);
     unbind();
     for (const o of added) {
       o.removeFromParent();
