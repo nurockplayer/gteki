@@ -18,3 +18,7 @@ Rules for Codex and other worker agents in this repo. Your brief comes first. Wh
 - After two unsuccessful fix rounds, stop and report the reproduction, attempts and decision needed. Resume on new evidence or a revised brief. Unresolved blockers stay open.
 - Use completion events or a blocking wait. Check status on completion, a real timeout or request. Skip polling and unchanged updates. Hand off the revision, result and remaining gap once.
 - Run named tests while iterating. Reuse results only for identical inputs, revision and environment. Read the summary first and only the relevant log excerpt. Retain mandatory CI, independent review, visual, safety and release checks.
+
+## Yamanote campaign
+
+Only the assigned Yamanote integrator follows [the campaign runbook](docs/release/yamanote.md) on assignment, resumption and completion events. Read the YAMANOTE criteria in `docs/release/plan.yaml`, reconcile in-flight work and holds, then select the first eligible player journey. Workers keep their own brief. This entry grants no queue ownership or release authority.
