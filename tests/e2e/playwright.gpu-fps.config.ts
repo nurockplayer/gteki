@@ -30,7 +30,8 @@ export default defineConfig({
     reuseExistingServer: false,
   },
   projects: [
-    { name: "desktop", use: { viewport: { width: 960, height: 600 }, screen: { width: 960, height: 600 } } },
+    // The window stays 960x600; the screen is a desktop one, because the app gives screens under 700 px the low tier.
+    { name: "desktop", use: { viewport: { width: 960, height: 600 }, screen: { width: 1280, height: 800 } } },
     { name: "phone", use: { viewport: { width: 412, height: 839 }, screen: { width: 412, height: 839 }, isMobile: true, hasTouch: true } },
   ],
 });
