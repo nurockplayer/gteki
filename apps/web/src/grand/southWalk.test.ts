@@ -45,3 +45,15 @@ it.each([14, 15] as const)("walks through the ticket aisle and down to a door on
   leg.update(p, 0, false);
   expect(leg.boarding(p)).toBeNull();
 });
+
+it("lays one landing plate at each end of an escalator (#2721)", async () => {
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
+  const { flight } = await vi.importActual<typeof import("./station.ts")>("./station.ts");
+  const { Kit } = await import("./kit.ts");
+  const k = new Kit("t"), box = vi.spyOn(k, "box");
+  flight(k, 0, 0, 12, 0, 6.6, 1, (u, y, w) => new THREE.Vector3(u, y, w), 0);
+  // The plate is the only 12 mm thick box in a flight.
+  expect(box.mock.calls.filter(c => c[6] === 0.012)).toHaveLength(2);
+  vi.unstubAllGlobals();
+});
