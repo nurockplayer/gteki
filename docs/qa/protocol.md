@@ -41,6 +41,7 @@ Outputs go to `tests/e2e/artifacts/`, which is git-ignored:
 - Walking checks and screenshots done by an agent use the Owner's running ego-lite in the background, in the agent's own task space (the `ego-browser` skill). They start no second browser.
 - Tests and measurements in this repo (`run-candidate.sh`, `l2-pack.sh`, `shinjuku-b-checks.sh`, `pnpm measure:gpu-fps`, `perf-replay.mjs`, `capture-compare.mjs`, `scene-quality.mjs`) start their own ego-lite with a temporary profile, with no visible window (`headless: true`), and close it at the end. GPU runs pass `--use-angle=metal` and stop with a clear message on a software renderer.
 - A visible window opens only when someone asks for it explicitly on the command line: `--headed` on `pnpm --dir tests/e2e exec playwright test --config=playwright.gpu-fps.config.ts --headed` or `node tools/qa/perf-replay.mjs <list> <out> --headed`.
+- Without a window, frames are capped at 60 Hz and read easier than on a 120 Hz screen: on 2026-12-30 JST, at the same commit, the phone whole walk had a p5 of 59.5 fps without a window and 38.2 fps with one. Use runs without a window to compare commits, and compare only runs of the same mode. They do not prove a frame-rate row such as J12: that takes a `--headed` run on an idle host. The limits are the same in both modes.
 
 ## Suites
 
