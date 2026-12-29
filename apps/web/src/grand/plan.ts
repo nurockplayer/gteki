@@ -134,6 +134,7 @@ export const GATES = [
   { id: "east", ja: "東改札", en: "East Gate", u0: 18, u1: 36, w: -33.5, y: Y.b1, out: -1 },
   { id: "south", ja: "南改札", en: "South Gate", u0: 10, u1: 40, w: 117.5, y: Y.south, out: 1 },
 ] as const;
+export const B1_GATES = [GATES[0], GATES[1]] as const;
 export const EXITS = [
   { id: "east", ja: "東口", en: "East Exit", u0: 112, u1: 124, foot: 112, head: 124 },
   { id: "west", ja: "西口", en: "West Exit", u0: -112, u1: -100, foot: -100, head: -112 },
@@ -289,12 +290,10 @@ export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH, stan
   wallBut(nav, SOUTH.w0, SOUTH.u0, HALL.u1, Y.south, mouths);
 }
 
-export function buildNav(nav: Nav, blocks: readonly Block[]) {
-  const flightHole = (f: Flight) => S.rect(ISLANDS[f.island]!.u + WELL[0], ISLANDS[f.island]!.u + WELL[1], f.w0, f.w1);
-  // Platforms.
-  ISLANDS.forEach((_, i) => platformFloor(nav, i));
-  // Trains, their doors and the platform edges.
-  for (const t of TRACKS) {
+/** One platform with its flights, its two trains, their doors and the platform edges. */
+function platformArea(nav: Nav, i: number) {
+  platformFloor(nav, i);
+  for (const t of TRACKS.filter(t => t.island === i)) {
     const s = ISLANDS[t.island]!, edge = s.u + t.side * HALF, near = t.u - t.side * 1.42, far = t.u + t.side * 1.42;
     const spans = boardingDoors(t), shut = () => !(t.dest && t.state.open);
     let from = s.w0;
@@ -312,32 +311,39 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     const cab = cabDepth(t.line);
     if (cab) for (const w of [w0 + 0.25 + cab, w1 - 0.25 - cab]) nav.line(S, a, w, b, w, Y.platform, 3);
   }
-  // B1: paid concourse, free passage, gates.
+}
+
+/** B1: paid concourse, free passage and the two gates between them. */
+function b1Area(nav: Nav) {
+  const flightHole = (f: Flight) => S.rect(ISLANDS[f.island]!.u + WELL[0], ISLANDS[f.island]!.u + WELL[1], f.w0, f.w1);
   const wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1).map(flightHole);
   nav.slab("concourse", "b1", S, B1.u0, B1.u1, B1.w0, B1.w1, Y.b1, { holes: wells });
   nav.slab("passage", "b1", S, PASS.u0, PASS.u1, PASS.w0, PASS.w1, Y.b1);
-  for (const g of GATES) gateFloor(nav, g, S);
-  const b1Gates = GATES.filter(g => g.id !== "south").map(g => [g.u0, g.u1] as const);
+  for (const g of B1_GATES) gateFloor(nav, g, S);
+  const b1Gates = B1_GATES.map(g => [g.u0, g.u1] as const);
   wallBut(nav, B1.w0, B1.u0, B1.u1, Y.b1, b1Gates); wallBut(nav, PASS.w1, PASS.u0, PASS.u1, Y.b1, b1Gates);
   wallBut(nav, B1.w1, B1.u0, B1.u1, Y.b1, []); wallBut(nav, PASS.w0, PASS.u0, PASS.u1, Y.b1, []);
   for (const u of [B1.u0, B1.u1]) nav.line(S, u, B1.w0, u, B1.w1, Y.b1, Y.b1 + 3);
   for (const [u, w] of COLUMNS) nav.block(S, u - 0.45, u + 0.45, w - 0.45, w + 0.45, Y.b1, Y.b1 + 3);
-  // Street exits.
-  const exitHoles: P2[][] = [];
-  for (const e of EXITS) {
-    const flat = (id: string, w: readonly [number, number], belt = 0) => {
-      const up = e.head > e.foot, [y0, y1] = up ? [Y.b1, 0] : [0, Y.b1];
-      nav.ramp(`exit-${e.id}-${id}`, "b1", S, e.u0, e.u1, w[0], w[1], y0, y1, true, belt * (up ? 1 : -1));
-      for (const k of w) nav.line(S, e.u0, k, e.u1, k, Y.b1, 1.1);
-    };
-    flat("stair", EXIT_W.stair); flat("up", EXIT_W.up, 0.62); flat("down", EXIT_W.down, -0.62);
-    nav.line(S, e.foot, PASS.w0, e.foot, EXIT_W.stair[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.stair[1], e.foot, EXIT_W.up[0], Y.b1, Y.b1 + 3);
-    nav.line(S, e.foot, EXIT_W.up[1], e.foot, EXIT_W.down[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.down[1], e.foot, PASS.w1, Y.b1, Y.b1 + 3);
-    nav.line(S, e.foot, EXIT_W.hole[0], e.foot, EXIT_W.hole[1], 0, 1.1);
-    for (const k of EXIT_W.hole) nav.line(S, e.u0, k, e.u1, k, 0, 1.1);
-    exitHoles.push(S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]));
-  }
-  // South concourse and its public hall on the deck.
+}
+
+/** A street exit: one stair and two escalators from the passage. */
+function exitArea(nav: Nav, e: typeof EXITS[number]) {
+  const flat = (id: string, w: readonly [number, number], belt = 0) => {
+    const up = e.head > e.foot, [y0, y1] = up ? [Y.b1, 0] : [0, Y.b1];
+    nav.ramp(`exit-${e.id}-${id}`, "b1", S, e.u0, e.u1, w[0], w[1], y0, y1, true, belt * (up ? 1 : -1));
+    for (const k of w) nav.line(S, e.u0, k, e.u1, k, Y.b1, 1.1);
+  };
+  flat("stair", EXIT_W.stair); flat("up", EXIT_W.up, 0.62); flat("down", EXIT_W.down, -0.62);
+  nav.line(S, e.foot, PASS.w0, e.foot, EXIT_W.stair[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.stair[1], e.foot, EXIT_W.up[0], Y.b1, Y.b1 + 3);
+  nav.line(S, e.foot, EXIT_W.up[1], e.foot, EXIT_W.down[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.down[1], e.foot, PASS.w1, Y.b1, Y.b1 + 3);
+  nav.line(S, e.foot, EXIT_W.hole[0], e.foot, EXIT_W.hole[1], 0, 1.1);
+  for (const k of EXIT_W.hole) nav.line(S, e.u0, k, e.u1, k, 0, 1.1);
+}
+
+/** The south concourse, its gate, and its public hall on the deck. */
+function southArea(nav: Nav) {
+  gateFloor(nav, GATES[2], S);
   southApproach(nav);
   nav.slab("south", "south", S, SOUTH.u0, SOUTH.u1, SOUTH.w0, SOUTH.w1, Y.south);
   nav.slab("south-hall", "south", S, HALL.u0, HALL.u1, HALL.w0, HALL.w1, Y.south);
@@ -357,6 +363,24 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     } else nav.line(S, u, HALL.w0, u, w, Y.south, Y.south + 3);
   }
   wallBut(nav, HALL.w0, HALL.u0, HALL.u1, Y.south, [[GATES[2].u0, GATES[2].u1]]);
+}
+
+/** The parts of the JR station. Each builds on its own; together they are the whole. */
+export type AreaId = `platform-${number}` | "b1" | `exit-${typeof EXITS[number]["id"]}` | "south";
+export const AREAS: { id: AreaId; nav: (nav: Nav) => void }[] = [
+  ...ISLANDS.map((_, i) => ({ id: `platform-${i}` as const, nav: (nav: Nav) => platformArea(nav, i) })),
+  { id: "b1", nav: b1Area },
+  ...EXITS.map(e => ({ id: `exit-${e.id}` as const, nav: (nav: Nav) => exitArea(nav, e) })),
+  { id: "south", nav: southArea },
+];
+
+export function buildNav(nav: Nav, blocks: readonly Block[]) {
+  for (const area of AREAS) area.nav(nav);
+  streetNav(nav, blocks);
+}
+
+/** What the station stands in: the south deck, the street and the city's blocks. */
+export function streetNav(nav: Nav, blocks: readonly Block[]) {
   // Deck: a fan of quads, each on its own plane.
   const { north, south } = deckEdge;
   for (let i = 0; i + 1 < DECK.length; i++) {
@@ -375,7 +399,7 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   }
   // Street, less the cutting, the deck and the exits.
   const deckRing = [...north, ...[...south].reverse()];
-  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...exitHoles] });
+  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))] });
   nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3); nav.ring(WORKS, 0, 4);
   for (const b of blocks) b.ring.forEach((p, i) => {
     const q = b.ring[(i + 1) % b.ring.length]!;
