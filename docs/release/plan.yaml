@@ -628,7 +628,7 @@ workstreams:
       - id: shops
         title: 每站三店與全線回歸
     current_phase: pilot
-    next_step: 先打通新宿至代々木的下車與回程，再依序驗收四站。池袋品質試行同步進行。
+    next_step: 山手線主責先釐清新宿地下 1 樓吊牌被遮住的原因，交全案主責決定修訂範圍。池袋品質試行同步進行。
     context:
       - 每站分開驗收出站往返與逛店。商圈及業種是取材方向，須先查證，示意場景不提供實地導航。
       - 各列依可玩旅程排序。僅計入同一候選版本的桌機、實機手機與獨立審查證據。既有發版門檻不變。
@@ -643,8 +643,11 @@ workstreams:
       - id: JY18-EXIT
         requirement: JY18 代々木｜從JY17 新宿抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與實機手機，獨立複核
-        status: STALE
-        status_detail: 2026-12-29 JST 已解除擴站限制。正式站 7bd8375a2 新宿的 JR 乘車選單只將代々木列為渋谷的途經站，無法選為下車站。
+        status: BLOCKED
+        status_detail: 2026-12-29 18:18 JST 本機候選版 6bc8c1c68 經兩次修復後，從新宿地下 1 樓往 JR 南口的第一段樓梯回望，木紋面仍遮住「都営線・京王新線」吊牌的日文下半部與英文。待新證據或修訂任務確認後，山手線主責須在同版往返及轉身時確認兩行文字完整可讀、切站後場景正常，再重驗新宿與代々木往返。
+        references:
+          - label: 新宿地下 1 樓重現步驟與兩次修復紀錄
+            url: https://github.com/nurockplayer/gteki/issues/2682#issuecomment-8180613978
       - id: JY17-EXIT
         requirement: JY17 新宿｜從JY18 代々木抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與實機手機，獨立複核
