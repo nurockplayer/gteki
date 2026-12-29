@@ -100,6 +100,16 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
     // The pub stools have their own materials and are cut; the street's shared rod meshes stay solid.
     expect(stools).toHaveLength(2);
     expect(stools.every(o => (o as any).isInstancedMesh && cut.cuts((o as any).material))).toBe(true);
+    // Stools cut only between camera and head; the cut sign materials keep the capsule.
+    expect(stools.every(o => String((o as any).material.customProgramCacheKey()).endsWith("|head-stop"))).toBe(true);
+    let signCut = 0;
+    scene.root.traverse((o: any) => {
+      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && cut.cuts(o.material)) {
+        signCut++;
+        expect(String(o.material.customProgramCacheKey()), o.name).not.toContain("head-stop");
+      }
+    });
+    expect(signCut).toBeGreaterThan(0);
     let streetRod: any = null;
     scene.root.traverse((o: any) => {
       if (o.isInstancedMesh && o.name.includes("passage and squares") && o.name.endsWith("rod:metal")) streetRod ??= o;
