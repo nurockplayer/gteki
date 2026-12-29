@@ -115,9 +115,9 @@ export class Signs {
   private pages: Page[] = [];
   private readonly slots = new Map<string, Slot>();
   readonly textures: THREE.Texture[] = [];
-  constructor(private readonly root: THREE.Object3D) {}
+  constructor(private readonly root: THREE.Object3D, private readonly size = PAGE) {}
   private page(): Page {
-    const canvas = document.createElement("canvas"); canvas.width = canvas.height = PAGE;
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = this.size;
     const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
     this.textures.push(map);
     const p: Page = { canvas, g: canvas.getContext("2d")!, x: 2, y: 2, row: 0, map, lit: quads(), paper: quads() };
@@ -126,13 +126,13 @@ export class Signs {
   private slot(key: string, w: number, h: number, draw: Draw, density: number): Slot {
     const hit = this.slots.get(key);
     if (hit) return hit;
-    const k = Math.min(density, 1000 / w, 1000 / h), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
+    const k = Math.min(density, 1000 / w, 1000 / h) * (this.size === PAGE ? 1 : 0.32), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
     let p = this.pages[this.pages.length - 1] ?? this.page();
-    if (p.x + pw + 4 > PAGE) { p.x = 2; p.y += p.row + 4; p.row = 0; }
-    if (p.y + ph + 4 > PAGE) p = this.page();
+    if (p.x + pw + 4 > this.size) { p.x = 2; p.y += p.row + 4; p.row = 0; }
+    if (p.y + ph + 4 > this.size) p = this.page();
     p.g.save(); p.g.translate(p.x, p.y); p.g.beginPath(); p.g.rect(0, 0, pw, ph); p.g.clip(); p.g.scale(pw / 1000, pw / 1000);
     draw(p.g, 1000, (1000 * ph) / pw); p.g.restore();
-    const e = 0.7, slot = { page: p, u0: (p.x + e) / PAGE, u1: (p.x + pw - e) / PAGE, v0: 1 - (p.y + ph - e) / PAGE, v1: 1 - (p.y + e) / PAGE };
+    const e = 0.7, slot = { page: p, u0: (p.x + e) / this.size, u1: (p.x + pw - e) / this.size, v0: 1 - (p.y + ph - e) / this.size, v1: 1 - (p.y + e) / this.size };
     p.x += pw + 4; p.row = Math.max(p.row, ph);
     this.slots.set(key, slot); return slot;
   }

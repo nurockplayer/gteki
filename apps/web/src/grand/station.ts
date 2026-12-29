@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -275,7 +275,7 @@ function gateMachines(k: Kit, start: number, end: number, y: number, w: number, 
       k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, stripe, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, stripe, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
       for (const s of [-1, 1]) {
         k.sign(0, 1.03, s * 0.66, 0.19, 0.24, 0, "ic", (c, W, h) => { c.fillStyle = "#1b63b5"; c.fillRect(0, 0, W, h); text(c, "IC", W / 2, h * 0.45, 460, "#fff", { align: "center", weight: 800 }); text(c, "タッチ", W / 2, h * 0.8, 210, "#fff", { align: "center" }); }, { pitch: -Math.PI / 2 + s * 0.24, lit: 1.3 });
-        k.box(lamp(2), i % 5 === 2 ? 0xff4030 : 0x35e07a, 0, 0.86, s * 0.905, 0.12, 0.1, 0.012); k.box(M.dark, 0x9fa9ad, s * 0.17, 0.62, s * 0.5, 0.14, 0.44, 0.03);
+        k.box(lamp(2), redGateLamp(i) ? 0xff4030 : 0x35e07a, 0, 0.86, s * 0.905, 0.12, 0.1, 0.012); k.box(M.dark, 0x9fa9ad, s * 0.17, 0.62, s * 0.5, 0.14, 0.44, 0.03);
       }
     });
 }
@@ -301,7 +301,7 @@ export function lightPanels(k: Kit, u0: number, u1: number, w0: number, w1: numb
   for (let u = u0 + du / 2; u < u1; u += du) for (let w = w0 + dw / 2; w < w1; w += dw) if (!skip(u, w)) { k.box(L, 0xfff7ea, u, y - 0.02, w, Math.min(3.2, du * 0.6), 0.03, 0.24); k.box(M.dark, 0x9b9d99, u, y - 0.005, w, Math.min(3.4, du * 0.64), 0.02, 0.36); }
 }
 
-function basement(k: Kit) {
+function basement(k: Kit, closed = false) {
   const y = Y.b1, c = Y.b1Ceil, wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1), over = (u: number, w: number, m = 0.6) => wells.some(f => { const x = ISLANDS[f.island]!.u; return u > x + WELL[0] - m && u < x + WELL[1] + m && w > f.w0 - m && w < f.w1 + m; });
   k.span(M.marble, 0xcfcac0, B1.u0, B1.u1, y - 0.2, y, B1.w0, B1.w1); k.span(M.marble, 0xcfcac0, B1.u1, BAY.u1, y - 0.2, y, B1.w0, BAY.w1);
   const free = [[PASS.u0, PASS.u1, PASS.w0, PASS.w1], [PASS.u0, LOBBY.u0, PASS.w1, LOBBY.w1], [LOBBY.u1, PASS.u1, PASS.w1, LOBBY.w1]] as const;
@@ -316,7 +316,7 @@ function basement(k: Kit) {
   for (const g of B1_GATES) k.span(M.ceil, 0xe9e8e2, g.u0, g.u1, c, c + 0.3, PASS.w1, B1.w0);
   lightPanels(k, B1.u0, B1.u1, B1.w0, B1.w1, c, 5.4, 2.9, over); for (const [u0, u1, w0, w1] of free) lightPanels(k, u0, u1, w0 + 1, w1 - 1, c, 5, 3.8);
   // Shaft linings from the ceiling to the platform.
-  for (const f of wells) {
+  if (!closed) for (const f of wells) {
     const u = ISLANDS[f.island]!.u, high = f.y1 > f.y0 ? f.w1 : f.w0;
     for (const x of [WELL[0], WELL[1]]) k.span(M.wall, 0xe6e5dd, u + x - (x < 0 ? 0.12 : 0), u + x + (x < 0 ? 0 : 0.12), c, Y.platform - 0.02, f.w0, f.w1);
     k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], y, Y.platform - 2.2, high - 0.06, high + 0.06);
@@ -584,7 +584,7 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   });
 }
 
-function exit(k: Kit, e: typeof EXITS[number]) {
+function exit(k: Kit, e: typeof EXITS[number], low = false) {
   const up = e.head > e.foot, mid = (e.u0 + e.u1) / 2;
   // Turn so the flight climbs along +z.
   k.in(e.foot, 0, -48, up ? Math.PI / 2 : -Math.PI / 2, () => {
@@ -605,7 +605,7 @@ function exit(k: Kit, e: typeof EXITS[number]) {
     for (let i = 0; i < count; i++) for (const dist of [0.55, 0.85]) {
       const u = e.head + dir * dist, w = (width[0] + width[1]) / 2 + (i - (count - 1) / 2) * 0.3;
       k.box(M.rough, 0xe6ab13, u, 0.014, w, 0.295, 0.012, 0.295);
-      for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++)
+      if (!low) for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++)
         k.rod(M.paint, 0xffd54b, u + 0.055 * a, 0.022, w + 0.055 * b, 0.014, 0.006);
     }
   }
@@ -643,6 +643,13 @@ function ledBoards(root: THREE.Group, area?: AreaId): Board[] {
   return LEDS.filter(l => !area || l.area === area).map(({ u, y, w, W, H }) => {
     const b = ledBoard(W, H), [x, z] = S.to(u, w); b.mesh.position.set(x, y, z); b.mesh.rotation.y = A; root.add(b.mesh); return b;
   });
+}
+
+/** One material batch per finish across all three K1 areas. The preview caps the unused shafts itself. */
+export function previewBasement(k: Kit, low: boolean) {
+  basement(k, true);
+  for (const g of B1_GATES) gate(k, g);
+  for (const e of EXITS) exit(k, e, low);
 }
 
 /** One area of the station alone, drawn by the same functions as the whole. `trackbed` is what the platforms share. */

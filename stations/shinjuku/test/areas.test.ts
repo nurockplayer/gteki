@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import type { StationBundle } from "@gteki/schema";
 import { type Area, mountAreas } from "@gteki/scene-api/areas";
@@ -7,13 +9,16 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
-import { acceptGround } from "../../../apps/web/src/explorer/walker.ts";
+import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { B1_GATES, buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
-import { previewBundle } from "../gteki/scene.ts";
+import { assembleScene, previewBundle } from "../gteki/scene.ts";
+import { attachDepatoPreview } from "../scene/depato.ts";
+import { attachRailScene } from "../scene/rail-registry.ts";
+import { withCanvasStub } from "./helpers/scene-digest.ts";
 import { navGround } from "../scene/areas/nav-mesh.ts";
 
 const DT = 1 / 60, WALK = 1.45 * DT;
@@ -22,6 +27,7 @@ const BODY = -0.25;
 const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id, place.at]));
 const nav = new Nav();
 const ray = new THREE.Raycaster();
+let walls: Segment2[] = [];
 let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
@@ -64,12 +70,14 @@ const groundsBelow = (x: number, y: number, z: number, drop: number) => {
 function step(p: THREE.Vector3, toward: { x: number; z: number }, guided = false): void {
   scene.carryWalker!(p, DT, guided);
   const d = Math.hypot(toward.x - p.x, toward.z - p.z), k = Math.min(WALK, d) / (d || 1);
-  let target = new THREE.Vector3(p.x + (toward.x - p.x) * k, p.y, p.z + (toward.z - p.z) * k);
+  const pushed = resolveWalls(p.x + (toward.x - p.x) * k, p.z + (toward.z - p.z) * k, .3, p.y, 1.7, walls);
+  let target = new THREE.Vector3(pushed.x, p.y, pushed.z);
   const block = bodyBlock(p, target, cast, 0.3);
   if (block) {
     const slid = slideAlong(p, target, block.normal);
     if (!slid) return;
-    target = new THREE.Vector3(slid.x, p.y, slid.z);
+    const along = resolveWalls(slid.x, slid.z, .3, p.y, 1.7, walls);
+    target = new THREE.Vector3(along.x, p.y, along.z);
     if (bodyBlock(p, target, cast, 0.3)) return;
   }
   const ground = groundsBelow(target.x, p.y + 0.5, target.z, 1.45)[0] ?? null;
@@ -158,3 +166,83 @@ describe("a Grand area under the Explorer's walker", () => {
     expect(graph(bundle)).toEqual(before);
   });
 });
+
+it("crosses JR B1 both ways in the low-tier Explorer preview", { timeout: 60_000 }, async () => withCanvasStub(async () => {
+  const point = (u: number, w: number, y: number = Y.b1) => {
+    const [x, z] = S.to(u, w);
+    return new THREE.Vector3(x, y, z);
+  };
+  const path = [point(-113, -51, 0), point(-96, -51), point(-96, -63), point(108, -63), point(108, -51), point(125, -51, 0)];
+  const chunks: Parameters<NonNullable<SceneContext["mountChunk"]>>[0][] = [];
+  const ctx = {
+    THREE, bundle, baseBundle: loadShinjukuBundle().bundle, previewNext: true, quality: "low",
+    enuToRenderer: ({ x, y, z }) => [x, z, -y],
+    mountChunk: chunk => { chunks.push(chunk); },
+  } as SceneContext;
+  const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
+  const base = assembleScene(ctx, undefined, undefined, { layoutBakeText });
+  const old = { scene, targets };
+  scene = attachRailScene(ctx, attachDepatoPreview(ctx, base));
+  const enter = async () => {
+    scene.approach!(path[0]!);
+    await scene.railLoadingAt!(path[0]!);
+    scene.root.updateMatrixWorld(true);
+    return scene.root.children.find(c => c.name === "jr-b1");
+  };
+  try {
+    const root = await enter();
+    targets = explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? []));
+    prepareRayTrees(targets.camera);
+    walls = scene.walls!.map(wallToRenderer);
+    expect(root?.userData.illustrative).toBe(true);
+    for (const route of [path, [...path].reverse()]) {
+      const start = route[0]!, to = route.at(-1)!;
+      expect(groundsBelow(start.x, .1, start.z, .2)[0]).toBeCloseTo(0, 4);
+      const end = follow(route.slice(1), start);
+      expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(.05);
+    }
+    for (const g of B1_GATES) for (const dir of [-1, 1]) {
+      const cross = (u: number) => {
+        const p = point(u, g.w - dir * 3.5), to = point(u, g.w + dir * 3.5);
+        for (let i = 0; i < 300; i++) step(p, to);
+        return (S.from(p.x, p.z)[1] - g.w) * dir;
+      };
+      expect(cross(g.u0 + 1)).toBeGreaterThan(3);
+      expect(cross(g.u0 + 3)).toBeLessThanOrEqual(0);
+      expect(cross(g.u0 + .5)).toBeLessThanOrEqual(-.95);
+      expect(cross(g.u0 - 1)).toBeLessThanOrEqual(-2);
+    }
+    for (const e of EXITS) for (let u = e.u0 + .25; u < e.u1; u += .5) for (let w = EXIT_W.hole[0] + .25; w < EXIT_W.hole[1]; w += .5) {
+      ray.set(point(u, w, .05), new THREE.Vector3(0, -1, 0));
+      ray.far = .12;
+      expect(castAll(ray, [...targets.ground, ...scene.root.getObjectByName("surface-render-only")!.children.filter(c => c instanceof THREE.Mesh)]).length).toBe(0);
+    }
+    expect(graph(bundle)).toEqual(before);
+    for (let i = 0; i < 3; i++) {
+      const drawing = i ? await enter() : root;
+      const live = new Set<THREE.BufferGeometry | THREE.Texture>();
+      const track = (r: THREE.BufferGeometry | THREE.Texture) => {
+        live.add(r);
+        r.addEventListener("dispose", () => live.delete(r));
+      };
+      let draws = 0;
+      drawing!.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        draws++;
+        track(o.geometry);
+        for (const value of Object.values(o.material)) if (value instanceof THREE.Texture && value !== scene.generatedMeshEnvMap) track(value);
+        const triangles = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
+        expect(triangles * (o instanceof THREE.InstancedMesh ? o.count : 1)).toBeLessThanOrEqual(60_000);
+      });
+      console.log({draws, resources: live.size});
+      expect(draws).toBeLessThanOrEqual(30);
+      scene.approach!(new THREE.Vector3(600, 0, 0));
+      expect(live.size).toBe(0);
+    }
+  } finally {
+    scene.dispose();
+    walls = [];
+    ({ scene, targets } = old);
+  }
+}));
