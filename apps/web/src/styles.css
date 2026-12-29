@@ -803,6 +803,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .trial-note { flex: 0 0 100%; max-width: none; box-sizing: border-box; font-size: 11px; }
   .station-switch { order: 3; margin-top: 6px; }
   .layer-preview { order: 4; margin-top: 6px; }
+  .app[data-mode="walk"].cold-opening .layer-preview { margin-inline-start: auto; }
   .app[data-mode="guide"] .topbar::after { display: none; }
   /* The minimap and the controls hint start under the second row. */
   .app { --top-clear: max(calc(60px + env(safe-area-inset-top)), calc(var(--topbar-bottom, 0px) + 4px)); }

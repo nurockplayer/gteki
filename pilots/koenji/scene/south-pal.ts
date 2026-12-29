@@ -66,7 +66,7 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
     }
   }
   b.at(-17, 0, 24.5, 0, () => vault(12, 6.6, true));
-  b.at(-26, 0, 27.5, east, () => vault(6, 5.6, false));
+  b.at(-26, 0, 27.5, east, () => vault(18, 5.6, false));
 
   for (const z of [22, 27]) for (const x of [-17.5, -18.8]) {
     b.rod(x, 2.2, z, 0.145, 4.4, white, "paint");
@@ -84,9 +84,9 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
   });
 
   // Frames face local +Z. Keep the shared displays and their trade labels paired.
-  function bay(x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number) {
+  function bay(x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number, blade = true) {
     const side = Math.sin(yaw), front = Math.cos(yaw), wide = Math.abs(front) > 0.5;
-    const back = z > 33 ? 0.12 : 0.64, depth = DEPTH + back, offset = DEPTH - depth / 2;
+    const back = z > 45 ? 0.12 : 0.64, depth = DEPTH + back, offset = DEPTH - depth / 2;
     wall(x + side * offset, 2.5, z + front * offset, wide ? w : depth, 5, wide ? depth : w);
     if (typeof document !== "undefined") shopfront(b, signs, { x, y: 0, z, yaw, w }, index);
     b.at(x, 0, z, yaw, () => {
@@ -101,6 +101,7 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
       }
       box(0, 3.19, 0.54, w, 0.21, 1.08, tone);
       box(0, 3.07, 0.92, w - 0.15, 0.04, 0.12, 0xffdfac, "lit");
+      if (!blade) return;
       // Two-sided illuminated blades, suspended below each eave.
       const u = w * 0.32;
       box(u, 3.45, 0.98, 0.06, 0.08, 1.62, steel, "metal");
@@ -119,7 +120,7 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
   bay(-20, 28.12, Math.PI, 6, 12, "雑貨", 0xdfae79);
   bay(-17.63, 31, east, 4.8, 4, "古着", 0xb47750);
   bay(-29.62, 24.5, east, 6, 38, "軽食", 0xa4705d);
-  bay(-26, 33.87, Math.PI, 6, 0, "本・文具", 0xc49979);
+  bay(-26, 45.87, Math.PI, 6, 0, "本・文具", 0xc49979);
   for (const s of [-1, 1]) {
     const yaw = -s * east, x = -26 + s * 3.62;
     bay(x, s > 0 ? 29 : 31.9, yaw, 2.9, 4, "古着", 0x877869);
@@ -148,4 +149,93 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
       for (const y of [3.4, 4.29]) box(u, y, v, 0.62, 0.052, 0.03, white);
     }
   }
+
+  // K3: twelve more metres to the bookshop. Drawn last so the seeded sequence
+  // of the stretch above does not shift.
+  pave(-23, 36.5, 6);
+  pave(-23, 42.5, 6);
+  // No blade on the shop before the stair door: it would hide the record sign.
+  bay(-22.38, 35.45, -east, 4.2, 4, "古着", 0x9c8a72, false);
+  bay(-22.38, 42.975, -east, 5.05, 4, "洋服", 0xc7a98b);
+  bay(-29.62, 36.4, east, 6.1, 12, "雑貨", 0xd9b98f);
+  bay(-29.62, 42.475, east, 6.05, 22, "喫茶", 0xa98a74);
+
+  // Upstairs record shop between the two clothes shops. Local +X runs south and
+  // +Z into the street. scene.ts stands the lightbox and hanging sign at -1 and
+  // hangs the record case at 0.75. The glazed door stays shut: no upper floor.
+  wall(-21.75, 2.5, 39, 2.5, 5, 2.9);
+  wall(-23.15, 0.7, 38, 0.3, 1.4, 0.5);
+  b.at(-23, 0, 39, -east, () => {
+    const plaster = 0xd9cfbd, dark = 0x38322f, warm = 0xffd392;
+    box(-1.05, 1.025, -0.1, 0.8, 2.05, 0.2, plaster);
+    box(0.8, 1.025, -0.1, 1.3, 2.05, 0.2, plaster);
+    box(0, 2.6, -0.1, 2.9, 1.1, 0.2, dark);
+    box(0, 4.75, -0.1, 2.9, 3.2, 0.2, 0x9a8c7c, "wallTiles");
+    for (const u of [-1.075, 1.075]) box(u, 3.15, -1.35, 0.75, 6.3, 2.3, 0x9a8c7c, "wallTiles");
+    box(0, 4.2, -1.35, 1.4, 4.2, 2.3, 0x9a8c7c, "wallTiles");
+    // Two upstairs windows with the lights on.
+    for (const u of [-0.72, 0.72]) {
+      box(u, 4.3, 0.01, 1.1, 1.3, 0.04, dark, "metal");
+      box(u, 4.3, 0.03, 0.98, 1.18, 0.02, warm, "lit");
+      box(u, 4.3, 0.045, 0.04, 1.18, 0.02, dark, "metal");
+    }
+    // Stairwell: eight risers climb away from the street toward a warm landing.
+    for (const u of [-0.68, 0.18]) box(u, 1.05, -1.35, 0.06, 2.1, 2.3, 0xead2a6);
+    box(-0.25, 2.07, -1.35, 0.8, 0.04, 2.3, 0xf3dcae);
+    box(-0.25, 1.75, -2.48, 0.8, 0.62, 0.04, warm, "lit");
+    box(-0.25, 0.005, -0.12, 0.8, 0.01, 0.24, 0x4a4541, "stone");
+    for (let k = 0; k < 8; k++) {
+      const rise = (k + 1) * 0.18, v = -0.37 - k * 0.26;
+      box(-0.25, rise / 2, v, 0.8, rise, 0.26, k % 2 ? 0x8d7c69 : 0x7d6d5c, "stone");
+      box(-0.25, rise + 0.006, v + 0.11, 0.8, 0.012, 0.04, 0xf0e2c4);
+    }
+    // Door frame, one glazed leaf and its push bar.
+    for (const u of [-0.675, 0.175]) box(u, 1.025, -0.02, 0.05, 2.05, 0.1, dark, "metal");
+    box(-0.25, 2.03, -0.02, 0.8, 0.05, 0.1, dark, "metal");
+    box(-0.25, 1.0, -0.04, 0.8, 2.0, 0.02, 0xd8eef2, "glass");
+    // Dark stiles and rails so the shut leaf reads before the stairs do.
+    for (const u of [-0.61, 0.11]) box(u, 1.0, -0.04, 0.08, 2.0, 0.04, dark, "metal");
+    for (const y of [0.11, 1.95]) box(-0.25, y, -0.04, 0.8, y < 1 ? 0.22 : 0.1, 0.04, dark, "metal");
+    b.rod(0.02, 1.08, 0.02, 0.016, 0.5, steel);
+    // Trade and floor over the stair door. Set toward the lightbox so the phone
+    // minimap does not cover it from the door.
+    box(-0.49, 2.21, 0.02, 0.86, 0.28, 0.04, steel, "metal");
+    // Floor number under the hanging record sign, on both faces.
+    box(-1, 2.262, 0.38, 0.086, 0.105, 0.24, dark, "metal");
+    if (typeof document !== "undefined") {
+      signs.add("pal-records-door", 0.84, 0.26, -0.49, 2.21, 0.042, 0, 400, (g, W, H) => {
+        g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#b32434"; g.fillRect(W * 0.6, 0, W * 0.4, H);
+        text(g, "レコード", W * 0.3, H * 0.53, H * 0.52, "#32211a", "center", W * 0.56, 900);
+        text(g, "2F ↑", W * 0.8, H * 0.53, H * 0.58, "#fff9e9", "center", W * 0.36, 900);
+      });
+      for (const s of [-1, 1]) signs.add("pal-records-2f", 0.225, 0.09, -1 + s * 0.044, 2.262, 0.38, s * east, 400, (g, W, H) => {
+        g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+        text(g, "2F", W / 2, H * 0.54, H * 0.95, "#32211a", "center", W * 0.9, 900);
+      });
+    }
+  });
+
+  // K2: the side street opens left of the phone's first view. One more lightbox
+  // of the blade family hangs from the truss frame before the turn, above the
+  // ramen sign. Its far face points the same way for anyone looking back.
+  box(-24.5, 5.31, 24.5, 0.06, 0.08, 0.9, steel, "metal");
+  for (const z of [24.16, 24.84]) b.rod(-24.5, 4.45, z, 0.019, 1.64, steel);
+  box(-24.5, 3.35, 24.5, 0.12, 0.56, 1.02, 0x334343, "metal");
+  for (const s of [1, -1]) if (typeof document !== "undefined")
+    signs.add("pal-turn-" + s, 0.96, 0.5, -24.5 + s * 0.065, 3.35, 24.5, s * east, 320, (g, W, H) => {
+      g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+      g.fillStyle = "#b32434"; g.fillRect(W * 0.62, 0, W * 0.38, H);
+      text(g, "古着", W * 0.31, H * 0.54, H * 0.56, "#32211a", "center", W * 0.56, 900);
+      // South is left from the gate and right from behind.
+      const c = W * 0.81, m = H / 2, u = H * 0.26, d = -s;
+      g.fillStyle = "#fff9e9"; g.beginPath();
+      g.moveTo(c + d * u * 1.25, m);
+      for (const e of [-1, 1]) for (const [a, v] of e < 0 ? [[0.1, 1], [0.1, 0.38], [-1.2, 0.38]] : [[-1.2, 0.38], [0.1, 0.38], [0.1, 1]])
+        g.lineTo(c + d * u * a!, m + e * u * v!);
+      g.fill();
+    });
+  // scene.ts stands a second vintage rack at the inner corner, flat against the
+  // 雑貨 front and inside the gate posts' line.
+  wall(-22.15, 0.74, 27.18, 1.54, 1.48, 0.62);
 }

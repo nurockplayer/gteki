@@ -15,6 +15,15 @@ const vintageRack = {
   low: new URL("../../../assets/library/vintage-rack/mobile/glb/gteki_vintage_rack.glb", import.meta.url),
 };
 
+const recordSign = {
+  high: new URL("../../../assets/library/record-sign/full/glb/gteki_record_sign.glb", import.meta.url),
+  low: new URL("../../../assets/library/record-sign/mobile/glb/gteki_record_sign.glb", import.meta.url),
+};
+const recordCase = {
+  high: new URL("../../../assets/library/record-case/full/glb/gteki_record_case.glb", import.meta.url),
+  low: new URL("../../../assets/library/record-case/mobile/glb/gteki_record_case.glb", import.meta.url),
+};
+
 export const openingPose: OpeningPose = {
   position: { x: 0, y: -passage[0]!.z, z: 0 },
   desktop: { heading: 0, distance: 2.3, height: 1.35, pitch: 1, fov: 61, shoulder: 0.22 },
@@ -79,13 +88,24 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
-  const [catStairAt, city, rack] = await Promise.all([
+  const [catStairAt, city, rack, sign, records] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
+    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]),
   ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;
-  root.add(rack);
+  // Second cue for the turn, seen from the gate on desktop: the same rack at the
+  // inner corner against the 雑貨 front. south-pal.ts owns the collider.
+  const corner = rack.clone();
+  corner.position.set(-22.15, 0, 27.18);
+  corner.rotation.y = Math.PI;
+  root.add(rack, corner);
+  // Upstairs record shop. south-pal.ts owns the wall, door and colliders.
+  sign.position.set(-23, 0, 38);
+  records.position.set(-23, 0.85, 39.75);
+  sign.rotation.y = records.rotation.y = -Math.PI / 2;
+  root.add(sign, records);
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));

@@ -1095,6 +1095,7 @@ ISLANDS	const	apps/web/src/grand/plan.ts
 LINES	const	apps/web/src/grand/plan.ts
 Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
+NEIGHBOURS	const	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
@@ -1120,6 +1121,7 @@ deckEdge	const	apps/web/src/grand/plan.ts
 doorOffsets	const	apps/web/src/grand/plan.ts
 inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
+nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
@@ -1247,6 +1249,8 @@ StationClock	interface	apps/web/src/stationClock.ts
 stationClock	function	apps/web/src/stationClock.ts
 tokyoAccess	function	apps/web/src/tokyoDirectory.ts
 openAnnexVisit	function	apps/web/src/ui/annexVisit.ts
+App	class	apps/web/src/ui/app.ts
+App	class	apps/web/src/ui/app.ts
 App	class	apps/web/src/ui/app.ts
 Context	type	apps/web/src/ui/approxAreaDraw.ts
 H	const	apps/web/src/ui/approxAreaDraw.ts
@@ -1726,6 +1730,30 @@ Fare control	asset	assets/library/rally/mobile/manifest.json
 coin inlet	asset	assets/library/rally/mobile/manifest.json
 ticket machine	asset	assets/library/rally/mobile/manifest.json
 券売機	asset	assets/library/rally/mobile/manifest.json
+Street retail	asset	assets/library/record-case/full/manifest.json
+hanging sign	asset	assets/library/record-case/full/manifest.json
+record display case	asset	assets/library/record-case/full/manifest.json
+record shop	asset	assets/library/record-case/full/manifest.json
+upstairs shop lightbox	asset	assets/library/record-case/full/manifest.json
+レコード	asset	assets/library/record-case/full/manifest.json
+Street retail	asset	assets/library/record-case/mobile/manifest.json
+hanging sign	asset	assets/library/record-case/mobile/manifest.json
+record display case	asset	assets/library/record-case/mobile/manifest.json
+record shop	asset	assets/library/record-case/mobile/manifest.json
+upstairs shop lightbox	asset	assets/library/record-case/mobile/manifest.json
+レコード	asset	assets/library/record-case/mobile/manifest.json
+Street retail	asset	assets/library/record-sign/full/manifest.json
+hanging sign	asset	assets/library/record-sign/full/manifest.json
+record display case	asset	assets/library/record-sign/full/manifest.json
+record shop	asset	assets/library/record-sign/full/manifest.json
+upstairs shop lightbox	asset	assets/library/record-sign/full/manifest.json
+レコード	asset	assets/library/record-sign/full/manifest.json
+Street retail	asset	assets/library/record-sign/mobile/manifest.json
+hanging sign	asset	assets/library/record-sign/mobile/manifest.json
+record display case	asset	assets/library/record-sign/mobile/manifest.json
+record shop	asset	assets/library/record-sign/mobile/manifest.json
+upstairs shop lightbox	asset	assets/library/record-sign/mobile/manifest.json
+レコード	asset	assets/library/record-sign/mobile/manifest.json
 Street retail	asset	assets/library/vintage-rack/full/manifest.json
 hangers	asset	assets/library/vintage-rack/full/manifest.json
 vintage clothes rack	asset	assets/library/vintage-rack/full/manifest.json
@@ -2861,6 +2889,7 @@ Rolling stock	asset	stations/shared/rolling-stock/bodies.ts
 Shell	interface	stations/shared/rolling-stock/bodies.ts
 isLivery	const	stations/shared/rolling-stock/bodies.ts
 loadShells	function	stations/shared/rolling-stock/bodies.ts
+reflect	const	stations/shared/rolling-stock/bodies.ts
 shell	function	stations/shared/rolling-stock/bodies.ts
 中央線快速 JC	asset	stations/shared/rolling-stock/bodies.ts
 京浜東北線 JK	asset	stations/shared/rolling-stock/bodies.ts
@@ -3712,6 +3741,18 @@ Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/record-case/build.py
+hanging sign	asset	tools/blender/sculta/record-case/build.py
+record display case	asset	tools/blender/sculta/record-case/build.py
+record shop	asset	tools/blender/sculta/record-case/build.py
+upstairs shop lightbox	asset	tools/blender/sculta/record-case/build.py
+レコード	asset	tools/blender/sculta/record-case/build.py
+Street retail	asset	tools/blender/sculta/record-sign/build.py
+hanging sign	asset	tools/blender/sculta/record-sign/build.py
+record display case	asset	tools/blender/sculta/record-sign/build.py
+record shop	asset	tools/blender/sculta/record-sign/build.py
+upstairs shop lightbox	asset	tools/blender/sculta/record-sign/build.py
+レコード	asset	tools/blender/sculta/record-sign/build.py
 Street retail	asset	tools/blender/sculta/vintage-rack/build.py
 hangers	asset	tools/blender/sculta/vintage-rack/build.py
 vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py

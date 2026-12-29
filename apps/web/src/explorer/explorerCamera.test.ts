@@ -13,6 +13,12 @@ import { castAll, explorerTargets } from "./raycast.ts";
 import { loadGlbAvatar } from "./avatarGlb.ts";
 import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
 import { CAT_VERB_SECONDS } from "./catMeow.ts";
+import { parseStationFiles } from "@gteki/schema";
+import ikebukuroStation from "../../../../stations/ikebukuro/gteki/station.json";
+import ikebukuroGraph from "../../../../stations/ikebukuro/gteki/graph.json";
+import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json";
+import { navmeshPaths as ikebukuroPaths, previewBundle as ikebukuroPreview } from "../../../../stations/ikebukuro/gteki/scene.ts";
+import { planCentralWalk } from "../ui/centralWalk.ts";
 
 /** Exercise the real camera wiring with CPU raycasts; no renderer or browser is constructed. */
 function cameraStand() {
@@ -1269,3 +1275,38 @@ describe("Explorer escalator crest clearance", () => {
     expect(state.camera.position.y - state.pos.y).toBeCloseTo(1.24, 3);
   });
 });
+
+// #2570: the return walk starts on the Exit 35 flight, so the trailing lens has no route behind it.
+it.each([1280 / 800, 390 / 844])("looks down the Exit 35 flight from the first frame of the return at aspect %s", async (aspect) => {
+  const parsed = parseStationFiles(ikebukuroStation, ikebukuroGraph, ikebukuroPois);
+  if (!parsed.ok) throw new Error("Ikebukuro station data failed validation");
+  const bundle = await ikebukuroPreview(parsed.bundle), nav = await ikebukuroPaths();
+  const { points, route } = planCentralWalk(bundle, createRouter(bundle), { fare: "ticketed", stepFree: false }, "exit-35", true, {
+    navmeshRoutePaths: () => nav, connectorRoutePaths: () => new Map(), previewWalkLeg: (_start, path) => path.slice(),
+  })!;
+  const state = Object.assign(cameraStand(), {
+    station: { key: "ikebukuro", bundle }, previewNext: true, catAvatar: true, mode: "guide", tier: "run",
+    lastAvatarPos: new THREE.Vector3(), bodyYaw: 0, pitch: CAT_SCALE.pitch, camDistance: CAT_SCALE.distance, events: {},
+    input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: 0 }) },
+    setFov: Explorer.prototype["setFov"],
+  });
+  state.camera.aspect = aspect;
+  qa(state).startGuide(points, 0, [], guidePaceSpans(points, route.steps, []), route.nodeIds);
+  const guide = state.guide as unknown as { s: number; pts: THREE.Vector3[]; cum: number[] };
+  const screenY = (ahead: number) => {
+    const { x, y, z } = samplePolyline(guide.pts, guide.cum, guide.s + ahead);
+    const ndc = new THREE.Vector3(x, y, z).project(state.camera);
+    expect(Math.max(Math.abs(ndc.x), Math.abs(ndc.y)), `${ahead} m ahead at ${guide.s.toFixed(2)} m`).toBeLessThan(1);
+    return ndc.y;
+  };
+  for (let frame = 0; frame <= 8 * 60; frame++) {
+    if (frame) (state as unknown as { stepGuide(dt: number): void }).stepGuide(1 / 60);
+    place(state, frame === 0);
+    state.camera.updateMatrixWorld();
+    const pitch = THREE.MathUtils.radToDeg(Math.asin(state.camera.getWorldDirection(new THREE.Vector3()).y));
+    expect(pitch, `pitch at ${guide.s.toFixed(2)} m`).toBeGreaterThan(-45);
+    // The route runs up the screen from the cat instead of behind it.
+    expect(screenY(2) - screenY(0), `route at ${guide.s.toFixed(2)} m`).toBeGreaterThan(0.1);
+    screenY(4);
+  }
+}, 30_000); // Loads the real station and its paths.

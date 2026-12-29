@@ -34,13 +34,14 @@ function island(id: string, end: number, z: number) {
 }
 const southPal = [
   passage[1]!, p("southTurn", 0, 0, 24.5), p("palGate", -17.5, 0, 24.5),
-  p("palArch", -26, 0, 24.5), p("palShops", -26, 0, 32),
+  p("palArch", -26, 0, 24.5), p("palShops", -26, 0, 32), p("palRecords", -26, 0, 43.5),
 ];
 export const paths = { passage, southPal, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
   { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
+  { from: [-24.5, 0, 38.75], to: [-22, 0, 38.75] }, // record shop stair door
   { from: [-3.4, 0, 1.01], to: [-5, 0, 1.01] }, // reader cabinet
   { from: [-3, 0, 8], to: [-5, 0, 8] }, // ticket machine
   { from: [3, 0, 2], to: [5, 0, 2] }, // east frontage
