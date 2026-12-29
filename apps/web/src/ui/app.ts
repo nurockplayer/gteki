@@ -2444,9 +2444,13 @@ export class App {
       const label = this.s.lang === "ja"
         ? platform === 1 ? "1番線 新宿・池袋方面に乗る" : "2番線 渋谷・品川方面に乗る"
         : platform === 1 ? "Board 1 · Shinjuku & Ikebukuro" : "Board 2 · Shibuya & Shinagawa";
-      if (this.ui.railBtn.textContent !== label) this.ui.railBtn.textContent = this.ui.railBtn.title = label;
+      if (this.ui.railBtn.textContent !== label) {
+        this.ui.railBtn.classList.remove("ghost");
+        this.ui.railBtn.textContent = this.ui.railBtn.title = label;
+      }
       return;
     }
+    this.ui.railBtn.classList.add("ghost");
     this.ui.railBtn.textContent = this.s.lang === "ja" ? "電車に乗る（デモ・未調査）" : "Ride train (demo, not surveyed)";
     this.ui.railBtn.title = this.s.lang === "ja" ? "JR 乗車デモ（行き先を選ぶ）" : "JR ride demo (choose a destination)";
   }
