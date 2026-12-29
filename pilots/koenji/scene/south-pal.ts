@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { DEPTH, rng, shopfront, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { lookJunction } from "./look-junction.ts";
 
 const east = Math.PI / 2, white = 0xf5f3e9, steel = 0x899599, red = 0xc92135;
 
-export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs) {
+export function southPal(stage: Drawing, b: Blocks, signs: Signs) {
+  const { floor, wall, put } = stage;
   const box = b.box.bind(b), random = rng(2712);
   // The crossing alone has walkable road. Join the cut ends of the square's rails.
   floor(-14.5, 0, 24.5, 5, 5.66);
@@ -47,7 +49,8 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
       for (let x = 0; x >= -length; x -= 1.5) {
         box(x, y - 0.08, z, 0.105, 0.14, d + 0.02, white, "paint", angle);
         if (!welcome) {
-          if (x === 0) box(x + 0.06, y - 0.35, z, 0.18, 0.56, d + 0.05, red, "paint", angle);
+          // Red end frames: the gate side, and the south mouth where the roof stops.
+          if (x === 0 || x === -length) box(x + (x ? -0.06 : 0.06), y - 0.35, z, 0.18, 0.56, d + 0.05, red, "paint", angle);
           continue;
         }
         box(x, y - 0.8, z, 0.08, 0.085, d + 0.02, white, "paint", angle);
@@ -120,7 +123,9 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
   bay(-20, 28.12, Math.PI, 6, 12, "雑貨", 0xdfae79);
   bay(-17.63, 31, east, 4.8, 4, "古着", 0xb47750);
   bay(-29.62, 24.5, east, 6, 38, "軽食", 0xa4705d);
-  bay(-26, 45.87, Math.PI, 6, 0, "本・文具", 0xc49979);
+  // K4: the bookshop moved from the old end wall to the last bay on the west
+  // side, so the street runs on south. Drawn here to keep the seeded sequence.
+  bay(-29.62, 42.475, east, 6.05, 0, "本・文具", 0xc49979);
   for (const s of [-1, 1]) {
     const yaw = -s * east, x = -26 + s * 3.62;
     bay(x, s > 0 ? 29 : 31.9, yaw, 2.9, 4, "古着", 0x877869);
@@ -158,7 +163,6 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
   bay(-22.38, 35.45, -east, 4.2, 4, "古着", 0x9c8a72, false);
   bay(-22.38, 42.975, -east, 5.05, 4, "洋服", 0xc7a98b);
   bay(-29.62, 36.4, east, 6.1, 12, "雑貨", 0xd9b98f);
-  bay(-29.62, 42.475, east, 6.05, 22, "喫茶", 0xa98a74);
 
   // Upstairs record shop between the two clothes shops. Local +X runs south and
   // +Z into the street. scene.ts stands the lightbox and hanging sign at -1 and
@@ -238,4 +242,6 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
   // scene.ts stands a second vintage rack at the inner corner, flat against the
   // 雑貨 front and inside the gate posts' line.
   wall(-22.15, 0.74, 27.18, 1.54, 1.48, 0.62);
+
+  lookJunction(stage, b, signs, bay);
 }

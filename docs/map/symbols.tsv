@@ -2174,6 +2174,10 @@ PAL	asset	pilots/koenji/scene/south-pal.ts
 Shopping arcade	asset	pilots/koenji/scene/south-pal.ts
 welcome gate	asset	pilots/koenji/scene/south-pal.ts
 商店街	asset	pilots/koenji/scene/south-pal.ts
+café	asset	pilots/koenji/scene/look-junction.ts
+coffee shop	asset	pilots/koenji/scene/look-junction.ts
+喫茶	asset	pilots/koenji/scene/look-junction.ts
+lookJunction	function	pilots/koenji/scene/look-junction.ts
 interior	function	stations/asakusa/interior.js
 buildScene	const	stations/ikebukuro/gteki/scene.ts
 navmeshPaths	const	stations/ikebukuro/gteki/scene.ts
