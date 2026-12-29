@@ -7,7 +7,7 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
-import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
+import { currentBvh, prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
@@ -28,7 +28,40 @@ const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id,
 const nav = new Nav();
 const ray = new THREE.Raycaster();
 let walls: Segment2[] = [];
-let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
+let targets: ReturnType<typeof replayTargets>, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
+
+// All probes in a short stretch of the walk share a search box. Only exclude a
+// static mesh when none of its triangles can meet the box. Keep the original
+// mesh order and let castAll check the live door layers on every ray.
+function localTargets(objects: THREE.Object3D[]) {
+  const box = new THREE.Box3(), end = new THREE.Vector3(), triangle = new THREE.Triangle();
+  let local: THREE.Object3D[] = [];
+  return (probe: THREE.Raycaster) => {
+    const { origin } = probe.ray;
+    probe.ray.at(probe.far, end);
+    if (box.containsPoint(origin) && box.containsPoint(end)) return local;
+    box.setFromPoints([origin, end]).expandByScalar(.8);
+    local = objects.filter(object => {
+      if (!(object instanceof THREE.Mesh) || object.raycast !== THREE.Mesh.prototype.raycast) return true;
+      const tree = currentBvh(object.geometry);
+      if (!tree) return true;
+      const bounds = box.clone().applyMatrix4(object.matrixWorld.clone().invert()).expandByScalar(1e-6);
+      const { min, max } = bounds, ids: number[] = [];
+      tree.boxCandidates(min.x, min.y, min.z, max.x, max.y, max.z, ids);
+      const vertex = (i: number) => object.geometry.index?.getX(i) ?? i;
+      return ids.some(id => {
+        triangle.setFromAttributeAndIndices(object.geometry.attributes.position, vertex(id * 3), vertex(id * 3 + 1), vertex(id * 3 + 2));
+        return bounds.intersectsTriangle(triangle);
+      });
+    });
+    return local;
+  };
+}
+
+function replayTargets(all: ExplorerTargets) {
+  prepareRayTrees(all.camera);
+  return { all, collider: localTargets(all.collider), ground: localTargets(all.ground) };
+}
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
 const graph = (b: StationBundle) => ({ nodes: digest(b.nodes), edges: digest(b.edges), places: digest(b.pois) });
@@ -44,26 +77,25 @@ beforeAll(async () => {
   };
   const ctx = {
     bundle,
-    mountChunk(chunk: Pick<StationScene, "walkable" | "colliders">) { targets = explorerTargets(chunk.walkable, chunk.colliders ?? []); },
+    mountChunk(chunk: Pick<StationScene, "walkable" | "colliders">) { targets = replayTargets(explorerTargets(chunk.walkable, chunk.colliders ?? [])); },
   } as unknown as SceneContext;
   scene = mountAreas(ctx, { root: new THREE.Group(), walkable: [], dispose() {} } as unknown as StationScene, [async () => area]);
   scene.approach!(new THREE.Vector3());
   await scene.railLoadingAt!(new THREE.Vector3());
-  prepareRayTrees(targets.camera);
 }, 180_000);
 
 const cast = (origin: THREE.Vector3, direction: THREE.Vector3, far: number) => {
   ray.set(origin, direction);
   ray.near = 0;
   ray.far = far;
-  const hit = castAll(ray, targets.collider)[0];
+  const hit = castAll(ray, targets.collider(ray))[0];
   return hit ? { distance: hit.distance, normal: hitNormal(hit, direction) } : null;
 };
 const groundsBelow = (x: number, y: number, z: number, drop: number) => {
   ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(0, -1, 0));
   ray.near = 0;
   ray.far = drop;
-  return castAll(ray, targets.ground).map(hit => hit.point.y);
+  return castAll(ray, targets.ground(ray)).map(hit => hit.point.y);
 };
 
 /** One frame of the Explorer's stepWalk: the scene carries the walker, then the walker takes its own step. */
@@ -191,8 +223,7 @@ it("crosses JR B1 both ways in the low-tier Explorer preview", { timeout: 60_000
   };
   try {
     const root = await enter();
-    targets = explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? []));
-    prepareRayTrees(targets.camera);
+    targets = replayTargets(explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? [])));
     walls = scene.walls!.map(wallToRenderer);
     expect(root?.userData.illustrative).toBe(true);
     for (const route of [path, [...path].reverse()]) {
@@ -213,10 +244,13 @@ it("crosses JR B1 both ways in the low-tier Explorer preview", { timeout: 60_000
       expect(cross(g.u0 + .5)).toBeLessThanOrEqual(-.95);
       expect(cross(g.u0 - 1)).toBeLessThanOrEqual(-2);
     }
+    const street = scene.root.getObjectByName("surface-render-only")!.children.filter(c => c instanceof THREE.Mesh);
+    prepareRayTrees(street);
+    const wellTargets = [...targets.all.ground, ...street];
     for (const e of EXITS) for (let u = e.u0 + .25; u < e.u1; u += .5) for (let w = EXIT_W.hole[0] + .25; w < EXIT_W.hole[1]; w += .5) {
       ray.set(point(u, w, .05), new THREE.Vector3(0, -1, 0));
       ray.far = .12;
-      expect(castAll(ray, [...targets.ground, ...scene.root.getObjectByName("surface-render-only")!.children.filter(c => c instanceof THREE.Mesh)]).length).toBe(0);
+      expect(castAll(ray, wellTargets).length).toBe(0);
     }
     expect(graph(bundle)).toEqual(before);
     for (let i = 0; i < 3; i++) {
