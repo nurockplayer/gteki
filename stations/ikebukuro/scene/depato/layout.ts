@@ -141,7 +141,10 @@ export function depatoLayout(input: DepatoInput) {
   const plates = input.floorFootprint && new Map(floors.map(({ level }) => [
     level, plateFor(input.floorFootprint!(level), level === upper?.transfer ? [stair, upper] : [bank(level)], bank(level)),
   ]));
-  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate: (level: string) => plates?.get(level) ?? base };
+  const plate = (level: string) => plates?.get(level) ?? base;
+  /** The plate of the floor someone at height `y` is on. */
+  const plateAt = (y: number) => plate((floors.findLast(f => height(f.level) <= y + 1) ?? floors[0]!).level);
+  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate, plateAt };
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 

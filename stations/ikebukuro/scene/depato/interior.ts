@@ -160,19 +160,18 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     return points;
   }) : footprint;
-  const walls = (level:string, y:number, clear:number, deck:typeof roof) => {
+  const walls = (level:string, y:number, clear:number, deck:typeof roof, f:PlanPoint[]) => {
     const pieces:T.BufferGeometry[]=[];
     const rails:T.BufferGeometry[]=[];
     // Perimeter walls sit inside the outline (outer face on it), so they never poke through a building facade.
-    const winding=Math.sign(plan.input.footprint.reduce((sum,[x,z],i,f)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
-    const f=plan.input.footprint;
+    const winding=Math.sign(f.reduce((sum,[x,z],i)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
     // Unit direction and outward normal of edge k.
     const edge=(k:number)=>{const a=f[(k+f.length)%f.length]!,b=f[(k+1)%f.length]!,l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l] as const;return {u,n:[winding*u[1],-winding*u[0]] as const};};
     const dot=(p:readonly number[],q:readonly number[])=>p[0]!*q[0]!+p[1]!*q[1]!;
     // At a corner sharper than 90 degrees the box's inner corner would cross the neighbouring edge: pull that end back.
     const pull=(n:readonly number[],u:readonly number[],other:readonly number[],sign:number)=>{const c=dot(n,other),s=sign*dot(u,other);return c<0&&s>0?-c/s:0;};
-    for (let i=0;i<plan.input.footprint.length;i++) {
-      const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
+    for (let i=0;i<f.length;i++) {
+      const a=f[i]!, b=f[(i+1)%f.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
       const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
@@ -260,9 +259,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const next=plan.floors[index+1], up=next && plan.flight(next.level), down=index>0 && plan.flight(floor.level);
     const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):up?plan.height(next.level)-y:clear;
     const plazaHole=Boolean(plaza && index<=3);
-    const floorG=shape(y,Boolean(down),false,footprint,plazaHole);
-    const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:footprint,plazaHole));
-    const {wallG,rails}=walls(floor.level,y,wallHeight,deck);
+    const plate=plan.plate(floor.level), outline=plate.footprint;
+    const floorG=shape(y,Boolean(down),false,outline,plazaHole);
+    const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:outline,plazaHole));
+    const {wallG,rails}=walls(floor.level,y,wallHeight,deck,outline);
     if(plan.input.store.id==="tobu-ikebukuro" && floor.level==="B1"){
       // The x18 station stairs cross Tobu's illustrative B1 ceiling.
       const left=-111, right=-90, front=-159.5, back=-148;
@@ -290,7 +290,9 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const { directories, clearsDirectory } = depatoDirectories(ctx, plan, floor.level, anchors.map(({ x, z, yaw }) =>
       ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? plan.stair : undefined);
-    const allows = (point: PlanPoint, width: number) => (!deck || point[0]+0.6<deck.edgeX) &&
+    const onPlate = ([x, z]: PlanPoint, width: number) => !plan.input.floorFootprint ||
+      [-0.55, 0.55].every(dx => [-width / 2, width / 2].every(dz => plate.contains([x + dx, z + dz])));
+    const allows = (point: PlanPoint, width: number) => onPlate(point, width) && (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
       (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
@@ -560,7 +562,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       if(!l.rooftop)for(let z=Math.ceil(plan.bounds.front/4.4)*4.4;z<plan.bounds.back;z+=4.4)for(let x=Math.ceil(plan.bounds.left/4.4)*4.4;x<plan.bounds.right;x+=4.4){
-        if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
+        if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.plate(l.floor.level).contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
@@ -908,7 +910,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(!phone){
         // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation (retail-shoppers.ts).
         const supportPlate=plan.plate(l.floor.level),hole=plaza&&l.index<=3?boxOf(plaza.cutout,2):undefined;
-        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.contains,
+        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.plate(l.floor.level).contains,
           supports:(x,z)=>supportPlate.contains([x,z])&&(!l.deck||x<l.deck.edgeX)&&!inBox(hole,x,z),
           obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle)}),envMap??null,retailContact.get);
         if(crowd)group.add(crowd.group);
@@ -963,7 +965,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const unload=()=>{link?.unload();backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
-    link?.contains({x,y,z}) || plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
+    link?.contains({x,y,z}) || plan.plateAt(y).contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},

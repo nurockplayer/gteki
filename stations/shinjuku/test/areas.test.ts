@@ -10,11 +10,12 @@ import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/we
 import { acceptGround, resolveWalls, type Segment2, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { buildNav, EXIT_W, EXITS, FLIGHTS, GATES, HALL, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { navGround } from "../scene/areas/nav-mesh.ts";
+import { attachDepatoPreview } from "../scene/depato.ts";
 
 const DT = 1 / 60, WALK = 1.45 * DT;
 /** Where the walker's middle stops at a wall: its 0.3 m body stays on this side. Most of these walls have no floor behind them, so "not past" alone would hold without the wall. */
@@ -24,7 +25,7 @@ const nav = new Nav();
 const ray = new THREE.Raycaster();
 /** The Explorer's own walls, once its station is there too. */
 let walls: Segment2[] = [];
-let targets: ExplorerTargets, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
+let targets: Pick<ExplorerTargets, "ground" | "collider" | "camera">, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
 const digest = (items: readonly unknown[]) => `${items.length} ${createHash("sha256").update(JSON.stringify(items)).digest("hex").slice(0, 16)}`;
 const graph = (b: StationBundle) => ({ nodes: digest(b.nodes), edges: digest(b.edges), places: digest(b.pois) });
@@ -82,18 +83,31 @@ function step(p: THREE.Vector3, toward: { x: number; z: number }, guided = false
   if (acceptGround(p.y, ground)) p.set(target.x, THREE.MathUtils.damp(p.y, ground!, 18, DT), target.z);
 }
 
+/** Walks the path with only the walls and meshes within 8 m of the walker, picked again every 4 m: no step reaches further. */
 function follow(path: readonly Spot[], from: Spot): THREE.Vector3 {
   const p = new THREE.Vector3(from.x, from.y, from.z);
-  for (const q of path) {
-    for (let i = 0, best = Infinity, at = 0; ; i++) {
-      const left = Math.hypot(q.x - p.x, q.z - p.z);
-      if (left <= 0.12) break;
-      if (left < best - 0.01) { best = left; at = i; }
-      if (i - at > 400) throw new Error(`stuck at ${S.from(p.x, p.z).map(v => v.toFixed(1))}, y ${p.y.toFixed(2)}`);
-      step(p, q);
+  const allWalls = walls, all = targets, boxes = new Map([...all.ground, ...all.collider].map(o => [o, new THREE.Box3().setFromObject(o)]));
+  let picked: THREE.Vector3 | null = null;
+  const pick = () => {
+    picked = p.clone();
+    const near = new THREE.Box3().setFromCenterAndSize(p, new THREE.Vector3(16, 1000, 16));
+    const close = (o: THREE.Object3D) => near.intersectsBox(boxes.get(o)!);
+    walls = allWalls.filter(w => Math.min(w.ax, w.bx) < near.max.x && Math.max(w.ax, w.bx) > near.min.x && Math.min(w.az, w.bz) < near.max.z && Math.max(w.az, w.bz) > near.min.z);
+    targets = { ...all, ground: all.ground.filter(close), collider: all.collider.filter(close) };
+  };
+  try {
+    for (const q of path) {
+      for (let i = 0, best = Infinity, at = 0; ; i++) {
+        const left = Math.hypot(q.x - p.x, q.z - p.z);
+        if (left <= 0.12) break;
+        if (left < best - 0.01) { best = left; at = i; }
+        if (i - at > 400) throw new Error(`stuck at ${S.from(p.x, p.z).map(v => v.toFixed(1))}, y ${p.y.toFixed(2)}`);
+        if (!picked || p.distanceTo(picked) > 4) pick();
+        step(p, q);
+      }
     }
-  }
-  return p;
+    return p;
+  } finally { walls = allWalls; targets = all; }
 }
 
 const routes = [
@@ -168,7 +182,7 @@ describe("the west side streets in the Explorer", () => {
   const chunks: Pick<StationScene, "walkable" | "colliders">[] = [];
   /** Grand's map with the Explorer's walls in it, to plan the walks as a player would who sees both. */
   const both = new Nav();
-  let ctx: SceneContext;
+  let ctx: SceneContext, mounted = 0;
   const drawing = () => scene.root.getObjectByName("west-street");
   const visit = async (at: THREE.Vector3) => { scene.approach!(at); await scene.railLoadingAt!(at); };
 
@@ -182,12 +196,16 @@ describe("the west side streets in the Explorer", () => {
       enuToRenderer: ({ x, y, z }: { x: number; y: number; z: number }) => [x, z, -y],
       mountChunk: (chunk: (typeof chunks)[number]) => { chunks.push(chunk); },
     } as unknown as SceneContext;
-    scene = await assembleScene(ctx);
+    scene = attachDepatoPreview(ctx, await assembleScene(ctx));
     walls = scene.walls!.map(wallToRenderer);
     buildNav(both, []);
     for (const w of walls) both.wall([w.ax, w.az], [w.bx, w.bz], w.yMin, w.yMax);
     scene.root.updateMatrixWorld(true);
     await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    // Lumine 2 stands over the south hall and joins the walls once the walker nears its door.
+    scene.approach!(new THREE.Vector3(83, 0.02, -253.64));
+    await vi.waitFor(() => expect(scene.root.getObjectByName("depato-interior:lumine-2-shinjuku")).toBeDefined(), 20_000);
+    mounted = chunks.length;
     targets = explorerTargets([...scene.walkable, ...chunks.flatMap(c => c.walkable)], [...scene.colliders ?? [], ...chunks.flatMap(c => c.colliders ?? [])]);
     prepareRayTrees(targets.camera);
   }, 240_000);
@@ -204,6 +222,38 @@ describe("the west side streets in the Explorer", () => {
       expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
     }
   }, 120_000);
+
+  it("opens Lumine 2 for the south hall and keeps the rest of it", () => {
+    const lumine = scene.root.getObjectByName("depato-interior:lumine-2-shinjuku")!;
+    const colliders = chunks[1]!.colliders!, floors = chunks[1]!.walkable;
+    const hits = (meshes: THREE.Object3D[], from: THREE.Vector3, to: THREE.Vector3) => {
+      ray.set(from, to.clone().sub(from).normalize());
+      ray.near = 0;
+      ray.far = from.distanceTo(to);
+      return ray.intersectObjects(meshes, true).length;
+    };
+    const at = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
+    // Nothing of the store stands in the hall: along it, across it and from floor to ceiling.
+    const store = [lumine, ...colliders, ...floors];
+    let inHall = 0;
+    for (const y of [7.1, 8.2, 9.02, 10, 11.1]) {
+      for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) inHall += hits(store, at(u, y, HALL.w0), at(u, y, HALL.w1));
+      for (let w = HALL.w0 + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(HALL.u0, y, w), at(HALL.u1, y, w));
+    }
+    for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) for (let w = HALL.w0 + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
+    expect(inHall).toBe(0);
+    // A walker in the hall is not in the shop, whose front stays drawn. One beside the hall on 2F still is.
+    expect(scene.insideIllustrativeInterior!(at(25, Y.south, 140))).toBe(false);
+    expect(scene.insideIllustrativeInterior!(new THREE.Vector3(80, 4.52, -290))).toBe(true);
+    // 2F and 3F end in a wall before the hall; 1F and 4F still reach over the whole plan.
+    for (const y of [4.52, 9.02]) {
+      expect(hits(colliders, new THREE.Vector3(92, y + 3.5, -290), new THREE.Vector3(105, y + 3.5, -290))).toBeGreaterThan(0);
+      expect(hits(floors, new THREE.Vector3(80, y + 0.5, -290), new THREE.Vector3(80, y - 0.5, -290))).toBeGreaterThan(0);
+    }
+    for (const y of [0.02, 13.52]) expect(hits(floors, new THREE.Vector3(108, y + 0.5, -290), new THREE.Vector3(108, y - 0.5, -290))).toBeGreaterThan(0);
+    // The way in from the street.
+    expect(hits(colliders, new THREE.Vector3(83.4, 1.2, -251.7), new THREE.Vector3(82.2, 1.2, -257.5))).toBe(0);
+  });
 
   it("keeps the Explorer's stairs down at Exit 1 open", () => {
     expect(groundsBelow(-59.6, 0.5, -209.1, 0.6).filter(y => Math.abs(y) < 0.05)).toEqual([]);
@@ -266,7 +316,7 @@ describe("the west side streets in the Explorer", () => {
       expect(live.size).toBe(0);
       expect(material().clippingPlanes).toBeNull();
     }
-    expect(chunks).toHaveLength(1);
+    expect(chunks).toHaveLength(mounted);
   }, 60_000);
 
   it("adds nothing to the station's navigation", () => {
