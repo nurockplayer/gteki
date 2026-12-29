@@ -21,6 +21,8 @@ import { instructionStartsM } from "../explorer/guideSteps.ts";
 import { labelState, OcclusionSweep } from "../explorer/labelVisibility.ts";
 import { cumulativeLengths, samplePolyline, wallToRenderer } from "../explorer/walker.ts";
 import { App } from "./app.ts";
+import type { Minimap } from "./minimap.ts";
+import { advanceRouteSeg, routeOnFloor } from "./minimapGeometry.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false }));
 
@@ -56,6 +58,7 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
     coldOpen: boolean;
     explorer: Explorer;
     s: { lang: string; polyline: PolylinePoint[]; instructions: Instruction[]; route: RouteResult };
+    ui: { minimap: Minimap };
     layout(): void;
     computeRoute(): void;
   };
@@ -68,6 +71,7 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
   try {
     app.layout();
     app.coldOpen = true;
+    const setRoute = vi.spyOn(app.ui.minimap, "setRoute");
     app.computeRoute();
     const { position } = openingPose;
     const first = app.s.polyline[0]!;
@@ -94,6 +98,18 @@ it("includes the B1 shop-row approach in the next-mode cold-open guide and keeps
     expect.soft(route.estimatedSeconds).toBeCloseTo(seconds);
     expect.soft(instructions[1]?.distanceM).toBeCloseTo(approachM);
     expect(instructionStartsM(polyline, instructions).slice(1, 3)).toEqual([0, approachM]);
+
+    // The minimap draws the approach from the opening position and follows the visitor along it (#2193).
+    const { points, steps } = setRoute.mock.lastCall![0]!;
+    const drawn = routeOnFloor(points, first.floorId, steps)[0]!;
+    expect(drawn.slice(0, junctionIndex + 1)).toEqual(polyline.slice(0, junctionIndex + 1).map(({ x, y }) => ({ x, y })));
+    const junction = polyline[junctionIndex]!;
+    const atJunction = advanceRouteSeg(points, steps, first.floorId, junction.x, junction.y, 0, false);
+    expect(atJunction).toBeGreaterThan(0);
+    const after = polyline[junctionIndex + 1]!;
+    expect(advanceRouteSeg(points, steps, first.floorId, after.x, after.y, atJunction, false)).toBeGreaterThanOrEqual(junctionIndex);
+    // The planner's own route keeps only graph steps.
+    expect(route.steps).toEqual(steps.slice(0, -1));
 
     root.querySelector<HTMLButtonElement>(".cold-open .primary")!.click();
     expect(explorer.currentMode).toBe("guide");
