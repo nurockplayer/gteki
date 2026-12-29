@@ -29,7 +29,8 @@ import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
-import { EXIT35_FRAME } from "./exit35-finish.ts";
+import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
+import { buildExit35Hall } from "./exit35-hall.ts";
 import { buildExit35Rails } from "./exit35-rails.ts";
 import { passage } from "./sunshine-passage-plan.ts";
 import { addLandmarks } from "./landmarks.ts";
@@ -347,6 +348,12 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(1, 127.926, 35.500, 27.92, 12.33, 0.50, 0.64, 0.027); // col_008, passage
   mount(5, 130.742, 36.552, 28.06, -77.67, 0.50, 0.64, 0.033); // col_009, west
   mount(6, 136.38, 34.69, 27.74, -45.3, 2.74, 1.72, 0.36); // divider wall, passage face
+  // Exit 35 lightboxes share the original poster sheet and draw. Follow the two wall bearings.
+  for (const [slot, s] of [[2, 17.43], [3, 18.59]] as const)
+    mount(slot, ...exit35Enu(s, .927 + (s - 15.315) * .134, 28.23), -45.3, 1.12, 1.4, .04);
+  mount(0, ...exit35Enu(19.66, -2.948, 28.23), 134.7, 1.18, 1.48, .04);
+  mount(4, ...exit35Enu(13.21, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
+  mount(1, ...exit35Enu(14.42, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
@@ -1774,6 +1781,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Exit 35: the two handrails on the left wall of the lower flight; visual only (exit35-rails.ts).
   const x35Rails = buildExit35Rails(THREE, toRenderer);
   root.add(x35Rails.mesh);
+  const x35Hall = ctx.previewNext ? buildExit35Hall(THREE, low, toRenderer) : null;
+  if (x35Hall) root.add(x35Hall.group);
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
@@ -1838,6 +1847,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       x32Finish.dispose();
       x25Finish.dispose();
       x35Rails.dispose();
+      x35Hall?.dispose();
       stairEnclosureNormal.dispose();
       railGeometry.dispose();
       railMaterial.dispose();

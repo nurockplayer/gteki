@@ -97,19 +97,20 @@ function paintSign(width: number): HTMLCanvasElement | null {
 }
 
 /** One glazed tile with its grout joint; repeats every `TILE.long` × `TILE.tall`. */
-function paintTile(size: number): HTMLCanvasElement | null {
+export function paintExit35Tile(size: number, hall = false): HTMLCanvasElement | null {
   if (typeof document === "undefined") return null;
   const c = document.createElement("canvas");
   c.width = size * 2;
   c.height = size;
   const g = c.getContext("2d");
   if (!g) return null;
-  const joint = Math.max(1, Math.round(size / 48));
-  g.fillStyle = "#b9b7b0";
+  const joint = Math.max(1, Math.round(size / (hall ? 30 : 48)));
+  g.fillStyle = hall ? "#82776f" : "#b9b7b0";
   g.fillRect(0, 0, c.width, c.height);
   const glaze = g.createLinearGradient(0, 0, 0, c.height);
-  glaze.addColorStop(0, "#ecebe5");
-  glaze.addColorStop(1, "#e2e1da");
+  glaze.addColorStop(0, hall ? "#fffcf6" : "#ecebe5");
+  if (hall) glaze.addColorStop(0.1, "#f4eee6");
+  glaze.addColorStop(1, hall ? "#e2d6cc" : "#e2e1da");
   g.fillStyle = glaze;
   g.fillRect(joint, joint, c.width - 2 * joint, c.height - 2 * joint);
   return c;
@@ -227,7 +228,7 @@ export function buildExit35Finish(THREE: ThreeNS, low: boolean,
     t.needsUpdate = true;
     return t;
   };
-  const signMap = texture(paintSign(low ? 1024 : 2048), false), tileMap = texture(paintTile(low ? 64 : 128), true);
+  const signMap = texture(paintSign(low ? 1024 : 2048), false), tileMap = texture(paintExit35Tile(low ? 64 : 128), true);
   const materials = {
     metal: low ? new THREE.MeshLambertMaterial({ vertexColors: true })
       : new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.55, roughness: 0.4 }),
