@@ -619,7 +619,7 @@ function exit(k: Kit, e: typeof EXITS[number], low = false) {
     }
   });
   for (const w of [EXIT_W.hole[0], EXIT_W.hole[1]]) { k.span(M.wall, 0xe8e6dd, e.u0, e.u1, Y.b1, 0.02, w - 0.1, w + 0.1); k.span(M.granite, 0x8f8e88, e.u0, e.u1, 0, 1, w - 0.16, w + 0.16); }
-  k.span(M.granite, 0x8f8e88, e.foot - 0.16, e.foot + 0.16, Y.b1Ceil, 1, EXIT_W.hole[0], EXIT_W.hole[1]);
+  k.span(M.granite, 0x8f8e88, e.foot - 0.16, e.foot + 0.16, Y.b1Ceil - 0.01, 1, EXIT_W.hole[0], EXIT_W.hole[1]);
   k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, PASS.w0, EXIT_W.hole[0]); k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, EXIT_W.hole[1], LOBBY.w1);
   // Glass canopy with the exit's name.
   const cw = (EXIT_W.hole[0] + EXIT_W.hole[1]) / 2;

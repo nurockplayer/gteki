@@ -12,8 +12,9 @@ import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/we
 import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Kit, Signs, type Draw, type G } from "../../../apps/web/src/grand/kit.ts";
+import type { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { B1_GATES, buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { B1_GATES, buildNav, EXIT_W, EXITS, FLIGHTS, GATES, ISLANDS, LOBBY, PASS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
@@ -271,10 +272,44 @@ describe("JR B1", () => {
       return scene.root.children.find(c => c.name === "jr-b1");
     };
     try {
+      Object.assign(document, { fonts: { load: async () => [] } });
+      // Lumine Est stands over the passage's east end and joins the walls once the walker nears its door.
+      scene.approach!(new THREE.Vector3(169.9, .02, -472));
+      await vi.waitFor(() => expect(scene.root.getObjectByName("depato-interior:lumine-est-shinjuku")).toBeDefined(), 20_000);
+      const est = chunks.find(c => (c as StationScene).root?.name === "depato-interior:lumine-est-shinjuku") as StationScene & Pick<ReturnType<typeof buildDepatoInterior>, "connectorRoot" | "update">;
+      expect(est).toBeDefined();
+      // Its drawing is built on the first frame near the door.
+      const eye = new THREE.PerspectiveCamera();
+      eye.position.set(169.9, 1.6, -472);
+      est.update(eye, 0, 0);
+      scene.root.updateMatrixWorld(true);
+      const parts = new Set<THREE.Object3D>([...est.walkable, ...est.colliders!]);
+      for (const group of [est.root, est.connectorRoot]) group.traverse(o => parts.add(o));
       const root = await enter();
       targets = replayTargets(explorerTargets([scene, ...chunks].flatMap(c => c.walkable), [scene, ...chunks].flatMap(c => c.colliders ?? [])));
       push = wallResolver(scene.walls!.map(wallToRenderer));
       expect(root?.userData.illustrative).toBe(true);
+      // Every triangle of the store, drawn, walked on or bumped into, against the open space from floor to ceiling.
+      const open = ([[PASS.u0, PASS.u1, PASS.w0, PASS.w1], [LOBBY.u1, PASS.u1, PASS.w1, LOBBY.w1]] as const)
+        .map(([u0, u1, w0, w1]) => new THREE.Box3(new THREE.Vector3(u0, Y.b1 + .01, w0), new THREE.Vector3(u1, Y.b1Ceil - .01, w1)));
+      expect([...parts].map(o => o.name)).toEqual(expect.arrayContaining(["retail-shell-B1", "retail-escalators-B1"]));
+      const inside = new Set<string>(), corner = new THREE.Triangle(), placed = new THREE.Matrix4();
+      for (const o of parts) if (o instanceof THREE.Mesh) {
+        const at = o.geometry.getAttribute("position"), index = o.geometry.index, count = index?.count ?? at.count;
+        for (let n = 0; n < (o instanceof THREE.InstancedMesh ? o.count : 1); n++) {
+          placed.copy(o.matrixWorld);
+          if (o instanceof THREE.InstancedMesh) { o.getMatrixAt(n, placed); placed.premultiply(o.matrixWorld); }
+          for (let i = 0; i < count; i += 3) {
+            [corner.a, corner.b, corner.c].forEach((v, k) => {
+              v.fromBufferAttribute(at, index?.getX(i + k) ?? i + k).applyMatrix4(placed);
+              const [u, w] = S.from(v.x, v.z);
+              v.set(u, v.y, w);
+            });
+            if (open.some(box => box.intersectsTriangle(corner))) { inside.add(o.name || String(o.userData.gteki_role)); break; }
+          }
+        }
+      }
+      expect.soft([...inside]).toEqual([]);
       for (const route of [path, [...path].reverse()]) {
         const start = route[0]!, to = route.at(-1)!;
         expect(groundsBelow(start.x, .1, start.z, .2)[0]).toBeCloseTo(0, 4);
@@ -282,6 +317,32 @@ describe("JR B1", () => {
         expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
         expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(.05);
       }
+      // The shop starts behind the lobby's wall, and its B1 is still closed on every side with a floor, a ceiling and both flights.
+      expect(scene.insideIllustrativeInterior!(point(80, -45))).toBe(false);
+      expect(scene.insideIllustrativeInterior!(new THREE.Vector3(155, -4.48, -455))).toBe(true);
+      const meets = (meshes: THREE.Object3D[], from: number[], to: number[]) => {
+        const a = new THREE.Vector3(...from), b = new THREE.Vector3(...to);
+        ray.set(a, b.clone().sub(a).normalize());
+        ray.near = 0;
+        ray.far = a.distanceTo(b);
+        return ray.intersectObjects(meshes, false).length > 0;
+      };
+      for (let x = 146; x < 171; x++) for (const z of [-470, -440]) expect(meets(est.colliders!, [x, -1.8, -455], [x, -1.8, z])).toBe(true);
+      for (const x of [140, 180]) expect(meets(est.colliders!, [160, -1.8, -455], [x, -1.8, -455])).toBe(true);
+      const well = (x: number, z: number) => Math.abs(x - 165) < 2.2 && z > -459.8 && z < -451.8;
+      for (let x = 145.5; x < 171; x += .5) for (let z = -459.9; z < -450.2; z += .5) if (!well(x, z)) {
+        expect(meets(est.walkable, [x, -4.2, z], [x, -4.8, z])).toBe(true);
+        expect(meets(est.colliders!, [x, -1.8, z], [x, -.4, z])).toBe(true);
+        expect(meets(est.walkable, [x, .3, z], [x, -.3, z])).toBe(true);
+      }
+      // Both lower flights walk from floor to floor, and 1F closed over the old well.
+      for (const [y0, y1] of [[-8.98, -4.48], [-4.48, .02]] as const) {
+        const up = follow([new THREE.Vector3(164.05, y1, -451)], new THREE.Vector3(164.05, y0, -460.8));
+        expect(up.y).toBeCloseTo(y1, 1);
+        const down = follow([new THREE.Vector3(165.95, y0, -451)], new THREE.Vector3(165.95, y1, -460.8));
+        expect(down.y).toBeCloseTo(y0, 1);
+      }
+      expect(meets(est.walkable, [157, .3, -483], [157, -.3, -483])).toBe(true);
       for (const g of B1_GATES) for (const dir of [-1, 1]) {
         const cross = (u: number) => {
           const p = point(u, g.w - dir * 3.5), to = point(u, g.w + dir * 3.5);
