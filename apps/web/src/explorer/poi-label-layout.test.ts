@@ -145,3 +145,43 @@ it("keeps overview pills at the same positions when a commuter crosses them", ()
   const positions = (p: Pose) => renderPose(p).map(({ rect }) => [rect.x, rect.y]);
   expect(positions(pose)).toEqual(positions({ ...pose, commuter: undefined }));
 });
+
+// Phone JA, Exit 35 → Central 2 at 105.1–105.5 m: East exit chip and disclosure boxes from the live walk.
+it("moves the East exit label clear of the disclosure on the guided Ikebukuro walk (#2667)", () => {
+  const [w, h] = [390, 844];
+  const root = document.createElement("div");
+  const host = document.createElement("div");
+  root.className = "on-exit35";
+  root.append(host);
+  host.getBoundingClientRect = () => new DOMRect(0, 0, w, h);
+  let legend = new DOMRect(16, 72, 106, 27);
+  const element = document.createElement("button");
+  const matrixWorld = new THREE.Matrix4();
+  const label = {
+    obj: { element, matrixWorld, visible: true }, poiId: "east-exit-b1", connectorNodeIds: [], state: "shown", klass: LABEL_CLASS.exit,
+    routable: true, selected: false, size: { w: 105, h: 28 }, identityOffsetY: 0, decluttered: false,
+  };
+  const explorer = Object.assign(Object.create(Explorer.prototype) as { updateDeclutter(dt: number): void }, {
+    host, mode: "guide", station: { key: "ikebukuro" }, viewSize: { w, h }, legendEl: { getBoundingClientRect: () => legend },
+    camera: new THREE.OrthographicCamera(0, w, h, 0, 0, 10), poiLabels: [label], identityRegions: [], declutterDirty: true,
+  });
+  const place = (left: number, top: number) => {
+    matrixWorld.makeTranslation(left + 52.5, h - top - 14, -1);
+    explorer.updateDeclutter(1 / 60);
+    const [dx, dy] = element.style.translate.split(" ").map(parseFloat);
+    return new DOMRect(left + dx!, top + dy!, 105, 28);
+  };
+  const clear = (r: DOMRect) => r.left >= legend.right || r.right <= legend.left || r.top >= legend.bottom || r.bottom <= legend.top;
+  for (const [left, top] of [[97, 96], [107, 80], [114, 62]] as const) {
+    Object.assign(explorer, { declutterDirty: true });
+    expect(clear(place(left, top))).toBe(true);
+    expect(label.decluttered).toBe(false);
+  }
+  // The camera is held while the disclosure moves onto the label.
+  legend = new DOMRect(16, 30, 106, 27);
+  expect(clear(place(114, 62))).toBe(true);
+  expect(label.decluttered).toBe(false);
+  // Other stations keep their label positions.
+  Object.assign(explorer, { station: { key: "tokyo" }, declutterDirty: true });
+  expect(place(114, 40).top).toBe(40);
+});
