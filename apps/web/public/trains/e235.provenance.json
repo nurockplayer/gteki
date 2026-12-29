@@ -16,6 +16,6 @@
     "Exported by a script to glTF 2.0: metres, Y up, origin on the rail top at the car pitch centre, cab toward +Z; door positions, cab depth and display position are recorded in the root node's extras.gteki.train",
     "Left out on purpose: passenger door leaves (the game draws and colours them), the wall behind the cab and the cab floor, faces that are never seen",
     "Not made: the different roof of the other lead car (car 1), car 10 with its different doors and windows, the spare pantograph of car 6",
-    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in apps/web/src/grand/rolling.ts"
+    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in stations/shared/rolling-stock/bodies.ts"
   ]
 }
