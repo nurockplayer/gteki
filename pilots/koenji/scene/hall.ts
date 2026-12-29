@@ -99,64 +99,94 @@ export function hall(stage: Drawing) {
   });
   // Ticket wall, left to right for a player facing west: reserved seats, one ATM, ordinary machines.
   // Local x runs north along the wall from its south end, local z comes out of the wall.
-  const cladding = 0x14964a, atm = 0x1466c6, lilac = 0xcdc4e6, bluegrey = 0x74839b, white = 0xf3f2ed, frame = 0x8b9094;
+  const cladding = 0x15803f, atm = 0x1466c6, lilac = 0xcdc4e6, bluegrey = 0x74839b, white = 0xf3f2ed, frame = 0x8b9094;
+  const dark = 0x14191e, pale = 0xd9dcdc;
   const px = stage.quality === "low" ? 144 : 216;
   const face = (key: string, w: number, h: number, x: number, y: number, z: number, draw: Draw) => {
     if (typeof document !== "undefined") signs.add("ticket wall " + key, w, h, x, y, z, 0, px, draw);
   };
-  b.at(-5, 0, 12.35, east, () => {
+  // 0.45 m of bare wall separates the drinks machines from the south end of the bank.
+  b.at(-5, 0, 12.05, east, () => {
     // One counter line at waist height is the skeleton. It stops only at the ATM.
-    for (const [from, to] of [[0, 2.6], [3.75, 7.25]] as const) {
+    for (const [from, to] of [[0, 2.4], [3.55, 6.95]] as const) {
       const w = to - from, x = from + w / 2;
       box(x, 0.47, 0.29, w, 0.94, 0.58, white);
       box(x, 0.955, 0.31, w, 0.035, 0.62, silver, "metal");
       b.rod(x, 0.955, 0.62, 0.028, w, silver, "metal", 0, east);
     }
     // Green cladding swells below the screens into a sloped console with an apron.
-    box(1.3, 1.485, 0.125, 2.6, 1.03, 0.25, cladding);
-    box(1.3, 1.055, 0.385, 2.6, 0.17, 0.27, cladding);
-    box(1.3, 1.28, 0.385, 2.6, 0.389, 0.03, cladding, "paint", -0.767);
+    box(1.2, 1.485, 0.125, 2.4, 1.03, 0.25, cladding);
+    box(1.2, 1.055, 0.385, 2.4, 0.17, 0.27, cladding);
+    box(1.2, 1.28, 0.385, 2.4, 0.389, 0.03, cladding, "paint", -0.767);
     box(0.015, 1.24, 0.33, 0.03, 0.2, 0.16, cladding);
-    for (const x of [0.74, 1.86]) {
-      box(x, 1.78, 0.262, 0.72, 0.4, 0.025, lilac);
-      box(x, 1.63, 0.2755, 0.72, 0.1, 0.004, white);
-      box(x, 1.26, 0.37, 0.72, 0.58, 0.34, bluegrey);
-      box(x, 1.49, 0.542, 0.66, 0.075, 0.006, 0x16222c);
-      box(x, 1.49, 0.546, 0.6, 0.045, 0.004, 0x58cfe6, "lit");
-      box(x, 1.31, 0.5, 0.72, 0.26, 0.12, bluegrey, "paint", -0.4);
-      box(x, 1.334, 0.557, 0.56, 0.21, 0.01, 0x18242e, "metal", -0.4);
-      box(x, 1.336, 0.563, 0.48, 0.16, 0.004, 0x4a7fae, "lit", -0.4);
-      box(x, 1.07, 0.45, 0.72, 0.2, 0.3, 0xd9dcdc);
+    for (const x of [0.68, 1.72]) {
+      box(x, 1.85, 0.262, 0.72, 0.26, 0.025, lilac);
+      box(x, 1.745, 0.2755, 0.72, 0.05, 0.004, white);
+      // Upright screen in a grey-blue body set into the cladding.
+      box(x, 1.47, 0.29, 0.72, 0.46, 0.1, bluegrey);
+      box(x, 1.48, 0.345, 0.62, 0.38, 0.012, dark);
+      box(x, 1.48, 0.3495, 0.54, 0.3, 0.004, 0x2c5f8f, "lit");
+      face("seat screen", 0.54, 0.3, x, 1.48, 0.353, (g, W, H) => {
+        g.fillStyle = "#0f1a24"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#2f6fb0"; g.fillRect(0, 0, W, H * 0.16);
+        for (const [i, c] of ["#3aa860", "#e0862a", "#2f8fd0", "#c8487c", "#7a57b8", "#d0a020"].entries()) {
+          g.fillStyle = c; g.fillRect(W * (0.06 + (i % 3) * 0.31), H * (0.26 + Math.floor(i / 3) * 0.36), W * 0.26, H * 0.28);
+        }
+      });
+      // Desk: a sloped operating surface with card slot, keypad and dish, then outlet and tray on the front.
+      box(x, 1.095, 0.42, 0.72, 0.25, 0.36, bluegrey);
+      box(x, 1.235, 0.44, 0.7, 0.03, 0.3, pale, "paint", 0.35);
+      box(x, 1.246, 0.46, 0.22, 0.008, 0.12, dark, "paint", 0.35);
+      box(x + 0.22, 1.234, 0.493, 0.12, 0.008, 0.1, 0x2a2f35, "paint", 0.35);
+      box(x - 0.23, 1.24, 0.476, 0.11, 0.008, 0.035, dark, "paint", 0.35);
+      box(x - 0.23, 1.241, 0.476, 0.07, 0.009, 0.012, 0x52e08a, "lit", 0.35);
+      box(x - 0.12, 1.1, 0.602, 0.3, 0.05, 0.006, dark);
+      box(x - 0.12, 1.14, 0.602, 0.3, 0.014, 0.006, 0xf2c230);
+      box(x + 0.21, 1.07, 0.602, 0.18, 0.1, 0.006, dark);
+      box(x + 0.21, 1.018, 0.612, 0.2, 0.012, 0.024, silver, "metal");
     }
-    // The ATM kiosk stands on the floor. Its wings pass the counter line. The machine inside is grey and white.
-    box(3.175, 1.015, 0.06, 1.15, 2.03, 0.12, atm);
-    box(3.175, 1.905, 0.3, 1.15, 0.25, 0.6, atm);
-    for (const x of [2.69, 3.66]) {
+    // The ATM kiosk stands on the floor. Its wings pass the counter line. The machine fills the booth to the floor:
+    // dark grey hood and screen, operating ledge, white cabinet.
+    box(2.975, 1.015, 0.06, 1.15, 2.03, 0.12, atm);
+    box(2.975, 1.905, 0.3, 1.15, 0.25, 0.6, atm);
+    for (const x of [2.49, 3.46]) {
       box(x, 1.045, 0.425, 0.18, 1.97, 0.85, atm);
       box(x, 0.03, 0.425, 0.2, 0.06, 0.87, silver, "metal");
     }
-    box(3.175, 0.49, 0.36, 0.52, 0.98, 0.48, 0xecece7);
-    box(3.175, 0.94, 0.375, 0.53, 0.08, 0.5, 0x2a2f35);
-    box(3.175, 1.29, 0.31, 0.52, 0.62, 0.38, 0x3a4047);
-    box(3.175, 1.27, 0.5, 0.52, 0.36, 0.1, 0x30353b, "paint", -0.3);
-    box(3.175, 1.287, 0.551, 0.4, 0.26, 0.006, 0x7f9db4, "lit", -0.3);
-    face("atm head", 0.72, 0.17, 3.175, 1.905, 0.602, (g, W, H) => {
+    box(2.975, 0.45, 0.37, 0.74, 0.9, 0.5, 0xecece7);
+    box(2.975, 0.05, 0.622, 0.74, 0.1, 0.006, 0x9aa0a4);
+    box(2.975, 0.74, 0.622, 0.34, 0.035, 0.006, dark);
+    box(2.975, 0.715, 0.63, 0.36, 0.012, 0.02, silver, "metal");
+    box(2.975, 0.99, 0.39, 0.74, 0.18, 0.54, 0x33383e);
+    box(2.975, 1.0, 0.662, 0.42, 0.05, 0.006, dark);
+    box(2.975, 0.965, 0.668, 0.44, 0.012, 0.02, silver, "metal");
+    box(3.2, 1.083, 0.54, 0.16, 0.006, 0.14, 0x8a9096, "metal");
+    box(2.72, 1.083, 0.56, 0.12, 0.006, 0.04, dark);
+    box(2.72, 1.084, 0.56, 0.08, 0.007, 0.012, 0x52e08a, "lit");
+    box(2.975, 1.4, 0.31, 0.74, 0.64, 0.38, 0x3a4047);
+    box(2.975, 1.36, 0.505, 0.54, 0.38, 0.02, dark, "paint", -0.2);
+    box(2.975, 1.362, 0.517, 0.46, 0.3, 0.004, 0x7f9db4, "lit", -0.2);
+    box(2.975, 1.65, 0.502, 0.62, 0.06, 0.006, 0xecece7);
+    face("atm head", 0.72, 0.17, 2.975, 1.905, 0.602, (g, W, H) => {
       g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H);
       text(g, "ATM", W / 2, H * 0.52, H * 0.72, "#fff", "center", W * 0.9, 850);
     });
-    // Small sloped pale machines on a quiet white wall, with plain zone plates and one yellow panel at the end.
-    box(5.5, 1.485, 0.025, 3.5, 1.03, 0.05, white);
+    // Small sloped machines on a quiet white wall, with plain zone plates and one yellow panel at the end.
+    box(5.25, 1.485, 0.025, 3.4, 1.03, 0.05, white);
     for (const [i, plate] of [green, 0xd4358c, 0xd4358c, 0x23272b, 0x23272b].entries()) {
-      const x = 4.1 + i * 0.62;
+      const x = 3.9 + i * 0.62;
       // Shallower than the counter, so only the sloped head shows above the line.
-      put("kiosk", -5, 0, 12.35 - x, east, 0.78, 0.88, 0.9);
+      put("kiosk", -5, 0, 12.05 - x, east, 0.78, 0.88, 0.9);
       box(x, 1.79, 0.06, 0.46, 0.28, 0.02, plate);
+      box(x - 0.08, 1.06, 0.531, 0.24, 0.035, 0.006, dark);
+      box(x + 0.17, 1.09, 0.531, 0.05, 0.02, 0.006, 0xf2b030, "lit");
+      box(x, 0.985, 0.56, 0.32, 0.02, 0.07, silver, "metal");
     }
-    box(7.02, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
+    box(6.75, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
     // Four lightboxes of unequal width in one grey frame lean out over the machines.
     b.at(0, 2, 0.05, 0, () => {
       b.matrix().multiply(new T.Matrix4().makeRotationX(0.24));
-      box(3.625, 0.55, -0.15, 7.25, 1.1, 0.4, frame, "metal");
+      box(3.475, 0.55, -0.15, 6.95, 1.1, 0.4, frame, "metal");
       const art: Draw[] = [(g, W, H) => {
         g.fillStyle = "#17994a"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#f6f6ee"; g.fillRect(0, H * 0.17, W, H * 0.58);
@@ -168,8 +198,6 @@ export function hall(stage: Drawing) {
         g.fillStyle = "#2590dc"; g.fillRect(0, 0, W, H);
         g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H * 0.38);
         text(g, "ATM", W / 2, H * 0.2, H * 0.26, "#fff", "center", W * 0.86, 850);
-        g.strokeStyle = "#fff"; g.lineWidth = H * 0.012; g.strokeRect(W * 0.12, H * 0.5, W * 0.76, H * 0.2);
-        text(g, "ATM", W / 2, H * 0.605, H * 0.12, "#fff", "center", W * 0.7, 700);
       }, (g, W, H) => {
         g.fillStyle = "#f8f8f3"; g.fillRect(0, 0, W, H);
       }, (g, W, H) => {
@@ -194,7 +222,7 @@ export function hall(stage: Drawing) {
         text(g, "きっぷ　Tickets", W * 0.04, H * 0.11, H * 0.09, "#26302c", "left", W * 0.6, 700);
       }];
       let x = 0;
-      for (const [i, w] of [2.6, 1.3, 1.25, 2.1].entries()) {
+      for (const [i, w] of [2.4, 1.25, 1.2, 2.1].entries()) {
         box(x + w / 2, 0.55, 0.052, w - 0.07, 1.03, 0.012, [0x17994a, 0x2590dc, 0xf8f8f3, 0xf8f8f3][i]!, "lit");
         face("light " + i, w - 0.07, 1.03, x + w / 2, 0.55, 0.062, art[i]!);
         x += w;
@@ -202,8 +230,8 @@ export function hall(stage: Drawing) {
     });
   });
   // The player stops at the counter line, and at the ATM wings where they reach further out.
-  wall(-4.685, 1, 8.725, 0.63, 2, 7.25);
-  wall(-4.575, 1.02, 9.175, 0.85, 2.04, 1.15);
+  wall(-4.685, 1, 8.575, 0.63, 2, 6.95);
+  wall(-4.575, 1.02, 9.075, 0.85, 2.04, 1.15);
   for (const z of [-14, -13, 13, 14]) put("drink", -4.99, 0, z, east);
   for (const z of [-10.5, -9.45, -8.4, 15.2]) put("poster", -4.98, 0, z, east);
   for (const s of [-1, 1]) {

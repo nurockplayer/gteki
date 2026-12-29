@@ -107,7 +107,6 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
             m.color.setRGB(1.4, 1.2, 0.18);
             m.emissive.setHex(0xd6a500);
           }
-          if (key === "kiosk" && /gate_body/.test(m.name)) m.color.setHex(0xe9e6dc);
           if (key === "gate" && /gate_accent/.test(m.name)) m.color.setHex(0x17884a);
           if (key === "gate" && /gate_body/.test(m.name)) m.color.setHex(0x505656);
         });
