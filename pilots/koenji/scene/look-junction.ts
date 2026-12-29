@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // K4: the arcade roof ends at z = 45.5. An illustrative, compressed open-air
-// crossing follows, then a short stretch of the uncovered street with an
-// original corner café. Nothing here is surveyed, and the street stops well
-// short of the next station.
+// crossing follows, then the uncovered street with an original corner café.
+// Nothing here is surveyed. look-south.ts carries the street on from z = 61.1.
 import { rng, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { lookSouth } from "./look-south.ts";
 import type { Drawing } from "../gteki/scene.ts";
 
 const east = Math.PI / 2, white = 0xf5f3e9, steel = 0x899599, red = 0xc92135;
@@ -70,12 +70,10 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
   display(-31, 51.1, -1, 2.6, [0x8fb1b8, 0xd7b58b, 0xb16e6a]);
   sideWall(-16.5, -12.3, 51.1, -1, 0xa59480);
 
-  // The side streets and the way south are not open yet: planters close them.
+  // The side streets are not open yet: planters close them.
   for (let k = 0; k < 4; k++) {
-    put("planter", -27.875 + k * 1.25, 0, 61.35);
     for (const x of [-33.75, -18.25]) put("planter", x, 0, 46.725 + k * 1.25, east);
   }
-  wall(-26, 0.6, 61.35, 5, 1.2, 0.5);
   for (const x of [-33.5, -18.5]) wall(x, 0.6, 48.6, 0.5, 1.2, 5);
 
   // Uncovered shops. The street is a metre narrower than the arcade.
@@ -84,8 +82,7 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
   bay(-29.12, 66.1, east, 6, 4, "洋服", 0xb9a48c);
   bay(-22.88, 61.1, -east, 6, 38, "軽食", 0xa4705d);
   bay(-22.88, 67.1, -east, 6, 4, "古着", 0x877869);
-  box(-26, 3.6, 73.4, 12, 7.2, 0.6, 0xb7a892, "wallTiles");
-  bay(-26, 73.1, Math.PI, 5, 12, "雑貨", 0xb7a892, false);
+  lookSouth({ floor, wall, put }, b, signs);
 
   cafe();
 
