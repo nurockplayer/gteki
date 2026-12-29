@@ -30,7 +30,8 @@ export function palRecords({ floor, put, wall, volume }: Pick<Drawing, "floor" |
     box(-23.01, 4.56, face, 0.04, 1.58, 1.1, steel, "metal");
     box(-23.04, 4.56, face, 0.02, 1.46, 0.98, warm, "lit");
     box(-23.055, 4.56, face, 0.02, 1.46, 0.04, ink, "metal");
-    partition(-17.6, 38.75 + s * 0.99, 10.4, 0.18);
+    // 1 cm inside the kit's side stringers, so the two faces never share a plane.
+    partition(-17.6, 38.75 + s * 0.98, 10.4, 0.18);
     for (let i = 0; i < 3; i++) {
       const x = -20.65 + i * 3.12, y = 2.13 + 1.24 * i, z = 38.75 + s * 0.88;
       box(x, y, z, 0.69, 0.76, 0.044, edge);
@@ -130,6 +131,13 @@ export function palRecords({ floor, put, wall, volume }: Pick<Drawing, "floor" |
     signs.add("pal-return", 1.5, 0.25, -12.098, 6.39, 38.75, -west, 215, (g, w, h) => {
       g.fillStyle = "#362d25"; g.fillRect(0, 0, w, h);
       text(g, "↓  1F  パル商店街", w / 2, h / 2, h * 0.65, "#ffedcb", "center", w * 0.9, 800);
+    });
+    // Turning back at the middle bins cuts both signs above off. This one, inside the street door, is straight ahead there.
+    box(-22.785, 2.5, 38.75, 0.03, 0.8, 1.66, edge);
+    signs.add("pal-exit", 1.58, 0.72, -22.755, 2.5, 38.75, -west, 316, (g, w, h) => {
+      g.fillStyle = "#a63135"; g.fillRect(0, 0, w, h);
+      text(g, "↓  1F", w / 2, h * 0.36, h * 0.6, "#fff6d9", "center", w * 0.86, 800);
+      text(g, "パル商店街", w / 2, h * 0.8, h * 0.27, "#fff6d9", "center", w * 0.9, 700);
     });
   }
 }
