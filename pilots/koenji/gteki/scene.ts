@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
-import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
+import { catalogPart, disposePlacement } from "../../../stations/shared/catalog-placement.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
 import { Blocks, Signs, SignSheet, text } from "../../../stations/shared/plateau-city/parts.ts";
 import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
@@ -9,6 +9,11 @@ import { stationKit } from "../scene/kit.ts";
 import { passage } from "../scene/route.ts";
 import { hall } from "../scene/hall.ts";
 import { railway } from "../scene/railway.ts";
+
+const vintageRack = {
+  high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
+  low: new URL("../../../assets/library/vintage-rack/mobile/glb/gteki_vintage_rack.glb", import.meta.url),
+};
 
 export const openingPose: OpeningPose = {
   position: { x: 0, y: -passage[0]!.z, z: 0 },
@@ -74,7 +79,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
-  const [catStairAt, city] = await Promise.all([stage.build(), loadCityBackdrop(ctx)]);
+  const [catStairAt, city, rack] = await Promise.all([
+    stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
+  ]);
+  // Mended coat toward the approaching player. south-pal.ts owns the collider.
+  rack.position.set(-23.54, 0, 29.3);
+  rack.rotation.y = -Math.PI / 2;
+  root.add(rack);
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
