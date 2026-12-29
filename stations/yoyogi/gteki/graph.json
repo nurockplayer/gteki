@@ -1,0 +1,909 @@
+{
+ "schema": "gteki.station/0.1",
+ "stationId": "yoyogi",
+ "nodes": [
+  {
+   "id": "west-gate",
+   "floorId": "street",
+   "position": {
+    "x": -3.04,
+    "y": -15.06,
+    "z": 0
+   },
+   "kind": "ticket_gate",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:west-gate"
+    }
+   ]
+  },
+  {
+   "id": "unpaid",
+   "floorId": "street",
+   "position": {
+    "x": -4.74,
+    "y": -16.76,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:unpaid"
+    }
+   ]
+  },
+  {
+   "id": "west",
+   "floorId": "street",
+   "position": {
+    "x": -8.13,
+    "y": -20.15,
+    "z": 0
+   },
+   "kind": "exit",
+   "inOut": "boundary",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:west"
+    }
+   ]
+  },
+  {
+   "id": "crossing",
+   "floorId": "street",
+   "position": {
+    "x": -13.08,
+    "y": -25.1,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "outside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:crossing"
+    }
+   ]
+  },
+  {
+   "id": "platform-1",
+   "floorId": "platforms",
+   "position": {
+    "x": -10.68,
+    "y": 3.46,
+    "z": 4
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:platform-1"
+    }
+   ]
+  },
+  {
+   "id": "approach-1",
+   "floorId": "platforms",
+   "position": {
+    "x": -12.73,
+    "y": 1.41,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:approach-1"
+    }
+   ]
+  },
+  {
+   "id": "head-1",
+   "floorId": "platforms",
+   "position": {
+    "x": -9.05,
+    "y": -2.26,
+    "z": 4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:head-1"
+    }
+   ]
+  },
+  {
+   "id": "upper-1",
+   "floorId": "landing",
+   "position": {
+    "x": -6.29,
+    "y": -5.02,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:upper-1"
+    }
+   ]
+  },
+  {
+   "id": "lower-1",
+   "floorId": "landing",
+   "position": {
+    "x": -5.23,
+    "y": -6.08,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:lower-1"
+    }
+   ]
+  },
+  {
+   "id": "foot-1",
+   "floorId": "street",
+   "position": {
+    "x": -2.69,
+    "y": -8.63,
+    "z": 0
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:foot-1"
+    }
+   ]
+  },
+  {
+   "id": "hall-1",
+   "floorId": "street",
+   "position": {
+    "x": 0.35,
+    "y": -11.67,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:hall-1"
+    }
+   ]
+  },
+  {
+   "id": "platform-2",
+   "floorId": "platforms",
+   "position": {
+    "x": -3.46,
+    "y": 10.68,
+    "z": 4
+   },
+   "kind": "platform",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:platform-2"
+    }
+   ]
+  },
+  {
+   "id": "approach-2",
+   "floorId": "platforms",
+   "position": {
+    "x": -1.41,
+    "y": 12.73,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:approach-2"
+    }
+   ]
+  },
+  {
+   "id": "head-2",
+   "floorId": "platforms",
+   "position": {
+    "x": 2.26,
+    "y": 9.05,
+    "z": 4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:head-2"
+    }
+   ]
+  },
+  {
+   "id": "upper-2",
+   "floorId": "landing",
+   "position": {
+    "x": 5.02,
+    "y": 6.29,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:upper-2"
+    }
+   ]
+  },
+  {
+   "id": "lower-2",
+   "floorId": "landing",
+   "position": {
+    "x": 6.08,
+    "y": 5.23,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:lower-2"
+    }
+   ]
+  },
+  {
+   "id": "foot-2",
+   "floorId": "street",
+   "position": {
+    "x": 8.63,
+    "y": 2.69,
+    "z": 0
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:foot-2"
+    }
+   ]
+  },
+  {
+   "id": "hall-2",
+   "floorId": "street",
+   "position": {
+    "x": 11.67,
+    "y": -0.35,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-yoyogi",
+     "featureId": "authored:hall-2"
+    }
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "id": "west-gate__unpaid",
+   "from": "west-gate",
+   "to": "unpaid",
+   "direction": "both",
+   "mode": "gate",
+   "lengthM": 2.4,
+   "geometry": [
+    {
+     "x": -3.04,
+     "y": -15.06,
+     "z": 0
+    },
+    {
+     "x": -4.74,
+     "y": -16.76,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": true,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "unpaid__west",
+   "from": "unpaid",
+   "to": "west",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.79,
+   "geometry": [
+    {
+     "x": -4.74,
+     "y": -16.76,
+     "z": 0
+    },
+    {
+     "x": -8.13,
+     "y": -20.15,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "west__crossing",
+   "from": "west",
+   "to": "crossing",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 7,
+   "geometry": [
+    {
+     "x": -8.13,
+     "y": -20.15,
+     "z": 0
+    },
+    {
+     "x": -13.08,
+     "y": -25.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "platform-1__approach-1",
+   "from": "platform-1",
+   "to": "approach-1",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.9,
+   "geometry": [
+    {
+     "x": -10.68,
+     "y": 3.46,
+     "z": 4
+    },
+    {
+     "x": -12.73,
+     "y": 1.41,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "approach-1__head-1",
+   "from": "approach-1",
+   "to": "head-1",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.2,
+   "geometry": [
+    {
+     "x": -12.73,
+     "y": 1.41,
+     "z": 4
+    },
+    {
+     "x": -9.05,
+     "y": -2.26,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "head-1__upper-1",
+   "from": "head-1",
+   "to": "upper-1",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.42,
+   "geometry": [
+    {
+     "x": -9.05,
+     "y": -2.26,
+     "z": 4
+    },
+    {
+     "x": -6.29,
+     "y": -5.02,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "upper-1__lower-1",
+   "from": "upper-1",
+   "to": "lower-1",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.5,
+   "geometry": [
+    {
+     "x": -6.29,
+     "y": -5.02,
+     "z": 1.92
+    },
+    {
+     "x": -5.23,
+     "y": -6.08,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lower-1__foot-1",
+   "from": "lower-1",
+   "to": "foot-1",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.08,
+   "geometry": [
+    {
+     "x": -5.23,
+     "y": -6.08,
+     "z": 1.92
+    },
+    {
+     "x": -2.69,
+     "y": -8.63,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "foot-1__hall-1",
+   "from": "foot-1",
+   "to": "hall-1",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.3,
+   "geometry": [
+    {
+     "x": -2.69,
+     "y": -8.63,
+     "z": 0
+    },
+    {
+     "x": 0.35,
+     "y": -11.67,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-1__west-gate",
+   "from": "hall-1",
+   "to": "west-gate",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.79,
+   "geometry": [
+    {
+     "x": 0.35,
+     "y": -11.67,
+     "z": 0
+    },
+    {
+     "x": -3.04,
+     "y": -15.06,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "platform-2__approach-2",
+   "from": "platform-2",
+   "to": "approach-2",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.9,
+   "geometry": [
+    {
+     "x": -3.46,
+     "y": 10.68,
+     "z": 4
+    },
+    {
+     "x": -1.41,
+     "y": 12.73,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "approach-2__head-2",
+   "from": "approach-2",
+   "to": "head-2",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.2,
+   "geometry": [
+    {
+     "x": -1.41,
+     "y": 12.73,
+     "z": 4
+    },
+    {
+     "x": 2.26,
+     "y": 9.05,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "head-2__upper-2",
+   "from": "head-2",
+   "to": "upper-2",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.42,
+   "geometry": [
+    {
+     "x": 2.26,
+     "y": 9.05,
+     "z": 4
+    },
+    {
+     "x": 5.02,
+     "y": 6.29,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "upper-2__lower-2",
+   "from": "upper-2",
+   "to": "lower-2",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.5,
+   "geometry": [
+    {
+     "x": 5.02,
+     "y": 6.29,
+     "z": 1.92
+    },
+    {
+     "x": 6.08,
+     "y": 5.23,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lower-2__foot-2",
+   "from": "lower-2",
+   "to": "foot-2",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.08,
+   "geometry": [
+    {
+     "x": 6.08,
+     "y": 5.23,
+     "z": 1.92
+    },
+    {
+     "x": 8.63,
+     "y": 2.69,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "foot-2__hall-2",
+   "from": "foot-2",
+   "to": "hall-2",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.3,
+   "geometry": [
+    {
+     "x": 8.63,
+     "y": 2.69,
+     "z": 0
+    },
+    {
+     "x": 11.67,
+     "y": -0.35,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "hall-2__hall-1",
+   "from": "hall-2",
+   "to": "hall-1",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 16.01,
+   "geometry": [
+    {
+     "x": 11.67,
+     "y": -0.35,
+     "z": 0
+    },
+    {
+     "x": 0.35,
+     "y": -11.67,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-yoyogi"
+    ],
+    "method": "Illustrative west exit walk. Dimensions and access have not been surveyed.",
+    "checkedDate": "2026-12-29"
+   },
+   "accessEvidence": null
+  }
+ ]
+}
