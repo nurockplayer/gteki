@@ -1070,7 +1070,12 @@ Person	interface	apps/web/src/grand/people.ts
 Route	interface	apps/web/src/grand/people.ts
 route	function	apps/web/src/grand/people.ts
 view	const	apps/web/src/grand/people.ts
+AREAS	const	apps/web/src/grand/plan.ts
+AreaId	type	apps/web/src/grand/plan.ts
 B1	const	apps/web/src/grand/plan.ts
+B1_GATES	const	apps/web/src/grand/plan.ts
+B1_SIDES	const	apps/web/src/grand/plan.ts
+BAY	const	apps/web/src/grand/plan.ts
 BELT	const	apps/web/src/grand/plan.ts
 Block	interface	apps/web/src/grand/plan.ts
 CAR	const	apps/web/src/grand/plan.ts
@@ -1095,6 +1100,7 @@ HALF	const	apps/web/src/grand/plan.ts
 HALL	const	apps/web/src/grand/plan.ts
 ISLANDS	const	apps/web/src/grand/plan.ts
 LINES	const	apps/web/src/grand/plan.ts
+LOBBY	const	apps/web/src/grand/plan.ts
 Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
@@ -1131,6 +1137,7 @@ southFlight	function	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
 southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
+streetNav	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
 中央線快速 JC	asset	apps/web/src/grand/plan.ts
@@ -1169,6 +1176,7 @@ Board	interface	apps/web/src/grand/station.ts
 Station	interface	apps/web/src/grand/station.ts
 Transfer hall	asset	apps/web/src/grand/station.ts
 bench	function	apps/web/src/grand/station.ts
+buildArea	function	apps/web/src/grand/station.ts
 buildSouthHall	function	apps/web/src/grand/station.ts
 buildStation	function	apps/web/src/grand/station.ts
 flight	function	apps/web/src/grand/station.ts

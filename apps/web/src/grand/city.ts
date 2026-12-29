@@ -324,7 +324,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
           text(g, t.short, w / 2, h / 2, h * 0.59, t.brand, { align: "center", max: w * 0.58 });
         }, { density: 185 });
       }
-      if (b1) { kit.box(M.marble, t.ink, 0, H + 0.24, 0.3, W + 1.2, 0.46, 0.14); kit.sign(0, H + 0.24, 0.38, 5.2, 0.42, 0, `name-${d.id}-${d.level}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
+      if (b1) { kit.box(M.marble, t.ink, 0, H - 0.18, 0.5, W + 1.2, 0.46, 0.14); kit.sign(0, H - 0.18, 0.58, 5.2, 0.42, 0, `name-${d.id}-${d.level}`, nameBand(t.ja, t.en, t.paper, t.brand), { density: 150 }); return; }
       const isetan = d.id.startsWith("isetan-"), classic = isetan || d.id.startsWith("takashimaya-");
       const marui = d.id.startsWith("shinjuku-marui-"), timber = d.id.startsWith("lumine-") || d.id === "newoman-shinjuku";
       kit.box(M.steel, t.metal, 0, H + 0.62, 1.3, W + 2.2, 0.26, 2.8);

@@ -18,7 +18,7 @@ for (const low of [false, true]) {
     const west = id === "west-plaza", y = west ? 0 : Y.b1;
     const walkers = people.filter(p => p.y === y && p.path && p.path.pts.every(pt => {
       const [u, w] = S.from(pt.x, pt.z);
-      return Math.abs(west ? u + 117 : w + 48) < 1e-6;
+      return Math.abs(west ? u + 117 : w + 63) < 1e-6;
     }));
     const offsets = new Set(walkers.map(p => p.side!));
     const route = walkers[0]!.path!;

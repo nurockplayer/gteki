@@ -3,13 +3,14 @@
 import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { BODY } from "./nav.ts";
+import { Y } from "./plan.ts";
 import { southWalk } from "./southWalk.ts";
 
 vi.mock("./station.ts", () => ({ buildSouthHall: () => new THREE.Group() }));
 
 it.each([14, 15] as const)("walks through the ticket aisle and down to a door on track %i", no => {
   // Heading 90 aligns the paid transfer's u,w axes with world x,z.
-  const walk = southWalk({ x: 0, y: 0, z: -5.4, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
+  const walk = southWalk({ x: 0, y: 0, z: Y.b1, floorId: "B1", zKnown: true, stepIndex: 0 }, 90, 1, false);
   const leg = walk.build();
   const gate = walk.points.at(-1)!;
   const p = new THREE.Vector3(gate.x, gate.z, -gate.y);

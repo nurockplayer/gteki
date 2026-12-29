@@ -6,7 +6,7 @@ import odakyu from "../../../../stations/shinjuku/data/rail/odakyu.json";
 import { positions } from "../../../../stations/shinjuku/data/rail/positions.ts";
 import surface from "../../../../stations/shinjuku/data/surface.json";
 import { GUIDE_REACH, Nav, inside, type P2, type Spot } from "./nav.ts";
-import { CAR, EXPLORER_SOUTH, GATES, GRAND_SOUTH, HALF, HALL, LINES, S, SOUTH_PLATFORM_START, SOUTH_TRACKS, STAIR, TRACKS, Y, buildNav, cabDepth, places, southApproach, southFlight, southTransfer, southTurn, storeDoors, trackNo } from "./plan.ts";
+import { AREAS, CAR, EXPLORER_SOUTH, GATES, GRAND_SOUTH, HALF, HALL, LINES, S, SOUTH_PLATFORM_START, SOUTH_TRACKS, STAIR, TRACKS, Y, buildNav, cabDepth, carCentres, doorOffsets, places, southApproach, southFlight, southTransfer, southTurn, storeDoors, streetNav, trackNo } from "./plan.ts";
 import { cityBlocks } from "./city.ts";
 
 const doors = storeDoors(rollout.stores), spots = new Map(places(doors).map(p => [p.id, p]));
@@ -39,7 +39,7 @@ describe("grand Shinjuku plan", () => {
     expect(walk("south-meeting", "south-b1", GUIDE_REACH)).toBeLessThan(1.5);
   });
   it.each([139, 142])("walks the south approach through both climbs at w=%i without entering a gate", w => {
-    const [x, z] = S.to(-81, w), p = { x, z, y: -5.4 };
+    const [x, z] = S.to(-81, w), p = { x, z, y: -4.4 };
     const seen = new Set<string>();
     for (let i = 0; i < 460; i++) {
       const f = nav.move(p, 0.2 * S.cos, -0.2 * S.sin);
@@ -50,6 +50,23 @@ describe("grand Shinjuku plan", () => {
     expect([...seen]).toEqual(["south-b1", "south-rise-1-" + (w === 139 ? "belt" : "stairs"), "south-landing",
       "south-rise-2-" + (w === 139 ? "belt" : "stairs"), "south-top", "south-short", "odakyu-front", "south-hall"]);
     expect(p.y).toBeCloseTo(7);
+  });
+  it("puts B1 and both of its gates where P1 measured them", () => {
+    for (const id of ["west", "east"] as const) {
+      const g = GATES.find(g => g.id === id)!, [e, n] = positions.find(p => p.id === `jr-${id}-gate`)!.enu!, [x, z] = S.to((g.u0 + g.u1) / 2, g.w);
+      expect(Math.hypot(x - e, -z - n), id).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(nav.at(x + S.cos / 2, z - S.sin / 2, Y.b1)!.floor.c + 4.4), id).toBeLessThanOrEqual(0.05);
+    }
+    expect(Y.b1Ceil - Y.b1).toBeGreaterThanOrEqual(2.9);
+  });
+  it("builds each area on its own, and the areas add up to the station", () => {
+    const alone = (build: (nav: Nav) => void) => { const n = new Nav(); build(n); return n; };
+    const whole = alone(n => buildNav(n, [])), street = alone(n => streetNav(n, [])), parts = AREAS.map(a => alone(a.nav));
+    for (const [i, p] of parts.entries()) expect(p.floors.length * p.walls.length, AREAS[i]!.id).toBeGreaterThan(0);
+    const ids = [...parts, street].flatMap(p => p.floors.map(f => f.id)).sort();
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toEqual(whole.floors.map(f => f.id).sort());
+    expect([...parts, street].reduce((n, p) => n + p.walls.length, 0)).toBe(whole.walls.length);
   });
   it("numbers sixteen tracks once each", () => {
     expect(TRACKS.map(t => t.no).sort((a, b) => a - b)).toEqual(Array.from({ length: 16 }, (_, i) => i + 1));
@@ -71,7 +88,7 @@ describe("grand Shinjuku plan", () => {
     expect(walk("east-plaza", id, 0.35)).toBeLessThan(2.5);
     expect(walk(id, "east-plaza", 0.35)).toBeLessThan(2.5);
   });
-  it.each(TRACKS.filter(t => t.dest).map(t => t.no))("faces an open door when choosing track %i on the map", no => {
+  it.each(TRACKS.map(t => t.no))("faces an open door when choosing track %i on the map", no => {
     const t = trackNo(no), { at, face } = spots.get(`track-${no}`)!;
     const walkForward = () => {
       const p = { ...at };
@@ -84,7 +101,7 @@ describe("grand Shinjuku plan", () => {
     finally { t.state.open = false; }
   });
 
-  it.each(TRACKS.filter(t => t.dest && cabDepth(t.line)).map(t => t.no))("keeps a passenger of the train at track %i out of both cabs", no => {
+  it.each(TRACKS.filter(t => cabDepth(t.line)).map(t => t.no))("keeps a passenger of the train at track %i out of both cabs", no => {
     const t = trackNo(no), half = (LINES[t.line].cars * CAR) / 2, cab = cabDepth(t.line);
     t.state.open = true;
     try {
@@ -120,8 +137,8 @@ describe("grand Shinjuku plan", () => {
   });
 
   it("lets riders board only while the doors are open", () => {
-    for (const no of [15, 8, 7, 4]) {
-      const t = trackNo(no), [x, z] = S.to(t.u - t.side * 3, t.wc + 2.5), side = S.to(t.side * 3.2, 0), o = S.to(0, 0);
+    for (const { no } of TRACKS) {
+      const t = trackNo(no), door = carCentres(t)[1]! + doorOffsets(t.line)[0]!, [x, z] = S.to(t.u - t.side * 3, door), side = S.to(t.side * 3.2, 0), o = S.to(0, 0);
       const board = () => { const p = { x, y: 1.1, z }; return nav.move(p, side[0] - o[0], side[1] - o[1])?.zone; };
       t.state.open = false; expect(board()).toBe("platform");
       t.state.open = true; expect(board()).toBe(`train-${no}`);
