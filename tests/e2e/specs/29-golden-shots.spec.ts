@@ -29,11 +29,12 @@ async function probeStairView(page: Page, features: StairFeature[]) {
       if (object.isMesh && !avatar.getObjectById(object.id)) meshes.push(object);
     });
     const ray = new explorer.ray.constructor();
-    const pick = (x: number, y: number, far: number) => {
+    const pick = (x: number, y: number, far: number, belowTactile = false) => {
       ray.setFromCamera({ x, y }, camera);
       ray.near = camera.near;
       ray.far = far;
       return castAll(ray, meshes).find(({ object, face }: any) => {
+        if (belowTactile && object.name === "central-tactile") return false;
         const material = Array.isArray(object.material) ? object.material[face.materialIndex] : object.material;
         return material.visible && (!material.transparent || material.depthWrite);
       });
@@ -48,6 +49,11 @@ async function probeStairView(page: Page, features: StairFeature[]) {
           const inFrame = Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) < 1;
           const hit = inFrame ? pick(x, y, camera.position.distanceTo(point) + 0.07) : null;
           let visible = (surface === "sign-faces" ? /^sign-faces-\d+$/.test(hit?.object.name) : hit?.object.name === surface) && hit.point.distanceTo(point) < 0.07;
+          // Require the original floor on this same ray, even under raised paving.
+          if (surface === "central-tactile" && visible) {
+            const support = pick(x, y, camera.position.distanceTo(point) + 0.07, true);
+            visible = support?.object.name === "floor" && support.point.distanceTo(point) < 0.07;
+          }
           if (surface === "handrail" && hit?.object.geometry.type === "CylinderGeometry" && hit.object.parent?.name === "ikebukuro-exit-stair-enclosures") {
             // A grazing ray can hit the same rail well before the sample along its axis.
             const local = hit.object.worldToLocal(point.clone());
