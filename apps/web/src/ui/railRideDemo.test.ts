@@ -123,6 +123,15 @@ function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string,
   };
 }
 
+it.each([railRides("ikebukuro")[0]!, shibuya])("keeps Board/Exit as the only direct sheet button on the ride to $to", link => {
+  const ride = board(link, "en", link === shibuya ? () => true : undefined);
+  try {
+    const buttons = ride.host.querySelectorAll(".rail-ride-sheet > button");
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toBe(ride.action);
+  } finally { ride.dispose(); }
+});
+
 it.each([shibuya, tokyo])("continues to $to without a request after the Yoyogi dwell", async link => {
   const ride = board(link, "en", () => true);
   try {
