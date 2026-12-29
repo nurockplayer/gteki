@@ -31,12 +31,13 @@ export function palVintage({ floor, wall, volume }: Pick<Drawing, "floor" | "wal
   for (const s of [-1, 1]) {
     partition(-33.385, 31.9 + s * 2.81, 5.87, 0.18);
     partition(-30.54, 31.9 + s * 1.995, 0.18, 1.45);
-    partition(-29.725, 31.9 + s * 1.36, 1.45, 0.18);
+    // End behind the fascia: its face is at -29.0, and flush ends flicker through it.
+    partition(-29.7475, 31.9 + s * 1.36, 1.405, 0.18);
     partition(-29.135, 31.9 + s * 1.085, 0.18, 0.73);
     wall(-33.15, 0.89, 31.9 + s * 2.48, 3.716, 1.78, 0.5);
   }
   box(-33.475, 2.985, 31.9, 6.05, 0.13, 5.8, cotton);
-  box(-29.725, 2.985, 31.9, 1.45, 0.13, 2.9, cotton);
+  box(-29.7475, 2.985, 31.9, 1.405, 0.13, 2.9, cotton);
   volume("camera_blocker", -33.475, 2.985, 31.9, 6.05, 0.13, 5.8);
   volume("camera_blocker", -29.725, 2.985, 31.9, 1.45, 0.13, 2.9);
   volume("camera_blocker", -29.09, 2.65, 31.9, 0.18, 0.8, 2.9);
@@ -51,7 +52,7 @@ export function palVintage({ floor, wall, volume }: Pick<Drawing, "floor" | "wal
   for (const y of [2.28, 2.98]) box(-28.978, y, 31.9, 0.05, 0.055, 2.9, dark);
   for (const side of [-1, 1]) {
     const z = 31.9 + side * 1.085;
-    box(-29.019, 1.125, z, 0.087, 2.25, 0.73, dark);
+    box(-29.019, 1.125, z - side * 0.005, 0.087, 2.25, 0.74, dark);
     box(-28.966, 1.135, z, 0.026, 2.09, 0.59, blue);
     box(-28.946, 1.185, z, 0.018, 0.47, 0.385, patch);
     for (let i = -2; i <= 2; i++) for (const s of [-1, 1]) {
