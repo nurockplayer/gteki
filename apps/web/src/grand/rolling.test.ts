@@ -7,7 +7,7 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Kit, dispose } from "./kit.ts";
 import { LINES, SERIES, doorOffsets } from "./plan.ts";
-import { LIVERIES, loadShells, shell, type LiveryId } from "./rolling.ts";
+import { LIVERIES, LIVERY_SERIES, loadShells, shell, type LiveryId } from "./rolling.ts";
 import { buildTrain } from "./trains.ts";
 
 const file = (name: string) => readFileSync(fileURLToPath(new URL(`../../public/trains/${name}`, import.meta.url)));
@@ -39,7 +39,7 @@ describe("E233 car bodies", () => {
   it("stays under 1 MB a car and names every role a livery colours", () => {
     for (const name of ["e233-lead.glb", "e233-mid.glb"]) expect(file(name).byteLength, name).toBeLessThan(1_000_000);
     const roles = new Set(header("e233-lead.glb").materials.map(m => m.extras.role));
-    for (const [id, livery] of Object.entries(LIVERIES)) for (const role of Object.keys(livery)) expect(roles.has(role), `${id}: ${role}`).toBe(true);
+    for (const [id, livery] of Object.entries(LIVERIES)) if (LIVERY_SERIES[id as LiveryId] === "e233") for (const role of Object.keys(livery)) expect(roles.has(role), `${id}: ${role}`).toBe(true);
     // The view into the cab and the bellows between cars come with the body.
     for (const role of ["cab", "gangway"]) expect(roles.has(role), role).toBe(true);
     expect(header("e233-mid.glb").materials.some(m => m.extras.role === "gangway")).toBe(true);
@@ -48,7 +48,7 @@ describe("E233 car bodies", () => {
   it("dresses the same two cars in each livery and stays within the draw budget", async () => {
     const classic = cost(buildTrain("saikyo", track).group);
     const load = async (name: string) => { const b = file(name); return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene; };
-    const band = async (as: LiveryId) => {
+    const band = async (as: Exclude<LiveryId, "yamanote">) => {
       await loadShells({ saikyo: as }, load);
       // Both cars carry the band, and the lead car every colour of its face.
       const group = buildTrain("saikyo", track).group, hex = (n: number) => new THREE.Color(n).getHexString();
@@ -56,9 +56,10 @@ describe("E233 car bodies", () => {
       const mid = seen("shell-mid-paint"), lead = seen("shell-lead-paint");
       return mid.has(hex(LIVERIES[as].band)) && Object.values(LIVERIES[as]).every(n => lead.has(hex(n)));
     };
-    for (const id of Object.keys(LIVERIES) as LiveryId[]) expect(await band(id), id).toBe(true);
+    for (const id of ["saikyo", "keihin", "chuo"] as const) expect(LIVERY_SERIES[id] === "e233" && await band(id), id).toBe(true);
     await loadShells({}, load);
-    expect(shell("yamanote")).toBeUndefined();
+    // A line with no series keeps the built-in train.
+    expect(shell("sobu")).toBeUndefined();
     const body = cost(buildTrain("saikyo", track).group);
     console.info(`saikyo ${LINES.saikyo.cars} cars: built-in ${classic.draws} draws / ${classic.triangles} triangles; car body ${body.draws} draws / ${body.triangles} triangles`);
     expect(body.draws).toBeLessThanOrEqual(classic.draws + 8);
@@ -103,4 +104,37 @@ it("places the shared JY formation with the open face at every South boarding po
       expect(hits(w + 1)).toBeLessThan(1);
     }
   }
+});
+
+describe("E235 car bodies", () => {
+  const yamanote = { line: "yamanote", ja: "池袋・上野方面", en: "for Ikebukuro, Ueno", side: -1 } as const;
+  const load = async (name: string) => { const b = file(name); return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene; };
+
+  it("records the door positions the platform plans with, under 1 MB a car", () => {
+    const lead = info("e235-lead.glb"), mid = info("e235-mid.glb");
+    expect(lead.doors_z.map(z => -z).sort((a, b) => a - b)).toEqual([...SERIES.e235.lead]);
+    expect(mid.doors_z).toEqual([...SERIES.e235.mid]);
+    expect(lead.cab_depth).toBe(SERIES.e235.cab);
+    expect(doorOffsets("yamanote", 1)).toEqual(lead.doors_z);
+    for (const car of [lead, mid]) expect([car.door_width, car.floor_y, car.half_width]).toEqual([1.3, 1.13, 1.475]);
+    for (const name of ["e235-lead.glb", "e235-mid.glb"]) expect(file(name).byteLength, name).toBeLessThan(1_000_000);
+    const roles = new Set(header("e235-lead.glb").materials.map(m => m.extras.role));
+    for (const role of [...Object.keys(LIVERIES.yamanote), "cab", "gangway"]) expect(roles.has(role), role).toBe(true);
+  });
+
+  it("paints the Yamanote colour on the body's panels and on the door leaves, and refuses an E233 livery", async () => {
+    await loadShells({ yamanote: "keihin" }, load);
+    expect(shell("yamanote")!.livery).toBe(LIVERIES.yamanote);
+    const group = buildTrain("yamanote", yamanote).group, green = new THREE.Color(LIVERIES.yamanote.accent);
+    for (const name of ["shell-lead-paint", "shell-mid-paint"]) {
+      const c = (group.getObjectByName(name) as THREE.InstancedMesh).geometry.attributes.color!;
+      let seen = false;
+      for (let i = 0; i < c.count && !seen; i++) seen = Math.abs(c.getX(i) - green.r) + Math.abs(c.getY(i) - green.g) + Math.abs(c.getZ(i) - green.b) < 1e-4;
+      expect(seen, name).toBe(true);
+    }
+    const leaves = group.children.find(o => o.userData.leaf === "car") as THREE.InstancedMesh, tint = new THREE.Color();
+    leaves.getColorAt(0, tint);
+    expect(tint.getHexString()).toBe(green.getHexString());
+    await loadShells({}, load);
+  });
 });

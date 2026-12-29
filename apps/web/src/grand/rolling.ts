@@ -15,8 +15,14 @@ export const LIVERIES = {
   keihin: { band: 0x1aa3de, face_panel: 0x1aa3de },
   // The Chūō face keeps a white centre; only the corners carry the orange.
   chuo: { band: 0xf26a21, face_panel: 0xf1f1ee, face_corners: 0xf26a21 },
+  // The E235 has no waist band: the colour is on the panel over each door, the fade beside it and the lower face.
+  yamanote: { accent: 0x9acd32, face_panel: 0x9acd32 },
 } as const satisfies Record<string, Livery>;
 export type LiveryId = keyof typeof LIVERIES;
+/** The series each livery is painted on; a line only wears a livery of its own series. */
+export const LIVERY_SERIES: Record<LiveryId, Series> = { saikyo: "e233", keihin: "e233", chuo: "e233", yamanote: "e235" };
+/** Liveries whose door leaves carry the line colour. The leaves are drawn in trains.ts. */
+const DOOR: Partial<Record<LiveryId, number>> = { yamanote: 0x9acd32 };
 export const isLivery = (s: string | null): s is LiveryId => !!s && s in LIVERIES;
 
 /** What a car GLB records about itself, in its own frame: metres, rail top at y = 0, cab toward +z. */
@@ -52,7 +58,7 @@ function read(scene: THREE.Object3D): Model {
   return { pieces, info };
 }
 
-const SERIES: readonly Series[] = ["e233"];
+const SERIES: readonly Series[] = ["e233", "e235"];
 const fetched = async (file: string) => (await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}trains/${file}`)).scene as THREE.Object3D;
 /** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them. */
 export async function loadShells(as: Partial<Record<LineId, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched) {
@@ -83,17 +89,17 @@ function dressed(series: Series, kind: Kind, id: LiveryId) {
   return out;
 }
 
-export interface Shell { livery: Livery; display?: CarInfo["display"]; band?: [number, number];
+export interface Shell { livery: Livery; display?: CarInfo["display"]; band?: [number, number]; door?: number;
   /** Add the bodies of these cars: `z` is the car centre, `end` −1 for a cab facing −z, +1 for one facing +z. */
   add(to: THREE.Group, cars: readonly { z: number; end: -1 | 0 | 1; pantograph: boolean }[]): void }
 /** The body for this line's trains, or nothing when the line has no series or its GLBs are not loaded. */
 export function shell(line: LineId): Shell | undefined {
   const series = LINES[line].series, lead = series && models.get(`${series}-lead`);
   if (!series || !lead || !models.has(`${series}-mid`)) return undefined;
-  const id: LiveryId | undefined = wear[line] ?? (isLivery(line) ? line : undefined);
-  if (!id) return undefined;
+  const worn = wear[line], id: LiveryId | undefined = worn && LIVERY_SERIES[worn] === series ? worn : isLivery(line) ? line : undefined;
+  if (!id || LIVERY_SERIES[id] !== series) return undefined;
   return {
-    livery: LIVERIES[id], display: lead.info.display, band: lead.info.band_y,
+    livery: LIVERIES[id], display: lead.info.display, band: lead.info.band_y, door: DOOR[id],
     add(to, cars) {
       const t = new THREE.Object3D();
       for (const kind of ["lead", "mid"] as const) for (const [bucket, geometry] of dressed(series, kind, id)) {

@@ -177,7 +177,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
         for (const d of doorsAt) {
           for (const k of [-1, 1]) {
             const slide = s === near ? k * DOOR / 2 : 0, z = zc + d + k * DOOR / 4;
-            list.push({ x: s * (H - inset), y: (FLOOR + doorTop) / 2, z, w: 0.04, h: doorTop - FLOOR, d: DOOR / 2, slide, color: st.body });
+            list.push({ x: s * (H - inset), y: (FLOOR + doorTop) / 2, z, w: 0.04, h: doorTop - FLOOR, d: DOOR / 2, slide, color: body?.door ?? st.body });
             // The line colour crosses the doors of this body.
             if (body?.band) bands.push({ x: s * (H - inset + 0.022), y: (body.band[0] + body.band[1]) / 2, z, w: 0.004, h: body.band[1] - body.band[0], d: DOOR / 2, slide, color: body.livery.band ?? color });
             if (skin) kit.box(rubber, 0x3c4549, s * H, (FLOOR + HEAD) / 2, d + k * (DOOR / 2 + 0.016), 0.085, HEAD - FLOOR, 0.032);
@@ -229,7 +229,7 @@ export function buildTrain(line: LineId, t: Pick<Track, "line" | "ja" | "en" | "
 export function platformScreens(t: Track, open: { value: number }): THREE.Group {
   const kit = new Kit(`screens-${t.no}`), edge = t.u - t.side * 1.95, list: Leaf[] = [], body = material("plain", { rough: 0.35, local: true });
   let from = t.wc - 111;
-  for (const d of carCentres(t).flatMap(c => doorOffsets(t.line).map(k => c + k))) {
+  for (const d of carCentres(t).flatMap((c, i, all) => doorOffsets(t.line, carEnd(i, all.length)).map(k => c + k))) {
     const a = from, b = d - 0.95, m = (a + b) / 2;
     kit.box(body, 0xe8ebec, edge, Y.platform + 0.62, m, 0.24, 1.24, b - a); kit.box(body, 0x9acd32, edge, Y.platform + 1.17, m, 0.25, 0.08, b - a); kit.box(steel, 0x6c757b, edge, Y.platform + 0.08, m, 0.26, 0.16, b - a);
     for (const k of [-1, 1]) list.push({ x: edge, y: Y.platform + 0.66, z: d + k * 0.475, w: 0.05, h: 1.1, d: 0.95, slide: k * 0.95, color: 0xc7d3d6 }, { x: edge, y: Y.platform + 1.2, z: d + k * 0.475, w: 0.07, h: 0.05, d: 0.95, slide: k * 0.95, color: 0x4a5257 });
