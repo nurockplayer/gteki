@@ -14,9 +14,9 @@ const F = EXPLORER_SOUTH.frame, B1 = EXPLORER_SOUTH.b1;
 /** Half the width a walker's centre keeps in the mouth. */
 const REACH = 0.95;
 
-let bodies: Promise<boolean> | undefined;
+let bodies: Promise<boolean> | undefined, loaded = false;
 /** Fetch the E235 for platforms 14 and 15. False when its files cannot be loaded; the next approach tries again. */
-export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235"]).then(() => true, () => { bodies = undefined; return false; });
+export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235"]).then(() => loaded = true, () => { bodies = undefined; return false; });
 
 /** The passage and south hall at their recorded place. Local to the 3D walk, never an edge of the public station graph. */
 export function southWalk(index: number, ja: boolean) {
@@ -96,7 +96,8 @@ export function southWalk(index: number, ja: boolean) {
     }
     standing = null;
     fence();
-    let e235: boolean | undefined, asked = false;
+    // A ride back from Yoyogi lands on the platform with the files already here.
+    let e235: boolean | undefined = loaded || undefined, asked = loaded;
     /** The E235 stands from the moment it is loaded, but never replaces a train in view. The shared JY train fills in for it. */
     function stand(inView: boolean) {
       if (!trains) return;
@@ -104,6 +105,7 @@ export function southWalk(index: number, ja: boolean) {
       const next: SouthTrain | null = e235 && !(inView && standing) ? "e235" : standing ?? (e235 === false || inView ? "classic" : null);
       if (next === standing) return;
       standSouthTrains(trains, standing = next);
+      trains.updateMatrixWorld(true);
       fence();
     }
     let inside = false, walled = false;

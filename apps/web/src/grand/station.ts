@@ -517,7 +517,6 @@ export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) 
     car.position.set(t.u, Y.platform + car.position.y, first + t.side * car.position.z);
     trains.add(car, platformScreens(t, { value: 1 }));
   }
-  trains.updateMatrixWorld(true);
 }
 
 function southHall(k: Kit, open = false, place = GRAND_SOUTH) {

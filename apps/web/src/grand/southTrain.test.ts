@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { HALF, S, SOUTH_TRACKS, Y, southFlight } from "./plan.ts";
-import { southWalk } from "./southWalk.ts";
+import { southBodies, southWalk } from "./southWalk.ts";
 
 const files: string[] = [];
 let answer: (name: string) => Promise<THREE.Object3D>;
@@ -124,6 +124,19 @@ it("stands the E235 at both platforms, with every door a player can see open als
     const { doors } = southFlight(no);
     for (const w of [doors[0]! - 4.94, doors.at(-1)! + 4.94]) expect(sight(leg, no, w + .2, 4.2)).toBeLessThan(4.6);
   }
+  leg.dispose();
+});
+
+it("stands the E235 from the first frame when the return ride from Yoyogi lands on platform 15", async () => {
+  answer = glb;
+  expect(await southBodies()).toBe(true);
+  const leg = southWalk(1, false).build(), p = spot(15, 2.6, southFlight(15).doors.findLast(w => w < southFlight(15).flight.w0 - 1)!);
+  leg.update(p, 0, true);
+  expect(old(leg)).toEqual([]);
+  expect(leg.group.getObjectByName("south-e235")).toBeDefined();
+  expect(leg.boarding(p)).toBe(15);
+  expect(step(leg, 15, p, -2.6)).toBeLessThan(.3);
+  expect(leg.boarding(p)).toBeNull();
   leg.dispose();
 });
 
