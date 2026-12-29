@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, B1_GATES, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, NEIGHBOURS, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -272,15 +272,15 @@ function staffedWindow(k: Kit, u: number, y: number, w: number) {
 
 function gate(k: Kit, g: typeof GATES[number]) {
   gateMachines(k, g.u0, g.u1, g.y, g.w, 0x6fb23c);
-  const mid = (g.u0 + g.u1) / 2, out = g.out, ceil = g.id === "south" ? Y.southCeil : Y.b1Ceil;
-  k.in(mid, g.y + 2.72, g.w + out * 1.4, out > 0 ? 0 : Math.PI, () => {
+  const mid = (g.u0 + g.u1) / 2, out = g.out, ceil = g.id === "south" ? Y.southCeil : Y.b1Ceil, head = Math.min(2.72, ceil - g.y - 0.42);
+  k.in(mid, g.y + head, g.w + out * 1.4, out > 0 ? 0 : Math.PI, () => {
     k.box(M.dark, 0x1b2125, 0, 0, 0, g.u1 - g.u0, 0.78, 0.2);
     k.sign(0, 0, 0.106, 9, 0.7, 0, `gate-out-${g.id}`, jr([{ ja: `JR線 ${g.ja}`, en: `JR Lines  ${g.en}`, tag: "JR", color: "#3b9e3f" }, { ja: "のりば 1–16", en: "Platforms 1–16" }]));
     k.sign(0, 0, -0.106, 9, 0.7, Math.PI, `gate-in-${g.id}`, g.id === "south" ? jr([{ ja: "南口・新宿高島屋・甲州街道", en: "South Exit · Kōshū-kaidō", exit: true }]) : jr([{ ja: g.id === "east" ? "東口・ルミネエスト" : "西口・京王・小田急", en: g.id === "east" ? "East Exit · Lumine Est" : "West Exit · Keio · Odakyu", exit: true }]));
-    k.box(M.dark, 0x1b2125, 0, (ceil - g.y - 2.72 + 0.39) / 2, 0, g.u1 - g.u0, ceil - g.y - 2.72 - 0.39 > 0 ? ceil - g.y - 2.72 - 0.39 : 0.01, 0.12);
+    k.box(M.dark, 0x1b2125, 0, (ceil - g.y - head + 0.39) / 2, 0, g.u1 - g.u0, ceil - g.y - head - 0.39, 0.12);
   });
-  // Staffed window beside each line.
-  staffedWindow(k, g.u1 + 1.6, g.y, g.w);
+  // Staffed window beside each line, on the side with room for it.
+  staffedWindow(k, g.id === "east" ? g.u0 - 1.6 : g.u1 + 1.6, g.y, g.w);
 }
 
 export function lightPanels(k: Kit, u0: number, u1: number, w0: number, w1: number, y: number, du: number, dw: number, skip: (u: number, w: number) => boolean = () => false) {
@@ -289,15 +289,18 @@ export function lightPanels(k: Kit, u0: number, u1: number, w0: number, w1: numb
 
 function basement(k: Kit) {
   const y = Y.b1, c = Y.b1Ceil, wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1), over = (u: number, w: number, m = 0.6) => wells.some(f => { const x = ISLANDS[f.island]!.u; return u > x + WELL[0] - m && u < x + WELL[1] + m && w > f.w0 - m && w < f.w1 + m; });
-  k.span(M.marble, 0xcfcac0, B1.u0, B1.u1, y - 0.2, y, B1.w0, B1.w1); k.span(M.granite, 0xb5b2ab, PASS.u0, PASS.u1, y - 0.2, y, PASS.w0, PASS.w1);
-  for (const w of [-55.2, -40.8]) k.span(M.paint, 0xe5b718, PASS.u0, PASS.u1, y, y + 0.01, w - 0.15, w + 0.15);
+  k.span(M.marble, 0xcfcac0, B1.u0, B1.u1, y - 0.2, y, B1.w0, B1.w1); k.span(M.marble, 0xcfcac0, B1.u1, BAY.u1, y - 0.2, y, B1.w0, BAY.w1);
+  const free = [[PASS.u0, PASS.u1, PASS.w0, PASS.w1], [PASS.u0, LOBBY.u0, PASS.w1, LOBBY.w1], [LOBBY.u1, PASS.u1, PASS.w1, LOBBY.w1]] as const;
+  for (const [u0, u1, w0, w1] of free) k.span(M.granite, 0xb5b2ab, u0, u1, y - 0.2, y, w0, w1);
+  for (const w of [-70.2, -55.8]) k.span(M.paint, 0xe5b718, PASS.u0, PASS.u1, y, y + 0.01, w - 0.15, w + 0.15);
   for (const g of B1_GATES) k.span(M.granite, 0x9c9a94, g.u0, g.u1, y - 0.2, y + 0.002, PASS.w1, B1.w0);
   // Ceilings, opened over the flights.
   const cols = [...new Set([B1.u0, B1.u1, ...ISLANDS.slice(0, 5).flatMap(s => [s.u + WELL[0], s.u + WELL[1]])])].sort((a, b) => a - b);
   for (let i = 0; i + 1 < cols.length; i++) for (const [a, b] of [[B1.w0, -20], [-20, -8], [-8, 6], [6, 18], [18, B1.w1]] as const) if (!over((cols[i]! + cols[i + 1]!) / 2, (a + b) / 2, 0)) k.span(M.ceil, 0xe9e8e2, cols[i]!, cols[i + 1]!, c, c + 0.3, a, b);
-  k.span(M.louver, 0xd9d3c6, PASS.u0, PASS.u1, c, c + 0.3, PASS.w0, PASS.w1);
+  k.span(M.ceil, 0xe9e8e2, B1.u1, BAY.u1, c, c + 0.3, B1.w0, BAY.w1); lightPanels(k, B1.u1, BAY.u1, B1.w0, BAY.w1, c, 5.4, 2.9);
+  for (const [u0, u1, w0, w1] of free) k.span(M.louver, 0xd9d3c6, u0, u1, c, c + 0.3, w0, w1);
   for (const g of B1_GATES) k.span(M.ceil, 0xe9e8e2, g.u0, g.u1, c, c + 0.3, PASS.w1, B1.w0);
-  lightPanels(k, B1.u0, B1.u1, B1.w0, B1.w1, c, 5.4, 2.9, over); lightPanels(k, PASS.u0, PASS.u1, PASS.w0 + 1, PASS.w1 - 1, c, 5, 3.8);
+  lightPanels(k, B1.u0, B1.u1, B1.w0, B1.w1, c, 5.4, 2.9, over); for (const [u0, u1, w0, w1] of free) lightPanels(k, u0, u1, w0 + 1, w1 - 1, c, 5, 3.8);
   // Shaft linings from the ceiling to the platform.
   for (const f of wells) {
     const u = ISLANDS[f.island]!.u, high = f.y1 > f.y0 ? f.w1 : f.w0;
@@ -306,25 +309,24 @@ function basement(k: Kit) {
     const low = f.y1 > f.y0 ? f.w0 : f.w1; k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], c, 0.62, Math.min(low, low + Math.sign(high - low) * 0.1), Math.max(low, low + Math.sign(high - low) * 0.1));
     for (const x of [WELL[0], WELL[1]]) for (let q = 0; q < 6; q++) { const w = f.w0 + 1 + q * 2, t = (w - f.w0) / (f.w1 - f.w0), h = f.y0 + (f.y1 - f.y0) * t; k.box(M.wall, 0xdedcd3, u + x, (y + h) / 2, w, 0.14, Math.max(0.05, h - y), 2); }
     const s = ISLANDS[f.island]!, w = f.y1 > f.y0 ? f.w0 - 1.6 : f.w1 + 1.6;
-    hang(k, u - 0.3, y + 2.85, w, 5.2, 0.62, 0, `down-${f.island}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c);
+    hang(k, u - 0.3, y + 2.62, w, 5.2, 0.62, 0, `down-${f.island}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c);
   }
-  const wall = (u0: number, u1: number, w: number, face: 1 | -1, tint = 0xf0efe8) => {
+  const wall = (u0: number, u1: number, w: number) => {
     if (u1 - u0 < 0.3) return;
-    k.span(M.wall, tint, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.granite, 0x4f5355, u0, u1, y, y + 0.32, w - 0.13, w + 0.13); k.span(M.steel, 0x9acd32, u0, u1, y + 2.45, y + 2.55, w - 0.115, w + 0.115);
-    void face;
+    k.span(M.wall, 0xf0efe8, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.granite, 0x4f5355, u0, u1, y, y + 0.32, w - 0.13, w + 0.13); k.span(M.steel, 0x9acd32, u0, u1, y + 2.45, y + 2.55, w - 0.115, w + 0.115);
   };
-  for (const w of [B1.w0, PASS.w1]) { let at: number = w === B1.w0 ? B1.u0 : PASS.u0; for (const g of B1_GATES) { wall(at, g.u0, w, 1); at = g.u1; } wall(at, w === B1.w0 ? B1.u1 : PASS.u1, w, 1); }
-  wall(B1.u0, B1.u1, B1.w1, -1); wall(PASS.u0, PASS.u1, PASS.w0, 1);
-  for (const u of [B1.u0, B1.u1]) k.span(M.wall, 0xf0efe8, u - 0.1, u + 0.1, y, c, B1.w0, B1.w1);
+  for (const w of [B1.w0, PASS.w1]) { let at: number = B1.u0; for (const g of B1_GATES) { wall(at, g.u0, w); at = g.u1; } wall(at, BAY.u1, w); }
+  wall(B1.u0, B1.u1, B1.w1); wall(B1.u1, BAY.u1, BAY.w1); wall(PASS.u0, PASS.u1, PASS.w0); wall(PASS.u0, LOBBY.u0, LOBBY.w1); wall(LOBBY.u1, PASS.u1, LOBBY.w1);
+  for (const [u, a, b] of B1_SIDES) k.span(M.wall, 0xf0efe8, u - 0.1, u + 0.1, y, c, a, b);
   for (const [i, [u, w]] of COLUMNS.entries()) {
     k.box(M.panel, 0xdcdad2, u, (y + c) / 2, w, 0.84, c - y, 0.84); k.box(M.steel, 0x565e63, u, y + 0.16, w, 0.9, 0.32, 0.9); k.box(M.steel, 0x565e63, u, c - 0.1, w, 0.96, 0.2, 0.96);
     for (const [dx, dz, r] of [[0, 0.43, 0], [0, -0.43, Math.PI], [0.43, 0, Math.PI / 2], [-0.43, 0, -Math.PI / 2]] as const) if ((i + Math.round(dx * 3)) % 2 === 0 || Math.abs(dz) > 0) k.sign(u + dx, y + 1.62, w + dz, 0.72, 1.28, r, `poster-${(i * 3 + Math.round(r)) % 6}`, poster((i * 3 + Math.round(r)) % 6), { lit: 1.05, density: 230 });
   }
   // Shops and machines along the blind walls.
-  for (let i = 0; i < 6; i++) shopfront(k, -30 + i * 13, y, B1.w1 - 0.12, Math.PI, 9, 3.2, i);
-  for (let i = 0; i < 4; i++) shopfront(k, -9.5 + i * 7.2, y, PASS.w1 - 0.12, Math.PI, 6.4, 3.2, i + 3);
-  k.in(46.5, y, PASS.w1 - 0.14, Math.PI, () => {
-    k.box(M.panel, 0xf1f2ef, 0, 1.55, 0.1, 15, 3.1, 0.3);
+  for (let i = 0; i < 6; i++) shopfront(k, -30 + i * 13, y, B1.w1 - 0.12, Math.PI, 9, 2.95, i);
+  for (let i = 0; i < 4; i++) shopfront(k, 5.5 + i * 7.2, y, PASS.w1 - 0.12, Math.PI, 6.4, 2.95, i + 3);
+  k.in(-30, y, PASS.w1 - 0.14, Math.PI, () => {
+    k.box(M.panel, 0xf1f2ef, 0, 1.48, 0.1, 15, 2.96, 0.3);
     k.sign(0, 2.62, 0.262, 14.6, 0.62, 0, "tickets", jr([{ ja: "きっぷうりば", en: "Tickets", tag: "切", color: "#3b9e3f" }, { ja: "のりこし精算・チャージ", en: "Fare adjustment · IC top-up" }]));
     k.sign(3.3, 1.72, 0.262, 7.4, 1.08, 0, "faremap", (g, w, h) => {
       g.fillStyle = "#fbfbf7"; g.fillRect(0, 0, w, h); g.lineWidth = 7; g.lineCap = "round";
@@ -336,10 +338,10 @@ function basement(k: Kit) {
     for (let i = 0; i < 9; i++) { const u = -6.8 + i * 0.98; k.box(M.panel, i > 6 ? 0x2c9a6a : 0xd0d4d5, u, 0.98, 0.34, 0.82, 1.96, 0.34); k.sign(u, 1.36, 0.515, 0.6, 0.46, 0, `tvm-${i > 6 ? 1 : 0}`, (g, w, h) => { g.fillStyle = i > 6 ? "#0f6f49" : "#183a63"; g.fillRect(0, 0, w, h); for (let q = 0; q < 12; q++) { g.fillStyle = "#e8f1f7"; g.fillRect(50 + (q % 4) * 230, 240 + Math.floor(q / 4) * 165, 200, 130); } text(g, i > 6 ? "チャージ" : "きっぷ", 50, 120, 130, "#fff"); }, { lit: 1.4 }); }
   });
   // Leave the east end of the locker bank clear of the Keio door frame.
-  for (let i = 0; i < 26; i++) for (let q = 0; q < 4; q++) k.box(M.paint, q === 3 ? 0x506f86 : 0xe2ddd0, -99.4 + i * 0.46, y + 0.3 + q * 0.5, PASS.w1 - 0.35, 0.43, 0.47, 0.5);
-  for (let i = 0; i < 4; i++) vending(k, -84 + 8 + i * 1.1, y, PASS.w1 - 0.5, Math.PI, i);
+  for (let i = 0; i < 26; i++) for (let q = 0; q < 4; q++) k.box(M.paint, q === 3 ? 0x506f86 : 0xe2ddd0, -99.4 + i * 0.46, y + 0.3 + q * 0.5, LOBBY.w1 - 0.35, 0.43, 0.47, 0.5);
+  for (let i = 0; i < 4; i++) vending(k, -84 + 8 + i * 1.1, y, LOBBY.w1 - 0.5, Math.PI, i);
   // Overhead guidance along the passage.
-  const guide = (u: number) => hang(k, u, y + 2.86, -48, 9.5, 0.62, Math.PI / 2, "pass-e", jr([{ ja: "東口", en: "East Exit · Isetan · Kabukichō", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "→" }]), c, { key: "pass-w", draw: jr([{ ja: "西口", en: "West Exit · Keio · Odakyu", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "←" }]) });
+  const guide = (u: number) => hang(k, u, y + 2.62, (PASS.w0 + PASS.w1) / 2, 9.5, 0.62, Math.PI / 2, "pass-e", jr([{ ja: "東口", en: "East Exit · Isetan · Kabukichō", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "→" }]), c, { key: "pass-w", draw: jr([{ ja: "西口", en: "West Exit · Keio · Odakyu", exit: true, arrow: "↑" }, { ja: "JR線のりば", en: "JR Lines", tag: "JR", color: "#3b9e3f", arrow: "←" }]) });
   for (const u of [-84, -52, -10, 44, 82]) guide(u);
 }
 
@@ -552,13 +554,13 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
 function exit(k: Kit, e: typeof EXITS[number]) {
   const up = e.head > e.foot, mid = (e.u0 + e.u1) / 2;
   // Turn so the flight climbs along +z.
-  k.in(e.foot, 0, (PASS.w0 + PASS.w1) / 2, up ? Math.PI / 2 : -Math.PI / 2, () => {
+  k.in(e.foot, 0, -48, up ? Math.PI / 2 : -Math.PI / 2, () => {
     const v = (w: number) => (up ? -1 : 1) * (w + 48), pair = (r: readonly [number, number]): [number, number] => { const a = v(r[0]), b = v(r[1]); return [Math.min(a, b), Math.max(a, b)]; };
     flight(k, 0, 0, 12, Y.b1, 0, 1, (x, y, z) => { const [wx, wz] = S.to(e.foot + (up ? z : -z), -48 + (up ? -x : x)); return new THREE.Vector3(wx, y, wz); }, A + (up ? Math.PI / 2 : -Math.PI / 2), pair(EXIT_W.stair), [{ at: pair(EXIT_W.up), dir: 1 }, { at: pair(EXIT_W.down), dir: -1 }]);
   });
   for (const w of [EXIT_W.hole[0], EXIT_W.hole[1]]) { k.span(M.wall, 0xe8e6dd, e.u0, e.u1, Y.b1, 0.02, w - 0.1, w + 0.1); k.span(M.granite, 0x8f8e88, e.u0, e.u1, 0, 1, w - 0.16, w + 0.16); }
   k.span(M.granite, 0x8f8e88, e.foot - 0.16, e.foot + 0.16, Y.b1Ceil, 1, EXIT_W.hole[0], EXIT_W.hole[1]);
-  k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, PASS.w0, EXIT_W.hole[0]); k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, EXIT_W.hole[1], PASS.w1);
+  k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, PASS.w0, EXIT_W.hole[0]); k.span(M.wall, 0xe8e6dd, e.foot - 0.1, e.foot + 0.1, Y.b1, Y.b1Ceil, EXIT_W.hole[1], LOBBY.w1);
   // Glass canopy with the exit's name.
   const cw = (EXIT_W.hole[0] + EXIT_W.hole[1]) / 2;
   for (const u of [e.u0 + 0.3, mid, e.u1 - 0.3]) for (const w of EXIT_W.hole) k.box(M.steel, 0x4d565b, u, 1.75, w, 0.18, 3.5, 0.18);
@@ -600,7 +602,7 @@ function flights(k: Kit, i: number) {
 }
 
 const LEDS = [
-  { area: "b1", u: 27, y: Y.b1 + 2.72, w: -30.2, W: 7, H: 1.15 }, { area: "b1", u: -28, y: Y.b1 + 2.72, w: -30.2, W: 7, H: 1.15 },
+  { area: "b1", u: 53, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 }, { area: "b1", u: -12, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 },
   { area: "south", u: 25, y: Y.south + 3.2, w: 120.2, W: 9, H: 1.5 },
 ];
 const make = (name: string, fn: (k: Kit) => void) => { const k = new Kit(name, undefined, 60); k.in(S.x, 0, S.z, A, () => fn(k)); return k.build(); };
