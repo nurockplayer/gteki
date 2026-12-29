@@ -56,5 +56,6 @@ and [Creema pocket repairs](https://www.creema.jp/item/14819933/detail)
 informed proportions and construction only. Original colour blocking,
 stitches and geometry. No photo, logo or label in the asset.
 
-Desktop and phone comparison of the installed build and its art review
-remain with the integrator.
+The installed build was compared on desktop and a simulated phone, and
+[accepted by the art director](https://github.com/nurockplayer/gteki/pull/2734#issuecomment-8180991870), on 2026-12-29 JST.
+Not tried on a physical phone.
