@@ -215,4 +215,27 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
       });
     }
   });
+
+  // K2: the side street opens left of the phone's first view. One more lightbox
+  // of the blade family hangs from the truss frame before the turn, above the
+  // ramen sign. Its far face points the same way for anyone looking back.
+  box(-24.5, 5.31, 24.5, 0.06, 0.08, 0.9, steel, "metal");
+  for (const z of [24.16, 24.84]) b.rod(-24.5, 4.45, z, 0.019, 1.64, steel);
+  box(-24.5, 3.35, 24.5, 0.12, 0.56, 1.02, 0x334343, "metal");
+  for (const s of [1, -1]) if (typeof document !== "undefined")
+    signs.add("pal-turn-" + s, 0.96, 0.5, -24.5 + s * 0.065, 3.35, 24.5, s * east, 320, (g, W, H) => {
+      g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+      g.fillStyle = "#b32434"; g.fillRect(W * 0.62, 0, W * 0.38, H);
+      text(g, "古着", W * 0.31, H * 0.54, H * 0.56, "#32211a", "center", W * 0.56, 900);
+      // South is left from the gate and right from behind.
+      const c = W * 0.81, m = H / 2, u = H * 0.26, d = -s;
+      g.fillStyle = "#fff9e9"; g.beginPath();
+      g.moveTo(c + d * u * 1.25, m);
+      for (const e of [-1, 1]) for (const [a, v] of e < 0 ? [[0.1, 1], [0.1, 0.38], [-1.2, 0.38]] : [[-1.2, 0.38], [0.1, 0.38], [0.1, 1]])
+        g.lineTo(c + d * u * a!, m + e * u * v!);
+      g.fill();
+    });
+  // scene.ts stands a second vintage rack at the inner corner, flat against the
+  // 雑貨 front and inside the gate posts' line.
+  wall(-22.15, 0.74, 27.18, 1.54, 1.48, 0.62);
 }
