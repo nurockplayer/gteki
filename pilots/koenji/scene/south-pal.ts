@@ -197,5 +197,22 @@ export function southPal({ floor, wall, put }: Drawing, b: Blocks, signs: Signs)
     for (const u of [-0.61, 0.11]) box(u, 1.0, -0.04, 0.08, 2.0, 0.04, dark, "metal");
     for (const y of [0.11, 1.95]) box(-0.25, y, -0.04, 0.8, y < 1 ? 0.22 : 0.1, 0.04, dark, "metal");
     b.rod(0.02, 1.08, 0.02, 0.016, 0.5, steel);
+    // Trade and floor over the stair door. Set toward the lightbox so the phone
+    // minimap does not cover it from the door.
+    box(-0.49, 2.21, 0.02, 0.86, 0.28, 0.04, steel, "metal");
+    // Floor number under the hanging record sign, on both faces.
+    box(-1, 2.262, 0.38, 0.086, 0.105, 0.24, dark, "metal");
+    if (typeof document !== "undefined") {
+      signs.add("pal-records-door", 0.84, 0.26, -0.49, 2.21, 0.042, 0, 400, (g, W, H) => {
+        g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#b32434"; g.fillRect(W * 0.6, 0, W * 0.4, H);
+        text(g, "レコード", W * 0.3, H * 0.53, H * 0.52, "#32211a", "center", W * 0.56, 900);
+        text(g, "2F ↑", W * 0.8, H * 0.53, H * 0.58, "#fff9e9", "center", W * 0.36, 900);
+      });
+      for (const s of [-1, 1]) signs.add("pal-records-2f", 0.225, 0.09, -1 + s * 0.044, 2.262, 0.38, s * east, 400, (g, W, H) => {
+        g.fillStyle = "#fff3d5"; g.fillRect(0, 0, W, H);
+        text(g, "2F", W / 2, H * 0.54, H * 0.95, "#32211a", "center", W * 0.9, 900);
+      });
+    }
   });
 }

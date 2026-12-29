@@ -17,7 +17,7 @@ Reuse the square's street kit and the shared `shopfront` displays, `Blocks` and 
 
 ## PAL extension · K3
 
-2026-12-29 JST. The side street runs 12 m further to the relocated bookshop; the walk turns back at (-26, 0, 43.5). On the east side, between two clothes shops, a shut glazed stair door, a dark floor lightbox, a two-sided hanging sign and a shallow record case announce a record shop upstairs under a coined name. The upper floor is not built and the door does not open. Still inside PAL; LOOK is not reached. Illustrative frontage, not the real shops or their position. [References and decisions](../../docs/assets/reuse.md#family-index).
+2026-12-29 JST. The side street runs 12 m further to the relocated bookshop; the walk turns back at (-26, 0, 43.5). On the east side, between two clothes shops, a shut glazed stair door, a dark floor lightbox, a two-sided hanging sign and a shallow record case announce a record shop upstairs under a coined name. A plate over the door reads 「レコード 2F ↑」 and the hanging sign carries 「2F」. The upper floor is not built and the door does not open. Still inside PAL; LOOK is not reached. Illustrative frontage, not the real shops or their position. [References and decisions](../../docs/assets/reuse.md#family-index).
 
 ## Rebuild
 Use the [2025 Suginami PLATEAU archive](https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025) with the two pinned files under SOURCE_DIR/udx/bldg.
