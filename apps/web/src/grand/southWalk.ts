@@ -5,22 +5,27 @@ import * as THREE from "three";
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
-import { EXPLORER_SOUTH, HALL, S, SOUTH_TRACKS, STAIR, Y, southApproach, southFlight, southTransfer } from "./plan.ts";
-import { release } from "../../../../stations/shared/yamanote/kit.ts";
-import { buildSouthHall } from "./station.ts";
+import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
+import { loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
+import { buildSouthHall, standSouthTrains } from "./station.ts";
 import { MOUTH_AT, buildSouthLink, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
 
 const F = EXPLORER_SOUTH.frame, B1 = EXPLORER_SOUTH.b1;
 /** Half the width a walker's centre keeps in the mouth. */
 const REACH = 0.95;
 
+let bodies: Promise<boolean> | undefined;
+/** Fetch the E235 for platforms 14 and 15. False when its files cannot be loaded; the next approach tries again. */
+export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235"]).then(() => true, () => { bodies = undefined; return false; });
+
 /** The passage and south hall at their recorded place. Local to the 3D walk, never an edge of the public station graph. */
 export function southWalk(index: number, ja: boolean) {
   const nav = new Nav();
+  let standing: SouthTrain | null = null;
   southLinkNav(nav);
   southApproach(nav, true, ESCALATOR_MPS, EXPLORER_SOUTH);
   nav.slab("south-hall", "south", F, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
-  southTransfer(nav, ESCALATOR_MPS, EXPLORER_SOUTH);
+  southTransfer(nav, ESCALATOR_MPS, EXPLORER_SOUTH, () => standing);
   nav.line(F, HALL.u0, 152, HALL.u1, 152, Y.south, 11);
   for (const [u,a,b] of [[8,119,137],[8,143,152],[42,119,152]] as const)
     nav.line(F, u, a, u, b, Y.south, 11);
@@ -72,17 +77,35 @@ export function southWalk(index: number, ja: boolean) {
   }
 
   function build() {
-    const group = new THREE.Group(), hall = buildSouthHall(ESCALATOR_MPS, EXPLORER_SOUTH);
+    const group = new THREE.Group(), hall = buildSouthHall(ESCALATOR_MPS, EXPLORER_SOUTH, null);
+    const trains = hall.getObjectByName("south-trains") as THREE.Group | undefined;
     const light = new THREE.HemisphereLight(0xfffaf0,0xdde7ff,2);
     group.add(buildSouthLink(), hall, light);
     group.updateMatrixWorld(true);
     group.visible = false;
-    const walls = new THREE.BufferGeometry(), vertices: number[] = [];
-    for (const {ax,az,bx,bz,y0,y1} of nav.walls) {
-      vertices.push(ax,y0,az, bx,y0,bz, bx,y1,bz, ax,y0,az, bx,y1,bz, ax,y1,az);
+    const barrier = new THREE.Mesh(new THREE.BufferGeometry(),new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    /** The walls that stand now also stop the camera. */
+    function fence() {
+      const vertices: number[] = [];
+      for (const {ax,az,bx,bz,y0,y1,on} of nav.walls) {
+        if (on && !on()) continue;
+        vertices.push(ax,y0,az, bx,y0,bz, bx,y1,bz, ax,y0,az, bx,y1,bz, ax,y1,az);
+      }
+      barrier.geometry.dispose();
+      barrier.geometry = new THREE.BufferGeometry().setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
     }
-    walls.setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
-    const barrier = new THREE.Mesh(walls,new THREE.MeshBasicMaterial({side:THREE.DoubleSide}));
+    standing = null;
+    fence();
+    let e235: boolean | undefined, asked = false;
+    /** The E235 stands from the moment it is loaded, but never replaces a train in view. The shared JY train fills in for it. */
+    function stand(inView: boolean) {
+      if (!trains) return;
+      if (!asked) { asked = true; void southBodies().then(ok => { e235 = ok; }); }
+      const next: SouthTrain | null = e235 && !(inView && standing) ? "e235" : standing ?? (e235 === false || inView ? "classic" : null);
+      if (next === standing) return;
+      standSouthTrains(trains, standing = next);
+      fence();
+    }
     let inside = false, walled = false;
     /** Metres sideways and on from the public junction towards the passage, or null away from its level. */
     const fromMouth = (x: number, y: number, z: number) => {
@@ -96,10 +119,12 @@ export function southWalk(index: number, ja: boolean) {
       group, camera: [barrier],
       boarding(pos: THREE.Vector3): 14 | 15 | null {
         if (!inside || Math.abs(pos.y-Y.platform) > .15) return null;
+        const aboard = nav.at(pos.x,pos.z,pos.y)?.floor.id;
         const [u,w] = S.from(pos.x,pos.z);
-        for (const { no, t, island, doors } of platforms) {
-          const across = (u-island.u)*t.side;
-          if (across >= 2.3 && across < 3.95 && doors.some(d => Math.abs(w-d) <= .65)) return no;
+        for (const { no, t, island } of platforms) {
+          if (aboard === `train-${no}`) return no;
+          const across = (u-island.u)*t.side, doors = southDoors(no, standing ?? "e235");
+          if (across >= 2.3 && across <= HALF && doors.some(d => Math.abs(w-d) <= .65)) return no;
         }
         return null;
       },
@@ -111,6 +136,8 @@ export function southWalk(index: number, ja: boolean) {
         // The last public stretch looks straight into the passage from up to 30 m away.
         group.visible = !overview && (inside || Boolean(mouth && Math.hypot(mouth.side, mouth.on) < 35));
         hall.visible = inside;
+        // Below the 2F hall the platforms are out of view.
+        if (group.visible) stand(inside && pos.y > 0);
         light.intensity = (mouth ? THREE.MathUtils.smoothstep(mouth.on, 0, 5) : 1) * 2;
         light.visible = inside;
         walled = inside && !(mouth && mouth.on <= MOUTH_AT.opening);
@@ -132,15 +159,12 @@ export function southWalk(index: number, ja: boolean) {
       },
       dispose() {
         group.removeFromParent();
-        for (const no of SOUTH_TRACKS) {
-          const train = group.getObjectByName("jy-boarding-" + no);
-          if (train) release(train);
-        }
+        if (trains) standSouthTrains(trains, null);
         dispose(group);
         group.traverse(o => {
-          if (o instanceof THREE.Mesh && (o.name === "escalator-steps" || o.geometry.hasAttribute("aSlide"))) o.material.dispose();
+          if (o instanceof THREE.Mesh && (o.name === "escalator-steps")) o.material.dispose();
         });
-        walls.dispose();
+        barrier.geometry.dispose();
         barrier.material.dispose();
       },
     };

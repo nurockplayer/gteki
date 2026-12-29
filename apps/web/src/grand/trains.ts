@@ -188,6 +188,60 @@ export function platformScreens(t: Track, open: { value: number }): THREE.Group 
   return g;
 }
 
+/** One mesh per geometry and finish across several groups. Signs keep their own atlas, so they stay separate. */
+function joined(parts: readonly THREE.Group[]): THREE.Group {
+  const out = new THREE.Group(), kinds = new Map<string, { mesh: THREE.InstancedMesh; by: THREE.Matrix4 }[]>();
+  for (const part of parts) {
+    part.updateMatrix();
+    for (const o of [...part.children]) {
+      if (!(o instanceof THREE.InstancedMesh)) { o.applyMatrix4(part.matrix); out.add(o); continue; }
+      const key = o.geometry.hasAttribute("aSlide") ? `leaf-${o.userData.leaf}` : `${o.geometry.uuid} ${(o.material as THREE.Material).uuid}`;
+      kinds.set(key, [...(kinds.get(key) ?? []), { mesh: o, by: part.matrix }]);
+    }
+  }
+  const m = new THREE.Matrix4(), c = new THREE.Color();
+  for (const list of kinds.values()) {
+    const first = list[0]!.mesh, slides = list.flatMap(({ mesh }) => [...(mesh.geometry.getAttribute("aSlide")?.array ?? [])]);
+    const geometry = slides.length ? first.geometry.clone() : first.geometry;
+    if (slides.length) geometry.setAttribute("aSlide", new THREE.InstancedBufferAttribute(new Float32Array(slides), 1));
+    const all = new THREE.InstancedMesh(geometry, first.material, list.reduce((n, { mesh }) => n + mesh.count, 0));
+    let n = 0;
+    for (const { mesh, by } of list) for (let i = 0; i < mesh.count; i++, n++) {
+      mesh.getMatrixAt(i, m); all.setMatrixAt(n, m.premultiply(by));
+      if (mesh.instanceColor) { mesh.getColorAt(i, c); all.setColorAt(n, c); }
+    }
+    all.name = first.name; all.userData = { ...first.userData }; all.receiveShadow = first.receiveShadow; all.renderOrder = first.renderOrder;
+    all.computeBoundingSphere();
+    out.add(all);
+  }
+  return out;
+}
+
+/** Yamanote trains standing with their platform doors open at `doors` only, or null until the E235 body is loaded.
+ * Placed in the platform frame. Several trains cost about the draws of one. */
+export function standingYamanote(stands: readonly { t: Track; doors: readonly number[] }[]): { trains: THREE.Group; screens: THREE.Group } | null {
+  if (!shell("yamanote")) return null;
+  const only = (group: THREE.Group, doors: readonly number[]) => {
+    const m = new THREE.Matrix4();
+    for (const o of group.children) {
+      if (!(o instanceof THREE.InstancedMesh)) continue;
+      const slide = o.geometry.getAttribute("aSlide") as THREE.InstancedBufferAttribute | undefined;
+      for (let i = 0; slide && i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        const w = group.position.z + m.elements[14]!;
+        if (!doors.some(d => Math.abs(w - d) < 1)) slide.setX(i, 0);
+      }
+    }
+    return group;
+  };
+  const trains = joined(stands.map(({ t, doors }) => {
+    const { group, open } = buildTrain("yamanote", t);
+    open.value = 1; group.position.set(t.u, 0, t.wc);
+    return only(group, doors);
+  }));
+  return { trains, screens: joined(stands.map(({ t, doors }) => only(platformScreens(t, { value: 1 }), doors))) };
+}
+
 const EASE = 15, STAY = 26, AWAY = 26, CYCLE = EASE * 2 + STAY + AWAY, FAR = 560;
 /** Runs every track on its own beat; `hold` keeps a boarded train from leaving on schedule. */
 export class Traffic {

@@ -2540,7 +2540,9 @@ export class App {
           const { bundle } = this.s.loaded;
           if (link.from === "yoyogi" && to === "shinjuku") {
             if (!this.crossing) return false;
-            const { southWalk } = await import("../grand/southWalk.ts");
+            const { southBodies, southWalk } = await import("../grand/southWalk.ts");
+            // The player steps out beside the train, so it has to stand there from the first frame.
+            await southBodies();
             if (this.railRide !== ride) return false;
             this.southThrough = southWalk(1, this.s.lang === "ja");
             this.onPreview = true;

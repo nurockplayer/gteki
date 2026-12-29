@@ -214,13 +214,52 @@ export function southFlight(no: 14 | 15) {
   return { no, t, island, flight, doors };
 }
 
+/** What stands on the South rehearsal's tracks: the E235, or the shared JY train when the E235 files cannot be loaded. */
+export type SouthTrain = "classic" | "e235";
+/** The shared JY train has one door pitch, so its doors stand up to 0.24 m off the platform doors. */
+export function southDoors(no: 14 | 15, train: SouthTrain): readonly number[] {
+  const { t, doors } = southFlight(no), pitch = doors[1]! - doors[0]!;
+  if (train === "e235") return doors;
+  return doors.map((_, i) => t.side > 0 ? doors.at(-1)! - (doors.length - 1 - i) * pitch : doors[0]! + i * pitch);
+}
+
+/** The openings, floor and sides of one kind of train, while it stands there. */
+function southTrain(nav: Nav, no: 14 | 15, train: SouthTrain, on: () => boolean) {
+  const { t, island, flight, doors: screens } = southFlight(no), doors = southDoors(no, train);
+  const across = (k: number) => island.u + t.side * k, edge = across(3.82), near = across(TRACK - 1.42), far = across(TRACK + 1.42);
+  const pitch = doors[1]! - doors[0]!, fence = Y.platform + 1.25, top = Y.train + 2.3;
+  // The shared train's cab and last door lie beyond the two platform fences.
+  const [w0, w1] = train === "e235" ? [t.wc - (LINES.yamanote.cars * CAR) / 2, t.wc + (LINES.yamanote.cars * CAR) / 2]
+    : [doors[0]! - pitch, doors.at(-1)! + pitch];
+  let screen: number = SOUTH_PLATFORM_START, side = w0;
+  doors.forEach((d, i) => {
+    const s = screens[i]!;
+    nav.line(S, edge, screen, edge, s - .95, Y.platform, fence, on);
+    nav.line(S, near, side, near, d - DOOR / 2, Y.platform, top, on);
+    // Nobody steps sideways between the platform doors and the car.
+    for (const k of [-1, 1]) nav.line(S, edge, s + k * .95, near, d + k * DOOR / 2, Y.platform, fence, on);
+    screen = s + .95; side = d + DOOR / 2;
+  });
+  nav.line(S, edge, screen, edge, flight.w1, Y.platform, fence, on);
+  nav.line(S, near, side, near, w1, Y.platform, top, on);
+  nav.line(S, far, w0, far, w1, Y.platform, top, on);
+  const lip = across(HALF);
+  nav.slab(`train-${no}`, `train-${no}`, S, Math.min(lip, far), Math.max(lip, far), w0, w1, Y.train, { on });
+  const cab = train === "e235" ? .25 + cabDepth("yamanote") : 0;
+  for (const w of [w0 + cab, w1 - cab]) nav.line(S, near, w, far, w, Y.platform, top, on);
+  // Between cars only the gangway is open.
+  const joints = train === "e235" ? carCentres(t).slice(1).map(c => c - CAR / 2) : [(w0 + w1) / 2];
+  for (const w of joints) for (const [a, b] of [[near, across(TRACK - .5)], [across(TRACK + .5), far]] as const) nav.line(S, a, w, b, w, Y.platform, top, on);
+}
+
 /** The way from the hall's gates to a platform's stairs, for someone walking in. */
 export function southTurn(no: 14 | 15, place: SouthPlace) {
   const across = southFlight(no).island.u + (STAIR[0] + STAIR[1]) / 2 - ((GATES[2].u0 + GATES[2].u1) / 2 + place.du);
   return Math.abs(across) < 3 ? "↑" : across < 0 ? "←" : "→";
 }
 
-export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH) {
+/** `standing` tells which train is at a track now. Without one its platform doors stay shut. */
+export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH, standing: () => SouthTrain | null = () => null) {
   const g = GATES[2], { du, frame } = place, w1 = SOUTH.w1 + place.dw;
   gateFloor(nav, g, frame);
   wallBut(nav, HALL.w0, HALL.u0, HALL.u1, Y.south, [[g.u0, g.u1]], frame);
@@ -233,8 +272,9 @@ export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH) {
     platformFloor(nav, t.island, SOUTH_PLATFORM_START, f.w1, speed / Math.hypot(1, (f.y1-f.y0)/(f.w1-f.w0)));
     for (const side of [-1, 1]) {
       const edge = u + side * (t.side === side ? 3.82 : HALF);
-      nav.line(S, edge, SOUTH_PLATFORM_START, edge, f.w1, Y.platform, Y.platform+1.25);
+      nav.line(S, edge, SOUTH_PLATFORM_START, edge, f.w1, Y.platform, Y.platform+1.25, t.side === side ? () => !standing() : undefined);
     }
+    for (const train of ["classic", "e235"] as const) southTrain(nav, no, train, () => standing() === train);
     // Roof support at 64 and the paired vending machines / benches at 68.
     nav.block(S, u-.21, u+.21, 63.79, 64.21, Y.platform, 5);
     nav.block(S, u-1.2, u+1.2, 66.7, 69.3, Y.platform, Y.platform+2);

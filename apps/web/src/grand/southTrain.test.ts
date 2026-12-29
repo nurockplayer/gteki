@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+/** The real South hall and the real car files: what stands at 14 and 15, and whether a player can walk into it. */
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { HALF, S, SOUTH_TRACKS, Y, southFlight } from "./plan.ts";
+import { southWalk } from "./southWalk.ts";
+
+const files: string[] = [];
+let answer: (name: string) => Promise<THREE.Object3D>;
+const glb = async (name: string) => {
+  const b = readFileSync(fileURLToPath(new URL(`../../public/trains/${name}`, import.meta.url)));
+  return (await new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, "")).scene;
+};
+beforeAll(() => {
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
+  vi.spyOn(GLTFLoader.prototype, "loadAsync").mockImplementation(async url => {
+    const name = String(url).split("/").at(-1)!;
+    files.push(name);
+    return { scene: await answer(name) } as never;
+  });
+});
+beforeEach(() => { files.length = 0; });
+
+type Leg = ReturnType<ReturnType<typeof southWalk>["build"]>;
+const spot = (no: 14 | 15, across: number, w: number, y: number = Y.platform) => {
+  const { t, island } = southFlight(no), [x, z] = S.to(island.u + t.side * across, w);
+  return new THREE.Vector3(x, y, z);
+};
+const settle = () => new Promise(done => setTimeout(done, 300));
+/** Come through the B1 passage, where the platforms are out of view. */
+async function approach() {
+  const leg = southWalk(0, false).build(), p = spot(15, 0, 100, Y.b1);
+  leg.update(p, 0, true);
+  await settle();
+  leg.update(p, 0, true);
+  return leg;
+}
+/** Walk straight towards or away from the track. Returns the distance from the island's axis. */
+function step(leg: Leg, no: 14 | 15, p: THREE.Vector3, metres: number) {
+  const { t, island } = southFlight(no), [ax, az] = S.to(0, 0), [bx, bz] = S.to(t.side, 0), n = Math.ceil(Math.abs(metres) / .08);
+  for (let i = 0; i < n; i++) leg.move(p, (bx - ax) * metres / n, (bz - az) * metres / n, 0);
+  return (S.from(p.x, p.z)[0] - island.u) * t.side;
+}
+const old = (leg: Leg) => SOUTH_TRACKS.filter(no => leg.group.getObjectByName("jy-boarding-" + no));
+/** Metres from the island's axis to the first thing a level look at chest height meets. */
+function sight(leg: Leg, no: 14 | 15, w: number, from: number) {
+  leg.group.updateMatrixWorld(true);
+  const a = spot(no, from, w, Y.platform + 1), b = spot(no, from + 1, w, Y.platform + 1), meshes: THREE.Mesh[] = [];
+  leg.group.getObjectByName("south-trains")!.traverse(o => {
+    if (!(o instanceof THREE.InstancedMesh)) return;
+    // The door shader moves each leaf by its slide.
+    const slide = o.geometry.getAttribute("aSlide");
+    if (!slide) return void meshes.push(o);
+    const open = new THREE.InstancedMesh(o.geometry, o.material, o.count), m = new THREE.Matrix4();
+    for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); m.elements[14]! += slide.getX(i); open.setMatrixAt(i, m); }
+    open.matrixWorld.copy(o.matrixWorld);
+    meshes.push(open);
+  });
+  return from + (new THREE.Raycaster(a, b.sub(a).normalize()).intersectObjects(meshes, false)[0]?.distance ?? Infinity);
+}
+/** Walk in at every platform door, find the board button on the way and inside, then step off. */
+function board(leg: Leg, no: 14 | 15) {
+  for (const w of southFlight(no).doors) {
+    const p = spot(no, 2.6, w);
+    leg.update(p, 0, true);
+    expect(leg.boarding(p), `${no} door ${w}`).toBe(no);
+    expect(step(leg, no, p, 3.2), `${no} door ${w}`).toBeGreaterThan(5.2);
+    expect(p.y).toBeCloseTo(Y.train, 3);
+    expect(leg.boarding(p), `${no} aboard ${w}`).toBe(no);
+    expect(step(leg, no, p, -3.2)).toBeLessThan(2.8);
+    expect(p.y).toBeCloseTo(Y.platform, 3);
+  }
+}
+
+it("keeps a train the player can board when the body files fail", async () => {
+  answer = async () => { throw new Error("offline"); };
+  const leg = await approach();
+  expect(old(leg)).toEqual([14, 15]);
+  for (const no of SOUTH_TRACKS) board(leg, no);
+  leg.dispose();
+});
+
+it("never swaps the train in view when the files arrive late, and asks for the E235 files alone", async () => {
+  let go!: () => void;
+  const gate = new Promise<void>(done => { go = done; });
+  answer = async name => { await gate; return glb(name); };
+  const leg = southWalk(0, false).build(), below = spot(15, 0, 100, Y.b1), p = spot(15, 2.6, southFlight(15).doors[0]!);
+  leg.update(below, 0, true);
+  expect(old(leg)).toEqual([]);
+  leg.update(p, 0, true);
+  expect(old(leg)).toEqual([14, 15]);
+  go();
+  await settle();
+  leg.update(p, 0, true);
+  expect(old(leg)).toEqual([14, 15]);
+  leg.update(below, 0, true);
+  expect(old(leg)).toEqual([]);
+  expect(leg.group.getObjectByName("south-e235")).toBeDefined();
+  expect(files.sort()).toEqual(["e235-lead.glb", "e235-mid.glb"]);
+  leg.dispose();
+});
+
+it("stands the E235 at both platforms, with every door a player can see open also open to walk through", async () => {
+  answer = glb;
+  const leg = await approach();
+  expect(old(leg)).toEqual([]);
+  for (const no of SOUTH_TRACKS) {
+    board(leg, no);
+    for (const w of southFlight(no).doors) {
+      for (const off of [-.55, 0, .55]) expect(sight(leg, no, w + off, 2.6), `${no} opening ${w} ${off}`).toBeGreaterThan(5.9);
+      for (const off of [-1.3, 1.3]) {
+        expect(sight(leg, no, w + off, 2.6), `${no} screen ${w} ${off}`).toBeLessThan(4);
+        const p = spot(no, 2.6, w + off);
+        expect(leg.boarding(p)).toBeNull();
+        expect(step(leg, no, p, .9)).toBeLessThan(3.6);
+      }
+    }
+    // Beyond the platform fences nothing stands open. Look beside the seam where the two leaves meet.
+    const { doors } = southFlight(no);
+    for (const w of [doors[0]! - 4.94, doors.at(-1)! + 4.94]) expect(sight(leg, no, w + .2, 4.2)).toBeLessThan(4.6);
+  }
+  leg.dispose();
+});
+
+it("keeps car, platform edge and platform doors apart, within the draw budget", async () => {
+  const leg = await approach();
+  let draws = 0, triangles = 0, rest = 0;
+  const near: Record<string, number[]> = { "south-e235": [], "south-screens": [] };
+  leg.group.traverse(o => { if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) rest++; });
+  for (const name of Object.keys(near)) for (const o of leg.group.getObjectByName(name)!.children as THREE.Mesh[]) {
+    draws++;
+    const g = o.geometry, n = o instanceof THREE.InstancedMesh ? o.count : 1, m = new THREE.Matrix4(), box = new THREE.Box3();
+    triangles += n * (g.index?.count ?? g.attributes.position!.count) / 3;
+    g.computeBoundingBox();
+    for (let i = 0; i < n; i++) {
+      if (o instanceof THREE.InstancedMesh) o.getMatrixAt(i, m); else m.copy(o.matrix);
+      box.copy(g.boundingBox!).applyMatrix4(m);
+      if (box.max.y <= Y.platform || box.min.y >= Y.platform + 1.3) continue;
+      const mid = (box.min.x + box.max.x) / 2, no = SOUTH_TRACKS.reduce((a, b) => Math.abs(southFlight(a).t.u - mid) < Math.abs(southFlight(b).t.u - mid) ? a : b);
+      const { t, island } = southFlight(no), u = [box.min.x, box.max.x].map(x => (x - island.u) * t.side);
+      near[name]!.push(name === "south-e235" ? Math.min(...u) : Math.max(...u));
+    }
+  }
+  console.info(`E235 at 14 and 15: ${draws} draws with platform doors, ${triangles} triangles; rest of the South walk ${rest - draws} draws`);
+  expect(Math.min(...near["south-e235"]!)).toBeGreaterThan(HALF);
+  expect(Math.max(...near["south-screens"]!)).toBeLessThan(HALF);
+  expect(draws).toBeLessThanOrEqual(24);
+  leg.dispose();
+});

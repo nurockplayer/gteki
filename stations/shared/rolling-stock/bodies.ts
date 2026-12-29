@@ -61,11 +61,12 @@ function read(scene: THREE.Object3D): Model {
 
 const SERIES: readonly Series[] = ["e233", "e235"];
 const fetched = async (file: string) => (await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}trains/${file}`)).scene as THREE.Object3D;
-/** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them. */
-export async function loadShells(as: Partial<Record<string, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched) {
+/** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them.
+ * `series` leaves out the bodies a scene never shows. */
+export async function loadShells(as: Partial<Record<string, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched, series: readonly Series[] = SERIES) {
   for (const line of Object.keys(wear)) delete wear[line];
   Object.assign(wear, as);
-  await Promise.all(SERIES.flatMap(s => (["lead", "mid"] as const).map(async k => {
+  await Promise.all(series.flatMap(s => (["lead", "mid"] as const).map(async k => {
     const key = `${s}-${k}`;
     if (!models.has(key)) models.set(key, read(await load(`${key}.glb`)));
   })));

@@ -2,10 +2,11 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
-import { Kit, clock, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, GRAND_SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
+import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
+import { B1, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type Flight } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
-import { advert, platformScreens } from "./trains.ts";
+import { release } from "../../../../stations/shared/yamanote/kit.ts";
+import { advert, platformScreens, standingYamanote } from "./trains.ts";
 
 const A = S.angle;
 const M = {
@@ -440,8 +441,9 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
 
 const world = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
 
-/** The Explorer loads just the two Yamanote islands and their stationary trains. */
-export function buildSouthHall(speed: number, place = GRAND_SOUTH) {
+/** The Explorer loads just the two Yamanote islands and their stationary trains.
+ * `stand` null leaves the tracks empty for `standSouthTrains`. */
+export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthTrain | null = "classic") {
   const { du, dw } = place, arrows = "←↑→";
   const kit = new Kit("south-transfer");
   kit.in(S.x, 0, S.z, A, () => {
@@ -481,9 +483,29 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH) {
   });
   const group = kit.build(false);
   const trains = new THREE.Group();
+  trains.name = "south-trains";
   trains.position.set(S.x,0,S.z);
   trains.rotation.y = A;
-  for (const no of SOUTH_TRACKS) {
+  if (stand) standSouthTrains(trains, stand);
+  group.add(movingSteps(speed), trains);
+  return group;
+}
+
+/** Put one kind of train at both tracks in place of what stands there, or clear them. The E235 body has to be loaded. */
+export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) {
+  for (const old of [...trains.children]) {
+    old.removeFromParent();
+    if (old.name.startsWith("jy-boarding-")) release(old);
+    else {
+      dispose(old);
+      old.traverse(o => { if (o instanceof THREE.Mesh && o.geometry.hasAttribute("aSlide")) o.material.dispose(); });
+    }
+  }
+  if (train === "e235") {
+    const { trains: cars, screens } = standingYamanote(SOUTH_TRACKS.map(southFlight))!;
+    cars.name = "south-e235"; screens.name = "south-screens";
+    trains.add(cars, screens);
+  } else if (train) for (const no of SOUTH_TRACKS) {
     const { t, doors, flight } = southFlight(no);
     const pitch = doors[1]! - doors[0]!;
     const car = parkedTrain({ station: "shinjuku", number: no, width: 2 * HALF,
@@ -495,8 +517,7 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH) {
     car.position.set(t.u, Y.platform + car.position.y, first + t.side * car.position.z);
     trains.add(car, platformScreens(t, { value: 1 }));
   }
-  group.add(movingSteps(speed), trains);
-  return group;
+  trains.updateMatrixWorld(true);
 }
 
 function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
