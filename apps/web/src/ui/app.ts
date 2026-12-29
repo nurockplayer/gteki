@@ -3602,6 +3602,16 @@ export class App {
     return id === "poi:jreast-platform:14" ? 14 : id === "poi:jreast-platform:15" ? 15 : null;
   }
 
+  private async loadSouthWalk(button: HTMLButtonElement) {
+    button.disabled = true;
+    const mod = await import("../grand/southWalk.ts").catch(() => null);
+    if (!mod) {
+      button.disabled = false;
+      if (button.isConnected) this.toast(this.s.lang === "ja" ? "3D経路を読み込めません。再読み込みしてください。" : "Could not load the 3D walk. Refresh the page.", 5000);
+    }
+    return mod;
+  }
+
   // A continuous rehearsal is a separate option even where we have no verified onward directions.
   private offerSouthWalk(card: HTMLElement, b: StationBundle) {
     const { origin, destination, lang, profile } = this.s;
@@ -3613,20 +3623,39 @@ export class App {
       ? `大江戸線ホームから${no ? "山手線"+no+"番線" : "JR南改札"}まで通しで歩く（3Dイメージ）`
       : `Walk from the Oedo platform to ${no ? "Yamanote platform "+no : "JR South Gate"} (3D preview)`);
     through.addEventListener("click", async () => {
-      through.disabled = true;
-      const mod = await import("../grand/southWalk.ts").catch(() => null);
-      if (!mod) {
-        through.disabled = false;
-        if (through.isConnected) this.toast(lang === "ja" ? "3D経路を読み込めません。再読み込みしてください。" : "Could not load the 3D walk. Refresh the page.", 5000);
-        return;
-      }
-      if (!through.isConnected || origin !== this.s.origin || destination !== this.s.destination) return;
+      const mod = await this.loadSouthWalk(through);
+      if (!mod || !through.isConnected || origin !== this.s.origin || destination !== this.s.destination) return;
       this.computeRoute(false, mod.southWalk);
       if (this.southThrough) this.startGuide();
     });
     card.append(el("p", "direction-limit", lang === "ja"
       ? "B1改札から先は想定経路です。現地の道案内には使えません。"
       : "The connection beyond the B1 gates is illustrative. Do not use it for navigation."), through);
+  }
+
+  private offerSouthAtGate(box: HTMLElement) {
+    const { loaded, origin, destination, route, profile, lang } = this.s;
+    const crossing = this.crossing;
+    if (loaded?.key !== "shinjuku" || !crossing || !route?.ok || route.nodeIds.at(-1) !== crossing.node ||
+      origin?.kind !== "poi" || origin.atPreviewEntrance || origin.poi.id !== "poi:exit:1" ||
+      destination?.id !== "poi:gate:1" || profile.stepFree || profile.unpaidOnly) return;
+    const button = el("button", "primary south-continue", lang === "ja"
+      ? "ここからJR南改札へ歩く（3Dイメージ）"
+      : "Continue to JR South Gate (3D preview)");
+    button.addEventListener("click", async () => {
+      const mod = await this.loadSouthWalk(button);
+      if (!mod || !button.isConnected || !this.arrived || this.explorer.currentMode !== "guide" || route !== this.s.route) return;
+      const from = polylineLengthM(this.s.polyline);
+      const walk = mod.southWalk(this.s.polyline.at(-1)!, crossing.heading, route.steps.length, lang === "ja");
+      this.southThrough = walk;
+      this.onPreview = true;
+      this.s.polyline.push(...walk.points);
+      this.s.instructions.splice(-1, 1, ...walk.instructions);
+      this.resumeSouth("poi:jreast-gate:7", from);
+    });
+    box.append(el("p", "guide-provisional-note", lang === "ja"
+      ? "案内はB1改札までです。ここから先はイメージで、現地の道案内には使えません。"
+      : "Guidance ends at the B1 gates. The walk beyond is illustrative and cannot be used for navigation."), button);
   }
 
   private appendPlatform(no: 14 | 15) {
@@ -3637,13 +3666,18 @@ export class App {
 
   private continueSouth(no: 14 | 15) {
     if (!this.southThrough || !this.arrived || this.s.destination?.id !== "poi:jreast-gate:7") return;
-    const target = this.s.loaded!.bundle.pois.find(p => p.id === "poi:jreast-platform:" + no)!;
     const from = polylineLengthM(this.s.polyline);
+    this.appendPlatform(no);
+    this.resumeSouth("poi:jreast-platform:" + no, from);
+  }
+
+  private resumeSouth(id: string, from: number) {
+    const target = this.s.loaded!.bundle.pois.find(p => p.id === id)!;
     this.s.destination = target;
     this.ui.toInput.value = this.destinationLabel();
     this.renderEndpointNote(this.ui.toNote, target);
-    this.appendPlatform(no);
     this.explorer.showRoute(this.s.polyline, this.escalatorSpans, false, true);
+    if (id === "poi:jreast-gate:7") this.explorer.mountSouthWalk(this.southThrough!, from);
     this.renderSheet();
     this.updateUrl();
     this.startGuide(from);
@@ -4160,7 +4194,7 @@ export class App {
           }
           box.append(options);
         }
-      }
+      } else this.offerSouthAtGate(box);
       hud.append(box);
       const row = el("div", "hud-row arrival-controls");
       const more = el("button", "ghost guide-more", "…");
