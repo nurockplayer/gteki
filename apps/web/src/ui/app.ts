@@ -3675,6 +3675,7 @@ export class App {
       const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
       this.s.polyline = routePolyline(bundle, best, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins);
       const first = this.s.polyline[0];
+      let minimapSteps = best.steps;
       if (shopRow && first) {
         // Give the preview approach its own instruction without renumbering the graph steps.
         const stepIndex = best.steps.length;
@@ -3702,6 +3703,11 @@ export class App {
             kind: "walk", stepIndexes: [stepIndex], distanceM, vertical: null,
             toFloorId: first.floorId,
           };
+          // The minimap draws only points with a known step, so describe the approach to it as well.
+          minimapSteps = [...best.steps, {
+            edgeId: "preview:shop-row-approach", fromNodeId: "preview:shop-row", toNodeId: best.nodeIds[0]!, reversed: false,
+            mode: "walk", lengthM: distanceM, fromFloorId: first.floorId, toFloorId: first.floorId,
+          }];
         }
       }
       if (!this.s.polyline.length) {
@@ -3731,7 +3737,7 @@ export class App {
       if (!keepLevel) this.releaseLevelForRoute();
       this.explorer.showRoute(this.s.polyline, this.escalatorSpans, Boolean(shopRow));
       if (extension) this.explorer.mountSouthWalk(extension, gateDistance);
-      else this.ui.minimap.setRoute({ points: this.s.polyline, steps: best.steps }, destination);
+      else this.ui.minimap.setRoute({ points: this.s.polyline, steps: minimapSteps }, destination);
       if (!keepLevel && this.explorer.currentMode === "overview") this.explorer.focusPoints(this.s.polyline);
       if (loaded.key === "ikebukuro" && this.explorer.previewNext && destination.id === "shop-ikb-seibu-honten" && best.nodeIds.at(-1) === "sp_e") {
         this.addSeibuPreview(loaded.bundle, best);
