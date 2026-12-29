@@ -1,0 +1,27 @@
+# PAL K3 record case: shallow frame and fixings. Metres, Z-up.
+# Back on the wall plane y=0, front toward -y, origin at the back bottom centre.
+# build.py cuts this file at the "full only" line for the mobile tier.
+W = 1.0
+H = 0.885
+D = 0.11
+back = 0.012
+za = 0.03
+zb = 0.43
+zc = 0.455
+zd = 0.855
+
+def cell(x0, x1, z0, z1) = box(x1 - x0, D, z1 - z0, at=((x0 + x1) / 2, -back - D / 2, (z0 + z1) / 2))
+def rail(x0, x1, z0) = box(x1 - x0, 0.004, 0.012, at=((x0 + x1) / 2, -0.048, z0 + 0.006))
+
+carcass = box(W, D, H, at=(0, -D / 2, H / 2))
+  | cut([cell(-0.47, 0.07, zc, zd), cell(0.10, 0.47, zc, zd), cell(-0.47, -0.10, za, zb), cell(-0.07, 0.47, za, zb)])
+  | mat("case_frame", color=(0.035, 0.04, 0.042), metallic=0.0, roughness=0.6)
+rails = [rail(-0.47, 0.07, zc), rail(0.10, 0.47, zc), rail(-0.47, -0.10, za), rail(-0.07, 0.47, za)]
+  | mat("case_metal", color=(0.42, 0.40, 0.36), metallic=1.0, roughness=0.45)
+brackets = [extrude2d([(0, 0), (-0.075, 0), (0, -0.075)], x - 0.009, x + 0.009, plane="yz") for x in [-0.36, 0.36]]
+  | mat("case_metal", color=(0.42, 0.40, 0.36), metallic=1.0, roughness=0.45)
+tabs = box(0.045, 0.004, 0.04, at=[(-0.36, -0.002, H + 0.02), (0.36, -0.002, H + 0.02)])
+  | mat("case_metal", color=(0.42, 0.40, 0.36), metallic=1.0, roughness=0.45)
+# --- full only ---
+screws = cyl(0.007, 0.003, segs=12, axis="y", at=[(-0.36, -0.0055, H + 0.022), (0.36, -0.0055, H + 0.022), (-0.485, -D - 0.0015, 0.015), (0.485, -D - 0.0015, 0.015), (-0.485, -D - 0.0015, H - 0.015), (0.485, -D - 0.0015, H - 0.015)])
+  | mat("case_metal", color=(0.42, 0.40, 0.36), metallic=1.0, roughness=0.45)
