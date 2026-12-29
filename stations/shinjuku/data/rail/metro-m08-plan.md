@@ -39,3 +39,23 @@ GAP: no photo from 2026 was found. The newest dated views of the gate are from 2
 Facing, inferred from `evidence/underground.json`: floor `979911ab` (−7.55 m) has a slit along ENU x through the gate centre, between x 164.1 and 171.0, and the measured opening `bdry_7e5c8373` is 8.16 m wide there. The gate line is therefore taken to run east–west. The only level change next to it (`652f266a`, `0cd141c0`, down to −8.75 m at x 159.6–162.5, y 584.5–586.6) is north-west of the slit, toward the platform, so north is taken as the paid side and south as the public side. A second slit at y 589, 7.15 m north, and the 2022 photos (a second gate line straight behind, the escalator arriving between the two) place a rear bank on that slit, facing north.
 
 Guessed: the public hall's 16 m by 14.4 m size and its closing walls (the surveyed floor south of the line is only about 4.8 m deep), the 2.35 m ceiling (set just above the header boards, by proportion), column positions, cabinet spacing, the lane count of the rear bank, the wall 2.45 m behind it, sign positions and the arrow directions for B13, A8 and A9.
+
+## B2 island platform (#2527, H3)
+
+2026-12-30 JST. Built by `stations/shinjuku/scene/areas/m08-platform.area.ts`. Illustrative, outside navigation, preview only. No photo is committed.
+
+| Reference | Author, date, licence | Seen | Used for |
+| --- | --- | --- | --- |
+| [Platforms 1 and 2, toward Ogikubo](https://commons.wikimedia.org/wiki/File:Tokyo-Metro_Shinjuku-STA_Platform1-2_2022.jpg) | MaedaAkihiko, 2022-12-21, CC BY-SA 4.0 | Viewed 2026-12-30 06:22 JST | Two rows of white round columns, grey speckled tiles with loose dark ones, ribbed ceiling with a centre light row, navy hanging boards with the destinations, silver half-height doors, yellow strip, track 1 on the left |
+| [Platform, toward Ikebukuro](https://commons.wikimedia.org/wiki/File:Shinjuku-Sta-Marunouchi-Line-Platform.JPG) | Nyao148, 2012-04-28, CC BY-SA 3.0 | Viewed 2026-12-30 06:22 JST | Benches along the middle, column rows, red band on the track wall, track 2 on the left |
+| [Track 2 edge](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/45.jpg) and [track 1 edge](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/46.jpg), on [日本駅巡り紀行](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8.html) | Site author. Visits 2021-12-26 and 2026-02-28, page updated 2026-09-06; the platform photos are from the earlier visit. No licence stated (all rights assumed) | Viewed 2026-12-30 06:22 JST | Ochre wall panels with a dark red band, light over the edge, queue marks, dark trough over the track |
+| [Ogikubo end](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/47.jpg), same page | As above | Viewed 2026-12-30 06:22 JST | Stairs at the end of the deck in two flights, exit signs, dark tunnel beside them |
+| [Station name on the track wall](https://ekimeguri.com/lines/private-kanto/metro-marunouchi/8/48.jpg), same page | As above | Viewed 2026-12-30 06:22 JST | Three-part name sign: last stop, M08 新宿, next stop |
+
+GAP: no dated platform photo from 2026 was found, and the Ikebukuro end was not seen in any photo.
+
+Placed on the line between the two recorded gate points, centred between them. The south edge is track 1. That is inferred from left-hand running and agrees with the photos.
+
+Clearances, measured by `stations/shinjuku/test/m08-platform.test.ts` from everything drawn (126 m by 16.8 m, tunnels and stairwells included): Oedo station 344.9 m in plan; JR floors below street level 86.6 m in plan; East gate hall 4.1 m in plan, with the top of the drawing 0.10 m under its floor. Each gate point is 15.8 m beyond its end of the deck.
+
+Guessed: the 10 m deck width, 2.9 m ceiling, column spacing, stair footprints, bench and sign positions, and the finish of the Ikebukuro end. The East lift and the up-only escalator are not drawn; H11 has to fit them in the closed East footprint or beside it. Both stairwells are closed at the foot until then.
