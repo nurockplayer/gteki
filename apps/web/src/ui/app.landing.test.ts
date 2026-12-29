@@ -151,8 +151,9 @@ describe("first-screen HUD", () => {
     expect($(root, ".exit35-action").textContent).toBe("Go again");
   });
 
-  it.each(["route", "path"])("keeps a free walker uncommitted if the return %s fails at Exit 35", async failure => {
-    const { app, root, entries, explorer, raf } = mount("/?station=ikebukuro&lang=ja", "ikebukuro");
+  it.each([["route", "ja"], ["path", "ja"], ["route", "en"], ["path", "en"]] as const)("keeps a free walker uncommitted if the return %s fails at Exit 35 (%s)", async (failure, lang) => {
+    const ja = lang === "ja";
+    const { app, root, entries, explorer, raf } = mount(`/?station=ikebukuro&lang=${lang}`, "ikebukuro", lang);
     await app.openStation(entries[1]!, null, null, false, "central");
     liftBootCard(raf);
     const actor = Object.assign(explorer, {
@@ -165,19 +166,26 @@ describe("first-screen HUD", () => {
     const { x, y, z } = bundles.ikebukuro.nodes.find(n => n.id === "x35")!.position;
     actor.avatarEnu = { x, y, z: z! };
     walk.update();
-    expect(action.textContent).toBe("中央2改札に戻る");
+    const retry = ja ? "中央2改札に戻る" : "Return to Central 2";
+    expect(action.textContent).toBe(retry);
     if (failure === "route") vi.spyOn((app.s as unknown as { router: { route(): unknown } }).router, "route")
       .mockReturnValueOnce({ ok: false });
     else actor.previewWalkLeg.mockReturnValueOnce(null);
     action.click();
     expect(cue.hidden).toBe(false);
-    expect(cue.textContent).toContain(failure === "route" ? "経路がありません" : "通行未確認");
+    expect(cue.textContent).toContain(failure === "route"
+      ? (ja ? "経路がありません" : "No route found")
+      : (ja ? "通行未確認" : "Path unconfirmed"));
+    expect(cue.textContent).toContain(ja ? "「戻る」を再度押す" : "Press Return again");
+    if (failure === "path") expect(cue.textContent).not.toMatch(/線|line/i);
+    expect(action.hidden).toBe(false);
+    expect(action.textContent).toBe(retry);
     expect(actor.startGuide).not.toHaveBeenCalled();
 
     actor.avatarEnu = { x: x + 2, y, z: z! };
     walk.update();
-    expect($(root, ".exit35-label").textContent).toBe("自由に歩く");
-    expect(action.textContent).toBe("35番出口へ案内 →");
+    expect($(root, ".exit35-label").textContent).toBe(ja ? "自由に歩く" : "Walk freely");
+    expect(action.textContent).toBe(ja ? "35番出口へ案内 →" : "Guide to Exit 35 →");
     expect(cue.hidden).toBe(true);
     expect($(root, ".exit35-meter").hidden).toBe(true);
     expect(actor.showRoute).not.toHaveBeenCalled();
@@ -187,11 +195,12 @@ describe("first-screen HUD", () => {
     action.click();
     expect(actor.showRoute).toHaveBeenCalledOnce();
     expect(actor.startGuide).toHaveBeenCalledOnce();
+    expect(actor.startGuide.mock.calls[0]![0][0]).toMatchObject(actor.avatarEnu);
     expect(actor.startGuide.mock.calls[0]![4].at(-1)).toBe("c_g2");
     actor.currentMode = "guide";
     actor.avatarEnu = { x: x + 2, y, z: z! };
     walk.update();
-    expect(cue.textContent).toBe("案内線に戻っています");
+    expect(cue.textContent).toBe(ja ? "案内線に戻っています" : "Returning to the route");
   });
 
   it("guides from the actual Central 2 public-side pose to Exit 35 and replans back without a respawn", async () => {

@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { jst, ROOT } from "./commit-run.mjs";
+import sceneQuality from "./scene-quality.mjs";
 import { report } from "./scene-quality-report.mjs";
 
 // Unknown and unavailable checks retain their baseline. A later genuine pass
@@ -38,12 +39,14 @@ export function patrol(dir, command = spawnSync, time = jst()) {
     const result = command("tachi-run", ["--host", "--cpu", "--memory", "3g", "--", "node",
       path.join(ROOT, "tools/qa/scene-quality.mjs"), folder, id, profile], { stdio: "inherit" });
     const file = path.join(folder, "results.json");
-    if (![0, 1].includes(result.status) || !fs.existsSync(file)) {
+    if (![0, 1, 2].includes(result.status) || !fs.existsSync(file)) {
       run.rows.push({ id: name, title: name, status: "error", problems: [result.error?.message || "incomplete run: " + path.basename(out)] });
       continue;
     }
     const batch = JSON.parse(fs.readFileSync(file, "utf8"));
-    for (const row of batch.rows) run.rows.push({ ...row, revision: batch.revision, time: batch.time,
+    // A deployment change can invalidate even the completed rows in this batch.
+    const rows = result.status === 2 ? batch.rows.filter(row => row.status === "error") : batch.rows;
+    for (const row of rows) run.rows.push({ ...row, revision: batch.revision, time: batch.time,
       image: row.image && path.relative(day, path.join(folder, row.image)) });
   }
   run.revision = [...new Set(run.rows.map(r => r.revision).filter(Boolean))].join(" / ") || "unknown";
@@ -58,7 +61,7 @@ export function patrol(dir, command = spawnSync, time = jst()) {
   }
   fs.writeFileSync(state + ".tmp", JSON.stringify(active, null, 2));
   fs.renameSync(state + ".tmp", state);
-  fs.writeFileSync(path.join(day, "index.html"), report(run));
+  fs.writeFileSync(path.join(day, "index.html"), report({ ...run, rows: run.rows.map(sceneQuality.displayRow) }));
   const latest = path.join(dir, "latest");
   fs.symlinkSync(path.basename(day), latest + ".tmp", "dir");
   fs.renameSync(latest + ".tmp", latest);

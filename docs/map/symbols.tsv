@@ -9,6 +9,10 @@ Rolling stock	asset	apps/web/public/trains/e233.provenance.json
 京浜東北線 JK	asset	apps/web/public/trains/e233.provenance.json
 埼京線 JA	asset	apps/web/public/trains/e233.provenance.json
 電車	asset	apps/web/public/trains/e233.provenance.json
+E235	asset	apps/web/public/trains/e235.provenance.json
+Rolling stock	asset	apps/web/public/trains/e235.provenance.json
+山手線 JY (Grand Shinjuku)	asset	apps/web/public/trains/e235.provenance.json
+電車	asset	apps/web/public/trains/e235.provenance.json
 CreditBundle	interface	apps/web/src/creditLine.ts
 CreditGroup	interface	apps/web/src/creditLine.ts
 composeCreditLine	function	apps/web/src/creditLine.ts
@@ -1072,6 +1076,7 @@ DOORS	const	apps/web/src/grand/plan.ts
 Dest	type	apps/web/src/grand/plan.ts
 Door	interface	apps/web/src/grand/plan.ts
 E233	asset	apps/web/src/grand/plan.ts
+E235	asset	apps/web/src/grand/plan.ts
 EXITS	const	apps/web/src/grand/plan.ts
 EXIT_W	const	apps/web/src/grand/plan.ts
 FLIGHTS	const	apps/web/src/grand/plan.ts
@@ -1086,6 +1091,7 @@ Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
+Rolling stock	asset	apps/web/src/grand/plan.ts
 Rolling stock	asset	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SERIES	const	apps/web/src/grand/plan.ts
@@ -1120,6 +1126,8 @@ zoneOf	const	apps/web/src/grand/plan.ts
 中央線快速 JC	asset	apps/web/src/grand/plan.ts
 京浜東北線 JK	asset	apps/web/src/grand/plan.ts
 埼京線 JA	asset	apps/web/src/grand/plan.ts
+山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/plan.ts
+電車	asset	apps/web/src/grand/plan.ts
 電車	asset	apps/web/src/grand/plan.ts
 RIDES	const	apps/web/src/grand/ride.ts
 Ride	class	apps/web/src/grand/ride.ts
@@ -1127,9 +1135,12 @@ RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
 CarInfo	interface	apps/web/src/grand/rolling.ts
 E233	asset	apps/web/src/grand/rolling.ts
+E235	asset	apps/web/src/grand/rolling.ts
 LIVERIES	const	apps/web/src/grand/rolling.ts
+LIVERY_SERIES	const	apps/web/src/grand/rolling.ts
 Livery	type	apps/web/src/grand/rolling.ts
 LiveryId	type	apps/web/src/grand/rolling.ts
+Rolling stock	asset	apps/web/src/grand/rolling.ts
 Rolling stock	asset	apps/web/src/grand/rolling.ts
 Shell	interface	apps/web/src/grand/rolling.ts
 isLivery	const	apps/web/src/grand/rolling.ts
@@ -1138,6 +1149,8 @@ shell	function	apps/web/src/grand/rolling.ts
 中央線快速 JC	asset	apps/web/src/grand/rolling.ts
 京浜東北線 JK	asset	apps/web/src/grand/rolling.ts
 埼京線 JA	asset	apps/web/src/grand/rolling.ts
+山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/rolling.ts
+電車	asset	apps/web/src/grand/rolling.ts
 電車	asset	apps/web/src/grand/rolling.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
@@ -1179,12 +1192,16 @@ storeIds	const	apps/web/src/grand/store.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
 Consist	interface	apps/web/src/grand/trains.ts
+E235	asset	apps/web/src/grand/trains.ts
 LeafSkin	type	apps/web/src/grand/trains.ts
+Rolling stock	asset	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
 doorMaterial	function	apps/web/src/grand/trains.ts
 lcd	const	apps/web/src/grand/trains.ts
 platformScreens	function	apps/web/src/grand/trains.ts
+山手線 JY (Grand Shinjuku)	asset	apps/web/src/grand/trains.ts
+電車	asset	apps/web/src/grand/trains.ts
 HOURS_MAX_AGE_DAYS	const	apps/web/src/hours.ts
 HOURS_STALE_DAYS	const	apps/web/src/hours.ts
 hoursStale	function	apps/web/src/hours.ts
@@ -2138,6 +2155,11 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
+ATM kiosk	asset	pilots/koenji/scene/hall.ts
+Ticket wall	asset	pilots/koenji/scene/hall.ts
+tilted header lightbox	asset	pilots/koenji/scene/hall.ts
+券売機コーナー	asset	pilots/koenji/scene/hall.ts
+指定席券売機	asset	pilots/koenji/scene/hall.ts
 PAL	asset	pilots/koenji/scene/south-pal.ts
 Shopping arcade	asset	pilots/koenji/scene/south-pal.ts
 welcome gate	asset	pilots/koenji/scene/south-pal.ts
@@ -3589,12 +3611,17 @@ sides	const	stations/tokyo/scene/layout.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
+ATM kiosk	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 IC gate	asset	tools/blender/catalog/kit_v0_1.json
+Ticket wall	asset	tools/blender/catalog/kit_v0_1.json
 coin inlet	asset	tools/blender/catalog/kit_v0_1.json
 ticket machine	asset	tools/blender/catalog/kit_v0_1.json
+tilted header lightbox	asset	tools/blender/catalog/kit_v0_1.json
 券売機	asset	tools/blender/catalog/kit_v0_1.json
+券売機コーナー	asset	tools/blender/catalog/kit_v0_1.json
+指定席券売機	asset	tools/blender/catalog/kit_v0_1.json
 改札機	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
