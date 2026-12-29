@@ -1028,6 +1028,7 @@ flat	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
+dragLook	function	apps/web/src/grand/dragLook.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
 ringOf	const	apps/web/src/grand/frontages.ts
 Draw	type	apps/web/src/grand/kit.ts
