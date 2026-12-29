@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { describe, expect, it, vi } from "vitest";
-import capture, { signProblems, routeProblems, exitStatus } from "./scene-quality.mjs";
+import sceneQuality, { signProblems, routeProblems, exitStatus } from "./scene-quality.mjs";
 
 const rect = { x0: 10, y0: 20, x1: 90, y1: 40 };
 const sign = { inFrame: true, frontFacing: true, occluded: "none", coveredByChip: false, nameRect: rect };
@@ -66,7 +66,7 @@ it("keeps sign findings when the screenshot fails", async () => {
     };
     const browser = { newContext: async () => ({ newPage: async () => page, close() {} }) };
     const run = { url: "https://gteki.pages.dev/", rows: [] };
-    const result = capture(browser, run, ".", { id: "ikebukuro", station: "ikebukuro", sign: "gate" }, "desktop");
+    const result = sceneQuality.capture(browser, run, ".", { id: "ikebukuro", station: "ikebukuro", sign: "gate" }, "desktop");
     await vi.advanceTimersByTimeAsync(2000);
     await result;
     expect(run.rows[0]).toMatchObject({ status: "error", problems: ["missing sign"],

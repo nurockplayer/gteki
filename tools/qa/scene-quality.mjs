@@ -52,7 +52,7 @@ const cases = [
   { id: "return", title: "池袋 · 20a → 中央2改札", station: "ikebukuro", ids: ["exit-20a", "jr-central-gate-2"] },
 ];
 
-export { displayRow };
+export default { capture, displayRow };
 function displayRow(row) {
   return row.captureError ? { ...row, problems: [JSON.stringify(row.captureError), ...row.problems] } : row;
 }
@@ -61,7 +61,7 @@ function captureMessage(error) {
   return error.message.split("\n")[0].replace(/https?:\/\/\S+/g, "[url]");
 }
 
-export default async function capture(browser, run, out, scene, device) {
+async function capture(browser, run, out, scene, device) {
   const url = new URL(run.url);
   url.search = new URLSearchParams({ station: scene.station, lang: "ja",
     ...(scene.ids && { from: scene.ids[0], to: scene.ids[1] }) });

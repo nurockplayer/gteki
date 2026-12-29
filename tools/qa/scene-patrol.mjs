@@ -5,7 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { jst, ROOT } from "./commit-run.mjs";
-import { displayRow } from "./scene-quality.mjs";
+import sceneQuality from "./scene-quality.mjs";
 import { report } from "./scene-quality-report.mjs";
 
 // Unknown and unavailable checks retain their baseline. A later genuine pass
@@ -61,7 +61,7 @@ export function patrol(dir, command = spawnSync, time = jst()) {
   }
   fs.writeFileSync(state + ".tmp", JSON.stringify(active, null, 2));
   fs.renameSync(state + ".tmp", state);
-  fs.writeFileSync(path.join(day, "index.html"), report({ ...run, rows: run.rows.map(displayRow) }));
+  fs.writeFileSync(path.join(day, "index.html"), report({ ...run, rows: run.rows.map(sceneQuality.displayRow) }));
   const latest = path.join(dir, "latest");
   fs.symlinkSync(path.basename(day), latest + ".tmp", "dir");
   fs.renameSync(latest + ".tmp", latest);
