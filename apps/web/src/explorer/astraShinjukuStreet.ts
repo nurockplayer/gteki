@@ -441,11 +441,13 @@ function depatoMaterial(color: THREE.Color, glazed: boolean, shared: Uniforms) {
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform vec3 body;
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world);
@@ -491,11 +493,13 @@ function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms, phone: b
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform sampler2D map;
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world);
