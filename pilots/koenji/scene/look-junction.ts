@@ -24,9 +24,9 @@ const PAVE_GLSL = `
   vec3 brickRed(vec2 p, vec2 b) {
     float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
     float j=mix(max(ln(b.x,.05),ln(b.y,.09)),.06,far);
-    vec3 r=mix(vec3(.118,.030,.029),vec3(.176,.050,.045),mix(h1(floor(b)+3.1),.5,far));
-    r*=.92+.14*n1(p*1.7);
-    return mix(r,vec3(.155,.125,.110),j*.6)*PAVE_BRICK;
+    vec3 r=mix(vec3(.301,.183,.174),vec3(.339,.207,.196),mix(h1(floor(b)+3.1),.5,far));
+    r*=.96+.08*n1(p*1.7);
+    return r*(1.-.18*j)*PAVE_BRICK;
   }
   vec3 paleBlocks(vec2 p, vec2 b) {
     float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
@@ -90,7 +90,7 @@ export function lookJunction({ floor, wall, put, T, root, quality }: Drawing, b:
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = "varying vec3 vGroundP;\n" + shader.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\n vGroundP=(modelMatrix*vec4(transformed,1.)).xyz;");
-      shader.fragmentShader = "varying vec3 vGroundP;\nconst vec3 PAVE_BRICK = " + (high ? "vec3(.52,.38,.42)" : "vec3(.49,.65,.87)") + ";\n" + PAVE_GLSL + "\n" + shader.fragmentShader.replace("#include <color_fragment>",
+      shader.fragmentShader = "varying vec3 vGroundP;\nconst vec3 PAVE_BRICK = " + (high ? "vec3(.56,.58,.62)" : "vec3(.52,.52,.585)") + ";\n" + PAVE_GLSL + "\n" + shader.fragmentShader.replace("#include <color_fragment>",
         `#include <color_fragment>\n${kind === "crossing" ? PAVE_CROSSING : PAVE_STREET}`);
     };
     mat.customProgramCacheKey = () => "koenji-pave-" + kind;
@@ -146,11 +146,13 @@ export function lookJunction({ floor, wall, put, T, root, quality }: Drawing, b:
 
   // The greenway mouths stay closed at the old stopping line, now by short
   // stone bollards. Behind them the narrow path (z 47.85..49.35) runs about
-  // 5 m between two rows of dark, dull shrubs and ends in taller bushes and
-  // trees that hide the wall behind them.
-  // Dark, dull greens matched to the photographs on both tiers: the desktop
+  // 5 m between low troughs of front shrubs (under 0.7 m, so the camera at
+  // 0.95 m looks over them), with taller bushes only at the far end and the
+  // two sides and trees at the sides, leaving the path and the sky above
+  // its end in view.
+  // Greens matched to the photographs on both tiers: the desktop
   // RoomEnvironment lifts them about twice as bright as the phone's SH probe.
-  const plant = rng(2731), leaves = high ? [0x2c362d, 0x323c33, 0x262f28, 0x384239] : [0x3c4a4a, 0x435154, 0x344142, 0x4a5a60];
+  const plant = rng(2731), leaves = high ? [0x4e6651, 0x566b56, 0x4a614f, 0x5d7159] : [0x44584b, 0x4c614f, 0x3f5044, 0x546a59];
   const leaf = (x: number, y: number, z: number, w: number, h: number, d: number) =>
     b.ball(x, y, z, w, h, d, leaves[Math.floor(plant() * leaves.length)]!, "leaf");
   function greenTree(x: number, z: number) {
@@ -167,17 +169,22 @@ export function lookJunction({ floor, wall, put, T, root, quality }: Drawing, b:
       b.rod(x0, 0.26, z, 0.15, 0.52, 0x8f8a80, "stone");
       b.rod(x0, 0.54, z, 0.12, 0.06, 0x7a766d, "stone");
     }
-    for (const z of [46.42, 50.78]) put("planter", x0 + side * 1.0, 0, z, 0);
-    // Low row hugging the lane (inner edges at z 47.7 and 49.5) and a taller row behind it.
-    for (let s = 0.55; s < 5.15; s += 0.62) for (const z of [47.28, 49.92])
-      leaf(x0 + side * (s + (plant() - 0.5) * 0.15), 0.38 + plant() * 0.12, z + (plant() - 0.5) * 0.1, 0.8 + plant() * 0.3, 0.75 + plant() * 0.25, 0.82);
-    for (let s = 0.95; s < 5.2; s += 0.78) for (const z of [46.82, 50.38])
-      leaf(x0 + side * s, 1.0 + plant() * 0.3, z, 1.3 + plant() * 0.4, 1.5 + plant() * 0.4, 1.35);
-    // Bushes and trees close the lane at its far end.
-    for (let k = 0; k < 6; k++)
-      leaf(x0 + side * (5.15 + (k % 2) * 0.3), 1.0 + (k % 2) * 0.3, 46.7 + k * 0.82, 1.65, 1.9 + (k % 2) * 0.4, 1.5);
-    greenTree(x0 + side * 4.85, 47.0);
-    greenTree(x0 + side * 5.0, 50.2);
+    // Low troughs on the soil strips either side of the path, with front
+    // shrubs kept under 0.7 m (tops 0.65..0.69 m).
+    for (const z of [46.98, 50.22]) {
+      box(x0 + side * 1.95, 0.13, z, 3.1, 0.26, 1.02, 0x8d867a, "stone");
+      box(x0 + side * 1.95, 0.285, z, 2.94, 0.05, 0.86, 0x3f352c);
+      for (let s = 0.7; s < 3.35; s += 0.42)
+        leaf(x0 + side * (s + (plant() - 0.5) * 0.1), 0.4 + plant() * 0.04, z + (plant() - 0.5) * 0.12, 0.6 + plant() * 0.14, 0.5, 0.64 + plant() * 0.1);
+    }
+    // Taller bushes only along the two sides behind the troughs and across
+    // the far end, so the path paving stays in view between them.
+    for (let s = 3.7; s < 5.35; s += 0.55) for (const z of [46.62, 50.58])
+      leaf(x0 + side * s, 0.72 + plant() * 0.3, z, 1.15 + plant() * 0.3, 1.35 + plant() * 0.35, 1.15);
+    for (let k = 0; k < 5; k++)
+      leaf(x0 + side * (5.5 + (k % 2) * 0.36), 0.82 + (k % 2) * 0.32, 46.95 + k * 0.82, 1.35, 1.5 + (k % 2) * 0.42, 1.25);
+    greenTree(x0 + side * 5.55, 46.45);
+    greenTree(x0 + side * 5.7, 50.7);
   }
   mouth(-33.5, -1);
   mouth(-18.5, 1);
