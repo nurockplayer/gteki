@@ -64,8 +64,9 @@ export function lookIzakaya({ floor, wall }: Pick<Drawing, "floor" | "wall">, b:
     stools.rod(-19.94, 0.025, z, 0.17, 0.05, dark);
     stools.rod(-19.94, 0.339, z, 0.04, 0.64, steel);
     stools.rod(-19.94, 0.673, z, 0.185, 0.064, wine, "paint");
-    // Stops the walker's lower body ray (0.5 m) and stays under the follow camera's boom.
-    wall(-19.94, 0.26, z, 0.38, 0.52, 0.38);
+    // Stops the walker's lower body ray (0.5 m) and stays under the follow camera's boom. The camera sweep skips it
+    // (gtekiStairWalkSupport): standing beside a stool with it behind the player, the boom pumped on its 0.52 m top.
+    wall(-19.94, 0.26, z, 0.38, 0.52, 0.38).userData.gtekiStairWalkSupport = true;
     // Glazed plate, pair of chopsticks, ceramic rest and handleless cup.
     rod(-19.28, 1.042, z, 0.112, 0.027, white, "paint");
     rod(-19.28, 1.058, z, 0.083, 0.008, 0xb9caca, "paint");

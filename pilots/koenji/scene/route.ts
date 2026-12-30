@@ -75,7 +75,7 @@ const lookPub = [
 const pubReturn = [...lookPub].reverse();
 export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, lookPub, pubReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
-export const blocked = [
+export const blocked: { from: number[]; to: number[]; height?: number }[] = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
   { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
   { from: [-27.1, 0, 30.9], to: [-29.7, 0, 30.9] }, // vintage shop door frame
@@ -101,7 +101,8 @@ export const blocked = [
     { from: [-22.2, 0, z], to: [-23.6, 0, z] },
   ]),
   { from: [-20.6, 0, 67.1], to: [-19.2, 0, 67.1] }, // pub counter
-  ...[65.6, 66.4, 67.8, 68.6].map(z => ({ from: [-20.6, 0, z], to: [-19.94, 0, z] })), // pub stools
+  // Pub stools are 0.52 m high, so only the walker's lower body ray (0.5 m) stops on them, not the 0.62 m probe height.
+  ...[65.6, 66.4, 67.8, 68.6].map(z => ({ from: [-20.6, 0, z], to: [-19.94, 0, z], height: 0.5 })), // pub stools
   ...[-1, 1].map(s => ({ from: [-20.6, 0, 67.1], to: [-20.6, 0, 67.1 + s * 2.9] })), // pub side walls
   ...[77.9, 99.7, 108.65].flatMap(z => [-1, 1].map(s => (
     { from: [-26, 0, z], to: [-26 + s * 3.2, 0, z] }))), // LOOK shopfronts and end railings

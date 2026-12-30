@@ -10,7 +10,6 @@ import { CameraCut, cameraCutMeshes } from "../../apps/web/src/explorer/cameraCu
 import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
-import { BODY_HEIGHTS } from "../../apps/web/src/explorer/bodyCollision.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -65,17 +64,12 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
       expect(ray.intersectObjects(scene.colliders).length, a.id + " → " + b.id).toBe(0);
     }
   }
-  for (const { from, to } of blocked) {
-    // The walker's body tests every height in BODY_HEIGHTS and stops if any of them is blocked.
+  for (const { from, to, height } of blocked) {
     const start = new THREE.Vector3(...from), delta = new THREE.Vector3(...to).sub(start);
-    const length = delta.length();
-    delta.normalize();
-    const hit = BODY_HEIGHTS.some((h) => {
-      ray.far = length;
-      ray.set(new THREE.Vector3(start.x, start.y + h, start.z), delta);
-      return ray.intersectObjects(scene.colliders).length > 0;
-    });
-    expect(hit, from.join(",")).toBe(true);
+    ray.far = delta.length();
+    start.y += height ?? 0.62;
+    ray.set(start, delta.normalize());
+    expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
   }
   // Turning round in the pub, the follow camera backs onto the counter or a side wall.
   for (const [what, z, dx, dz] of [["counter", 67.1, 1, 0], ["north wall", 66.4, 0, -1], ["south wall", 68.6, 0, 1]] as const) {
