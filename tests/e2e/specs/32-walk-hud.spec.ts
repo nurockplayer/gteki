@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
-import { installBootFrameProbe, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, shotPath, waitBootLift } from "../lib/gteki";
+import { installBootFrameProbe, openStation, PROBE_SCRIPT, hooks, overlayGrid, settleFrames, shotPath, waitBootLift } from "../lib/gteki";
 
 test.use({ trace: "off", video: "off", screenshot: "off" });
 
@@ -36,6 +36,29 @@ test("greybox legend clears the arrival verb buttons @phone", async ({ page, isM
     { verb: "Groom", overlaps: false, tappable: true },
     { verb: "Rub", overlaps: false, tappable: true },
   ]);
+});
+
+test("a drag that starts on the walking hint turns the view @phone", async ({ page, isMobile, browserName }) => {
+  test.skip(!isMobile || browserName !== "chromium", "Touch drag over the hint, sent through CDP");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openStation(page, "ikebukuro");
+  await hooks.walkFromNode(page, "g_jr_c2");
+  const hint = page.locator(".hint");
+  await expect(hint).toBeVisible();
+  const box = (await hint.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  // The right half of the screen turns the view; the hint has to lie there for this drag to mean anything.
+  expect(x).toBeGreaterThan(195);
+  const yaw = (): Promise<number> => page.evaluate(() => (window as any).__gteki.camera().yaw);
+  const before = await yaw();
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  for (const dx of [20, 40, 60, 80]) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: x + dx, y }] });
+  }
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Math.abs(await yaw() - before)).toBeGreaterThan(0.2);
+  await touch.detach();
 });
 
 test("greybox legend clears the guide HUD @phone", async ({ page }, info) => {
