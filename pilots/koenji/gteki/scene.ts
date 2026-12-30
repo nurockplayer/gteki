@@ -135,17 +135,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   noren.position.set(-23.5, 0, 67.1);
   noren.rotation.y = -Math.PI / 2;
   root.add(noren);
-  // Along the shutter and display wall just north of the arch, then beside
-  // the two shop windows and the outside of the end rail, clear of the doors.
+  // Left by customers beside different shops: one or two at a place, against
+  // the piers between fronts, and a pair on the corner outside the end rail.
   const parked = [
-    [-27.97, 93.55, 176, 0x243c60],
-    [-27.99, 95.49, 7, 0xc3c7c9],
-    [-27.93, 97.42, 183, 0x242529],
-    [-27.96, 99.37, 5, 0xb5362e],
-    [-27.94, 101.31, 173, 0xd1d5d6],
-    [-27.93, 106.57, 6, 0x243c60],
-    [-24.09, 106.62, 184, 0x242529],
+    [-24.03, 75.1, 184, 0x242529],
+    [-27.95, 82.6, 6, 0xb5362e],
+    [-24.02, 91.5, 355, 0xd1d5d6],
+    [-27.97, 97.1, 176, 0x243c60],
+    [-27.93, 99.05, 7, 0xc3c7c9],
     [-23.51, 112.46, 86, 0xc3c7c9],
+    [-23.34, 113.17, 97, 0x243c60],
   ] as const;
   const transforms = parked.map(([x, z, degrees]) => {
     const yaw = degrees * Math.PI / 180;
