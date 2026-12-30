@@ -590,6 +590,10 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
 // The sun in pilots/koenji/gteki/scene.ts stands at (-6, 14, 10): light comes from
 // the south-west, so a point at height h casts to (+6/14 h east, -10/14 h north).
 const SHADE_X = 6 / 14, SHADE_Z = -10 / 14;
+// Strongest single shade on the street (the west shop roofs). Every caster is at
+// most this dark, and where casters overlap the ground takes the strongest shade
+// covering it, never the product of several.
+const SHADE = 0.34, SHADE_SIGN = 0.30, SHADE_FRONT = 1 - SHADE;
 // Ground that may carry shade: LOOK street, the side lane and its tree strip, the
 // walkway past the arch, and the open south pavement and road short of the far row.
 const SHADE_GROUND: readonly [number, number, number, number][] = [
@@ -598,44 +602,39 @@ const SHADE_GROUND: readonly [number, number, number, number][] = [
   [-28.4, -23.6, 104.2, 111.95],
   [-40, 20, 111.95, 137.45],
 ];
+// Grid step of the baked ground shade, small enough that the roof edge's 0.15 m
+// clearing stays unshaded.
+const SHADE_CELL = 0.14;
 type ShadePoint = { x: number; z: number; a: number };
-function clipShade(poly: ShadePoint[], axis: "x" | "z", at: number, keep: 1 | -1): ShadePoint[] {
-  const out: ShadePoint[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
-    const dp = (p[axis] - at) * keep, dq = (q[axis] - at) * keep;
-    if (dp >= 0) out.push(p);
-    if ((dp >= 0) !== (dq >= 0)) {
-      const t = dp / (dp - dq);
-      out.push({ x: p.x + t * (q.x - p.x), z: p.z + t * (q.z - p.z), a: p.a + t * (q.a - p.a) });
-    }
+/** Alpha of one convex shade polygon at (x, z); vertices carry their own alpha. */
+function shadeAt(poly: ShadePoint[], x: number, z: number): number {
+  const p0 = poly[0]!;
+  for (let i = 1; i + 1 < poly.length; i++) {
+    const p1 = poly[i]!, p2 = poly[i + 1]!;
+    const den = (p1.z - p2.z) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.z - p2.z);
+    if (Math.abs(den) < 1e-12) continue;
+    const l0 = ((p1.z - p2.z) * (x - p2.x) + (p2.x - p1.x) * (z - p2.z)) / den;
+    const l1 = ((p2.z - p0.z) * (x - p2.x) + (p0.x - p2.x) * (z - p2.z)) / den;
+    const l2 = 1 - l0 - l1;
+    if (l0 < -1e-9 || l1 < -1e-9 || l2 < -1e-9) continue;
+    return l0 * p0.a + l1 * p1.a + l2 * p2.a;
   }
-  return out;
+  return 0;
 }
 /**
- * Fixed shade baked as one vertex-coloured overlay on the ground: the west shops'
- * roofs cast east and north along the sun vector, overhangs and signs shade the
- * ground beneath them, wall feet and counters get contact shade, and the real
- * trees cast from their own leaves and branches. Same polygons on both tiers.
+ * Fixed shade baked once as one vertex-coloured overlay on the ground: the west
+ * shop roofs cast east and north along the sun vector, overhangs and signs shade
+ * the ground beneath them, wall feet and counters get contact shade, and the real
+ * trees cast from their own leaves and branches. Overlapping casters take the
+ * strongest shade (max), so one sun never doubles. The same shade also darkens the
+ * unlit fronts standing in it on the west side; lit strips and sign faces keep
+ * their own light. Same result on both tiers.
  */
 function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Blocks) {
-  const pos: number[] = [], col: number[] = [];
-  const emit = (poly: ShadePoint[]) => {
-    for (const [x0, x1, z0, z1] of SHADE_GROUND) {
-      const p = clipShade(clipShade(clipShade(clipShade(poly, "x", x0, 1), "x", x1, -1), "z", z0, 1), "z", z1, -1);
-      if (p.length < 3) continue;
-      // One-sided material: every triangle must face up, whichever way round the caller listed its corners.
-      let turn = 0;
-      for (let i = 0; i < p.length; i++) { const u = p[i]!, w = p[(i + 1) % p.length]!; turn += u.z * w.x - u.x * w.z; }
-      if (turn < 0) p.reverse();
-      for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0]!, p[i]!, p[i + 1]!]) {
-        pos.push(q.x, 0.02, q.z); col.push(0, 0, 0, q.a);
-      }
-    }
-  };
-  // Alpha a0 at x0, a1 at x1.
+  const polys: ShadePoint[][] = [];
+  const add = (poly: ShadePoint[]) => polys.push(poly);
   const rect = (x0: number, x1: number, z0: number, z1: number, a0: number, a1: number) =>
-    emit([{ x: x0, z: z0, a: a0 }, { x: x1, z: z0, a: a1 }, { x: x1, z: z1, a: a1 }, { x: x0, z: z1, a: a0 }]);
+    add([{ x: x0, z: z0, a: a0 }, { x: x1, z: z0, a: a1 }, { x: x1, z: z1, a: a1 }, { x: x0, z: z1, a: a0 }]);
   const v = new T.Vector3();
   const bounds = (m: InstanceType<Three["Matrix4"]>) => {
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -651,14 +650,14 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
   for (const p of placed) {
     if (p.shape !== "box") continue;
     const r = bounds(p.m);
-    if (p.finish === "wallTiles" && r.z0 >= 51.1 && r.z1 <= 111 && r.y1 >= 4 && r.y1 <= 10 && r.z1 - r.z0 >= 0.8) {
+    if ((p.finish === "wallTiles" || p.finish === "paint") && r.z0 >= 51.1 && r.z1 <= 111 && r.y1 >= 4 && r.y1 <= 10 && r.y1 - r.y0 >= 2 && r.z1 - r.z0 >= 0.8) {
       // West shop front: its real roof line casts east and north along the sun.
       if (r.x1 > -29.0 && r.x1 < -28.4) {
         const x = r.x1, h = r.y1;
-        emit([
-          { x, z: r.z0, a: 0.34 }, { x, z: r.z1, a: 0.34 },
-          { x: x + SHADE_X * h, z: r.z1 + SHADE_Z * h, a: 0.34 },
-          { x: x + SHADE_X * h, z: r.z0 + SHADE_Z * h, a: 0.34 },
+        add([
+          { x, z: r.z0, a: SHADE }, { x, z: r.z1, a: SHADE },
+          { x: x + SHADE_X * h, z: r.z1 + SHADE_Z * h, a: SHADE },
+          { x: x + SHADE_X * h, z: r.z0 + SHADE_Z * h, a: SHADE },
         ]);
         // Wall foot contact.
         const foot = Math.max(x, -28.5);
@@ -673,6 +672,9 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
       if ((r.x0 + r.x1) / 2 < -26) rect(r.x0, r.x1, r.z0, r.z1, 0.30, 0.10);
       else rect(r.x0, r.x1, r.z0, r.z1, 0.10, 0.30);
     }
+    // West fronts stand in the shade their own roofs cast over the street: darken
+    // their unlit pieces by the ground's shade factor; lit strips keep their light.
+    if (p.finish !== "lit" && r.x0 > -29.5 && r.x1 < -27.6 && r.z0 >= 51.1 && r.z1 <= 111.95) p.c.multiplyScalar(SHADE_FRONT);
   }
   // Wall feet along the street edges, the mouth fronts and their counters.
   rect(-23.72, -23.5, 51.1, 83.2, 0.03, 0.30);
@@ -681,6 +683,16 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
   rect(-23.82, -23.6, 104.8, 110.8, 0.03, 0.30);
   rect(-28.4, -28.18, 106.1, 107.7, 0.30, 0.03);
   rect(-23.84, -23.6, 105.4, 109.0, 0.03, 0.30);
+  // The two 新高円寺駅 guide signs stand 1.71 m tall; each casts its footprint east and north.
+  for (const [x, z] of [[-27.939, 74.34], [-24.061, 100.1]] as const) {
+    const xa = x - 0.504, xb = x + 0.504, za = z - 0.1025, zb = z + 0.1025;
+    const dx = SHADE_X * 1.7105, dz = SHADE_Z * 1.7105;
+    add([
+      { x: xa, z: zb, a: SHADE_SIGN }, { x: xb, z: zb, a: SHADE_SIGN },
+      { x: xb + dx, z: zb + dz, a: SHADE_SIGN }, { x: xb + dx, z: za + dz, a: SHADE_SIGN },
+      { x: xa + dx, z: za + dz, a: SHADE_SIGN }, { x: xa, z: za, a: SHADE_SIGN },
+    ]);
+  }
   // Trees: the side-street tree's real leaves and trunk, and the winter trees' bare rods.
   for (const p of placed) {
     if (p.shape === "ball" && p.finish === "leaf") {
@@ -697,7 +709,7 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
         const t = (i / 16) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
         poly.push({ x: gx + c * su * ux + s * sv * -uz, z: gz + c * su * uz + s * sv * ux, a: 0.17 });
       }
-      emit(poly);
+      add(poly);
     } else if (p.shape === "rod" && p.finish === "paint") {
       const r = bounds(p.m), m = p.m.elements;
       const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
@@ -714,10 +726,41 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
       if (len < 1e-3) continue;
       const w = radius * 1.6, px = (-dz / len) * w, pz = (dx / len) * w;
       const a = winter && radius < 0.05 ? 0.34 : 0.30;
-      emit([
+      add([
         { x: g0.x - px, z: g0.z - pz, a }, { x: g0.x + px, z: g0.z + pz, a },
         { x: g1.x + px, z: g1.z + pz, a }, { x: g1.x - px, z: g1.z - pz, a },
       ]);
+    }
+  }
+  // Bake the strongest shade at each grid node and draw only the cells that carry
+  // shade, as plain up-facing triangles; cells never overlap, so the overlay darkens
+  // any ground point by its single strongest shade.
+  const pos: number[] = [], col: number[] = [];
+  for (const [rx0, rx1, rz0, rz1] of SHADE_GROUND) {
+    const nx = Math.ceil((rx1 - rx0) / SHADE_CELL), nz = Math.ceil((rz1 - rz0) / SHADE_CELL);
+    const dx = (rx1 - rx0) / nx, dz = (rz1 - rz0) / nz;
+    const grid = new Float32Array((nx + 1) * (nz + 1));
+    const at = (i: number, j: number) => i + j * (nx + 1);
+    for (const poly of polys) {
+      let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity;
+      for (const p of poly) {
+        px0 = Math.min(px0, p.x); px1 = Math.max(px1, p.x);
+        pz0 = Math.min(pz0, p.z); pz1 = Math.max(pz1, p.z);
+      }
+      if (px1 < rx0 || px0 > rx1 || pz1 < rz0 || pz0 > rz1) continue;
+      const i0 = Math.max(0, Math.floor((px0 - rx0) / dx) - 1), i1 = Math.min(nx, Math.ceil((px1 - rx0) / dx) + 1);
+      const j0 = Math.max(0, Math.floor((pz0 - rz0) / dz) - 1), j1 = Math.min(nz, Math.ceil((pz1 - rz0) / dz) + 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const a = shadeAt(poly, rx0 + i * dx, rz0 + j * dz);
+        if (a > 0) { const k = at(i, j); if (a > grid[k]!) grid[k] = a; }
+      }
+    }
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a00 = grid[at(i, j)]!, a10 = grid[at(i + 1, j)]!, a01 = grid[at(i, j + 1)]!, a11 = grid[at(i + 1, j + 1)]!;
+      if (a00 === 0 && a10 === 0 && a01 === 0 && a11 === 0) continue;
+      const x0 = rx0 + i * dx, x1 = x0 + dx, z0 = rz0 + j * dz, z1 = z0 + dz;
+      pos.push(x0, 0.02, z0, x0, 0.02, z1, x1, 0.02, z1, x0, 0.02, z0, x1, 0.02, z1, x1, 0.02, z0);
+      col.push(0, 0, 0, a00, 0, 0, 0, a01, 0, 0, 0, a11, 0, 0, 0, a00, 0, 0, 0, a11, 0, 0, 0, a10);
     }
   }
   const geo = new T.BufferGeometry();
