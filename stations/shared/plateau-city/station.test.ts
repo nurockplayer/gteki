@@ -11,10 +11,11 @@ import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import * as crowd from "../../ikebukuro/scene/crowd.ts";
 import { buildScene as shibuya } from "../../shibuya/gteki/scene.ts";
-import { DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
+import { GATES as shibuyaGates, DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
 import { Blocks, guideBoard, Signs, SignSheet } from "./parts.ts";
 import { buildScene as tokyo } from "../../tokyo/gteki/scene.ts";
-import { DECK, DOMES, FLOOR, PLATFORMS, STAIR_RUN, STAIR_W } from "../../tokyo/scene/layout.ts";
+import { gateLayout } from "./plan.ts";
+import { GATES as tokyoGates, DECK, DOMES, FLOOR, PLATFORMS, STAIR_RUN, STAIR_W } from "../../tokyo/scene/layout.ts";
 
 /** A line along x in the station's axis, walked both ways. */
 interface Line { name: string; x: [from: number, to: number]; z: number }
@@ -465,6 +466,22 @@ describe.each(["tokyo", "shibuya"] as const)("%s, as a walker meets it", id => {
     const a = local(x0, spec.floor, z), b = local(x1, spec.floor, z);
     return [walk(a, b), walk(b, a)].map(r => { const p = frame.worldToLocal(r.at.clone()); return r.stop && `${r.stop} at x ${p.x.toFixed(2)}`; });
   };
+
+  it("fits the detailed cabinets to every blocked span and leaves every aisle open both ways", () => {
+    const gates = id === "tokyo" ? tokyoGates : shibuyaGates;
+    let count = 0;
+    for (const gate of gates) {
+      const { pitch, n } = gateLayout(gate.half * 2);
+      const cross = (i: number) => stops({ name: gate.id, x: [gate.x - 1.6, gate.x + 1.6], z: gate.z + (i - n / 2) * pitch });
+      for (let i = 0; i <= n; i++) {
+        expect.soft(cross(i), `${gate.id} cabinet ${i}`).toEqual([expect.any(String), expect.any(String)]);
+        if (i < n) expect.soft(cross(i + 0.5), `${gate.id} aisle ${i}`).toEqual([null, null]);
+      }
+      count += n + 1;
+    }
+    const body = scene.root.getObjectByName("gate-cabinet:body") as THREE.InstancedMesh;
+    expect(body?.count).toBe(count);
+  });
 
   it("lets a walker in and out of every drawn street entrance", () => {
     for (const line of spec.entrances) expect.soft(stops(line), `${line.name}, z ${line.z}`).toEqual([null, null]);
