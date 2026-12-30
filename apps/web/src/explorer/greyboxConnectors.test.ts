@@ -1041,6 +1041,15 @@ describe("turning landing guards", () => {
     expect(sideWall(buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 1e-6 && !(p.x > 1.1 && p.x < 1.4), nearMesh: () => false }, "high"))).toBe(true);
   });
 
+  it("keeps the landing at a bend where a level floor-backed approach meets the flight", () => {
+    const waypoints: [number, number, number][] = [[0, 0, 0], [3, 0, 0], [6, 2, 3]];
+    const result = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: () => true, nearMesh: () => false }, "high");
+    const path = result.pathByEdge.get("turn")!;
+    const dir = new THREE.Vector2(1, 1).normalize();
+    const landing = new THREE.Vector3(3 + dir.x * 0.75, 0, dir.y * 0.75);
+    expect(path.some((p) => Math.hypot(p.x - landing.x, p.z - landing.z) < 0.02 && Math.abs(p.y - landing.y) < 0.02), JSON.stringify(path)).toBe(true);
+  });
+
   // #710 review: a landing's opening stubs follow its flight through a shallow bend without leaving a wedge for a guard.
   it("leaves no guard in a flight that bends shallowly next to its landing", () => {
     const waypoints: [number, number, number][] = [[0, 0, 0], [4, 2, 0], [4.7, 2.5, -0.7], [6.45, 4, -4.3]];

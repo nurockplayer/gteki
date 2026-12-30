@@ -591,7 +591,8 @@ const APPROACH_SLOPE_LIMIT = 0.08;
 
 function floorApproach(edge: Edge, from: THREE.Vector3, to: THREE.Vector3, floored: boolean): boolean {
   if (edge.mode !== "stairs" || !floored) return false;
-  return Math.abs(to.y - from.y) < APPROACH_SLOPE_LIMIT * Math.hypot(to.x - from.x, to.z - from.z);
+  const rise = Math.abs(to.y - from.y);
+  return rise > 1e-6 && rise < APPROACH_SLOPE_LIMIT * Math.hypot(to.x - from.x, to.z - from.z);
 }
 
 function flightBounds(edge: Edge, points: readonly THREE.Vector3[], floored: (index: number) => boolean): [number, number] {
@@ -606,8 +607,10 @@ function edgeRegions(edge: Edge, points: readonly THREE.Vector3[], half: number,
   // Level or nearly level legs at either end that lie on station floor are that floor, not part of the stair: they carry
   // no wall, strip or rail. Off the floor they keep their walls, or a walker could step off the generated tread.
   const [first, last] = flightBounds(edge, points, floored);
-  const turnAt = (i: number) => i > first && i < last && isTurn(i);
-  const turns = points.map((_p, i) => i).filter(turnAt);
+  const gentleLegs = (from: number, to: number) => { for (let i = from; i < to; i++) if (floorApproach(edge, points[i]!, points[i + 1]!, floored(i))) return true; return false; };
+  const gentleFrom = gentleLegs(0, first), gentleTo = gentleLegs(last, points.length - 1);
+  const turnAt = (i: number) => isTurn(i) && !((i === first && gentleFrom) || (i === last && gentleTo));
+  const turns = points.map((_p, i) => i).filter((i) => i > first && i < last && turnAt(i));
   const square = (j: number) => planQuad(points[j]!.clone().addScaledVector(planDir(points[j - 1]!, points[j]!), -half), planDir(points[j - 1]!, points[j]!), 2 * half, half);
   // A flight also starts a new level once its shallow bends add up past 90 degrees, so a spiral of shallow bends never
   // stacks over itself inside one plan union (its walls would keep only one height).
@@ -795,7 +798,9 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     };
     edgeRegions(edge, points, half, isTurn, floored, junction, ownRegions, levels);
     const [first, last] = flightBounds(edge, points, floored);
-    const turnAt = (i: number) => i > first && i < last && isTurn(i);
+    const gentleLegs = (from: number, to: number) => { for (let i = from; i < to; i++) if (floorApproach(edge, points[i]!, points[i + 1]!, floored(i))) return true; return false; };
+    const gentleFrom = gentleLegs(0, first), gentleTo = gentleLegs(last, points.length - 1);
+    const turnAt = (i: number) => isTurn(i) && !((i === first && gentleFrom) || (i === last && gentleTo));
     regionsByEdge.set(edge.id, ownRegions);
     const parts: ConnectorPart[] = [];
     const edgePath: THREE.Vector3[] = [];
@@ -803,7 +808,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
     for (let i = 1; i < points.length; i++) {
       const from = points[i - 1]!, to = points[i]!;
       const [flightFrom, flightTo] = edge.mode === "stairs" ? flightEnds(points, i, width, turnAt) : [from, to];
-      const plainApproach = floorApproach(edge, from, to, floored(i - 1));
+      const plainApproach = (i - 1 < first || i - 1 >= last) && floorApproach(edge, from, to, floored(i - 1));
       let flightPath: THREE.Vector3[];
       if (Math.abs(to.y - from.y) > 1e-6 && !plainApproach) {
         const flight = edge.mode === "stairs" ? buildStairs(flightFrom, flightTo, width, tier) : buildEscalator(from, to, tier);
