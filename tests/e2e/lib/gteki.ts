@@ -423,6 +423,11 @@ export async function heldShot(page: Page, info: TestInfo, name: string): Promis
     const gl = [...document.querySelectorAll("canvas")].map((c) => c.getContext("webgl2")).find(Boolean);
     gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
   });
+  return captureHeld(page, info, name);
+}
+
+/** The picture of a held page as it stands; draws nothing. */
+async function captureHeld(page: Page, info: TestInfo, name: string): Promise<Buffer> {
   if (info.project.name === "phone-webkit") { // No DevTools session there.
     return page.screenshot({ path: shotPath(info, name), timeout: 60_000 });
   }
@@ -437,11 +442,16 @@ export async function heldShot(page: Page, info: TestInfo, name: string): Promis
 
 /**
  * A heldShot of a page that draws by itself: CI's software WebGL redraws the overview so slowly that page.screenshot
- * times out (#2773). The app hides its compass and scale while frames are held; they stay in this picture, because the
+ * times out (#2773). The last frame is drawn before the hold, so the labels still keep clear of the compass, and nothing
+ * is drawn after it. The app hides its compass and scale while frames are held; they stay in this picture, because the
  * visitor sees them and the brightness checks measure the whole frame.
  */
 export async function liveShot(page: Page, info: TestInfo, name: string): Promise<Buffer> {
   await page.evaluate(() => {
+    // One task: no automatic frame comes between this frame and the hold.
+    (window as any).__gteki.simulate(0.1);
+    const gl = [...document.querySelectorAll("canvas")].map((c) => c.getContext("webgl2")).find(Boolean);
+    gl?.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
     const compass = document.querySelector<HTMLElement>(".overview-compass");
     const display = compass?.getClientRects().length ? getComputedStyle(compass).display : null;
     (window as any).__gteki.holdFrames(true);
@@ -449,7 +459,7 @@ export async function liveShot(page: Page, info: TestInfo, name: string): Promis
     compass.style.setProperty("display", display, "important");
     if (!compass.getClientRects().length) throw new Error("the overview compass left the held picture");
   });
-  try { return await heldShot(page, info, name); } finally {
+  try { return await captureHeld(page, info, name); } finally {
     await page.evaluate(() => {
       document.querySelector<HTMLElement>(".overview-compass")?.style.removeProperty("display");
       (window as any).__gteki.holdFrames(false);
