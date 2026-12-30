@@ -132,6 +132,17 @@ it("never offers Shin-koenji in the switch, even when it is open", async () => {
   expect(switchLinks().map(l => l.key)).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya", "koenji"]);
 });
 
+it.each([["ja", /模式図/, "高円寺"], ["en", /illustrative/i, "Koenji"]] as const)(
+  "keeps Koenji's illustrative accessible name in %s while the short phone form is present", async (lang, wording, short) => {
+    const { root } = await open(lang === "ja" ? "?station=ikebukuro" : "?station=ikebukuro&lang=en");
+    const link = root.querySelector<HTMLAnchorElement>('.station-switch a.station-switch-link[data-station="koenji"]')!;
+    expect(link.getAttribute("aria-label") ?? link.textContent).toMatch(wording);
+    expect(link.querySelector(".station-switch-short")?.textContent).toBe(short);
+    expect(link.querySelector(".station-switch-name")?.textContent).toMatch(wording);
+    for (const other of root.querySelectorAll('.station-switch a.station-switch-link:not([data-station="koenji"])'))
+      expect(other.querySelector(".station-switch-short")).toBeNull();
+  });
+
 it.each(["shin-koenji", "koenji"])("drops the notice and menu entry when leaving %s", async key => {
   const { app, note, menu } = await open(`?station=${key}`);
   expect(menu()).toEqual([key, "ikebukuro", "shinjuku"]);

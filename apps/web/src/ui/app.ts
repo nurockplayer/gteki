@@ -1097,8 +1097,11 @@ export class App {
       const line = el("span", "station-switch-line");
       line.setAttribute("aria-hidden", "true");
       link.append(line, el("span", "station-switch-name"));
+      if (key === "koenji") link.append(el("span", "station-switch-short", t.stationSwitch.koenjiShort));
       link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
+      // The phone form may shorten the visible name; the accessible name always keeps the whole one.
+      link.setAttribute("aria-label", t.stationSwitch[key]);
       if (key === current) link.setAttribute("aria-current", "page");
       return link;
     }));
