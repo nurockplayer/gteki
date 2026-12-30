@@ -2860,6 +2860,7 @@ sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
 surveyCity	function	stations/ikebukuro/scene/surveyCity.ts
 surveyedStairChecks	function	stations/ikebukuro/scene/surveyedStairs.ts
 surveyedTreads	const	stations/ikebukuro/scene/surveyedStairs.ts
+install	function	stations/ikebukuro/scene/ticket-hall.ts
 TimeBand	type	stations/ikebukuro/scene/time-band.ts
 bandForHour	function	stations/ikebukuro/scene/time-band.ts
 currentTimeBand	function	stations/ikebukuro/scene/time-band.ts

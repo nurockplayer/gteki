@@ -41,11 +41,12 @@ const sha = (p: string) => crypto.createHash("sha256").update(fs.readFileSync(p)
 const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y); // the shared ENU -> renderer frame
 
 describe("kit manifest and the copied files", () => {
-  it("names nine pieces: the 2.4 m barrier rail (fence stretches), the two column pieces (batch 2, kit_columns.test.ts), the sign frame (batch 3), the four shopfront bays (batch 4, kit_shops.test.ts) and the 2-aisle gate array (JR gate nodes)", () => {
+  it("names ten pieces: the 2.4 m barrier rail (fence stretches), the two column pieces (batch 2, kit_columns.test.ts), the sign frame (batch 3), the four shopfront bays (batch 4, kit_shops.test.ts), the 2-aisle gate array (JR gate nodes) and the ticket kiosk (Central 2 ticket-sales hall, scene/ticket-hall.ts)", () => {
     expect(Object.keys(kit.pieces)).toEqual([RAIL, "gteki_column_square_600", "gteki_column_round_d600", "gteki_sign_frame_9slice_h480_d80",
-      "gteki_shopfront_glazing_w2400", "gteki_shopfront_door_w2000", "gteki_shopfront_shutter_w2400_half", "gteki_shopfront_shutter_w2400_closed", GATE]);
+      "gteki_shopfront_glazing_w2400", "gteki_shopfront_door_w2000", "gteki_shopfront_shutter_w2400_half", "gteki_shopfront_shutter_w2400_closed", GATE, "gteki_ticket_kiosk"]);
     expect(kit.pieces[RAIL]).toMatchObject({ use: FENCE_RAIL_USE, pitch_m: 2.4 });
     expect(kit.pieces[GATE]).toMatchObject({ use: GATE_ARRAY_USE, nodes: GATE_NODES });
+    expect(kit.pieces["gteki_ticket_kiosk"]).toMatchObject({ use: "ticket_sales_kiosk", width_m: 0.7, height_m: 1.75 });
     expect(kit.credit).toContain("GTEki contributors, CC BY 4.0");
   });
 
