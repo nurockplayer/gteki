@@ -77,6 +77,17 @@ export const FLIGHTS: Flight[] = [
   ] as Flight[]),
   ...[5, 6, 7].map(island => ({ island, w0: 116, w1: 128, y0: Y.south, y1: Y.platform, belt: -1, open: [116, 128] }) as Flight),
 ];
+/** Whether B1 can be seen from here: below the platforms, or on a platform close enough to a stair well to look down into it. At 30 m the well mouth is a few pixels, so B1 does not pop in. */
+export function seesB1(x: number, y: number, z: number): boolean {
+  if (y < 0.6) return true;
+  if (y > Y.platform + 0.5) return false;
+  const [u, w] = S.from(x, z);
+  return FLIGHTS.some(f => {
+    if (f.y0 !== Y.b1 && f.y1 !== Y.b1) return false;
+    const c = ISLANDS[f.island]!.u;
+    return u > c + WELL[0] - 5 && u < c + WELL[1] + 5 && w > f.open[0] - 30 && w < f.open[1] + 30;
+  });
+}
 
 // B1 stands where P1 measured the two gates (jr-west-gate and jr-east-gate in stations/shinjuku/data/rail/positions.ts).
 // The paid concourse has a bay on its east side for the east gate. The free passage runs north of the gates and widens

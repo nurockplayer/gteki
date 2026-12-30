@@ -171,14 +171,28 @@ export interface City { group: THREE.Group; passageDoors: THREE.Group; update(dt
 export function cityBlocks(): Block[] {
   return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
 }
+/** Openings in the street ground: the cutting, the Kōshū-kaidō deck and both exits. */
+export function groundHoles(): P2[][] {
+  const { north, south } = deckEdge;
+  return [CORRIDOR, [...north, ...[...south].reverse()], ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))];
+}
+/** The stone ground at street level, with the openings cut out. */
+export function groundGeometry(): THREE.BufferGeometry {
+  // The openings overlap (the deck crosses the cutting), so merge them before cutting; ShapeGeometry holes cannot overlap.
+  type Poly = [number, number][][];
+  const cut = groundHoles().map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly);
+  const parts = polygonClipping.difference([GROUND.map(p => [p[0], p[1]] as [number, number])] as Poly, ...cut)
+    .map(poly => flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0));
+  return mergeGeometries(parts)!;
+}
 
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
   const root = new THREE.Group(); root.name = "city";
   const shells = new Map(departments.buildings.map(b => [b.id, b])), faces = new Faces(), kit = new Kit("street", undefined, 70), rnd = seeded(2026);
   const M = { stone: material("granite", { rough: 0.6 }), paint: material("plain", { rough: 0.5 }), steel: material("metal", { metal: 0.8, rough: 0.35 }), rough: material("plain", { rough: 0.95 }), wood: material("wood", { rough: 0.55 }), marble: material("marble", { rough: 0.2 }), leaf: material("grass", { rough: 0.95 }) };
   const L = lamp(2.4), warm = lamp(1.8);
-  const { north, south } = deckEdge, deckRing: P2[] = [...north, ...[...south].reverse()], exitRings = EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]));
-  const holes = [CORRIDOR, deckRing, ...exitRings];
+  const { north, south } = deckEdge;
+  const holes = groundHoles();
 
   // Buildings.
   for (const b of blocks) {
@@ -230,7 +244,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   root.add(facades);
 
   // Ground and roads.
-  const stone = new THREE.Mesh(flat(GROUND, holes, 0), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
+  const stone = new THREE.Mesh(groundGeometry(), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
   const tint = (m: THREE.Mesh, c: number) => { const n = m.geometry.getAttribute("position").count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); m.geometry.setAttribute("color", new THREE.BufferAttribute(a, 3)); const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.onBeforeCompile = (m.material as THREE.MeshStandardMaterial).onBeforeCompile; const key = (m.material as THREE.MeshStandardMaterial).customProgramCacheKey() + "-vc"; mat.customProgramCacheKey = () => key; mat.vertexColors = true; m.material = mat; };
   tint(stone, 0xb2aea5); const marks = streets(stone.material as THREE.MeshStandardMaterial, blocks); root.add(stone);
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];

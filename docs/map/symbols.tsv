@@ -1033,6 +1033,8 @@ buildCity	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
+groundGeometry	function	apps/web/src/grand/city.ts
+groundHoles	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
@@ -1130,6 +1132,7 @@ inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
+seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts

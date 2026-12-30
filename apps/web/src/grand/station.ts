@@ -229,7 +229,23 @@ function platform(k: Kit, i: number, transfer = false) {
 
 /** What the platforms share: ballast, masts, wires and the walls of the cutting. */
 function trackbed(k: Kit) {
-  k.span(M.ballast, 0x8b8177, -41.4, 41.4, -0.7, -0.24, -330, 96); k.span(M.ballast, 0x8b8177, -41.4, 92, -0.7, -0.24, 96, 345);
+  // Ballast slabs, cut open under the B1 stair wells so the flights show through.
+  type Rect = [number, number, number, number];
+  let slabs: Rect[] = [[-41.4, 41.4, -330, 96], [-41.4, 92, 96, 345]];
+  for (const f of FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1)) {
+    const u = ISLANDS[f.island]!.u, a0 = u + WELL[0], a1 = u + WELL[1];
+    slabs = slabs.flatMap(([u0, u1, w0, w1]): Rect[] => {
+      if (a1 <= u0 || a0 >= u1 || f.w1 <= w0 || f.w0 >= w1) return [[u0, u1, w0, w1]];
+      const out: Rect[] = [];
+      if (a0 > u0) out.push([u0, a0, w0, w1]);
+      if (a1 < u1) out.push([a1, u1, w0, w1]);
+      const cu0 = Math.max(u0, a0), cu1 = Math.min(u1, a1);
+      if (f.w0 > w0) out.push([cu0, cu1, w0, f.w0]);
+      if (f.w1 < w1) out.push([cu0, cu1, f.w1, w1]);
+      return out;
+    });
+  }
+  for (const [u0, u1, w0, w1] of slabs) k.span(M.ballast, 0x8b8177, u0, u1, -0.7, -0.24, w0, w1);
   // Catenary masts over the open tracks.
   for (let w = -300; w < 80; w += 38) {
     for (const u of [-40.6, 40.6]) k.box(M.steel, 0x767f84, u, 3.6, w, 0.3, 7.6, 0.3);
