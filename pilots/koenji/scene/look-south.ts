@@ -365,7 +365,7 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       box(-0.6, 0.72, 0.115, 0.05, 1.3, 0.04, iron, "metal");
       for (let j = 0; j < 10; j++) box(-0.6, 1.56 + j * 0.125, 0.09, 3.64, 0.018, 0.042, 0xc9c4b6, "metal");
       box(-0.6, 1.51, 0.095, 3.8, 0.1, 0.045, iron);
-      for (const [jx, jw] of [[-2.5, 0.16], [1.35, 0.26], [2.65, 0.24]]) box(jx, 1.45, 0.07, jw, 2.9, 0.14, trim);
+      for (const [jx, jw] of [[-2.5, 0.16], [1.35, 0.26], [2.65, 0.24]] as const) box(jx, 1.45, 0.07, jw, 2.9, 0.14, trim);
       box(2.05, 1.1, 0.09, 0.96, 2.16, 0.05, 0x1f2224);
       box(2.05, 1.5, 0.118, 0.6, 1.0, 0.03, glass);
       box(1.68, 1.1, 0.125, 0.04, 0.22, 0.03, brass, "metal");
