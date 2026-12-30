@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
+import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { RailRideDemo } from "./railRideDemo.ts";
 import { chuoKoenjiRide, railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
+import { RIDE_CABIN, RIDE_EYE } from "./railRideScene.ts";
 import type { RailBoarding } from "./railTravel.ts";
 
 // Drive the real modal, including its animation callback, without a GPU.
@@ -355,5 +357,226 @@ it("returns to Shinjuku South track 15 without directing the player to Oedo", as
     expect(ride.arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-15");
     expect(ride.host.textContent).toContain("platform 15");
     expect(ride.host.textContent).not.toContain("Oedo");
+  } finally { ride.dispose(); }
+});
+
+function autoBoardRide(link: typeof tokyo, arrive: (to: string, node: string | undefined) => Promise<boolean>,
+  available: (to: string, node: string | undefined) => boolean = () => true) {
+  let now = 1000, frame: FrameRequestCallback;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
+  const host = document.createElement("main");
+  document.body.append(host);
+  const close = vi.fn();
+  const demo = new RailRideDemo(host, link, "en", arrive, close, false, available, undefined, false, true);
+  type Camera = { rotation: { y: number }; position: { x: number; z: number }; getWorldDirection(v: THREE.Vector3): THREE.Vector3 };
+  const camera = (demo as unknown as { camera: Camera }).camera;
+  const canvas = host.querySelector("canvas")!;
+  Object.defineProperty(canvas, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 }) });
+  return {
+    demo, host, close, arrive, camera,
+    tick: (ms: number) => { now = 1000 + ms; frame(now); },
+    stage: () => host.querySelector<HTMLElement>(".rail-ride")?.dataset.stage,
+    x: () => (demo as unknown as { camera: { position: { x: number; z: number } } }).camera.position.x,
+    z: () => (demo as unknown as { camera: { position: { x: number; z: number } } }).camera.position.z,
+    key: (type: "keydown" | "keyup", code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(-1) })),
+    touch: (type: "pointerdown" | "pointermove" | "pointerup", x: number, y: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
+      Object.defineProperty(e, "pointerType", { value: "touch" });
+      Object.defineProperty(e, "pointerId", { value: 1 });
+      canvas.dispatchEvent(e);
+    },
+    dispose() { demo.dispose(); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); },
+  };
+}
+
+it("walks aboard without a click, keeps held entry input inside, and only exits through an open door at a stop", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive);
+  try {
+    // Held entry key: the ride departs on its own after a visible step in from outside the door.
+    ride.key("keydown", "KeyA");
+    ride.tick(1000);
+    ride.tick(1300);
+    expect(ride.stage()).toBe("boarding");
+    expect(ride.x()).toBeLessThan(RIDE_EYE.x);
+    const outside = ride.x();
+    ride.tick(1600);
+    expect(ride.stage()).toBe("moving");
+    ride.tick(1700);
+    // Still holding entry input: no step back out, and no exit while in motion.
+    expect(ride.x()).toBeCloseTo(RIDE_EYE.x);
+    ride.key("keyup", "KeyA");
+    ride.tick(1800);
+    ride.key("keydown", "KeyW");
+    ride.key("keydown", "KeyA");
+    for (let t = 1900; t <= 3000; t += 100) ride.tick(t);
+    expect(arrive).not.toHaveBeenCalled();
+    expect(ride.x()).toBeGreaterThanOrEqual(-1.11);
+    ride.key("keyup", "KeyW");
+    ride.key("keyup", "KeyA");
+    // Arrive at Yoyogi: doors open, the train waits a while, the walker steps out.
+    ride.tick(12600);
+    expect(ride.stage()).toBe("moving");
+    expect(arrive).not.toHaveBeenCalled();
+    // Touch stick walks out through the nearest open door.
+    const cam = (ride.demo as unknown as { camera: { rotation: { y: number } } }).camera;
+    const yaw = cam.rotation.y, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const dx = -1.85 - ride.x(), dz = 2.47 - ride.z(), m = Math.hypot(dx, dz);
+    const mx = (dx / m) * rx + (dz / m) * rz, my = (dx / m) * fx + (dz / m) * fz;
+    ride.touch("pointerdown", 300, 300);
+    ride.touch("pointermove", 300 + mx * 48, 300 - my * 48);
+    for (let t = 12700; t <= 14800 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledWith("yoyogi", "platform-2");
+    expect(ride.close).toHaveBeenCalledOnce();
+    expect(outside).toBeLessThan(RIDE_EYE.x - 1);
+  } finally { ride.dispose(); }
+});
+
+it("stays aboard automatically after an intermediate stop of a walked boarding", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive);
+  try {
+    ride.tick(1000);
+    ride.tick(2000);
+    expect(ride.stage()).toBe("moving");
+    ride.tick(11000);
+    const atYoyogi = update.mock.lastCall![0].distance;
+    expect(arrive).not.toHaveBeenCalled();
+    ride.tick(14000);
+    expect(ride.stage()).toBe("moving");
+    ride.tick(15500);
+    ride.tick(15600);
+    expect(update.mock.lastCall![0].distance).toBeGreaterThan(atYoyogi);
+    expect(arrive).not.toHaveBeenCalled();
+  } finally { ride.dispose(); }
+});
+
+function touchDir(ride: ReturnType<typeof autoBoardRide>, dx: number, dz: number): void {
+  const yaw = ride.camera.rotation.y, fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const m = Math.hypot(dx, dz), ux = dx / m, uz = dz / m;
+  const mx = ux * rx + uz * rz, my = ux * fx + uz * fz;
+  ride.touch("pointerdown", 300, 300);
+  ride.touch("pointermove", 300 + mx * 48, 300 - my * 48);
+}
+function touchTo(ride: ReturnType<typeof autoBoardRide>, tx: number, tz: number): void {
+  touchDir(ride, tx - ride.x(), tz - ride.z());
+}
+
+it("follows the ride camera when walking and blocks the far wall and unsupported stops", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive, () => false);
+  try {
+    ride.tick(1000);
+    ride.tick(2000);
+    expect(ride.stage()).toBe("moving");
+    ride.key("keydown", "KeyW");
+    const f = ride.camera.getWorldDirection(new THREE.Vector3());
+    const x0 = ride.x(), z0 = ride.z();
+    for (let t = 2100; t <= 2600; t += 100) ride.tick(t);
+    const dx = ride.x() - x0, dz = ride.z() - z0, m = Math.hypot(dx, dz);
+    expect(m).toBeGreaterThan(0.2);
+    const hl = Math.hypot(f.x, f.z);
+    expect((dx / m) * (f.x / hl) + (dz / m) * (f.z / hl)).toBeGreaterThan(0.999);
+    ride.key("keyup", "KeyW");
+    ride.tick(2700);
+    // The train stops at Yoyogi with its doors open, but this ride offers no stop there.
+    for (let t = 2800; t <= 11000; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    expect(arrive).not.toHaveBeenCalled();
+    touchTo(ride, -2, 2.47);
+    let low = Infinity, high = -Infinity;
+    for (let t = 11100; t <= 13000; t += 100) { ride.tick(t); low = Math.min(low, ride.x()); high = Math.max(high, ride.x()); }
+    expect(arrive).not.toHaveBeenCalled();
+    expect(low).toBeGreaterThanOrEqual(-RIDE_CABIN.wall + 0.3 - 0.01);
+    // The +x wall is closed on every side: no door corridor there.
+    touchDir(ride, 1, 0);
+    for (let t = 13100; t <= 14500; t += 100) { ride.tick(t); high = Math.max(high, ride.x()); }
+    expect(high).toBeLessThanOrEqual(RIDE_CABIN.wall - 0.3 + 0.01);
+    expect(arrive).not.toHaveBeenCalled();
+  } finally { ride.dispose(); }
+});
+
+it("pulls the walker inside if the doors close before the threshold is crossed", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive);
+  try {
+    ride.tick(1000);
+    ride.tick(2000);
+    for (let t = 2100; t <= 11000; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    touchTo(ride, -1.35, 2.47);
+    let t = 11100;
+    for (; t <= 13000 && ride.x() > -1.25; t += 100) ride.tick(t);
+    expect(ride.x()).toBeLessThanOrEqual(-1.25);
+    expect(ride.x()).toBeGreaterThan(-(RIDE_CABIN.wall + 0.35));
+    ride.touch("pointerup", 0, 0);
+    ride.tick(t);
+    // Stay aboard past the walk-boarded dwell: the doors close; the walker is back inside the car.
+    ride.tick(16000);
+    ride.tick(16100);
+    expect(arrive).not.toHaveBeenCalled();
+    expect(ride.close).not.toHaveBeenCalled();
+    expect(ride.x()).toBeGreaterThanOrEqual(-RIDE_CABIN.wall + 0.3 - 1e-6);
+    expect(ride.stage()).toBe("moving");
+  } finally { ride.dispose(); }
+});
+
+it("does not walk out on a key held across the doors opening, repeats included, until it is released", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive);
+  try {
+    ride.tick(1000);
+    ride.tick(2000);
+    ride.tick(2100);
+    for (let t = 2200; t <= 10500; t += 100) ride.tick(t);
+    ride.key("keydown", "KeyW");
+    ride.key("keydown", "KeyA");
+    for (let t = 10600; t <= 11000; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    const heldX = ride.x(), heldZ = ride.z();
+    for (let t = 11100; t <= 12500; t += 100) {
+      window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyA", key: "a", repeat: true }));
+      ride.tick(t);
+    }
+    expect(arrive).not.toHaveBeenCalled();
+    expect(ride.x()).toBeCloseTo(heldX);
+    expect(ride.z()).toBeCloseTo(heldZ);
+    // Release to neutral, then a fresh press walks out and arrives once.
+    ride.key("keyup", "KeyW");
+    ride.key("keyup", "KeyA");
+    ride.tick(12600);
+    touchTo(ride, -1.85, 2.47);
+    for (let t = 12700; t <= 14000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledTimes(1);
+    expect(arrive).toHaveBeenCalledWith("yoyogi", "platform-2");
+    expect(ride.close).toHaveBeenCalledOnce();
+  } finally { ride.dispose(); }
+});
+
+it("does not walk out on a touch stick held across the doors opening either", async () => {
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(southPlatformRide(14), arrive);
+  try {
+    ride.tick(1000);
+    ride.tick(2000);
+    ride.tick(2100);
+    for (let t = 2200; t <= 10000; t += 100) ride.tick(t);
+    touchTo(ride, -2.5, 2.47);
+    for (let t = 10100; t <= 11000; t += 100) ride.tick(t);
+    const heldX = ride.x();
+    for (let t = 11100; t <= 12500; t += 100) ride.tick(t);
+    expect(arrive).not.toHaveBeenCalled();
+    expect(ride.x()).toBeCloseTo(heldX);
+    expect(ride.x()).toBeGreaterThanOrEqual(-RIDE_CABIN.wall + 0.3 - 0.01);
+    ride.touch("pointerup", 0, 0);
+    ride.tick(12600);
+    touchTo(ride, -1.85, 2.47);
+    for (let t = 12700; t <= 14000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledTimes(1);
+    expect(ride.close).toHaveBeenCalledOnce();
   } finally { ride.dispose(); }
 });

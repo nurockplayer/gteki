@@ -8,9 +8,15 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import type { RailAlight, RailBoarding, RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
-import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
+import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_CABIN, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
 
 const DWELL = DOOR_SECONDS + 1;
+/** Seconds the doors stay open at an intermediate stop of a ride boarded on foot, before it goes on. */
+const AUTO_DWELL = 4.5;
+/** Seconds of visible step-in through the open door before a walked boarding departs. */
+const STEP_IN = 0.6;
+const WALK_SPEED = 1.6;
+const WALK_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 /** Where each arrival puts you, in the station that is modelled. */
 const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
   yoyogi: { ja: "代々木駅の2番線から歩けます（イメージ）。", en: "Explore from Yoyogi Station platform 2 (illustrative)." },
@@ -50,6 +56,16 @@ export class RailRideDemo {
   private readonly focusBefore: HTMLElement | null = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   private readonly motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
   private reduceMotion = this.motionQuery?.matches ?? false;
+  /** Walking inside the car: eye position on the cabin floor (m), keys, touch stick, and held entry input. */
+  private walkX = RIDE_EYE.x;
+  private walkZ = RIDE_EYE.z;
+  private readonly keys = new Set<string>();
+  private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  private entryLatch = false;
+  /** The doors have already been seen fully open at an exitable stop or on arrival. */
+  private exitReady = false;
+  private stepIn = 0;
+  private exitDoor = false;
 
   constructor(
     private readonly host: HTMLElement,
@@ -59,11 +75,13 @@ export class RailRideDemo {
     private readonly onClose: () => void,
     low = false,
     private readonly canAlight?: (to: RailStationKey, arrivalNode: string) => boolean,
-    /** The door the ride started from, carried to the arrival step for placing the rider. */
+/** The door the ride started from, carried to the arrival step for placing the rider. */
     private readonly boarded?: RailBoarding,
     /** The rider is already aboard a moving train: start under way with doors closed and no boarding press. */
     private readonly underWay = false,
+    private readonly autoBoard = false,
   ) {
+    this.entryLatch = autoBoard;
     this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
     this.root.className = "rail-ride";
@@ -148,6 +166,13 @@ export class RailRideDemo {
     window.addEventListener("resize", this.resize);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("keydown", this.onKeyDown, true);
+    window.addEventListener("keyup", this.onKeyUp, true);
+    window.addEventListener("blur", this.onBlur);
+    const surface = this.renderer.domElement;
+    surface.addEventListener("pointerdown", this.onPointerDown);
+    surface.addEventListener("pointermove", this.onPointerMove);
+    surface.addEventListener("pointerup", this.onPointerEnd);
+    surface.addEventListener("pointercancel", this.onPointerEnd);
     this.motionQuery?.addEventListener("change", this.onMotionChange);
     this.resize();
     if (underWay) this.root.focus();
@@ -233,10 +258,15 @@ export class RailRideDemo {
     this.setStage("loading");
     try {
       const destination = stop ?? this.link;
-      const ok = this.boarded
+const ok = this.boarded
         ? await this.onArrival(destination.to, destination.arrivalNode, this.boarded)
         : await this.onArrival(destination.to, destination.arrivalNode);
-      if (!this.closed) this.setStage(ok ? "arrived" : "error");
+      if (!this.closed) {
+        // Stepping out through the doors lands on the platform itself: no second click.
+        if (ok && this.exitDoor) { this.exitDoor = false; this.dismiss(); return; }
+        this.exitDoor = false;
+        this.setStage(ok ? "arrived" : "error");
+      }
     } catch (error) {
       if (this.closed) return;
       console.warn("[gteki] rail onArrival threw", error);
@@ -253,10 +283,19 @@ export class RailRideDemo {
     if (this.closed) return;
     const delta = this.lastTime && !document.hidden ? Math.max(0, now - this.lastTime) / 1000 : 0;
     this.lastTime = now;
+    if (this.stage === "boarding" && this.autoBoard) {
+      if (this.reduceMotion) this.beginRide();
+      else {
+        this.stepIn = Math.min(1, this.stepIn + delta / STEP_IN);
+        if (this.stepIn >= 1) this.beginRide();
+        else this.needsPaint = true;
+      }
+    }
+    this.walk(delta);
     if (this.stage === "moving") {
       this.rideTime += delta;
       const via = this.link.via?.length ?? 0;
-      const duration = RIDE_SECONDS + DWELL;
+      const duration = RIDE_SECONDS + (this.autoBoard ? AUTO_DWELL : DWELL);
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
         void this.arrive();
@@ -278,7 +317,7 @@ export class RailRideDemo {
       this.needsPaint = false;
       this.pose(delta, now);
       // Pause the leg clock on the first fully open frame, even after a stall.
-      if (this.stage === "moving" && this.stopped && this.doors === 1 && !this.alight.hidden) {
+      if (this.stage === "moving" && this.stopped && this.doors === 1 && !this.alight.hidden && !this.autoBoard) {
         this.setStage("stopped");
       }
       this.renderer.clear();
@@ -286,15 +325,20 @@ export class RailRideDemo {
       this.renderer.clearDepth();
       this.renderer.render(this.ride.cabin, this.camera);
     }
+    this.noteDoors();
     this.frameId = requestAnimationFrame(this.animate);
   };
 
   /** Places the city, doors, straps and eye for this frame. Reduced motion shows one still view per stage. */
   private pose(delta: number, now: number): void {
     const open = this.stopped || this.stage === "boarding" || this.stage === "arrived" ? 1 : 0;
+    // A ride boarded on foot starts just outside the open door and steps in before the train leaves.
+    const stepIn = this.stage === "boarding" && this.autoBoard && !this.reduceMotion ? 1 - this.stepIn : 0;
+    const px = this.walkX + stepIn * (-(RIDE_CABIN.wall + 1) - RIDE_EYE.x);
+    const pz = this.walkZ + stepIn * (RIDE_CABIN.doors[1]! - RIDE_EYE.z);
     if (this.reduceMotion) {
       this.doors = open;
-      this.camera.position.y = RIDE_EYE.y;
+      this.camera.position.set(px, RIDE_EYE.y, pz);
       const distance = this.stage === "boarding" ? 0 : this.stage === "moving" && !this.stopped ? RIDE_DISTANCE / 2 : RIDE_DISTANCE;
       this.ride.update({ distance, doors: open, lean: 0, roll: 0 });
       return;
@@ -303,7 +347,7 @@ export class RailRideDemo {
     this.doors += Math.max(-step, Math.min(step, open - this.doors));
     const { distance, speed, accel } = rideMotion(this.rideTime);
     const pace = speed / TOP_SPEED;
-    this.camera.position.y = RIDE_EYE.y + Math.sin(now * 0.017) * 0.004 * pace;
+    this.camera.position.set(px, RIDE_EYE.y + Math.sin(now * 0.017) * 0.004 * pace, pz);
     this.ride.update({ distance: this.leg * RIDE_DISTANCE + distance, doors: this.doors, lean: accel * 0.02, roll: Math.sin(now * 0.0023) * 0.05 * pace });
   }
 
@@ -324,6 +368,9 @@ export class RailRideDemo {
   private readonly onKeyDown = (e: KeyboardEvent): void => {
     // `inert` does not stop the explorer's window-level walk listener; swallow walk keys here (capture).
     swallowBackgroundWalkKey(e);
+    if (WALK_KEYS.has(e.code)) this.keys.add(e.code);
+    // Repeats of a held key are not fresh presses (and must not re-fire Tab or Escape either).
+    if (e.repeat) return;
     if (e.key === "Tab") {
       // Follow DOM order, including the optional stop and disabled-button loading.
       const targets = [this.cancelButton, this.action, this.alight].filter(button => !button.disabled && !button.hidden);
@@ -347,6 +394,108 @@ export class RailRideDemo {
     }
   };
 
+  private readonly onKeyUp = (e: KeyboardEvent): void => {
+    this.keys.delete(e.code);
+  };
+
+  private readonly onBlur = (): void => {
+    this.keys.clear();
+    this.stick = null;
+  };
+
+  /** Touch joystick on the left of the car view, as on the station walk. */
+  private readonly onPointerDown = (e: PointerEvent): void => {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (e.pointerType !== "touch" || this.stick || e.clientX - rect.left >= rect.width * 0.45) return;
+    this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
+    this.renderer.domElement.setPointerCapture?.(e.pointerId);
+  };
+
+  private readonly onPointerMove = (e: PointerEvent): void => {
+    if (this.stick?.id === e.pointerId) { this.stick.x = e.clientX; this.stick.y = e.clientY; }
+  };
+
+  private readonly onPointerEnd = (e: PointerEvent): void => {
+    if (this.stick?.id === e.pointerId) this.stick = null;
+  };
+
+  private moveInput(): { x: number; y: number } {
+    const k = this.keys;
+    let x = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
+    let y = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+    const s = this.stick;
+    if (s) {
+      const dx = (s.x - s.ox) / 48, dy = (s.oy - s.y) / 48, m = Math.hypot(dx, dy);
+      if (m >= 0.12) { x = m > 1 ? dx / m : dx; y = m > 1 ? dy / m : dy; }
+    }
+    const m = Math.hypot(x, y);
+    return m > 1 ? { x: x / m, y: y / m } : { x, y };
+  }
+
+  /** The stop a walker may step out to right now, if this ride offers one where the train stands. */
+  private exitStop(): RailAlight | null {
+    const stop = this.link.via?.[this.leg]?.alight;
+    const standing = this.stage === "stopped" || (this.stage === "moving" && this.stopped);
+    return standing && stop && this.canAlight?.(stop.to, stop.arrivalNode) ? stop : null;
+  }
+
+  /** Only a fully open door on the −x side at an exitable stop, or after arrival, may be walked through. */
+  private exitOpen(): boolean {
+    if (this.doors < 0.95) return false;
+    return this.stage === "arrived" || this.exitStop() !== null;
+  }
+
+  /** Records the moment the doors finish opening; input already held then is not a fresh walk out. */
+  private noteDoors(): void {
+    const open = this.exitOpen();
+    if (open && !this.exitReady) {
+      this.exitReady = true;
+      const mv = this.moveInput();
+      if (mv.x !== 0 || mv.y !== 0) this.entryLatch = true;
+    } else if (!open) this.exitReady = false;
+  }
+
+  /** Whether a walker's centre may stand here: inside the car, or through an open −x door to the platform side. */
+  private canStand(x: number, z: number): boolean {
+    const { wall, end, doors, doorHalf } = RIDE_CABIN;
+    if (Math.abs(z) > end - 0.3) return false;
+    // The +x wall is closed at every height: no doorway there.
+    if (x > wall - 0.3) return false;
+    if (x >= -wall + 0.3) return true;
+    if (x < -(wall + 1.1)) return false;
+    return this.exitOpen() && doors.some(d => Math.abs(z - d) <= doorHalf - 0.3);
+  }
+
+  /** Ordinary walk input inside the car, through an open door at a supported stop only. */
+  private walk(delta: number): void {
+    // If the doors close (or a stop offers no exit) while the walker is in the doorway, keep them inside.
+    if (this.walkX < -RIDE_CABIN.wall + 0.3 && !this.exitOpen()) {
+      this.walkX = -RIDE_CABIN.wall + 0.3;
+      this.needsPaint = true;
+    }
+    const mv = this.moveInput();
+    if (mv.x === 0 && mv.y === 0) { this.entryLatch = false; return; }
+    if (this.entryLatch || this.stage === "loading" || this.stage === "error" || this.stage === "boarding") return;
+    const yaw = this.camera.rotation.y;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const sp = WALK_SPEED * delta;
+    const nx = this.walkX + (fx * mv.y + rx * mv.x) * sp, nz = this.walkZ + (fz * mv.y + rz * mv.x) * sp;
+    let moved = false;
+    if (this.canStand(nx, this.walkZ)) { this.walkX = nx; moved = true; }
+    if (this.canStand(this.walkX, nz)) { this.walkZ = nz; moved = true; }
+    if (moved) this.needsPaint = true;
+    if (this.walkX <= -(RIDE_CABIN.wall + 0.35)) this.walkOut();
+  }
+
+  private walkOut(): void {
+    if (this.stage === "arrived") { this.dismiss(); return; }
+    if (this.exitDoor) return;
+    const stop = this.exitStop();
+    if (!stop) return;
+    this.exitDoor = true;
+    void this.arrive(stop);
+  }
+
   private dismiss(): void {
     this.dispose();
     this.onClose();
@@ -359,6 +508,14 @@ export class RailRideDemo {
     window.removeEventListener("resize", this.resize);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
     window.removeEventListener("keydown", this.onKeyDown, true);
+    window.removeEventListener("keyup", this.onKeyUp, true);
+    window.removeEventListener("blur", this.onBlur);
+    const surface = this.renderer?.domElement;
+    surface?.removeEventListener("pointerdown", this.onPointerDown);
+    surface?.removeEventListener("pointermove", this.onPointerMove);
+    surface?.removeEventListener("pointerup", this.onPointerEnd);
+    surface?.removeEventListener("pointercancel", this.onPointerEnd);
+    this.keys?.clear();
     this.motionQuery?.removeEventListener("change", this.onMotionChange);
     for (const [node, wasInert] of this.previousInert) node.inert = wasInert;
     this.previousInert.clear();

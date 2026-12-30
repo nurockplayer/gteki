@@ -50,6 +50,8 @@ export function frameRideCamera(camera: THREE.PerspectiveCamera, aspect: number)
 // Car layout (m): y = 0 is the floor, x = ±WALL the inner wall faces.
 const WALL = 1.4, WALL_THICK = 0.09, CEILING = 2.35, END = 9.75;
 const DOORS = [-7.41, -2.47, 2.47, 7.41], DOOR_HALF = 0.65, DOOR_TOP = 1.86, DOOR_TRAVEL = 0.6;
+/** Walking bounds of the cabin: inner wall faces, car ends and the doors on the −x side. */
+export const RIDE_CABIN = { wall: WALL, end: END, doors: DOORS, doorHalf: DOOR_HALF } as const;
 const SILL = 0.9, WINDOW_TOP = 1.82, SEAT = 0.46, BAR_Y = 1.99, BAR_X = 0.8;
 interface Bay { z0: number; z1: number; win0: number; win1: number; bench: number; seats: number }
 const BAYS: Bay[] = [
