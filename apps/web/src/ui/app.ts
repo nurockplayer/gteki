@@ -3733,11 +3733,12 @@ export class App {
 
   /** Join a guide ending at Gate 1 to the south walk by the public passage between them. Returns the walk's entry, m. */
   private extendSouth(southWalk: typeof import("../grand/southWalk.ts").southWalk, step: number): number | null {
-    const { loaded, router, lang, polyline, instructions } = this.s;
+    const { loaded, router, lang, polyline, instructions, route: leg } = this.s;
     const gate = loaded && stationCrossing(loaded.key, loaded.bundle)?.node;
-    if (!gate || !router) return null;
+    const start = leg?.ok ? leg.nodeIds.at(-1) : gate;
+    if (!gate || !start || !router) return null;
     const { bundle } = loaded;
-    const route = router.route([gate], [SOUTH_PASSAGE], this.profile());
+    const route = router.route([start], [SOUTH_PASSAGE], this.profile());
     if (!route.ok) return null;
     const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
     polyline.push(...routePolyline(bundle, route, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins)
