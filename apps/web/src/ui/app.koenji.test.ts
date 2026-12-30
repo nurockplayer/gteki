@@ -207,13 +207,15 @@ it("starts one Chuo Rapid ride through Nakano from an open platform 4 door, carr
   btn.click(); // a double press starts one ride
   await vi.dynamicImportSettled();
   expect(rides).toHaveLength(1);
-  const [host, link, lang, , , , , boarded] = rides[0]!;
+  const [host, link, lang, , , , , boarded, underWay, autoBoard] = rides[0]!;
   expect(host).toBe(root);
   expect(link).toMatchObject({ from: "koenji", to: "shinjuku", lineId: "jr-chuo-rapid", arrivalNode: "platform-8" });
   expect(link!.via?.map(s => [s.ja, s.en])).toEqual([["中野", "Nakano"]]);
   expect(link!.via?.some(s => s.alight)).toBeFalsy();
   expect(lang).toBe("en");
   expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
+  expect(underWay).toBeUndefined();
+  expect(autoBoard).toBeUndefined();
   expect(btn.hidden).toBe(true);
   expect(ex.pos.toArray()).toEqual(pose.toArray());
 });
@@ -345,12 +347,13 @@ it("starts one ride already under way when the platform 4 train's doors have clo
   const btn = inside(door);
   await vi.dynamicImportSettled();
   expect(rides).toHaveLength(1);
-  const [host, link, lang, , , , , boarded, underWay] = rides[0]!;
+  const [host, link, lang, , , , , boarded, underWay, autoBoard] = rides[0]!;
   expect(host).toBe(root);
   expect(link).toMatchObject({ from: "koenji", to: "shinjuku", lineId: "jr-chuo-rapid", arrivalNode: "platform-8" });
   expect(lang).toBe("en");
   expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-7" });
   expect(underWay).toBe(true);
+  expect(autoBoard).toBe(true);
   expect(a.boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-7" });
   expect(btn.hidden).toBe(true);
   // Further frames inside the same closed train start no second ride, with no press.

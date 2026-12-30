@@ -361,14 +361,14 @@ it("returns to Shinjuku South track 15 without directing the player to Oedo", as
 });
 
 function autoBoardRide(link: typeof tokyo, arrive: (to: string, node: string | undefined) => Promise<boolean>,
-  available: (to: string, node: string | undefined) => boolean = () => true) {
+  available: (to: string, node: string | undefined) => boolean = () => true, boarded?: RailBoarding, underWay = false) {
   let now = 1000, frame: FrameRequestCallback;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   const host = document.createElement("main");
   document.body.append(host);
   const close = vi.fn();
-  const demo = new RailRideDemo(host, link, "en", arrive, close, false, available, undefined, false, true);
+  const demo = new RailRideDemo(host, link, "en", arrive, close, false, available, boarded, underWay, true);
   type Camera = { rotation: { y: number }; position: { x: number; z: number }; getWorldDirection(v: THREE.Vector3): THREE.Vector3 };
   const camera = (demo as unknown as { camera: Camera }).camera;
   const canvas = host.querySelector("canvas")!;
@@ -577,6 +577,45 @@ it("does not walk out on a touch stick held across the doors opening either", as
     for (let t = 12700; t <= 14000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
     await Promise.resolve();
     expect(arrive).toHaveBeenCalledTimes(1);
+    expect(ride.close).toHaveBeenCalledOnce();
+  } finally { ride.dispose(); }
+});
+
+it("rides on foot under way with autoBoard: closed doors, Nakano without exit, waits inside at Shinjuku, leaves on a fresh walk", async () => {
+  const link = chuoKoenjiRide("koenji", "shinjuku", "4", "platform-8");
+  const boarded: RailBoarding = { track: 4, door: 32, car: 8, service: "stop-1" };
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(link, arrive, () => false, boarded, true);
+  try {
+    // Starts moving at once, with the doors closed and no step in.
+    ride.tick(1100);
+    ride.tick(1200);
+    expect(ride.stage()).toBe("moving");
+    expect(update.mock.lastCall![0].doors).toBe(0);
+    expect(ride.x()).toBeCloseTo(RIDE_EYE.x);
+    expect(ride.z()).toBeCloseTo(RIDE_EYE.z);
+    // Nakano: doors open and close and the train goes on without a press or an exit.
+    for (let t = 1300; t <= 10500; t += 100) ride.tick(t);
+    expect(ride.host.querySelector(".rail-ride-stage")!.textContent).toBe("At Nakano");
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    expect(arrive).not.toHaveBeenCalled();
+    const atNakano = update.mock.lastCall![0].distance;
+    for (let t = 10600; t <= 16000; t += 100) ride.tick(t);
+    expect(arrive).not.toHaveBeenCalled();
+    expect(update.mock.lastCall![0].distance).toBeGreaterThan(atNakano);
+    // Shinjuku: the doors open and the player stays inside the car while no input is given.
+    for (let t = 16100; t <= 25000; t += 100) ride.tick(t);
+    expect(ride.host.querySelector(".rail-ride-stage")!.textContent).toBe("At Shinjuku");
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    for (let t = 25100; t <= 40000; t += 100) ride.tick(t);
+    expect(arrive).not.toHaveBeenCalled();
+    expect(ride.close).not.toHaveBeenCalled();
+    expect(ride.stage()).toBe("moving");
+    // A fresh walk through the open door leaves the car on Shinjuku platform 8, closing the ride once.
+    touchTo(ride, -1.85, 2.47);
+    for (let t = 40100; t <= 42000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-8", boarded);
     expect(ride.close).toHaveBeenCalledOnce();
   } finally { ride.dispose(); }
 });

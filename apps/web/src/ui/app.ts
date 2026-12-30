@@ -2728,6 +2728,7 @@ export class App {
         (to, node) => to === "yoyogi" && node === "platform-2" && this.s.entries.some(e => e.key === to),
         inside ?? prompt ?? undefined,
         inside ? true : undefined,
+        inside ? true : undefined,
       );
       this.railRide = ride;
       if (boardsAt(link.from)) this.updateBoard();

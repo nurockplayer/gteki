@@ -1451,6 +1451,7 @@ shouldHandleGuideKey	function	apps/web/src/ui/railKeyGuard.ts
 swallowBackgroundWalkKey	function	apps/web/src/ui/railKeyGuard.ts
 RailRideDemo	class	apps/web/src/ui/railRideDemo.ts
 DOOR_SECONDS	const	apps/web/src/ui/railRideScene.ts
+RIDE_CABIN	const	apps/web/src/ui/railRideScene.ts
 RIDE_DISTANCE	const	apps/web/src/ui/railRideScene.ts
 RIDE_EYE	const	apps/web/src/ui/railRideScene.ts
 RIDE_SECONDS	const	apps/web/src/ui/railRideScene.ts

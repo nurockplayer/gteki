@@ -298,7 +298,12 @@ const ok = this.boarded
       const duration = RIDE_SECONDS + (this.autoBoard ? AUTO_DWELL : DWELL);
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
-        void this.arrive();
+        if (this.walkOutAtTerminus) {
+          if (!this.stopped) {
+            this.stopped = true;
+            this.setStage("moving");
+          }
+        } else void this.arrive();
       } else if (this.stopped && this.doors === 1 && this.rideTime >= duration) {
         // A long frame must still show the stop and open doors before departure.
         this.leg++;
@@ -439,10 +444,16 @@ const ok = this.boarded
     return standing && stop && this.canAlight?.(stop.to, stop.arrivalNode) ? stop : null;
   }
 
+  /** A ride boarded on foot already under way waits at its terminus inside the car until the player walks out. */
+  private get walkOutAtTerminus(): boolean {
+    return this.autoBoard && this.underWay;
+  }
+
   /** Only a fully open door on the −x side at an exitable stop, or after arrival, may be walked through. */
   private exitOpen(): boolean {
     if (this.doors < 0.95) return false;
-    return this.stage === "arrived" || this.exitStop() !== null;
+    const terminus = this.walkOutAtTerminus && this.stopped && this.leg === (this.link.via?.length ?? 0);
+    return this.stage === "arrived" || this.exitStop() !== null || terminus;
   }
 
   /** Records the moment the doors finish opening; input already held then is not a fresh walk out. */
@@ -491,9 +502,9 @@ const ok = this.boarded
     if (this.stage === "arrived") { this.dismiss(); return; }
     if (this.exitDoor) return;
     const stop = this.exitStop();
-    if (!stop) return;
+    if (!stop && !this.walkOutAtTerminus) return;
     this.exitDoor = true;
-    void this.arrive(stop);
+    void this.arrive(stop ?? undefined);
   }
 
   private dismiss(): void {
