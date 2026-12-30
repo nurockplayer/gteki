@@ -1368,6 +1368,14 @@ joinLive	function	apps/web/src/ui/live.ts
 routeLiveMessage	function	apps/web/src/ui/live.ts
 searchLiveMessage	function	apps/web/src/ui/live.ts
 unknownLabel	function	apps/web/src/ui/live.ts
+MARUNOUCHI_DOORS	const	apps/web/src/ui/marunouchiRideCabin.ts
+MARUNOUCHI_DOOR_CLEAR	const	apps/web/src/ui/marunouchiRideCabin.ts
+MARUNOUCHI_PASSENGERS	const	apps/web/src/ui/marunouchiRideCabin.ts
+MarunouchiRideCabin	interface	apps/web/src/ui/marunouchiRideCabin.ts
+RideSide	type	apps/web/src/ui/marunouchiRideCabin.ts
+buildMarunouchiRideCabin	function	apps/web/src/ui/marunouchiRideCabin.ts
+MarunouchiRideWorld	interface	apps/web/src/ui/marunouchiRideWorld.ts
+buildMarunouchiRideWorld	function	apps/web/src/ui/marunouchiRideWorld.ts
 MASCOT_ART	const	apps/web/src/ui/mascot.ts
 MascotEvent	type	apps/web/src/ui/mascot.ts
 MascotExpression	type	apps/web/src/ui/mascot.ts
