@@ -3,6 +3,7 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import * as THREE from "three";
 import { beforeAll, describe, expect, it } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
+import { FOLLOW, followPose } from "../../../apps/web/src/explorer/followCamera.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround } from "../../../apps/web/src/explorer/walker.ts";
@@ -13,8 +14,9 @@ import { DOORS } from "../../../pilots/shin-koenji/scene/train.ts";
 import { catalogPart } from "../../shared/catalog-placement.ts";
 import oedo from "../data/plan.json" with { type: "json" };
 import { positions } from "../data/rail/positions.ts";
-import { BENCHES, buildPlatform, COLUMNS, DECK, doorMatrices, F, STAIR, VOLUME, Y } from "../scene/areas/m08-platform-plan.ts";
-import { navGround } from "../scene/areas/nav-mesh.ts";
+import { LINK } from "../scene/areas/m08-platform-east.ts";
+import { BENCHES, COLUMNS, DECK, doorMatrices, EAST, F, STAIR, VOLUME, Y } from "../scene/areas/m08-platform-plan.ts";
+import { platformGround } from "../scene/areas/m08-platform.ts";
 
 const DT = 1 / 60, WALK = 1.45 * DT;
 const ray = new THREE.Raycaster();
@@ -23,11 +25,11 @@ let targets: ExplorerTargets, scene: StationScene;
 beforeAll(async () => {
   const area: Area = {
     bounds: new THREE.Box3(new THREE.Vector3(-1000, -20, -1000), new THREE.Vector3(1000, 20, 1000)),
-    ground: async () => navGround(buildPlatform(new Nav())),
+    ground: async () => platformGround(),
     draw: async () => ({ root: new THREE.Group() }),
   };
   const ctx = {
-    mountChunk(chunk: Pick<StationScene, "walkable" | "colliders">) { targets = explorerTargets(chunk.walkable, chunk.colliders ?? []); },
+    mountChunk(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">) { targets = explorerTargets(chunk.walkable, chunk.colliders ?? [], chunk.cameraBlockers); },
   } as unknown as SceneContext;
   scene = mountAreas(ctx, { root: new THREE.Group(), walkable: [], dispose() {} } as unknown as StationScene, [async () => area]);
   scene.approach!(new THREE.Vector3());
@@ -133,6 +135,62 @@ describe("the M08 platform under the Explorer's walker", () => {
   });
 });
 
+describe("M08 East under the Explorer’s walker", () => {
+  const [gx, gy, floor] = positions.find(p => p.id === "m08-east-gate")!.enu!;
+  const hall = (x: number, z: number): P2 => [gx! + x, -gy! + z];
+  const atHall = (x: number, z: number) => new THREE.Vector3(gx! + x, floor!, -gy! + z);
+  const walk = (p: THREE.Vector3, ...points: P2[]) => {
+    for (const q of points) {
+      const steps = Math.ceil(Math.hypot(q[0] - p.x, q[1] - p.z) / WALK);
+      for (let i = 0; i < steps + 4; i++) {
+        if (!step(p, q)) throw Error(`lost floor at ${p.toArray()}`);
+        ray.set(p.clone().setY(p.y + 0.25), new THREE.Vector3(0, 1, 0));
+        ray.far = 1.6;
+        if (castAll(ray, targets.camera).length) throw Error(`low ceiling at ${p.toArray()}`);
+      }
+      expect(Math.hypot(q[0] - p.x, q[1] - p.z), `stuck at ${p.toArray()} toward ${q}`).toBeLessThan(0.05);
+    }
+  };
+
+  it("climbs and descends across both halves of the East stairs from both edges, through the JR bank and back", () => {
+    for (const side of [-1, 1]) for (const offset of [0.4, 0.6, 0.8]) {
+      const p = start(51, side * 4), w = offset * side;
+      const path = [F.to(48.5, side * 4), F.to(48.5, w), F.to(60.5, w), hall(-5, -3.5)];
+      walk(p, ...path, hall(-0.46, -2), hall(-0.46, 2));
+      expect(p.y).toBeCloseTo(floor!, 2);
+      walk(p, hall(-1.445, 2), hall(-1.445, -2), ...path.reverse(), F.to(51, side * 4));
+      expect(p.y).toBeCloseTo(Y, 2);
+    }
+  }, 30_000);
+
+  it("leaves a comfortable camera boom through a full turn on the top landing", () => {
+    const head = start(60.4, 0).setY(floor! + 1.6);
+    for (let i = 0; i < 24; i++) {
+      const { pivot, back } = followPose(head, i * Math.PI / 12, -0.12);
+      ray.set(pivot, back);
+      ray.far = FOLLOW.comfortDistance + FOLLOW.clearance;
+      expect(castAll(ray, targets.camera).length).toBe(0);
+    }
+  });
+
+  it("lets each lane pass only its signed way and closes the gaps beside the banks", () => {
+    for (const [z, lanes] of [[0, [-2.415, -1.445, -0.46, 1.945, 2.915]], [-7.15, [-1.3, -0.3, 0.7, 1.7]]] as const) {
+      lanes.forEach((x, i) => {
+        const d = (i % 2 ? -1 : 1) * (z ? -1 : 1);
+        const p = atHall(x, z - d * 1.5);
+        walk(p, hall(x, z + d * 1.5));
+        for (let j = 0; j < 130; j++) if (!step(p, hall(x, z - d * 1.5))) throw Error("missing gate floor");
+        expect((p.z + gy! - z) * d).toBeGreaterThan(0.25);
+      });
+      for (const x of [-5.5, -3.5, 4, 5.5]) {
+        const d = z ? -1 : 1, p = atHall(x, z - d * 1.5);
+        for (let j = 0; j < 130; j++) if (!step(p, hall(x, z + d * 1.5))) throw Error("missing side floor");
+        expect((p.z + gy! - z) * d).toBeLessThan(-0.25);
+      }
+    }
+  });
+});
+
 describe("the platform doors", () => {
   it("stand at Shin-koenji's 18 doors on both edges, facing the track", async () => {
     const part = await catalogPart(new URL("../../../assets/library/platform-half/mobile/glb/gteki_platform_half_gate_l6000.glb", import.meta.url));
@@ -186,6 +244,11 @@ describe("the platform's place in the ground", () => {
     const below = nav.floors.filter(f => f.poly.some(([x, z]) => f.a * x + f.b * z + f.c < -1));
     expect(below.length).toBeGreaterThan(5);
     const clear = Math.min(...below.map(f => gap(own, f.poly)));
+    for (const [name, outline] of [["East approach", LINK.map(p => EAST.to(...p))], ["East hall", EAST.rect(-8.2, 8.2, -9.8, 14.6)]] as const) {
+      const distance = Math.min(...below.map(f => gap(outline, f.poly)));
+      console.log(`${name} to JR below street: ${distance.toFixed(1)} m in plan`);
+      expect(distance).toBeGreaterThan(10);
+    }
     console.log(`JR below street: ${clear.toFixed(1)} m in plan`);
     expect(clear).toBeGreaterThan(10);
   });
