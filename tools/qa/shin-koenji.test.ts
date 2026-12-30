@@ -59,8 +59,8 @@ async function gateWalk(quality: "high" | "low") {
     input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: 1, run: false }) },
   });
   /** Hold W along (dx, dz) with the app's own walk step until `reach` metres away or stopped. */
-  function hold(side: number, x: number, z: number, dx: number, dz: number, reach: number) {
-    const start = new THREE.Vector3(side * x, -4, side * z);
+  function hold(side: number, x: number, z: number, dx: number, dz: number, reach: number, y = -4) {
+    const start = new THREE.Vector3(side * x, y, side * z);
     walker.pos.copy(start);
     walker.yaw = Math.atan2(-side * dx, -side * dz);
     walker.colliderTargets = solids.filter((s: any) => s.box.distanceToPoint(start) < reach + 2).map((s: any) => s.object);
@@ -178,6 +178,112 @@ it.each(["high", "low"] as const)("lets the player through every open gate aisle
   expect(seen(-2.4, 7)).toEqual([true, true]);
   expect(seen(-6.4, 0)).toEqual([false, false]);
   scene.dispose();
+}, 120_000);
+
+it.each(["high", "low"] as const)("sets both Exit 2 landmarks facing their reader, beside the opening (%s)", async quality => {
+  const { hold, drawnBoxes, THREE, scene } = await gateWalk(quality);
+  const rec = () => {
+    const state: any = { fillStyle: "", strokeStyle: "" };
+    const texts: string[] = [], fills: { style: string; w: number; h: number }[] = [], strokes: string[] = [];
+    const ctx = new Proxy(state, {
+      get(t, k) {
+        if (k in t) return t[k];
+        if (k === "fillText") return (s: unknown) => { texts.push(String(s)); };
+        if (k === "fillRect") return (_x: number, _y: number, w: number, h: number) => { fills.push({ style: t.fillStyle, w, h }); };
+        if (k === "stroke") return () => { strokes.push(t.strokeStyle); };
+        return () => {};
+      },
+      set(t, k, v) { t[k] = v; return true; },
+    });
+    return { ctx, texts, fills, strokes };
+  };
+  const marks = [
+    // world position, sign normal z (reader stands on the side the normal points to), face width/height and
+    // the backboard frame around the face
+    { name: "sign exit2 look", x: 10.88, y: 1.74, z: -46.8, w: 0.7, h: 1.44, frame: 0.05, faces: 1 },
+    { name: "sign exit2 station", x: 7.42, y: 1.55, z: -37.62, w: 0.135, h: 1.3, frame: 0.015, faces: -1 },
+  ] as const;
+  const faces = new Map<string, ReturnType<typeof rec>>();
+  for (const m of marks) {
+    const mark = scene.root.getObjectByName(m.name) as any;
+    expect(mark, m.name).toBeTruthy();
+    const p = new THREE.Vector3().setFromMatrixPosition(mark.matrix);
+    expect([p.x, p.y, p.z].map((v: number) => Math.round(v * 100) / 100)).toEqual([m.x, m.y, m.z]);
+    // The face points at the player who is arriving, not away.
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(mark.matrix);
+    expect(n.x).toBeCloseTo(0, 3);
+    expect(Math.abs(n.z)).toBeCloseTo(1, 3);
+    expect(Math.sign(n.z)).toBe(m.faces);
+    // Backboard of that size stands at the mark on the north landing mesh.
+    const board = drawnBoxes("M03").find((box: any) => Math.abs((box.min.x + box.max.x) / 2 - m.x) < 0.03
+      && Math.abs((box.min.y + box.max.y) / 2 - m.y) < 0.03 && Math.abs((box.min.z + box.max.z) / 2 - m.z) < 0.03
+      && Math.abs(box.max.x - box.min.x - (m.w + m.frame)) < 0.02 && Math.abs(box.max.y - box.min.y - (m.h + m.frame)) < 0.02
+      && Math.abs(box.max.z - box.min.z - 0.1) < 0.02);
+    expect(board, m.name + " backboard").toBeTruthy();
+    // The face picture carries the wording and colours the reader needs.
+    const face = mark.userData.gteki_sign;
+    expect(face.w).toBeCloseTo(m.w, 3);
+    expect(face.h).toBeCloseTo(m.h, 3);
+    const r = rec();
+    face.draw(r.ctx, m.w * 220, m.h * 220);
+    faces.set(m.name, r);
+  }
+  const look = faces.get("sign exit2 look")!;
+  // Stacked from the top: LOOK, ルック商店街, JR 高円寺駅, 方面 (the last two on separate lines).
+  expect(look.texts).toEqual(["LOOK", "ルック商店街", "JR 高円寺駅", "方面"]);
+  // No arrow and no street line: the game has no way to the right, so nothing may send the walker there.
+  expect(look.texts.join("")).not.toMatch(/→|▶|➡|青梅街道|右/);
+  expect(look.fills.some(f => f.style === "#fff8e1" && f.w > 140 && f.h > 300)).toBe(true);
+  expect(look.fills.some(f => f.style === "#a83456" && f.w > 140 && f.h > 100)).toBe(true);
+  const station = faces.get("sign exit2 station")!;
+  // Upright stack: exit 2 badge, 新高円寺駅 written upright one character per line, M 03 ring.
+  expect(station.texts.slice(0, 2)).toEqual(["出口", "2"]);
+  const upright = station.texts.slice(2, 7);
+  expect(upright.join("")).toBe("新高円寺駅");
+  expect(station.texts.slice(7)).toEqual(["M", "03"]);
+  expect(station.strokes).toContain("#df233e");
+  expect(station.fills.some(f => f.style === "#fbfbf8" && f.w > 25 && f.h > 250)).toBe(true);
+  // From the stair mouth to the tactile stop the landing stays open, and the rail stays shut.
+  const out = hold(-1, -9, 40.2, 0, 1, 6.2, 0);
+  expect(out.x).toBeCloseTo(-9, 1);
+  expect(out.z).toBeGreaterThan(46);
+  expect(out.z).toBeLessThan(46.9);
+  const push = hold(-1, -9, 43, 0, 1, 5, 0);
+  expect(push.z).toBeGreaterThan(46.1);
+  expect(push.z).toBeLessThan(46.9);
+  const back = hold(-1, -9, 46, 0, -1, 8.1, 0);
+  expect(back.x).toBeCloseTo(-9, 1);
+  expect(back.z).toBeLessThan(38.2);
+}, 120_000);
+
+it.each(["high", "low"] as const)("keeps both Exit 2 signs out of the walk corridor and the future opening (%s)", async quality => {
+  const { drawnBoxes, THREE, scene } = await gateWalk(quality);
+  // The walker passes from the stair mouth to the closed rail; the next stage opens the middle 2.70 m of the rail line.
+  const walk = new THREE.Box3(new THREE.Vector3(7.5, 0, -46.55), new THREE.Vector3(10.5, 2.1, -37.4));
+  const opening = new THREE.Box3(new THREE.Vector3(7.65, 0, -47), new THREE.Vector3(10.35, 2.1, -46.55));
+  const drawn = drawnBoxes("M03");
+  // A landmark's backboard at the marker's own position, plus the one post that holds the LOOK board.
+  const backboard = (name: string, w: number, h: number, frame: number) => {
+    const mark = scene.root.getObjectByName(name) as any;
+    expect(mark, name).toBeTruthy();
+    const p = new THREE.Vector3().setFromMatrixPosition(mark.matrix);
+    const box = drawn.find((b: any) => Math.abs((b.min.x + b.max.x) / 2 - p.x) < 0.03
+      && Math.abs((b.min.y + b.max.y) / 2 - p.y) < 0.03 && Math.abs((b.min.z + b.max.z) / 2 - p.z) < 0.03
+      && Math.abs(b.max.x - b.min.x - (w + frame)) < 0.02 && Math.abs(b.max.y - b.min.y - (h + frame)) < 0.02);
+    expect(box, name + " backboard").toBeTruthy();
+    return { box, p };
+  };
+  const look = backboard("sign exit2 look", 0.7, 1.44, 0.05);
+  const station = backboard("sign exit2 station", 0.135, 1.3, 0.015);
+  const posts = drawn.filter((b: any) => b.max.x - b.min.x < 0.15 && b.max.z - b.min.z < 0.15 && b.max.y - b.min.y > 1
+    && Math.abs((b.min.z + b.max.z) / 2 - look.p.z) < 0.2 && Math.abs((b.min.x + b.max.x) / 2 - look.p.x) < 1.6);
+  expect(posts).toHaveLength(1);
+  const parts: [string, any][] = [["LOOK board", look.box], ["station board", station.box],
+    ...posts.map((b: any, i: number) => [`LOOK post ${i}`, b] as [string, any])];
+  for (const [name, box] of parts) expect(box.intersectsBox(walk), name + " in the walk").toBe(false);
+  for (const post of posts) expect(post.min.x > 10.5 || post.max.x < 7.5, "LOOK post x").toBe(true);
+  // Nothing over the opening the next stage cuts in the rail line.
+  for (const [name, box] of parts) expect(box.intersectsBox(opening), name + " over the opening").toBe(false);
 }, 120_000);
 
 it("passes only out of sight, with light and sound from one place and no stopping cues", () => {
