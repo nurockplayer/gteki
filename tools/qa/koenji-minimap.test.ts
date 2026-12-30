@@ -333,6 +333,23 @@ describe("Koenji minimap along the south walk", () => {
     }
   });
 
+  it("draws the whole public passage from exit to exit on both maps and keeps the gate label near the lanes", () => {
+    const { map, label } = create("en", scenePose({ x: 0, y: 0, z: -30 }));
+    const overlay = document.querySelector<HTMLElement>(".minimap-overlay")!;
+    if (overlay.hidden) map.el.querySelector<SVGElement>(".minimap-map")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    tick();
+    for (const headingDeg of [180, 0]) {
+      for (let i = -290; i <= 300; i += 5) {
+        const at: ExplorerPose = { east: 0, north: i / 10, up: 0, headingDeg, mode: "walk" };
+        go(at);
+        const where = `north=${at.north} heading=${headingDeg}`;
+        expect(label(), `${where} label`).toBe(at.north >= -4 && at.north <= 3 ? "1F Gates" : "1F Ground");
+        expect(nearestDrawnMetres(map.el, at), `${where} small line`).toBeLessThanOrEqual(0.02);
+        expect(nearestDrawnMetres(overlay, at), `${where} enlarged line`).toBeLessThanOrEqual(0.02);
+      }
+    }
+  }, 20000);
+
   it("shows the same floor, arrow and walk line on the enlarged map", () => {
     const at: ExplorerPose = { east: -26, north: -90, up: 0, headingDeg: 0, mode: "walk" };
     const { map, label } = create("en", at);
@@ -356,7 +373,8 @@ describe("Koenji minimap along the south walk", () => {
 
 describe("Koenji guidance and geometry", () => {
   const EXISTING_EDGES = new Set([
-    "south__wideTurn", "wideTurn__ordinaryTurn", "ordinaryTurn__north", "wideTurn__gate",
+    "south__apronSouth", "apronSouth__gateSouth", "gateSouth__wideTurn", "wideTurn__ordinaryTurn",
+    "ordinaryTurn__gateNorth", "gateNorth__apronNorth", "apronNorth__north", "wideTurn__gate",
     "gate__insideWide", "insideWide__paid", "paid__hallFoot", "hallFoot__hallLowerLanding",
     "hallLowerLanding__hallUpperLanding", "hallUpperLanding__hallHead", "hallHead__mezzanine",
     "mezzanine__localTurn", "localTurn__localFoot", "localFoot__localLowerLanding",

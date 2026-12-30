@@ -25,8 +25,15 @@ const levels = [
   ["upper", "ホーム階段の踊り場", "Island landing", 5.92], ["record", "2F レコードショップ", "2F Record shop", 4],
   ["recordStairs", "レコード店階段の踊り場", "Record shop landing", 1.92],
 ] as const;
-const ticketNodes = new Set(["wideTurn", "gate", "insideWide", "paid", "hallFoot", "ordinaryTurn", "ordinary", "insideOrdinary"]);
-for (const path of [passage, route, rapidRoute]) for (const [i, p] of path.entries()) {
+const ticketNodes = new Set(["gateSouth", "gateNorth", "wideTurn", "gate", "insideWide", "paid", "hallFoot", "ordinaryTurn", "ordinary", "insideOrdinary"]);
+// The minimap draws a level walk only inside one floor, so the passage changes floor on a 1 cm edge, not on a 27 m one.
+const [apronSouth, gateSouth, gateNorth, apronNorth] = paths.gateApron;
+const withApron = (path: typeof passage) => path.flatMap((p, i) => {
+  const step = path[i - 1]?.id + ">" + p.id;
+  return step === "south>wideTurn" ? [apronSouth!, gateSouth!, p] : step === "ordinaryTurn>north" ? [gateNorth!, apronNorth!, p]
+    : step === "north>ordinaryTurn" ? [apronNorth!, gateNorth!, p] : [p];
+});
+for (const path of [passage, route, rapidRoute].map(withApron)) for (const [i, p] of path.entries()) {
   const stop = stops.find(([id]) => id === p.id);
   const kind = stop ? stop[1] === "other" ? "junction" : stop[1] : /Head|Foot|Landing/.test(p.id) ? "stair_end" : "junction";
   if (!k.nodes.some(n => n.id === p.id))

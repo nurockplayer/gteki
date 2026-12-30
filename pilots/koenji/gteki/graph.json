@@ -20,6 +20,40 @@
    ]
   },
   {
+   "id": "apronSouth",
+   "floorId": "street",
+   "position": {
+    "x": 0,
+    "y": -4.01,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:apronSouth"
+    }
+   ]
+  },
+  {
+   "id": "gateSouth",
+   "floorId": "ticket",
+   "position": {
+    "x": 0,
+    "y": -4,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:gateSouth"
+    }
+   ]
+  },
+  {
    "id": "wideTurn",
    "floorId": "ticket",
    "position": {
@@ -50,6 +84,40 @@
     {
      "sourceId": "gteki-koenji",
      "featureId": "authored:ordinaryTurn"
+    }
+   ]
+  },
+  {
+   "id": "gateNorth",
+   "floorId": "ticket",
+   "position": {
+    "x": 0,
+    "y": 3,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:gateNorth"
+    }
+   ]
+  },
+  {
+   "id": "apronNorth",
+   "floorId": "street",
+   "position": {
+    "x": 0,
+    "y": 3.01,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:apronNorth"
     }
    ]
   },
@@ -1399,16 +1467,86 @@
  ],
  "edges": [
   {
-   "id": "south__wideTurn",
+   "id": "south__apronSouth",
    "from": "south",
-   "to": "wideTurn",
+   "to": "apronSouth",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 27.15,
+   "lengthM": 24.99,
    "geometry": [
     {
      "x": 0,
      "y": -29,
+     "z": 0
+    },
+    {
+     "x": 0,
+     "y": -4.01,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "apronSouth__gateSouth",
+   "from": "apronSouth",
+   "to": "gateSouth",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.01,
+   "geometry": [
+    {
+     "x": 0,
+     "y": -4.01,
+     "z": 0
+    },
+    {
+     "x": 0,
+     "y": -4,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "gateSouth__wideTurn",
+   "from": "gateSouth",
+   "to": "wideTurn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.15,
+   "geometry": [
+    {
+     "x": 0,
+     "y": -4,
      "z": 0
     },
     {
@@ -1469,16 +1607,86 @@
    "accessEvidence": null
   },
   {
-   "id": "ordinaryTurn__north",
+   "id": "ordinaryTurn__gateNorth",
    "from": "ordinaryTurn",
-   "to": "north",
+   "to": "gateNorth",
    "direction": "both",
    "mode": "walk",
-   "lengthM": 29.16,
+   "lengthM": 2.16,
    "geometry": [
     {
      "x": 0,
      "y": 0.84,
+     "z": 0
+    },
+    {
+     "x": 0,
+     "y": 3,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "gateNorth__apronNorth",
+   "from": "gateNorth",
+   "to": "apronNorth",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.01,
+   "geometry": [
+    {
+     "x": 0,
+     "y": 3,
+     "z": 0
+    },
+    {
+     "x": 0,
+     "y": 3.01,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "apronNorth__north",
+   "from": "apronNorth",
+   "to": "north",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 26.99,
+   "geometry": [
+    {
+     "x": 0,
+     "y": 3.01,
      "z": 0
     },
     {
