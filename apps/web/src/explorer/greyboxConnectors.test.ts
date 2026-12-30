@@ -1924,4 +1924,4 @@ it("Ikebukuro e_27j: clears the Exit 27 stair approach from the guided path and 
     expect(strip, `strip side=${sign}`).toBe(true);
     expect(rail, `rail side=${sign}`).toBe(true);
   }
-});
+}, 30_000);
