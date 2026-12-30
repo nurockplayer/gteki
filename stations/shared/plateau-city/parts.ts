@@ -53,6 +53,15 @@ export class Blocks {
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, finish: Finish = "paint", rx = 0, ry = 0, rz = 0) { this.put("box", finish, color, x, y, z, w, h, d, rx, ry, rz); }
   rod(x: number, y: number, z: number, r: number, h: number, color: number, finish: Finish = "metal", rx = 0, rz = 0) { this.put("rod", finish, color, x, y, z, r * 2, h, r * 2, rx, 0, rz); }
   ball(x: number, y: number, z: number, w: number, h: number, d: number, color: number, finish: Finish = "paint") { this.put("ball", finish, color, x, y, z, w, h, d); }
+  /** Every piece placed so far, in world space, before build() moves them into instanced meshes. */
+  placed(): { shape: string; finish: Finish; m: THREE.Matrix4; c: THREE.Color }[] {
+    const out: { shape: string; finish: Finish; m: THREE.Matrix4; c: THREE.Color }[] = [];
+    for (const [key, list] of this.items) {
+      const [shape, finish] = key.split(":") as [string, Finish];
+      for (const { m, c } of list) out.push({ shape, finish, m, c });
+    }
+    return out;
+  }
   cabinet(x: number, y: number, z: number, width: number, reverse: boolean, light: number) {
     // Template X follows passenger flow. Rotate the far end cabinet so its service door faces out.
     const { halfLength, halfWidth } = GATE_CABINET_ENVELOPE;

@@ -86,7 +86,7 @@ else console.log(pass.size === rows.length ? 'DONE' : 'WAIT')
 
 - `NOT JUDGED` 首次實走，`FAIL` 修理可重現缺陷，`STALE` 重驗受影響路徑。已有工作由主責在交接紀錄保留該列 ID、分支、執行者、進度與未處理事件 ID。不得重複派工。
 - `REVIEW` 等審查或候選驗收，`BLOCKED` 等外部條件。兩者在 `status_detail` 填入卡點、責任人、解除證據與下個動作。待審查失敗回 FAIL，解除阻塞回 STALE。相關前置退回時，把受影響的 PASS 一起改為 STALE，先修前置再重驗。
-- `PASS` 依 [原有格式](plan-schema.md) 填 judge、verified_at（含時區）、verified_sha、evidence。記錄入口、版本、平台、裝置、操作順序、預期與實際、全畫面及獨立判定。僅連結可公開證據。手機模擬與實機分列。驗收一列須同版，里程碑重跑整段，最終同一版本重驗全部。更新 current_phase 與 next_step，原有 RELEASE、STATIONS、DEPATO 獨立。
+- `PASS` 依 [原有格式](plan-schema.md) 填 judge、verified_at（含時區）、verified_sha、evidence。記錄入口、版本、平台、裝置、操作順序、預期與實際、全畫面及獨立判定。僅連結可公開證據。手機以 ego-lite 手機版驗收，不需實機；結果註明 ego-lite，不得寫成實機。驗收一列須同版，里程碑重跑整段，最終同一版本重驗全部。更新 current_phase 與 next_step，原有 RELEASE、STATIONS、DEPATO 獨立。
 - 交接範例（非實測）｜JY18-EXIT · 新宿南口 → 月台 → 代々木 · 未能選擇下車 · 修復 0/2 · 下一步驗證可否選站與落地。附上 issue、PR、SHA、證據、待收事件、接收者和確認紀錄。
 
 ## 一列如何判定

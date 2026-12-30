@@ -7,7 +7,8 @@ import { DOORS, TRACK } from "../../../../pilots/shin-koenji/scene/train.ts";
 import { catalogPart } from "../../../shared/catalog-placement.ts";
 import { Blocks, type Draw, neutral, Signs, SignSheet, text } from "../../../shared/plateau-city/parts.ts";
 import { platformBay } from "../../../shared/plateau-city/platform-finish.ts";
-import { BENCH, BENCHES, buildPlatform, COLUMNS, DECK, doorMatrices, F, STAIR, VOLUME, Y } from "./m08-platform-plan.ts";
+import { addEastHall } from "./m08-platform-east.ts";
+import { B1, EAST, ROOF, BENCH, BENCHES, buildPlatform, COLUMNS, DECK, doorMatrices, F, STAIR, VOLUME, Y } from "./m08-platform-plan.ts";
 import { navGround } from "./nav-mesh.ts";
 import { stableHypot } from "../stable-hypot.ts";
 
@@ -36,11 +37,34 @@ const files = {
 };
 
 export function platformGround(): AreaGround {
-  const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(VOLUME.u * 2, VOLUME.w * 2), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
-  ceiling.rotation.set(-PI / 2, 0, F.angle);
-  ceiling.position.set(F.x, Y + C, F.z);
-  ceiling.updateMatrixWorld(true);
-  return { ...navGround(buildPlatform(new Nav())), cameraBlockers: [ceiling] };
+  const nav = buildPlatform(new Nav());
+  let z = 0;
+  const shutters = addEastHall(nav, () => z);
+  const ground = navGround(nav, shutters);
+  // Cut the camera sheet over the stairs too. The B1 ceiling continues over the full flight.
+  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const roof = (x0: number, x1: number, z0: number, z1: number, y: number, frame = F) => {
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), material);
+    mesh.rotation.set(-PI / 2, 0, frame.angle);
+    const [x, z] = frame.to((x0 + x1) / 2, (z0 + z1) / 2);
+    mesh.position.set(x, y, z);
+    mesh.updateMatrixWorld(true);
+    return mesh;
+  };
+  return {
+    ...ground,
+    carryWalker(p, dt, guided) {
+      z = p.z;
+      return ground.carryWalker!(p, dt, guided);
+    },
+    cameraBlockers: [
+      roof(-VOLUME.u, STAIR.mouth, -VOLUME.w, VOLUME.w, Y + C),
+      roof(STAIR.mouth, STAIR.back, -VOLUME.w, -STAIR.half, Y + C),
+      roof(STAIR.mouth, STAIR.back, STAIR.half, VOLUME.w, Y + C),
+      roof(STAIR.back, VOLUME.u, -VOLUME.w, VOLUME.w, Y + C),
+      roof(-27, 8, -9.6, 14.4, ROOF, EAST),
+    ],
+  };
 }
 
 type Tint = (material: THREE.Material, a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) => THREE.Material | null;
@@ -181,9 +205,9 @@ const plate: Draw = (g, W, H) => {
   text(g, "新宿", W / 2, H * 0.68, W * 0.32, "#16181a", "center", W * 0.9, 800);
   text(g, "Shinjuku", W / 2, H * 0.84, W * 0.17, "#16181a", "center", W * 0.9);
 };
-const gate = (ja: string, en: string): Draw => (g, W, H) => {
+const gate = (ja: string, en: string, arrow = "↑"): Draw => (g, W, H) => {
   g.fillStyle = "#ffd21f"; g.fillRect(0, 0, W, H);
-  text(g, "↑", H * 0.5, H * 0.5, H * 0.72, "#15181c", "center", H, 800);
+  text(g, arrow, H * 0.5, H * 0.5, H * 0.72, "#15181c", "center", H, 800);
   text(g, ja, H * 1.05, H * 0.38, H * 0.44, "#15181c", "left", W - H * 1.3, 800);
   text(g, en, H * 1.05, H * 0.77, H * 0.25, "#15181c", "left", W - H * 1.3, 600);
 };
@@ -203,10 +227,65 @@ const picture = (a: string, b: string): Draw => (g, W, H) => {
 };
 const PICTURES = [["#1d4c86", "#6fb4d8"], ["#2f7a5a", "#c9dc8b"], ["#8a3a55", "#f0b79b"]] as const;
 
+/** East flight. The two outside belts are fenced at both ends. */
+function eastFlight(b: Blocks, signs: Signs) {
+  const box = b.box.bind(b), { mouth, start, back, stairHalf, half } = STAIR;
+  const run = back - start, rise = B1 - Y, mid = (start + back) / 2, ceiling = ROOF - Y;
+  const pitch = Math.atan2(rise, run), length = run / Math.cos(pitch);
+  const tread = run / 27;
+  for (let i = 0; i < 27; i++) {
+    const u = start + (i + 0.5) * tread, y = (i + 1) * rise / 27;
+    box(u, y / 2, 0, tread, y, stairHalf * 2, 0xb9b7af, "stone");
+    box(u - tread / 2 + 0.028, y + 0.003, 0, 0.05, 0.008, stairHalf * 2, 0x53524b);
+    for (const s of [-1, 1]) {
+      box(u, y / 2, s * 1.65, tread, y, 0.84, 0x303234, "metal");
+      box(u - tread / 2 + 0.018, y + 0.004, s * 1.65, 0.03, 0.008, 0.8, 0xe2af2b);
+    }
+  }
+  box(back - 0.05, C / 2, 0, 0.1, C, 2 * half, 0xe9e7dd);
+  box(mouth, (C + ceiling) / 2, 0, 0.12, ceiling - C, 2 * half, 0xe9e7dd);
+  box((mouth + back) / 2, ceiling + 0.04, 0, back - mouth, 0.08, 2 * half, 0xdad9d2);
+  for (const s of [-1, 1]) {
+    box((mouth + back) / 2, ceiling / 2, s * (half - 0.05), back - mouth, ceiling, 0.1, 0xecebe5);
+    box(mid, ceiling - 0.03, s * 1.1, run, 0.05, 0.18, 0xfffffa, "lit");
+    for (const w of [stairHalf, 2.06]) {
+      box(mid, rise / 2 + 0.42, s * w, length, 0.94, 0.09, 0xbfc6c8, "metal", 0, 0, pitch);
+      box(mid, rise / 2 + 0.94, s * w, length, 0.08, 0.11, 0x28292d, "paint", 0, 0, pitch);
+      for (const [u, y] of [[start, 0], [back, rise]] as const) {
+        box(u, y + 0.5, s * w, 0.18, 0.94, 0.12, 0xbfc6c8, "metal");
+        box(u, y + 0.94, s * w, 0.3, 0.08, 0.11, 0x28292d);
+      }
+    }
+    for (const [u, y] of [[mouth + 0.04, 0], [back, rise]] as const) {
+      box(u, y + 0.48, s * 1.65, 0.06, 0.96, 0.8, 0x46474a);
+      for (const h of [0.24, 0.8]) box(u, y + h, s * 1.65, 0.075, 0.09, 0.8, 0xf8be22);
+    }
+  }
+  box(mid, rise / 2 + 0.9, 0, length, 0.055, 0.055, 0xb4bbbe, "metal", 0, 0, pitch);
+  box((mouth + start) / 2, 0.9, 0, start - mouth, 0.055, 0.055, 0xb4bbbe, "metal");
+  for (let i = 0; i <= 6; i++) box(i ? start + run * i / 6 : mouth, 0.45 + rise * i / 6, 0, 0.05, 0.9, 0.05, 0xb4bbbe, "metal");
+  for (const z of [0.5, 0.6, 0.7]) box(47.2, 0.012, z, 4.8, 0.012, 0.085, 0xf2c400);
+  box(49.62, 0.012, 0, 0.42, 0.016, 2.3, 0xf2c400);
+  for (let i = 0; i < 22; i++) for (let j = 0; j < 4; j++)
+    box(49.47 + j * 0.1, 0.024, -1.05 + i * 0.1, 0.045, 0.012, 0.045, 0xffdc38);
+  // Readable from the side walk and from the front door facing across the platform.
+  signs.add("east-side", 1.85, 0.42, 49.46, 2.62, -3.25, -PI / 2, 250, gate("東改札", "East Gate", "↗"));
+  box(49.52, 2.62, -3.25, 0.1, 0.46, 1.9, 0x25282a);
+  signs.add("east-back", 1.04, 0.34, 51, 1.57, -2.21, PI, 360, gate("東改札", "East Gate", "→"));
+  signs.add("east-return", 1.85, 0.42, 53, 2.55, -3.25, -PI / 2, 250, gate("東改札", "East Gate", "↶"));
+  box(53.06, 2.55, -3.25, 0.1, 0.46, 1.9, 0x25282a);
+  signs.add("east-column", 0.56, 0.92, 41.68, 1.55, -2.75, -PI / 2, 320, (g, W, H) => {
+    g.fillStyle = "#ffd21f"; g.fillRect(0, 0, W, H);
+    for (const [i, t] of ["↗", "東改札", "East Gate", "A6–A9", "B9–B13"].entries())
+      text(g, t, W / 2, (i + 0.55) * H / 5, H * (i === 0 ? 0.19 : 0.13), "#15181c", "center", W * 0.92);
+  });
+}
+
 export async function drawPlatform({ quality, renderer }: SceneContext): Promise<AreaDrawing> {
   const low = quality === "low", kind = low ? "low" : "full";
   const root = new THREE.Group();
   root.name = "m08-platform";
+  root.userData.illustrative = true;
   root.position.set(F.x, Y, F.z);
   root.rotation.y = F.angle;
   const b = new Blocks(THREE, "m08"), box = b.box.bind(b);
@@ -269,25 +348,28 @@ export async function drawPlatform({ quality, renderer }: SceneContext): Promise
     box(e * (DECK.half + 0.05), C / 2, 0, 0.1, C, E * 2, 0xe4e2da);
     for (const s of [-1, 1]) box(e * VOLUME.u, (C + BED) / 2, s * 6.75, 0.1, C - BED + 0.6, 3.6, 0x0b0b0d);
 
-    // Stairwell: white side walls, a flight rising outwards into its shaft, a yellow barrier across the foot.
-    const shaft = VOLUME.y1 - Y, deep = STAIR.back - mouth, x = e * (mouth + deep / 2);
-    for (const s of [-1, 1]) box(x, shaft / 2, s * (STAIR.half - 0.06), deep, shaft, 0.12, 0xecebe5);
-    box(e * (STAIR.back - 0.05), shaft / 2, 0, 0.1, shaft, STAIR.half * 2, 0xdedcd4);
-    box(x, shaft - 0.04, 0, deep, 0.08, STAIR.half * 2, 0xd9d4c6);
-    box(x, shaft - 0.1, 0, deep - 1, 0.03, 0.3, 0xfffffa, "lit");
-    const steps = 25, tread = 0.31, rise = 4.1 / steps;
-    for (let i = 0; i < steps; i++) {
-      const u = e * (mouth + 0.6 + (i + 0.5) * tread), top = (i + 1) * rise;
-      box(u, top / 2, 0, tread, top, STAIR.half * 2 - 0.24, 0xb4b1a8, "stone");
-      box(u - e * (tread / 2 - 0.025), top + 0.003, 0, 0.05, 0.008, STAIR.half * 2 - 0.24, 0x5a5a56);
-    }
-    const slope = Math.atan2(rise, tread);
-    for (const w of [-STAIR.half + 0.2, 0, STAIR.half - 0.2])
-      box(e * (mouth + 0.6 + steps * tread / 2), 2.05 + 0.88, w, steps * tread / Math.cos(slope), 0.045, 0.045, 0xc9cdd0, "metal", 0, 0, e * slope);
-    for (const y of [0.55, 1]) box(e * (mouth + 0.05), y, 0, 0.05, 0.05, STAIR.half * 2 - 0.24, 0xf0b400);
-    for (let w = -2; w <= 2; w += 1) box(e * (mouth + 0.05), 0.5, w, 0.05, 1, 0.05, 0xf0b400);
     const facing = -e * PI / 2;
-    signs.add("notice", 1.9, 0.42, e * (mouth - 0.01), 0.78, 0, facing, 200, notice);
+    if (e > 0) eastFlight(b, signs);
+    else {
+      // Stairwell: white side walls, a flight rising outwards into its shaft, a yellow barrier across the foot.
+      const shaft = VOLUME.y1 - Y, deep = STAIR.back - mouth, x = e * (mouth + deep / 2);
+      for (const s of [-1, 1]) box(x, shaft / 2, s * (STAIR.half - 0.06), deep, shaft, 0.12, 0xecebe5);
+      box(e * (STAIR.back - 0.05), shaft / 2, 0, 0.1, shaft, STAIR.half * 2, 0xdedcd4);
+      box(x, shaft - 0.04, 0, deep, 0.08, STAIR.half * 2, 0xd9d4c6);
+      box(x, shaft - 0.1, 0, deep - 1, 0.03, 0.3, 0xfffffa, "lit");
+      const steps = 25, tread = 0.31, rise = 4.1 / steps;
+      for (let i = 0; i < steps; i++) {
+        const u = e * (mouth + 0.6 + (i + 0.5) * tread), top = (i + 1) * rise;
+        box(u, top / 2, 0, tread, top, STAIR.half * 2 - 0.24, 0xb4b1a8, "stone");
+        box(u - e * (tread / 2 - 0.025), top + 0.003, 0, 0.05, 0.008, STAIR.half * 2 - 0.24, 0x5a5a56);
+      }
+      const slope = Math.atan2(rise, tread);
+      for (const w of [-STAIR.half + 0.2, 0, STAIR.half - 0.2])
+        box(e * (mouth + 0.6 + steps * tread / 2), 2.05 + 0.88, w, steps * tread / Math.cos(slope), 0.045, 0.045, 0xc9cdd0, "metal", 0, 0, e * slope);
+      for (const y of [0.55, 1]) box(e * (mouth + 0.05), y, 0, 0.05, 0.05, STAIR.half * 2 - 0.24, 0xf0b400);
+      for (let w = -2; w <= 2; w += 1) box(e * (mouth + 0.05), 0.5, w, 0.05, 1, 0.05, 0xf0b400);
+      signs.add("notice", 1.9, 0.42, e * (mouth - 0.01), 0.78, 0, facing, 200, notice);
+    }
     box(e * (mouth + 0.05), C - 0.24, 0, 0.14, 0.5, STAIR.half * 2, 0x2a2c30, "metal");
     signs.add(e < 0 ? "west" : "east", 3.2, 0.42, e * (mouth - 0.03), C - 0.24, 0, facing, 220, e < 0 ? gate("西改札", "West Gate") : gate("東改札", "East Gate"));
   }
@@ -300,7 +382,7 @@ export async function drawPlatform({ quality, renderer }: SceneContext): Promise
     // Looking along ±u with the board ahead, its track is on the left or the right.
     for (const e of [-1, 1]) signs.add(`to-${n}-${e}`, 3, 0.35, u + e * 0.065, y, w, e * PI / 2, 260, direction(n, e * TRACKS[n].side > 0));
   }
-  COLUMNS.forEach(([u, w], i) => { if (i % 2 === 0) for (const e of [-1, 1]) signs.add("plate", 0.3, 0.48, u + e * 0.315, 1.62, w, e * PI / 2, 300, plate); });
+  COLUMNS.forEach(([u, w], i) => { if (i % 2 === 0) for (const e of [-1, 1]) if (!(u === 42 && w < 0 && e < 0)) signs.add("plate", 0.3, 0.48, u + e * 0.315, 1.62, w, e * PI / 2, 300, plate); });
 
   // This platform's doors and columns: light metal cabinets, white leaves and columns, red only on the posts at each cabinet end.
   const finish = (name: string, color: number, roughness: number, metalness: number) => {

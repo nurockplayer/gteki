@@ -25,6 +25,8 @@ vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class
 // Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
 vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
 vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
+// Keep the real south walk but skip fetching the train shells in jsdom.
+vi.mock("../grand/southWalk.ts", async original => ({ ...await original<object>(), southBodies: async () => true }));
 type Ride = ConstructorParameters<typeof RailRideDemo>;
 const rides: Ride[] = [];
 vi.mock("./railRideDemo.ts", () => ({ RailRideDemo: class {
@@ -128,6 +130,54 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+async function atSouthDoor(track: 14 | 15) {
+  const shell = mount();
+  const { a, ex, home, root } = shell;
+  a.s.entries.push(entry("ikebukuro", sj));
+  await a.openStation(home);
+  Object.assign(ex, { quality: "low", camera: { aspect: 390 / 844 }, bodyYaw: .6 });
+  const hall = outward();
+  const door = hall.platform(track).points.at(-1)!;
+  ex.pos.set(door.x, door.z, -door.y);
+  ex.mountSouthWalk(hall, Infinity).update(ex.pos, 0, true);
+  ex.setMode("walk");
+  ex.events.onWalkPosition(door.x, door.y, door.z);
+  const button = root.querySelector<HTMLButtonElement>(".south-board")!;
+  expect(button.hidden).toBe(false);
+  return { ...shell, button };
+}
+
+it.each(["station file", "platform floor"])("keeps a walk and retries Yoyogi 2 after a failed %s", async failure => {
+  const { a, ex, button, home, stop } = await atSouthDoor(14);
+  const pose = ex.getPose();
+  button.click();
+  await vi.dynamicImportSettled();
+  const [, , , arrive, close] = rides[0]!;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    if (failure === "station file") vi.mocked(stop.load).mockRejectedValueOnce(new Error("404 yoyogi/graph"));
+    else vi.spyOn(ex, "groundAt").mockReturnValueOnce(null);
+    expect(await arrive("yoyogi", "platform-2")).toBe(false);
+    expect(a.s.entry).toBe(home);
+    expect(a.stationReady).toBe(true);
+    expect(ex.getPose()).toEqual(pose);
+    expect(ex.southBoardingTrack).toBe(14);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(" ")).toMatch(failure === "station file"
+      ? /yoyogi.*load.*threw.*404 yoyogi\/graph/i : /yoyogi.*walkFromNode.*false/i);
+    if (failure === "station file") {
+      close();
+      expect(ex.currentMode).toBe("walk");
+      expect(ex.southWalk.leg.move(ex.pos, .05, 0, 1 / 30)).toBe(true);
+      return;
+    }
+    expect(await arrive("yoyogi", "platform-2")).toBe(true);
+    close();
+    expect(ex.currentMode).toBe("walk");
+    expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === "platform-2")!.position);
+  } finally { warn.mockRestore(); }
+});
+
 it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its first stop", async to => {
   const { a, ex, stop, shibuya, tokyo, root, frame, alight } = mount();
   if (to === "tokyo") {
@@ -153,7 +203,7 @@ it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its
   expect(ex.currentMode).toBe("walk");
   expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === arrivalNode)!.position);
   expect(ex.getPose()?.headingDeg).toBeCloseTo(yy.spawnHeadings![arrivalNode]!);
-  expect(ex.setOpeningShot).toHaveBeenCalledWith(openingPose);
+  expect(ex.setOpeningShot).not.toHaveBeenCalledWith(openingPose);
   expect(ex.southBoardingTrack).toBeNull();
   const button = root.querySelector<HTMLButtonElement>(".rail-launch")!;
   frame(42, null);
@@ -414,4 +464,99 @@ it.each(["en", "ja"])("lets a walker without a route board at any open door of 1
   expect(note()).toBeUndefined();
   expect(root.querySelector(".south-board")).toBeNull();
   expect(root.querySelector(".rail-launch")).not.toBeNull();
+});
+
+it.each([
+  [14, "./railRoutes.ts"], [15, "./railRoutes.ts"],
+  [14, "./railRideDemo.ts"], [15, "./railRideDemo.ts"],
+] as const)("can board again at %i after a missing %s", async (track, chunk) => {
+  const { a, ex, root, button } = await atSouthDoor(track);
+  a.s.lang = track === 14 ? "ja" : "en";
+  const pose = ex.getPose();
+  const demo = await import("./railRideDemo.ts");
+  const blocked = () => { throw new Error("404 train chunk"); };
+  vi.doMock(chunk, blocked);
+  vi.doMock("./railRideDemo.ts?retry", () => demo);
+  try {
+    button.click();
+    await vi.dynamicImportSettled();
+    expect(root.querySelector(".toast.show")?.textContent).toMatch(track === 14
+      ? /電車.*読み込めません.*もう一度.*再読み込み/ : /load the train.*try again.*refresh/i);
+    expect(ex.getPose()).toEqual(pose);
+    expect(ex.southBoardingTrack).toBe(track);
+    expect(button.disabled).toBe(false);
+    expect(rides).toHaveLength(0);
+    button.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(1);
+    expect(rides[0]![1]).toEqual(routes.southPlatformRide(track));
+  } finally {
+    vi.doUnmock("./railRoutes.ts");
+    vi.doMock("./railRideDemo.ts", () => demo);
+    vi.doUnmock("./railRideDemo.ts?retry");
+  }
+});
+
+/** The real Explorer's opening-shot state machine, kept by the fake that has no camera. */
+function holdOpeningShot(ex: Explorer) {
+  let held: unknown = null;
+  const set = vi.fn((origin: string | typeof openingPose | null) => { held = origin === null ? null : origin; });
+  ex.setOpeningShot = set;
+  Object.defineProperty(ex, "openingShot", { configurable: true, get: () => held });
+  return { held: () => held };
+}
+
+it("returns to the follow camera when the track 14 ride arrives at Yoyogi platform 2", async () => {
+  const { a, ex, stop, shibuya, tokyo } = mount();
+  const shot = holdOpeningShot(ex);
+  a.southThrough = outward();
+  ex.mountSouthWalk(a.southThrough, 0);
+  const p = a.southThrough.platform(14).points.at(-1)!;
+  ex.pos.set(p.x, p.z, -p.y);
+  ex.southWalk.leg.update(ex.pos, 0, true);
+  await a.startRailRide(undefined, undefined, 14);
+  const [, link, , arrive, close] = rides[0]!;
+  expect(link.via![0]!.alight).toEqual({ to: "yoyogi", arrivalNode: "platform-2" });
+  expect(await arrive("yoyogi", "platform-2")).toBe(true);
+  expect(stop.load).toHaveBeenCalledOnce();
+  expect(tokyo.load).not.toHaveBeenCalled();
+  expect(shibuya.load).not.toHaveBeenCalled();
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === "platform-2")!.position);
+  expect(ex.openingShot).toBeNull();
+  expect(shot.held()).toBeNull();
+  expect(ex.setOpeningShot).toHaveBeenLastCalledWith(null);
+  close();
+});
+
+it("keeps Yoyogi's opening pose when the station is opened directly at its start", async () => {
+  const { a, ex, stop } = mount();
+  const shot = holdOpeningShot(ex);
+  vi.spyOn(ex, "walkFrom").mockReturnValue(true);
+  const open = a.openStation as unknown as (entry: StationEntry, from: string | null, to: string | null, fromRide: false, jump: undefined, fresh: boolean) => Promise<void>;
+  await open.call(a, stop, null, null, false, undefined, true);
+  expect(ex.setOpeningShot).toHaveBeenCalledWith(openingPose);
+  expect(ex.openingShot).toBe(openingPose);
+  expect(shot.held()).toBe(openingPose);
+  expect(ex.setOpeningShot).toHaveBeenLastCalledWith(openingPose);
+});
+
+it("also leaves the follow camera on the ride into Shinjuku platform 15", async () => {
+  const { a, ex, stop, stand } = mount();
+  const shot = holdOpeningShot(ex);
+  await a.openStation(stop);
+  stand(1, "overview");
+  stand().click();
+  await vi.dynamicImportSettled();
+  const [, ride, , arrive, close] = rides[0]!;
+  expect(ride).toEqual(routes.yoyogiReturnRide("platform-1"));
+  (ex as unknown as { walkFromSouthTrain(walk: unknown): boolean }).walkFromSouthTrain = () => true;
+  expect(await arrive(ride.to, ride.arrivalNode)).toBe(true);
+  expect(ride.to).toBe("shinjuku");
+  expect(ride.arrivalNode).toBe("platform-15");
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.openingShot).toBeNull();
+  expect(shot.held()).toBeNull();
+  expect(ex.setOpeningShot).not.toHaveBeenCalledWith(openingPose);
+  close();
 });

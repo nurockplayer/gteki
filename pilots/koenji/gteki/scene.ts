@@ -8,7 +8,9 @@ import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
 import { stationKit } from "../scene/kit.ts";
 import { passage } from "../scene/route.ts";
 import { hall } from "../scene/hall.ts";
+import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
+import { rapidLine } from "../scene/rapid-line.ts";
 
 const vintageRack = {
   high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
@@ -93,6 +95,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
+  const gates = root.userData.rapidGates;
+  const line = rapidLine(T);
+  root.add(line.group);
+  root.userData.rapidLine = line;
   const [catStairAt, city, rack, sign, records, noren] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
     catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]),
@@ -137,21 +143,50 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
+  // The stainless sides need an environment to reflect, on both tiers: the Explorer lights the scene with a
+  // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
+  let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
+  async function reflectEnv() {
+    if (!ctx.renderer) return undefined;
+    const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
+    if (disposed) return undefined; // Left while it was loading: nothing would release the target.
+    envTarget = roomEnvironment(T, ctx.renderer);
+    return envTarget.texture;
+  }
+  const shown: Record<number, number> = { 3: -1, 4: -1 };
   city.root.userData.gteki_street_surface = true;
   root.add(city.root);
+  cutSouthShells(T, city.root);
   return {
     root, ...roles, catStairAt,
+    carryWalker: root.userData.rapidGates.carryWalker,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
+    startPlayablePresentation() {
+      // Trains load after the station is shown: no train file in the first load.
+      reflectEnv().catch(() => undefined).then(env => { if (!disposed) line.load(undefined, env); });
+    },
     update(dt, _time, camera) {
       staff.update(dt);
+      line.update(_time);
+      // Platform doors stay shut until the trains are in the scene, then take their opening on this update.
+      for (const t of line.trains) {
+        const open = line.ready ? t.open : 0;
+        if (shown[t.track] !== open) { shown[t.track] = open; gates.set(t.track, open); }
+      }
       if (!camera) return;
       const { x, y, z } = camera.position;
       stage.relief(x, y, z);
-      // Door hardware below the skyline is hidden by the viaduct from the enclosed passage.
+      // Door hardware and trains below the skyline are hidden by the viaduct from the enclosed passage.
       const inside = y < 3.8 && Math.abs(z) < 13;
+      line.group.visible = !inside;
       for (const bay of bays) bay.visible = !inside;
     },
-    dispose() { city.dispose(); disposePlacement(root); },
+    dispose() {
+      disposed = true;
+      line.dispose();
+      envTarget?.dispose();
+      city.dispose(); disposePlacement(root);
+    },
   };
 }

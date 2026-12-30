@@ -5,6 +5,8 @@ function p(id: string, x: number, y: number, z: number) { return { id, x, y, z }
 export const passage = [
   p("south", 0, 0, 29), p("wideTurn", 0, 0, 1.85), p("ordinaryTurn", 0, 0, -0.835), p("north", 0, 0, -30),
 ];
+// Where the minimap changes between ground and gates: a street end and a gate end 1 cm apart on each side of the lanes.
+const gateApron = [p("apronSouth", 0, 0, 4.01), p("gateSouth", 0, 0, 4), p("gateNorth", 0, 0, -3), p("apronNorth", 0, 0, -3.01)];
 const paid = p("paid", -8.5, 0, 0);
 const wide = [passage[0]!, passage[1]!, p("gate", -5, 0, 1.85), p("insideWide", -8.5, 0, 1.85), paid];
 const ordinary = [passage[3]!, passage[2]!, p("ordinary", -5, 0, -0.835), p("insideOrdinary", -8.5, 0, -0.835), paid];
@@ -73,7 +75,7 @@ const lookPub = [
   p("pubSouthSeats", -20.6, 0, 68.6), p("pubNorthSeats", -20.6, 0, 66.4), pubAisle,
 ];
 const pubReturn = [...lookPub].reverse();
-export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, lookPub, pubReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+export const paths = { passage, gateApron, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, lookPub, pubReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
 export const blocked: { from: number[]; to: number[]; height?: number }[] = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post

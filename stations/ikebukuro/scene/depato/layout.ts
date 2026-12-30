@@ -55,6 +55,8 @@ export interface DepatoInput {
   elevations: Record<string, number>;
   circulation?: { aisleX: number; from: number; to: number };
   upperBank?: { transfer: string; x: number; from: number; to: number };
+  /** Flights below `transfer`, for basement plates that stop short of the main bank. `land` is the turning depth past each end, `crossZ` the walk between the banks on `transfer`. */
+  lowerBank?: { transfer: string; x: number; from: number; to: number; land: number; crossZ: number };
   floorFootprint?: (level: string) => PlanPoint[];
   tobuLift?: { x: number; z: number; entrance: string; destinations: string[]; source: string };
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
@@ -108,10 +110,12 @@ export function depatoLayout(input: DepatoInput) {
   const bounds = boundsOf(footprint);
   const flight = (upper: string) => input.flights ? input.flights[upper] : "escalator";
   const aisleX = input.circulation?.aisleX ?? (bounds.left + bounds.right) / 2;
-  const stair = { x: aisleX, from: input.circulation?.from ?? bounds.front + 26, to: input.circulation?.to ?? bounds.front + 38, width: 4.2 };
-  const upper = input.upperBank && { ...input.upperBank, width: stair.width };
-  const bank = (level: string) => upper && height(level) >= height(upper.transfer) ? upper : stair;
-  const crossZ = upper ? Math.max(stair.to, upper.to) + 4 : stair.to + 4;
+  const stair = { x: aisleX, from: input.circulation?.from ?? bounds.front + 26, to: input.circulation?.to ?? bounds.front + 38, width: 4.2, land: 2 };
+  const upper = input.upperBank && { ...input.upperBank, width: stair.width, land: stair.land };
+  const lower = input.lowerBank && { ...input.lowerBank, width: stair.width };
+  const bank = (level: string): typeof stair => upper && height(level) >= height(upper.transfer) ? upper
+    : lower && height(level) < height(lower.transfer) ? lower : stair;
+  const crossZ = lower ? lower.crossZ : upper ? Math.max(stair.to, upper.to) + 4 : stair.to + 4;
   const plateFor = (points: PlanPoint[], banks: (typeof stair)[], main: typeof stair) => {
     const bounds = boundsOf(points);
     const contains = ([x, z]: PlanPoint) => {
@@ -139,9 +143,12 @@ export function depatoLayout(input: DepatoInput) {
   };
   const base = plateFor(footprint, [stair], stair);
   const plates = input.floorFootprint && new Map(floors.map(({ level }) => [
-    level, plateFor(input.floorFootprint!(level), level === upper?.transfer ? [stair, upper] : [bank(level)], bank(level)),
+    level, plateFor(input.floorFootprint!(level), level === upper?.transfer ? [stair, upper] : level === lower?.transfer ? [stair, lower] : [bank(level)], bank(level)),
   ]));
-  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate: (level: string) => plates?.get(level) ?? base };
+  const plate = (level: string) => plates?.get(level) ?? base;
+  /** The plate of the floor someone at height `y` is on. */
+  const plateAt = (y: number) => plate((floors.filter(f => height(f.level) <= y + 1).at(-1) ?? floors[0]!).level);
+  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate, plateAt };
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
@@ -495,11 +502,11 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
           ? { attributes: { authoredStairwell: true } } : {}) });
   };
   const halls = (level: string, bank: typeof plan.stair, suffix = "") => {
-    const { x, from, to } = bank;
-    const lower = node(level, "lower" + suffix, x, from - 2);
-    const upper = node(level, "upper" + suffix, x, to + 2);
-    const aisle = node(level, "aisle" + suffix, x - 4, from - 2);
-    const bypass = node(level, "bypass" + suffix, x - 4, to + 2);
+    const { x, from, to, land } = bank;
+    const lower = node(level, "lower" + suffix, x, from - land);
+    const upper = node(level, "upper" + suffix, x, to + land);
+    const aisle = node(level, "aisle" + suffix, x - 4, from - land);
+    const bypass = node(level, "bypass" + suffix, x - 4, to + land);
     edge(lower, aisle); edge(aisle, bypass); edge(bypass, upper);
     return { lower, upper, aisle, bypass };
   };

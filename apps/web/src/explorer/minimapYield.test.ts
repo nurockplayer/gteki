@@ -2,18 +2,64 @@ import { describe, expect, it } from "vitest";
 import { anySampleClear, faceEligible, overlapSamples, rayOnQuad, insideCameraCut, minimapYield, type YieldRect } from "./minimapYield.ts";
 
 describe("minimapYield", () => {
-  it("holds an overlap for 0.6 seconds and ignores signs behind or beyond 15 m", () => {
+  it("gives way after 0.4 seconds of coverage, holds 1.5 seconds and ignores signs behind or beyond 15 m", () => {
     const map = { left: 0, right: 100, top: 0, bottom: 100 };
     const sign: YieldRect = { left: 50, right: 150, top: 50, bottom: 150, behind: false, distance: 15 };
     const state = { lastOverlap: -Infinity };
-    expect(minimapYield([sign], map, 1, state)).toBe(true);
-    expect(minimapYield([], map, 1.59, state)).toBe(true);
-    expect(minimapYield([], map, 1.6, state)).toBe(false);
+    expect(minimapYield([sign], map, 1, state)).toBe(false);
+    expect(minimapYield([sign], map, 1.5, state)).toBe(true);
+    expect(minimapYield([], map, 2.99, state)).toBe(true);
+    expect(minimapYield([], map, 3, state)).toBe(false);
     sign.behind = true;
-    expect(minimapYield([sign], map, 2, state)).toBe(false);
+    expect(minimapYield([sign], map, 4, state)).toBe(false);
     sign.behind = false;
     sign.distance = 15.01;
-    expect(minimapYield([sign], map, 2, state)).toBe(false);
+    expect(minimapYield([sign], map, 4, state)).toBe(false);
+  });
+
+  it("keeps one steady look while signs pass under the map one after another", () => {
+    const map = { left: 0, right: 100, top: 0, bottom: 100 };
+    const sign: YieldRect = { left: 50, right: 150, top: 50, bottom: 150, behind: false, distance: 5 };
+    // 0.3 s covered, 0.7 s gap, 0.3 s covered, 1.2 s gap, over 4 s.
+    const coveredAt = (t: number) => {
+      const phase = t % 2.5;
+      return phase < 0.3 || (phase >= 1 && phase < 1.3);
+    };
+    for (const fps of [60, 30]) {
+      const state = { lastOverlap: -Infinity };
+      let yielded = false;
+      let changes = 0;
+      for (let frame = 0; frame <= 4 * fps; frame++) {
+        const t = frame / fps;
+        const next = minimapYield(coveredAt(t) ? [sign] : [], map, t, state);
+        if (next !== yielded) changes++;
+        yielded = next;
+      }
+      expect(changes).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("gives way within 0.5 s of sustained coverage and turns solid within 2 s of it ending", () => {
+    const map = { left: 0, right: 100, top: 0, bottom: 100 };
+    const sign: YieldRect = { left: 50, right: 150, top: 50, bottom: 150, behind: false, distance: 5 };
+    const state = { lastOverlap: -Infinity };
+    let yielded = false;
+    for (let frame = 0; frame <= 30; frame++) {
+      yielded = minimapYield([sign], map, frame / 60, state);
+      if (frame === 0 || frame === 18) expect(yielded).toBe(false);
+    }
+    expect(yielded).toBe(true);
+    // Covered until 0.5 s; nothing covered from 0.5 s on.
+    let solidAt = -1;
+    for (let frame = 31; frame <= 180; frame++) {
+      const t = frame / 60;
+      yielded = minimapYield([], map, t, state);
+      if (!yielded && solidAt < 0) solidAt = t;
+      if (t > 1.5 && t <= 2.5 && solidAt >= 0) expect(yielded).toBe(false);
+    }
+    expect(solidAt).toBeGreaterThanOrEqual(0);
+    expect(solidAt).toBeLessThanOrEqual(2.5);
+    expect(yielded).toBe(false);
   });
 });
 

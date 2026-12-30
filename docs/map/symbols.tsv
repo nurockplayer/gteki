@@ -1033,6 +1033,8 @@ buildCity	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
+groundGeometry	function	apps/web/src/grand/city.ts
+groundHoles	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
@@ -1071,7 +1073,12 @@ Person	interface	apps/web/src/grand/people.ts
 Route	interface	apps/web/src/grand/people.ts
 route	function	apps/web/src/grand/people.ts
 view	const	apps/web/src/grand/people.ts
+AREAS	const	apps/web/src/grand/plan.ts
+AreaId	type	apps/web/src/grand/plan.ts
 B1	const	apps/web/src/grand/plan.ts
+B1_GATES	const	apps/web/src/grand/plan.ts
+B1_SIDES	const	apps/web/src/grand/plan.ts
+BAY	const	apps/web/src/grand/plan.ts
 BELT	const	apps/web/src/grand/plan.ts
 Block	interface	apps/web/src/grand/plan.ts
 CAR	const	apps/web/src/grand/plan.ts
@@ -1094,6 +1101,7 @@ HALF	const	apps/web/src/grand/plan.ts
 HALL	const	apps/web/src/grand/plan.ts
 ISLANDS	const	apps/web/src/grand/plan.ts
 LINES	const	apps/web/src/grand/plan.ts
+LOBBY	const	apps/web/src/grand/plan.ts
 Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
 NEIGHBOURS	const	apps/web/src/grand/plan.ts
@@ -1102,10 +1110,13 @@ Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
+SOUTH_ISLANDS	const	apps/web/src/grand/plan.ts
+SOUTH_OPEN	const	apps/web/src/grand/plan.ts
 SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 SouthPlace	interface	apps/web/src/grand/plan.ts
+SouthTrack	type	apps/web/src/grand/plan.ts
 SouthTrain	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
@@ -1124,12 +1135,17 @@ inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
+platformColumns	function	apps/web/src/grand/plan.ts
+platformStops	function	apps/web/src/grand/plan.ts
+redGateLamp	const	apps/web/src/grand/plan.ts
+seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
 southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
+streetNav	function	apps/web/src/grand/plan.ts
 trackNo	const	apps/web/src/grand/plan.ts
 zoneOf	const	apps/web/src/grand/plan.ts
 RIDES	const	apps/web/src/grand/ride.ts
@@ -1141,9 +1157,11 @@ southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
 Board	interface	apps/web/src/grand/station.ts
+JR free passage	asset	apps/web/src/grand/station.ts
 Station	interface	apps/web/src/grand/station.ts
 Transfer hall	asset	apps/web/src/grand/station.ts
 bench	function	apps/web/src/grand/station.ts
+buildArea	function	apps/web/src/grand/station.ts
 buildSouthHall	function	apps/web/src/grand/station.ts
 buildStation	function	apps/web/src/grand/station.ts
 flight	function	apps/web/src/grand/station.ts
@@ -1154,11 +1172,15 @@ lightPanels	function	apps/web/src/grand/station.ts
 mediaWall	function	apps/web/src/grand/station.ts
 movingSteps	function	apps/web/src/grand/station.ts
 passageRun	function	apps/web/src/grand/station.ts
+previewBasement	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
 standSouthTrains	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
 小田急改札	asset	apps/web/src/grand/station.ts
+東改札	asset	apps/web/src/grand/station.ts
+東西自由通路	asset	apps/web/src/grand/station.ts
+西改札	asset	apps/web/src/grand/station.ts
 連絡通路	asset	apps/web/src/grand/station.ts
 階段	asset	apps/web/src/grand/station.ts
 Booth	interface	apps/web/src/grand/store.ts
@@ -1368,6 +1390,14 @@ joinLive	function	apps/web/src/ui/live.ts
 routeLiveMessage	function	apps/web/src/ui/live.ts
 searchLiveMessage	function	apps/web/src/ui/live.ts
 unknownLabel	function	apps/web/src/ui/live.ts
+MARUNOUCHI_DOORS	const	apps/web/src/ui/marunouchiRideCabin.ts
+MARUNOUCHI_DOOR_CLEAR	const	apps/web/src/ui/marunouchiRideCabin.ts
+MARUNOUCHI_PASSENGERS	const	apps/web/src/ui/marunouchiRideCabin.ts
+MarunouchiRideCabin	interface	apps/web/src/ui/marunouchiRideCabin.ts
+RideSide	type	apps/web/src/ui/marunouchiRideCabin.ts
+buildMarunouchiRideCabin	function	apps/web/src/ui/marunouchiRideCabin.ts
+MarunouchiRideWorld	interface	apps/web/src/ui/marunouchiRideWorld.ts
+buildMarunouchiRideWorld	function	apps/web/src/ui/marunouchiRideWorld.ts
 MASCOT_ART	const	apps/web/src/ui/mascot.ts
 MascotEvent	type	apps/web/src/ui/mascot.ts
 MascotExpression	type	apps/web/src/ui/mascot.ts
@@ -2923,6 +2953,7 @@ platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts
 island	function	stations/shared/plateau-city/platforms.ts
+roomEnvironment	function	stations/shared/plateau-city/room-env.ts
 JR slit gates	asset	stations/shared/plateau-city/slit-gate.ts
 Platform doors	asset	stations/shared/plateau-city/slit-gate.ts
 slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
@@ -2993,12 +3024,16 @@ Series	type	stations/shared/rolling-stock/series.ts
 電車	asset	stations/shared/rolling-stock/series.ts
 電車	asset	stations/shared/rolling-stock/series.ts
 BAY_PLATE_M	const	stations/shared/shuttered-bay.ts
+JR free passage	asset	stations/shared/shuttered-bay.ts
 SHUTTER_HOOD	const	stations/shared/shuttered-bay.ts
 SHUTTER_SLAT_M	const	stations/shared/shuttered-bay.ts
 bayPlateLabels	const	stations/shared/shuttered-bay.ts
 paintBayPlate	function	stations/shared/shuttered-bay.ts
 paintShutter	function	stations/shared/shuttered-bay.ts
 shutterTones	function	stations/shared/shuttered-bay.ts
+東改札	asset	stations/shared/shuttered-bay.ts
+東西自由通路	asset	stations/shared/shuttered-bay.ts
+西改札	asset	stations/shared/shuttered-bay.ts
 StationLookEmitter	interface	stations/shared/station-look-v2.ts
 StationLookSegment	interface	stations/shared/station-look-v2.ts
 buildStationLookFields	function	stations/shared/station-look-v2.ts
@@ -3197,11 +3232,26 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
+jrB1Bounds	const	stations/shinjuku/scene/areas/index.ts
+JR free passage	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+東改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+東西自由通路	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+西改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+basementGround	function	stations/shinjuku/scene/areas/jr-b1.ts
+drawBasement	function	stations/shinjuku/scene/areas/jr-b1.ts
+BANKS	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+LANES	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+LINK	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+PILLARS	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+addEastHall	function	stations/shinjuku/scene/areas/m08-platform-east.ts
+B1	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 BENCH	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 BENCHES	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 COLUMNS	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 DECK	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+EAST	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 F	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+ROOF	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 STAIR	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 VOLUME	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 Y	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
