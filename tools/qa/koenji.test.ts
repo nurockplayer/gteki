@@ -363,6 +363,10 @@ it.each(["high", "low"] as const)("casts west shop shade east and north along th
   for (const z of [52, 60, 70, 80, 90, 100]) {
     expect(alphaAt(-23.52, z), `east wall foot shade at z ${z}`).toBeGreaterThan(0.2);
   }
+  // A lamp banner hangs clear of the shops; shade straight under it would float on the sunny paving.
+  let floating = 0;
+  for (let px = -25; px <= -24; px += 0.05) for (let pz = 78.8; pz <= 80.2; pz += 0.05) floating = Math.max(floating, alphaAt(px, pz));
+  expect(floating, "shade floating under the lamp banner").toBeLessThan(0.02);
   const allowed = (px: number, pz: number) =>
     (px >= -28.51 && px <= -23.49 && pz >= 51.09 && pz <= 104.21) ||
     (px >= -23.51 && px <= -13.69 && pz >= 83.19 && pz <= 87.41) ||

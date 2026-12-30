@@ -630,8 +630,9 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
         rect(foot, foot + 0.22, r.z0, r.z1, 0.32, 0.04);
       }
     }
-    // Under awnings, signs and eaves: shade the ground directly beneath each overhead piece.
-    if (p.finish !== "lit" && p.finish !== "glass" && p.finish !== "leaf" &&
+    // Under awnings, signs and eaves: shade the ground directly beneath each overhead piece that meets a shop front.
+    // Lamp banners hang clear of the fronts; their shade would float on the paving.
+    if ((r.x0 < -28.3 || r.x1 > -23.7) && p.finish !== "lit" && p.finish !== "glass" && p.finish !== "leaf" &&
         r.y0 >= 1.9 && r.y0 <= 3.8 && r.y1 - r.y0 <= 1.4 &&
         r.z1 > 51.2 && r.z0 < 111.8 && r.x1 > -28.51 && r.x0 < -23.49 && r.x0 > -29.3 && r.x1 < -22.7) {
       if ((r.x0 + r.x1) / 2 < -26) rect(r.x0, r.x1, r.z0, r.z1, 0.30, 0.10);
