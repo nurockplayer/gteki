@@ -12,7 +12,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-const chunk: RailBuilder = () => ({ root: new THREE.Group() });
+const chunk: RailBuilder = () => ({ root: new THREE.Group(), walkable: [], dispose() {} });
 
 function base(railLoadingAt?: (position: THREE.Vector3) => Promise<void> | undefined): StationScene {
   return { root: new THREE.Group(), walkable: [], colliders: [], dispose() {}, railLoadingAt } as unknown as StationScene;
