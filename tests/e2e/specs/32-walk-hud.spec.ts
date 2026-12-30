@@ -46,8 +46,8 @@ test("a drag that starts on the walking hint turns the view @phone", async ({ pa
   const hint = page.locator(".hint");
   await expect(hint).toBeVisible();
   const box = (await hint.boundingBox())!;
-  const x = box.x + box.width / 2, y = box.y + box.height / 2;
-  // The right half of the screen turns the view; the hint has to lie there for this drag to mean anything.
+  const x = box.x + box.width * 0.75, y = box.y + box.height / 2;
+  // The right half of the screen turns the view, so start on the hint's right part: a wide font carries its middle past the centre.
   expect(x).toBeGreaterThan(195);
   const yaw = (): Promise<number> => page.evaluate(() => (window as any).__gteki.camera().yaw);
   const before = await yaw();
