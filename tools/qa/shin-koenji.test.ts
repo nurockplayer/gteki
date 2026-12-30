@@ -198,9 +198,10 @@ it.each(["high", "low"] as const)("sets both Exit 2 landmarks facing their reade
     return { ctx, texts, fills, strokes };
   };
   const marks = [
-    // world position, sign normal z (reader stands on the side the normal points to), face width/height
-    { name: "sign exit2 look", x: 11.6, y: 1.45, z: -46.8, w: 2.1, h: 0.78, faces: 1 },
-    { name: "sign exit2 station", x: 6.25, y: 1.55, z: -37.74, w: 2.1, h: 0.66, faces: -1 },
+    // world position, sign normal z (reader stands on the side the normal points to), face width/height and
+    // the backboard frame around the face
+    { name: "sign exit2 look", x: 10.88, y: 1.74, z: -46.8, w: 0.7, h: 1.44, frame: 0.05, faces: 1 },
+    { name: "sign exit2 station", x: 7.42, y: 1.55, z: -37.62, w: 0.135, h: 1.3, frame: 0.015, faces: -1 },
   ] as const;
   const faces = new Map<string, ReturnType<typeof rec>>();
   for (const m of marks) {
@@ -216,7 +217,7 @@ it.each(["high", "low"] as const)("sets both Exit 2 landmarks facing their reade
     // Backboard of that size stands at the mark on the north landing mesh.
     const board = drawnBoxes("M03").find((box: any) => Math.abs((box.min.x + box.max.x) / 2 - m.x) < 0.03
       && Math.abs((box.min.y + box.max.y) / 2 - m.y) < 0.03 && Math.abs((box.min.z + box.max.z) / 2 - m.z) < 0.03
-      && Math.abs(box.max.x - box.min.x - (m.w + 0.05)) < 0.02 && Math.abs(box.max.y - box.min.y - (m.h + 0.05)) < 0.02
+      && Math.abs(box.max.x - box.min.x - (m.w + m.frame)) < 0.02 && Math.abs(box.max.y - box.min.y - (m.h + m.frame)) < 0.02
       && Math.abs(box.max.z - box.min.z - 0.1) < 0.02);
     expect(board, m.name + " backboard").toBeTruthy();
     // The face picture carries the wording and colours the reader needs.
@@ -228,21 +229,20 @@ it.each(["high", "low"] as const)("sets both Exit 2 landmarks facing their reade
     faces.set(m.name, r);
   }
   const look = faces.get("sign exit2 look")!;
-  expect(look.texts).toContain("LOOK");
-  expect(look.texts).toContain("ルック商店街");
-  expect(look.texts).toContain("JR 高円寺駅 方面");
+  // Stacked from the top: LOOK, ルック商店街, JR 高円寺駅, 方面 (the last two on separate lines).
+  expect(look.texts).toEqual(["LOOK", "ルック商店街", "JR 高円寺駅", "方面"]);
   // No arrow and no street line: the game has no way to the right, so nothing may send the walker there.
   expect(look.texts.join("")).not.toMatch(/→|▶|➡|青梅街道|右/);
-  expect(look.fills.some(f => f.style === "#fff8e1" && f.w > 400 && f.h > 100)).toBe(true);
-  expect(look.fills.some(f => f.style === "#a83456")).toBe(true);
+  expect(look.fills.some(f => f.style === "#fff8e1" && f.w > 140 && f.h > 300)).toBe(true);
+  expect(look.fills.some(f => f.style === "#a83456" && f.w > 140 && f.h > 100)).toBe(true);
   const station = faces.get("sign exit2 station")!;
-  expect(station.texts).toContain("新高円寺駅");
-  expect(station.texts).toContain("M");
-  expect(station.texts).toContain("03");
-  expect(station.texts).toContain("出口");
-  expect(station.texts).toContain("2");
+  // Upright stack: exit 2 badge, 新高円寺駅 written upright one character per line, M 03 ring.
+  expect(station.texts.slice(0, 2)).toEqual(["出口", "2"]);
+  const upright = station.texts.slice(2, 7);
+  expect(upright.join("")).toBe("新高円寺駅");
+  expect(station.texts.slice(7)).toEqual(["M", "03"]);
   expect(station.strokes).toContain("#df233e");
-  expect(station.fills.some(f => f.style === "#fbfbf8" && f.w > 400 && f.h > 100)).toBe(true);
+  expect(station.fills.some(f => f.style === "#fbfbf8" && f.w > 25 && f.h > 250)).toBe(true);
   // From the stair mouth to the tactile stop the landing stays open, and the rail stays shut.
   const out = hold(-1, -9, 40.2, 0, 1, 6.2, 0);
   expect(out.x).toBeCloseTo(-9, 1);
@@ -262,22 +262,22 @@ it.each(["high", "low"] as const)("keeps both Exit 2 signs out of the walk corri
   const walk = new THREE.Box3(new THREE.Vector3(7.5, 0, -46.55), new THREE.Vector3(10.5, 2.1, -37.4));
   const opening = new THREE.Box3(new THREE.Vector3(7.65, 0, -47), new THREE.Vector3(10.35, 2.1, -46.55));
   const drawn = drawnBoxes("M03");
-  // A landmark's backboard at the marker's own position, plus the two posts that hold the LOOK sign.
-  const backboard = (name: string, w: number, h: number) => {
+  // A landmark's backboard at the marker's own position, plus the one post that holds the LOOK board.
+  const backboard = (name: string, w: number, h: number, frame: number) => {
     const mark = scene.root.getObjectByName(name) as any;
     expect(mark, name).toBeTruthy();
     const p = new THREE.Vector3().setFromMatrixPosition(mark.matrix);
     const box = drawn.find((b: any) => Math.abs((b.min.x + b.max.x) / 2 - p.x) < 0.03
       && Math.abs((b.min.y + b.max.y) / 2 - p.y) < 0.03 && Math.abs((b.min.z + b.max.z) / 2 - p.z) < 0.03
-      && Math.abs(b.max.x - b.min.x - (w + 0.05)) < 0.02 && Math.abs(b.max.y - b.min.y - (h + 0.05)) < 0.02);
+      && Math.abs(b.max.x - b.min.x - (w + frame)) < 0.02 && Math.abs(b.max.y - b.min.y - (h + frame)) < 0.02);
     expect(box, name + " backboard").toBeTruthy();
     return { box, p };
   };
-  const look = backboard("sign exit2 look", 2.1, 0.78);
-  const station = backboard("sign exit2 station", 2.1, 0.66);
+  const look = backboard("sign exit2 look", 0.7, 1.44, 0.05);
+  const station = backboard("sign exit2 station", 0.135, 1.3, 0.015);
   const posts = drawn.filter((b: any) => b.max.x - b.min.x < 0.15 && b.max.z - b.min.z < 0.15 && b.max.y - b.min.y > 1
     && Math.abs((b.min.z + b.max.z) / 2 - look.p.z) < 0.2 && Math.abs((b.min.x + b.max.x) / 2 - look.p.x) < 1.6);
-  expect(posts).toHaveLength(2);
+  expect(posts).toHaveLength(1);
   const parts: [string, any][] = [["LOOK board", look.box], ["station board", station.box],
     ...posts.map((b: any, i: number) => [`LOOK post ${i}`, b] as [string, any])];
   for (const [name, box] of parts) expect(box.intersectsBox(walk), name + " in the walk").toBe(false);
