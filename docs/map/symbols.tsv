@@ -1132,6 +1132,7 @@ inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
+seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts

@@ -3,7 +3,7 @@
 import * as THREE from "three";
 import polygonClipping from "polygon-clipping";
 import { expect, it, vi } from "vitest";
-import { CORRIDOR, FLIGHTS, GROUND, ISLANDS, S, TRACK, TRACKS, WELL, Y, inCorridor } from "./plan.ts";
+import { CORRIDOR, FLIGHTS, GROUND, ISLANDS, S, TRACK, TRACKS, WELL, Y, inCorridor, seesB1 } from "./plan.ts";
 import { inside } from "./nav.ts";
 import { groundGeometry, groundHoles } from "./city.ts";
 
@@ -117,4 +117,14 @@ it("leaves no city ground in the corridor, wells or other openings, and keeps th
   const inGround = polygonClipping.intersection(merged, poly(GROUND));
   const holeArea = inGround.reduce((acc, p) => acc + shoelace(p[0]!) - p.slice(1).reduce((a, h) => a + shoelace(h), 0), 0);
   expect(Math.abs(covered - (shoelace(GROUND) - holeArea))).toBeLessThan(1);
+});
+
+it("shows B1 to a player beside a stair well, and hides it along the rest of the platform", () => {
+  const at = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return seesB1(x, y, z); };
+  for (const f of FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1)) {
+    const u = ISLANDS[f.island]!.u, top = f.y0 === Y.platform ? f.w0 : f.w1, away = Math.sign(top - (f.w0 + f.w1) / 2);
+    for (const d of [0.3, 3, 8]) expect(at(u - 1, Y.platform, top + away * d)).toBe(true);
+    expect(at(u - 1, Y.b1, (f.w0 + f.w1) / 2)).toBe(true);
+    expect(at(u, Y.platform, 60)).toBe(false);
+  }
 });
