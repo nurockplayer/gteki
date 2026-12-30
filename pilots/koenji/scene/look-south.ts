@@ -1,14 +1,131 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 // Compressed LOOK street. The old corner café and its north-facing sign stay in look-junction.
-import { rng, shopfront, text, tree, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { neutral, rng, shopfront, text, tree, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import type { Drawing } from "../gteki/scene.ts";
+
+type Three = Drawing["T"];
+type Mesh = InstanceType<Three["Mesh"]>;
 
 const east = Math.PI / 2, iron = 0x2c3235, brass = 0xc99d57, porcelain = 0xefe8d7, glow = 0xffebbe;
 const timber = 0x714937, glass = 0x526474, berry = 0xa83456, teal = 0x24655f, stone = 0xa39483;
-export function lookSouth({ floor, wall, put }: Pick<Drawing, "floor" | "wall" | "put">, b: Blocks, signs: Signs) {
-  const box = b.box.bind(b), rod = b.rod.bind(b), random = rng(2718);
-  const canvas = typeof document !== "undefined";
+// South end of LOOK street: asphalt pavement to the Ome-kaido kerb (z 118.55),
+// kerb stones, roadway with lane lines, far kerb and pavement to the far row of
+// buildings at z 137.5. Colours are the on-screen values the art director asked
+// for; joints and markings fade by pixel footprint so distance stays calm.
+const SOUTH_GLSL = `
+  float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+  float ln(float x,float w){float d=abs(fract(x)-.5);float a=fwidth(x);return 1.-smoothstep(w*.5,w*.5+a,.5-d);}
+  float lz(float z,float c,float w){float d=abs(z-c);return 1.-smoothstep(w*.5,w*.5+fwidth(z),d);}
+  float sdRect(vec2 p, vec2 a, vec2 b){vec2 d=abs(p-(a+b)*.5)-(b-a)*.5;return max(d.x,d.y);}`;
+const PAVE_SOUTH = (high: boolean) => `
+  vec2 p=vGroundP.xz; vec3 sc;
+  // Measured on-screen gains per tier (high desktop / low phone) toward the
+  // south-corner targets: pavement 88,90,95, roadway 66,68,73, tactile 205,165,60.
+  const vec3 KPAVE=${high ? "vec3(.75,.72,.73)" : "vec3(.92,.95,.95)"};
+  const vec3 KROAD=${high ? "vec3(.56,.53,.55)" : "vec3(1.29,1.32,1.26)"};
+  const vec3 KTACT=${high ? "vec3(1.23,.95,.78)" : "vec3(1.43,1.30,2.00)"};
+  if(p.y<118.55){
+    vec3 a=mix(vec3(.052,.064,.086),vec3(.066,.078,.100),n1(p*vec2(.5,.7)));
+    a*=.94+.12*n1(p*vec2(1.3,.8));
+    float sd1=sdRect(p,vec2(-28.9,106.),vec2(-25.1,109.2));
+    // Patch base: the surrounding cool grey a touch lighter; thin soft seam.
+    if(sd1<0.) a=mix(a,a*1.08,.85);
+    a=mix(a,vec3(.020,.024,.030),(1.-smoothstep(.009,.011+fwidth(sd1),abs(sd1)))*.35);
+    float sd2=sdRect(p,vec2(-21.6,112.2),vec2(-18.4,115.4));
+    if(sd2<0.) a=mix(a,a*1.08,.85);
+    a=mix(a,vec3(.020,.024,.030),(1.-smoothstep(.009,.011+fwidth(sd2),abs(sd2)))*.35);
+    float sm=ln((p.x+60.)/7.5,.012);
+    if(p.y<112.6||p.y>113.1) sm*=.25;
+    a=mix(a,vec3(.022,.026,.032),sm*.7);
+    float ty=abs(p.y-116.4)-.15;
+    float ta=1.-smoothstep(.15,.15+fwidth(p.y)+.001,abs(p.y-116.4));
+    if(ta>0.){
+      float gb=step(.30,fract((p.y-116.25)/.075));
+      vec3 t=vec3(.352,.258,.032)*(0.74+.26*gb)*KTACT;
+      t*=.93+.14*n1(p*vec2(2.1,9.));
+      t=mix(t,vec3(.11,.09,.03),ln((p.x+60.)/.3,.035)*.8);
+      t=mix(t,vec3(.035,.035,.035),1.-smoothstep(0.,.022,abs(ty)));
+      a=mix(a,t,ta);
+    }
+    float sg=min(sdRect(p,vec2(-28.87,118.14),vec2(-28.23,118.52)),sdRect(p,vec2(-24.07,118.14),vec2(-23.43,118.52)));
+    if(sg<.01){
+      float slot=ln(p.x/.085,.55);
+      vec3 gr=mix(vec3(.020,.021,.024),vec3(.082,.083,.088),slot);
+      gr=mix(gr,vec3(.10,.10,.105),smoothstep(-.03,-.008,sg));
+      a=mix(a,gr,1.-smoothstep(0.,fwidth(sg)+.004,sg));
+    }
+    float m1=length(p-vec2(-24.3,114.2))-.33, m2=length(p-vec2(-29.,112.1))-.33;
+    float mh=min(m1,m2);
+    if(mh<.01){
+      vec2 c=p-((m1<m2)?vec2(-24.3,114.2):vec2(-29.,112.1));
+      float rr=length(c);
+      vec3 m=mix(vec3(.036,.037,.041),vec3(.066,.067,.072),ln(rr/.07,.32));
+      m=mix(m,vec3(.09,.09,.095),smoothstep(.275,.295,rr));
+      a=mix(a,m,1.-smoothstep(0.,fwidth(mh)+.004,mh));
+    }
+    sc=a*KPAVE;
+  }else if(p.y<118.85){
+    float seg=(p.x+60.)/.9, far=smoothstep(.3,1.,fwidth(seg));
+    vec3 k=mix(vec3(.285,.28,.268),vec3(.345,.338,.322),mix(h1(vec2(floor(seg),3.)),.5,far));
+    k*=.93+.13*n1(p*vec2(2.2,1.4));
+    sc=mix(k,vec3(.045,.045,.047),mix(ln(seg,.035),.02,far)*.85);
+  }else if(p.y<132.65){
+    vec3 r=mix(vec3(.032,.041,.057),vec3(.044,.054,.070),n1(p*vec2(.45,.9)));
+    r*=.93+.14*n1(p*vec2(1.1,.7));
+    float sr=sdRect(p,vec2(-27.5,121.4),vec2(-20.5,126.));
+    if(sr<0.) r=mix(r,r*1.08,.85);
+    r=mix(r,vec3(.013,.016,.021),(1.-smoothstep(.01,.012+fwidth(sr),abs(sr)))*.35);
+    float wear=.62+.38*smoothstep(.2,.75,n1(p*vec2(1.7,.7)));
+    // Low tier: wider and brighter lines, so they survive the thin phone band.
+    const float LW=${high ? ".13" : ".23"};
+    const float LG=${high ? "1." : "1.35"};
+    float line=0.;
+    line=max(line,lz(p.y,119.55,LW));
+    line=max(line,lz(p.y,122.65,LW)*step(fract(p.x/8.+.18),.5));
+    line=max(line,lz(p.y,125.75,LW+.02));
+    line=max(line,lz(p.y,128.85,LW)*step(fract(p.x/8.+.18),.5));
+    line=max(line,lz(p.y,132.,LW));
+    r=mix(r,vec3(.33,.335,.32)*LG*(.82+.18*n1(p*vec2(1.1,2.3))),line*wear);
+    sc=r*KROAD;
+  }else if(p.y<132.95){
+    float seg=(p.x+60.)/.9, far=smoothstep(.3,1.,fwidth(seg));
+    vec3 k=mix(vec3(.255,.25,.24),vec3(.31,.303,.289),mix(h1(vec2(floor(seg),9.)),.5,far));
+    k*=.92+.14*n1(p*vec2(2.2,1.4));
+    sc=mix(k,vec3(.045,.045,.047),mix(ln(seg,.035),.02,far)*.85);
+  }else{
+    vec2 b=vec2((p.x+60.)/.3,(p.y-132.95)/.3); b.x+=.5*mod(floor(b.y),2.);
+    float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
+    float j=mix(max(ln(b.x,.035),ln(b.y,.035)),.03,far);
+    vec3 g=mix(vec3(.20,.198,.188),vec3(.255,.25,.236),mix(h1(floor(b)+5.1),.5,far));
+    sc=mix(g,vec3(.055,.055,.055),j*.7);
+    float tf=1.-smoothstep(.15,.15+fwidth(p.y)+.001,abs(p.y-133.8));
+    if(tf>0.){
+      float gb=step(.30,fract((p.y-133.65)/.075));
+      vec3 t=vec3(.352,.258,.032)*(0.74+.26*gb)*KTACT;
+      sc=mix(sc,t,tf);
+    }
+  }`;
+
+type SouthFace = readonly [number, number, number, number, string, number, number, string, string, string, number];
+const SOUTH_ROW: readonly SouthFace[] = [
+  // x0, x1, storeys, tone, finish, trim, awning, vertical name, sign ground, sign ink, sign on
+  [-58.0, -52.6, 7, 0xd8c9ad, "paint", 0x4b4f55, 0xb0282f, "かえで", "#f3ead2", "#3b2e22", 1],
+  [-52.6, -46.8, 5, 0xc2b6a3, "wallTiles", 0x6b4a33, 0x2e6a48, "つばき", "#1f5a3a", "#fff6dc", 1],
+  [-46.8, -41.2, 9, 0xd6cbb8, "paint", 0x3d4a55, 0x2e6a48, "わかな", "#b3362f", "#fff3d6", 1],
+  [-41.2, -36.0, 6, 0xc7a88f, "wallTiles", 0x55585c, 0xb0282f, "ひばり", "#f0e4c6", "#2c3f52", 1],
+  [-36.0, -29.4, 8, 0xcfc4b0, "paint", 0x5a5f63, 0x2e6a48, "やまね", "#f3ead2", "#3b2e22", 1],
+  [-29.4, -23.6, 5, 0xe0cfae, "wallTiles", 0x7a3b2c, 0xb0282f, "こもれび", "#f6ecd4", "#5a2a1e", 1],
+  [-23.6, -17.9, 9, 0xbfc3c4, "paint", 0x3d4a55, 0x2e6a48, "あおば", "#1f5a3a", "#fff6dc", 1],
+  [-17.9, -12.2, 6, 0xbd8f74, "wallTiles", 0x4a3a2e, 0xb0282f, "すみれ", "#b3362f", "#fff3d6", 1],
+  [-12.2, -6.4, 7, 0xd9cbb0, "paint", 0x6b4a33, 0x2e6a48, "丸十パン", "#f0e4c6", "#2c3f52", 1],
+  [-6.4, 0.0, 5, 0xc9c0b4, "wallTiles", 0x55585c, 0xb0282f, "みどり", "#f4f1e6", "#1f4a38", 0],
+  [0.0, 4.0, 8, 0xd3c6ae, "wallTiles", 0x4a3a2e, 0x2e6a48, "あさひ", "#1f5a3a", "#fff6dc", 1],
+];
+export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, "floor" | "wall" | "put" | "T" | "root" | "quality">, b: Blocks, signs: Signs) {
+  const box = b.box.bind(b), rod = b.rod.bind(b), random = rng(2718), rnew = rng(2731);
+  const canvas = typeof document !== "undefined", high = quality === "high";
   // The visible K4 stone courses already extend through z=73. Their floor ends at z=61.1.
   floor(-26, 0, 86.55, 5, 50.9);
   for (const s of [-1, 1]) put("planter", -26 + s * 2.055, 0, 61.35, east);
@@ -182,21 +299,18 @@ export function lookSouth({ floor, wall, put }: Pick<Drawing, "floor" | "wall" |
   }
 
   // End of the shops. Leave a 2.70 m mouth opposite Exit 2. The side railings,
-  // planters and both side colliders remain when the connecting world is ready.
-  box(-26, -0.06, 108.1, 5, 0.12, 7.8, 0xb9ae99, "paving");
-  box(-26, -0.11, 115.22, 29, 0.2, 6.44, 0x393839);
+  // both side colliders and the middle piece remain when the connecting world
+  // is ready; the city pavement runs on south under them to the Ome-kaido kerb.
   for (const s of [-1, 1]) {
     const x = -26 + 2.414 * s;
     wall(x, 0.56, 108.1, 0.172, 1.12, 7.8);
     for (let i = 0; i < 3; i++) put("rail", x, 0, 112 - i * 2.6, 0, 1, 2.6 / 3);
-    box(-26 + 3.885 * s, -0.08, 108.1, 2.77, 0.117, 7.8, stone, "paving");
     tree(b, -26 + 3.56 * s, -0.025, 107.71, random);
-    put("planter", -26 + s * 1.95, 0, 111.695);
+    // Ordinary tubular rail where the planters stood; the collider is unchanged.
+    put("rail", -26 + s * 1.95 - 0.6, 0, 111.695, -east, 1, 0.4);
     wall(-26 + s * 1.95, 0.317, 111.695, 1.2, 0.634, 0.61);
-    box(-26 + s * 7.2, -0.01, 112.33, 11.11, 0.023, 0.117, porcelain);
   }
   put("light", -28.035, 0, 105.07, east);
-  for (const z of [108, 111]) put("bars", -26, 0, z);
   // Temporary central rail only. Remove at handover to the M03 world change.
   put("rail", -27.35, 0, 112, -east, 1, 0.9);
   // The notice hangs on that rail and goes away with it.
@@ -207,4 +321,136 @@ export function lookSouth({ floor, wall, put }: Pick<Drawing, "floor" | "wall" |
     text(g, "準備中です", W / 2, H * 0.52, H * 0.27, "#282224", "center", W * 0.92, 800);
     text(g, "Not open yet", W / 2, H * 0.83, H * 0.19, "#b22d41", "center", W * 0.92, 700);
   });
+
+  // One plane carries the whole south corner at today's ground height (y 0),
+  // flush with the red brick at z 104.2 and running on under the far row.
+  // It reaches past the east-view corner (x 10) to the backplate building at
+  // x 36.4 and past the west buildings (x -60.7/-63.4/-64.6), and south to
+  // z 150 behind the far row, so the road, kerbs and pavements end at a wall,
+  // not in open air.
+  {
+    const x0 = -70, x1 = 40, z0 = 104.2, z1 = 150;
+    const geo = new T.PlaneGeometry(x1 - x0, z1 - z0);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new T.MeshStandardMaterial({ roughness: 1 });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = "varying vec3 vGroundP;\n" + shader.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n vGroundP=(modelMatrix*vec4(transformed,1.)).xyz;");
+      shader.fragmentShader = "varying vec3 vGroundP;\n" + SOUTH_GLSL + "\n" + shader.fragmentShader.replace("#include <color_fragment>",
+        `#include <color_fragment>\n${PAVE_SOUTH(high)}\n diffuseColor.rgb=sc;`);
+    };
+    mat.customProgramCacheKey = () => "koenji-pave-south";
+    neutral(mat);
+    const mesh = new T.Mesh(geo, mat);
+    mesh.name = "paving south corner";
+    mesh.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    mesh.receiveShadow = true;
+    mesh.userData.gteki_shadow = "none";
+    root.add(mesh);
+  }
+  // Kerb guard rail of its own, in short runs with wide gaps so the road shows through.
+  for (const x of [-37.35, -31.35, -21.35, -15.35]) put("rail", x, 0, 118.25, -east);
+  // Bare winter street trees at the kerb, clear of the mouth and the road view.
+  const bark = 0x3b2f27;
+  for (const x of [-28.6, -23.4, -16.5]) {
+    const z = 117.2, h = 2.9 + rnew() * 0.5;
+    box(x, 0.004, z, 1.0, 0.008, 1.0, 0x2e2f33, "metal");
+    rod(x, h / 2, z, 0.105, h, bark, "paint");
+    for (let i = 0; i < 7; i++) {
+      const a = i * 2.399 + rnew() * 0.6, t = 0.5 + rnew() * 0.55, len = 0.7 + rnew() * 0.75;
+      const ux = Math.sin(t) * Math.cos(a), uy = Math.cos(t), uz = Math.sin(t) * Math.sin(a);
+      const y0 = h - 0.12 - rnew() * 0.45;
+      rod(x + ux * len / 2, y0 + uy * len / 2, z + uz * len / 2, 0.032 + 0.012 * rnew(), len, bark, "paint", Math.atan2(uz, uy), -Math.asin(ux));
+    }
+  }
+  // Far side of the road: six different fronts, 5 to 9 storeys, shops at street
+  // level with red and green awnings and invented vertical signs.
+  {
+    const F = 137.5, deep = 12;
+    for (const [i, [x0, x1, storeys, tone, finish, trim, awn, name, sBg, sInk, onSign]] of SOUTH_ROW.entries()) {
+      const w = x1 - x0, cx = (x0 + x1) / 2, h = 3.7 + (storeys - 1) * 3.05;
+      box(cx, h / 2, F + deep / 2, w - 0.08, h, deep, tone, finish as "paint" | "wallTiles");
+      box(cx, h + 0.06, F + deep / 2 + 0.1, w - 0.12, 0.12, deep - 0.6, 0x8a867c);
+      box(cx, h + 0.32, F - 0.06, w, 0.64, 0.5, trim);
+      if (i % 2) box(cx + (i % 4 < 2 ? -1 : 1) * w * 0.2, h + 1.25, F + 4.6, 2.2, 1.8, 2.6, 0xbdb6a8);
+      // Street-level shop: recessed dark frame, lit interior, door, mullions,
+      // fascia and a sloping awning with a hanging valance.
+      box(cx, 1.85, F - 0.05, w - 0.5, 3.3, 0.2, 0x2c2b29);
+      box(cx, 1.62, F - 0.16, w - 0.9, 2.15, 0.06, i % 3 === 1 ? 0xd9e4e6 : 0xffdfa2, "lit");
+      box(cx + w * 0.29, 1.15, F - 0.175, 0.95, 2.3, 0.06, 0x1f2224);
+      for (const u of [-0.2, 0.02]) box(cx + u * (w - 1), 1.62, F - 0.17, 0.07, 2.15, 0.09, 0x2c2b29, "metal");
+      box(cx, 0.22, F - 0.14, w - 0.5, 0.44, 0.28, 0x55524d, "stone");
+      box(cx, 3.62, F - 0.06, w - 0.4, 0.55, 0.18, trim);
+      box(cx, 2.98, F - 0.62, w - 0.9, 0.09, 1.12, awn, "paint", -0.3);
+      box(cx, 2.80, F - 1.16, w - 0.9, 0.30, 0.05, awn);
+      // Upper storeys: regular windows, a few lit, balconies on every other
+      // floor of the even fronts.
+      const n = Math.max(2, Math.round((w - 1.6) / 1.8)), sp = (w - 1.6) / n;
+      for (let f = 0; f < storeys - 1; f++) {
+        const y = 3.7 + f * 3.05 + 1.5;
+        for (let k = 0; k < n; k++) {
+          const wx = cx - (w - 1.6) / 2 + (k + 0.5) * sp;
+          if (rnew() < 0.12) box(wx, y, F - 0.05, 1.06, 1.5, 0.12, 0xffe2a6, "lit");
+          else box(wx, y, F - 0.05, 1.06, 1.5, 0.12, 0x5d6d75, "glass");
+          box(wx, y - 0.82, F - 0.09, 1.25, 0.08, 0.16, 0xd9d2c4);
+        }
+        if (i % 2 === 0 && f % 2 === 1) {
+          box(cx, y - 0.85, F - 0.38, w - 1.1, 0.12, 0.72, 0xcdc6b6);
+          box(cx, y - 0.35, F - 0.72, w - 1.1, 0.86, 0.06, 0x747c80, "metal");
+        }
+      }
+      if (onSign && canvas) {
+        const vx = cx + (i % 2 ? -1 : 1) * w * 0.3;
+        box(vx, 6.4, F - 0.13, 0.68, 2.8, 0.16, 0x2b2e31, "metal");
+        signs.add("south-sign-" + name, 0.58, 2.66, vx, 6.4, F - 0.215, Math.PI, 300, (g, W, H) => {
+          g.fillStyle = sBg; g.fillRect(0, 0, W, H);
+          g.strokeStyle = sInk; g.lineWidth = Math.max(2, W * 0.03); g.strokeRect(W * 0.05, H * 0.015, W * 0.9, H * 0.97);
+          const chars = [...name], step = (H * 0.86) / chars.length;
+          for (const [c, ch] of chars.entries()) text(g, ch, W / 2, H * 0.07 + step * (c + 0.5), Math.min(W * 0.74, step * 0.86), sInk, "center", W * 0.86, 800);
+        });
+      }
+    }
+  }
+}
+
+// Five LOD1 shells of the shared backplate stand on Ome-kaido where it crosses in
+// front of LOOK street. Koenji loads the city as a visual backdrop only (no
+// colliders, no walk surfaces), so dropping their triangles changes nothing the
+// player touches and leaves the road open to both sides. Triangle ranges are from
+// pilots/koenji/gteki/assets/city.glb; extents x/z in metres:
+//   walls 2026..2042  x -56.7..-45.1  z 116.5..125.7   roofs 751..757
+//   walls 2948..2960  x -11.4..  0.9  z 132.0..143.6   roofs 1096..1100
+//   walls 3330..3412  x -61.6..-29.7  z 125.1..159.1   roofs 1245..1284
+//   walls 3558..3576  x -47.4..-29.0  z 118.5..134.0   roofs 1345..1352
+//   walls 4344..4356  x  -8.1.. 24.6  z 115.5..133.4   roofs 1604..1608
+const SOUTH_SHELLS: Readonly<Record<string, readonly (readonly [number, number])[]>> = {
+  walls: [[2026, 2042], [2948, 2960], [3330, 3412], [3558, 3576], [4344, 4356]],
+  roofs: [[751, 757], [1096, 1100], [1245, 1284], [1345, 1352], [1604, 1608]],
+};
+const SOUTH_SHELL_TRIANGLES: Readonly<Record<string, number>> = { walls: 4380, roofs: 1616 };
+
+export function cutSouthShells(T: Three, root: InstanceType<Three["Object3D"]>): void {
+  const meshes: { mesh: Mesh; ranges: readonly (readonly [number, number])[] }[] = [];
+  root.traverse((o) => {
+    const mesh = o as Mesh;
+    if (!mesh.isMesh) return;
+    const ranges = SOUTH_SHELLS[mesh.name || mesh.parent?.name || ""];
+    if (ranges) meshes.push({ mesh, ranges });
+  });
+  // The ranges hold only for the backplate they were measured on: a rebuilt
+  // asset skips the whole cut rather than taking a wrong building.
+  const same = (Object.entries(SOUTH_SHELL_TRIANGLES) as [string, number][]).every(([name, tris]) => {
+    const hit = meshes.filter((m) => (m.mesh.name || m.mesh.parent?.name) === name);
+    return hit.length === 1 && hit[0]!.mesh.geometry.index?.count === tris * 3;
+  });
+  if (!same) return;
+  for (const { mesh, ranges } of meshes) {
+    const index = mesh.geometry.index!;
+    const kept: number[] = [];
+    for (let i = 0; i < index.count; i++) {
+      const tri = Math.floor(i / 3);
+      if (!ranges.some(([a, b]) => tri >= a && tri < b)) kept.push(index.getX(i));
+    }
+    mesh.geometry.setIndex(new T.BufferAttribute(new Uint32Array(kept), 1));
+  }
 }

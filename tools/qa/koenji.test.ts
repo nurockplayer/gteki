@@ -10,6 +10,8 @@ import { CameraCut, cameraCutMeshes } from "../../apps/web/src/explorer/cameraCu
 import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
+import { BODY_HEIGHTS } from "../../apps/web/src/explorer/bodyCollision.ts";
+import { cutSouthShells } from "../../pilots/koenji/scene/look-south.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -178,4 +180,29 @@ it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", a
   visMat.dispose();
   colGeo.dispose();
   colMat.dispose();
+});
+
+it("cutSouthShells skips the cut when the city backplate triangle counts differ", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const make = (name: string, tris: number) => {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(tris * 9), 3));
+    geo.setIndex(new THREE.Uint32BufferAttribute(Array.from({ length: tris * 3 }, (_, i) => i), 1));
+    const mesh = new THREE.Mesh(geo);
+    mesh.name = name;
+    return mesh;
+  };
+  const cut = (walls: number, roofs: number) => {
+    const root = new THREE.Group();
+    const w = make("walls", walls), r = make("roofs", roofs);
+    root.add(w, r);
+    cutSouthShells(THREE, root);
+    return [w.geometry.index!.count / 3, r.geometry.index!.count / 3];
+  };
+  // walls 4380 -> 4240, roofs 1616 -> 1556 when both counts match.
+  expect(cut(4380, 1616)).toEqual([4240, 1556]);
+  // A rebuilt backplate leaves both meshes untouched.
+  expect(cut(4381, 1616)).toEqual([4381, 1616]);
+  expect(cut(4380, 1617)).toEqual([4380, 1617]);
 });

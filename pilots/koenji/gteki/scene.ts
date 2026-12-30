@@ -8,6 +8,7 @@ import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
 import { stationKit } from "../scene/kit.ts";
 import { passage } from "../scene/route.ts";
 import { hall } from "../scene/hall.ts";
+import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
 
 const vintageRack = {
@@ -139,6 +140,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const roles = sceneFromGlbRoles(root);
   city.root.userData.gteki_street_surface = true;
   root.add(city.root);
+  cutSouthShells(T, city.root);
   return {
     root, ...roles, catStairAt,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
