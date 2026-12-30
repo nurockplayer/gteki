@@ -78,6 +78,21 @@ const doorOpenings = (leaves: Box[]): number[] => {
 
 describe("Marunouchi ride world", () => {
   describe.each([false, true])("door passage (low %s)", low => {
+    it("keeps every platform slab below its floor tiles", () => {
+      const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
+      try {
+        const slab = scene.getObjectByName("marunouchi-platform-trim")!;
+        const tiles = scene.getObjectByName("marunouchi-platform-tiles")!;
+        for (let stop = 0; stop <= 5; stop++) {
+          world.update(stop * RIDE_DISTANCE);
+          scene.updateMatrixWorld(true);
+          const ray = new THREE.Raycaster(new THREE.Vector3(stop === 5 ? 3.2 : -3.2, 0.2, 0), new THREE.Vector3(0, -1, 0));
+          const top = (mesh: THREE.Object3D) => ray.intersectObject(mesh, false)[0]!.point.y;
+          expect.soft(top(slab), `stop ${stop}`).toBeLessThan(top(tiles));
+        }
+      } finally { world.dispose(); }
+    });
+
     it.each([0, 1, 2, 3, 4, 5])("clears the passage and supports each step at stop %i", stop => {
       const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
       const car = buildMarunouchiRideCabin(low);

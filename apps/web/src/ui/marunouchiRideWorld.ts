@@ -214,7 +214,7 @@ function platformParts(low: boolean, side: -1 | 1): {
   const x = (magnitude: number) => side * magnitude;
 
   // Slab, tiled floor, edge coping and tactile strip.
-  trim.box("#77756f", PLATFORM_WIDTH, 0.25, PLATFORM_SPAN, x(PLATFORM_CX), top - 0.125, PLATFORM_MID);
+  trim.box("#77756f", PLATFORM_WIDTH, 0.24, PLATFORM_SPAN, x(PLATFORM_CX), top - 0.13, PLATFORM_MID);
   tile.box("#c9c5bb", PLATFORM_WIDTH - 0.02, 0.04, PLATFORM_SPAN, x(PLATFORM_CX), top - 0.02, PLATFORM_MID, 2.0);
   trim.box("#d9d6cd", 0.13, 0.016, PLATFORM_SPAN, x(PLATFORM_EDGE + 0.065), top + 0.008, PLATFORM_MID);
   trim.box("#d9b43c", 0.3, 0.012, PLATFORM_SPAN, x(2.55), top + 0.012, PLATFORM_MID);
