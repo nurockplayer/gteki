@@ -147,7 +147,7 @@ export function depatoLayout(input: DepatoInput) {
   ]));
   const plate = (level: string) => plates?.get(level) ?? base;
   /** The plate of the floor someone at height `y` is on. */
-  const plateAt = (y: number) => plate((floors.findLast(f => height(f.level) <= y + 1) ?? floors[0]!).level);
+  const plateAt = (y: number) => plate((floors.filter(f => height(f.level) <= y + 1).at(-1) ?? floors[0]!).level);
   return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate, plateAt };
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
