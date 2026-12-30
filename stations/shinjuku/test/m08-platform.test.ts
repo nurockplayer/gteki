@@ -14,7 +14,7 @@ import { DOORS } from "../../../pilots/shin-koenji/scene/train.ts";
 import { catalogPart } from "../../shared/catalog-placement.ts";
 import oedo from "../data/plan.json" with { type: "json" };
 import { positions } from "../data/rail/positions.ts";
-import { LINK } from "../scene/areas/m08-platform-east.ts";
+import { LANES, LINK } from "../scene/areas/m08-platform-east.ts";
 import { BENCHES, COLUMNS, DECK, doorMatrices, EAST, F, STAIR, VOLUME, Y } from "../scene/areas/m08-platform-plan.ts";
 import { platformGround } from "../scene/areas/m08-platform.ts";
 
@@ -170,6 +170,19 @@ describe("M08 East under the Explorer’s walker", () => {
       ray.set(pivot, back);
       ray.far = FOLLOW.comfortDistance + FOLLOW.clearance;
       expect(castAll(ray, targets.camera).length).toBe(0);
+    }
+  });
+
+  it("keeps closed one-way shutters out of camera rays but retains the gate cabinets", () => {
+    for (const { left, right, z, dir } of LANES) {
+      const p = atHall((left + right) / 2, z + dir * 0.5);
+      scene.carryWalker!(p, DT, false);
+      const back = new THREE.Vector3(0, 0, -dir);
+      expect(cast(p.setY(floor! + 0.5), back, 1)).not.toBeNull();
+      expect(castAll(ray, targets.camera)).toHaveLength(0);
+      const cabinet = atHall(left, z + dir * 1.2).setY(floor! + 0.5);
+      expect(cast(cabinet, back, 1)).not.toBeNull();
+      expect(castAll(ray, targets.camera).length).toBeGreaterThan(0);
     }
   });
 
