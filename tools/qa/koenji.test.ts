@@ -124,7 +124,7 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
       });
       return found;
     };
-    expect(faces(-10.063, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
+    expect(faces(-10.243, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
     expect(faces(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([{ fades: true, minimapYields: true }]);
     // From either end of the window aisle, the follow camera backs onto the wall there.
     for (const [z, dir] of [[40.7, 1], [36.95, -1]] as const) {

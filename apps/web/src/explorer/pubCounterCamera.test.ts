@@ -41,7 +41,7 @@ function catInPub(aspect: number, records = false) {
 it.each([[1280, 800], [390, 844]])("keeps the cat above the shop controls and credits at %i × %i", async (width, height) => {
   const phone = width < height;
   const creditTop = height - (phone ? 38 : 30);
-  const usable = phone ? Math.min(creditTop, 756 - 12) : creditTop;
+  const usable = phone ? Math.min(creditTop, 754 - 12) : creditTop;
   const bytes = Uint8Array.from(readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url)));
   const loader = new GLTFLoader().register(() => ({
     name: "geometry-only", loadTexture: async () => new THREE.Texture(),
@@ -58,8 +58,8 @@ it.each([[1280, 800], [390, 844]])("keeps the cat above the shop controls and cr
       ["turn-counter-06", -20.6, 0, 67.1, Math.PI / 2, [-23.4, 1, 67.1]],
       ["along-north", -20.6, 0, 68.6, 0, [-20.6, 1, 65.6]],
       ["k6-north", -8.5, 4, 36.95, Math.PI, [-8.5, 5, 40.7]],
-      ["bins west", -8.5, 4, 38.75, Math.PI / 2, [-9.34, 5, 38.75]],
-      ["bins east", -8.5, 4, 38.75, -Math.PI / 2, [-7.92, 5, 38.75]],
+      ["bins west", -8.52, 4, 38.75, Math.PI / 2, [-9.52, 5, 38.75]],
+      ["bins east", -8.52, 4, 38.75, -Math.PI / 2, [-7.52, 5, 38.75]],
     ] as const) {
       const cat = catInPub(width / height, y === 4);
       cat.pos.set(x, y, z);
@@ -87,6 +87,42 @@ it.each([[1280, 800], [390, 844]])("keeps the cat above the shop controls and cr
       expect.soft(cat.camera.position.y - y, name).toBeGreaterThanOrEqual(0.5);
     }
   } finally { rig.dispose(); }
+});
+
+it("lets a walker go along the west aisle, round the case and to the stairs in the record shop", () => {
+  const probe = catInPub(1280 / 800, true);
+  const cast = (origin: THREE.Vector3, dir: THREE.Vector3, far: number) => {
+    probe.ray.set(origin, dir);
+    probe.ray.near = 0;
+    probe.ray.far = far;
+    const hit = castAll(probe.ray, probe.colliderTargets)[0];
+    return hit ? { distance: hit.distance, normal: hitNormal(hit, dir) } : null;
+  };
+  const path = [
+    [-12.6, 38.75], // top of the stairs, through the stairhead opening
+    [-11.2, 38.75], // west aisle beside the centre case
+    [-11.2, 37.0], // north of the case
+    [-8.5, 37.0], // between the bins
+    [-8.5, 40.4], // south end of the aisle
+    [-11.2, 40.4], // round the south end of the case
+    [-11.2, 38.75],
+    [-12.6, 38.75], // back to the stairs
+  ];
+  const stand = new THREE.Vector3(path[0]![0], 4, path[0]![1]);
+  expect(pushOut(stand, cast, 0.3).distanceTo(stand)).toBeLessThan(1e-3);
+  for (const [i, [x, z]] of path.slice(1).entries()) {
+    const target = new THREE.Vector3(x, 4, z);
+    let reached = false;
+    for (let frame = 0; frame < 600; frame++) {
+      const remaining = target.clone().sub(stand).setY(0);
+      const gap = remaining.length();
+      if (gap <= 0.05) { reached = true; break; }
+      const next = stand.clone().addScaledVector(remaining.divideScalar(gap), Math.min(1.45 / 60, gap));
+      if (bodyBlock(stand, next, cast, 0.3)) break;
+      stand.copy(next);
+    }
+    expect(reached, `waypoint ${i + 1} (${x}, ${z}) stopped at ${stand.x.toFixed(2)}, ${stand.z.toFixed(2)}`).toBe(true);
+  }
 });
 
 it.each([["desktop", 1280 / 800], ["phone", 390 / 844]])("turns round at the pub counter with a level view and the cat in it (%s)", (_, aspect) => {
