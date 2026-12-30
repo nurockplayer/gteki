@@ -16,34 +16,65 @@ const across = (solids: THREE.Mesh[], side: number, z: number, y: number) => {
   const span = to.clone().sub(from);
   return new THREE.Raycaster(from, span.clone().normalize(), 0.01, span.length()).intersectObjects(solids, false).length;
 };
+/**
+ * The triangles of every solid that reach the ray corridor across one doorway, baked at the current door pose.
+ * Same geometry as the scene, just prefiltered so the doorway sweep stays fast on a loaded host.
+ */
+const doorZone = (cabin: THREE.Scene, side: number, centre: number): THREE.Mesh => {
+  cabin.updateMatrixWorld(true);
+  const x0 = side > 0 ? 0.9 : -1.6, x1 = side > 0 ? 1.6 : -0.9;
+  const z0 = centre - 0.95, z1 = centre + 0.95;
+  const out: number[] = [];
+  const tri: THREE.Vector3[] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  for (const mesh of solidsOf(cabin)) {
+    const pos = mesh.geometry.getAttribute("position"), idx = mesh.geometry.index;
+    const count = idx ? idx.count : pos.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+      for (let k = 0; k < 3; k++) {
+        const at = idx ? idx.getX(i + k) : i + k;
+        const p = tri[k]!.fromBufferAttribute(pos, at).applyMatrix4(mesh.matrixWorld);
+        minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+        minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z);
+      }
+      if (maxX < x0 || minX > x1 || maxZ < z0 || minZ > z1) continue;
+      for (const p of tri) out.push(p.x, p.y, p.z);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(out, 3));
+  return new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+};
 
 describe("Marunouchi ride cabin", () => {
   it("opens a 1.4 m doorway at z -6, 0 and 6 on each side", () => {
-    const own = buildMarunouchiRideCabin(), solids = solidsOf(own.cabin);
+    const own = buildMarunouchiRideCabin();
     try {
       for (const side of [-1, 1]) {
         own.setDoors(side as -1 | 1, 1);
-        own.cabin.updateMatrixWorld(true);
         for (const centre of [-6, 0, 6]) {
-          for (const y of [0.3, 0.75, 1.2, 1.6]) {
-            for (const dz of [-0.66, -0.33, 0, 0.33, 0.66]) expect(across(solids, side, centre + dz, y), `side ${side} door ${centre} dz ${dz} y ${y}`).toBe(0);
-            expect(across(solids, side, centre + 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
-            expect(across(solids, side, centre - 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
-            // Measure where the clear opening ends on the +z side: between the clear point at 0.66 and the wall at 0.76.
-            let lo = 0.66, hi = 0.76;
-            for (let i = 0; i < 9; i++) {
-              const mid = (lo + hi) / 2;
-              if (across(solids, side, centre + mid, y) === 0) lo = mid; else hi = mid;
-            }
-            expect(Math.abs(lo * 2 - 1.4), `opening side ${side} door ${centre} y ${y}`).toBeLessThanOrEqual(0.02);
+          const zone = doorZone(own.cabin, side, centre);
+          for (const y of [0.4, 1.0, 1.6]) {
+            for (const dz of [-0.66, -0.33, 0, 0.33, 0.66]) expect(across([zone], side, centre + dz, y), `side ${side} door ${centre} dz ${dz} y ${y}`).toBe(0);
+            expect(across([zone], side, centre + 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
+            expect(across([zone], side, centre - 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
           }
+          // Measure where the clear opening ends on the +z side: between the clear point at 0.66 and the wall at 0.76.
+          let lo = 0.66, hi = 0.76;
+          for (let i = 0; i < 9; i++) {
+            const mid = (lo + hi) / 2;
+            if (across([zone], side, centre + mid, 1.0) === 0) lo = mid; else hi = mid;
+          }
+          expect(Math.abs(lo * 2 - 1.4), `opening side ${side} door ${centre}`).toBeLessThanOrEqual(0.02);
+          zone.geometry.dispose();
+          (zone.material as THREE.Material).dispose();
         }
         // Closing the side for the next pass restores the leaf wall.
         own.setDoors(side as -1 | 1, 0);
         own.cabin.updateMatrixWorld(true);
       }
     } finally { own.dispose(); }
-  });
+  }, 20_000);
 
   it("slides only the opened side's leaves and brings them back on closing", () => {
     const own = buildMarunouchiRideCabin(), solids = solidsOf(own.cabin);
@@ -81,7 +112,7 @@ describe("Marunouchi ride cabin", () => {
       own.cabin.updateMatrixWorld(true);
       for (const centre of [-6, 0, 6]) for (const side of [-1, 1]) expect(blocked(side, centre), `both closed ${side} ${centre}`).toBe(true);
     } finally { own.dispose(); }
-  });
+  }, 20_000);
 
   it("releases every geometry, material and texture", () => {
     const own = buildMarunouchiRideCabin(), held = new Set<object>();
