@@ -62,6 +62,27 @@ function walkLineInside(map: Minimap, pose: ExplorerPose): number {
   return total;
 }
 
+
+/** Nearest drawn graph segment to the player, in metres, from a map root (rotation does not change distances). */
+function nearestDrawnMetres(root: ParentNode, pose: ExplorerPose): number {
+  let best = Infinity;
+  for (const line of root.querySelectorAll<SVGPolylineElement>(".minimap-graph polyline")) {
+    const points = (line.getAttribute("points") ?? "").trim().split(/\s+/).filter(Boolean).map((pair) => {
+      const [x, y] = pair.split(",").map(Number);
+      return { x: x! - pose.east / SCALE, y: y! + pose.north / SCALE };
+    });
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1]!, b = points[i]!;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const length = dx * dx + dy * dy;
+      const t = length ? Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / length)) : 0;
+      const d = Math.hypot(a.x + t * dx, a.y + t * dy) * SCALE;
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
 describe("Koenji minimap along the south walk", () => {
   let pose: ExplorerPose;
   const maps: Minimap[] = [];
@@ -229,6 +250,60 @@ describe("Koenji minimap along the south walk", () => {
     expect(label()).toBe("Floor unknown");
     expect(arrowShown(map)).toBe(false);
     expect(map.el.querySelectorAll(".minimap-graph polyline")).toHaveLength(0);
+  });
+
+
+  it("draws the two level lanes from the passage to the gates and back on both maps", () => {
+    const lanes: [string, { x: number; y: number; z: number }][] = [
+      ["wide gate lane", { x: 0, y: 0, z: 1.85 }],
+      ["ordinary gate lane", { x: 0, y: 0, z: -0.835 }],
+    ];
+    const { map, label } = create("en", scenePose(lanes[0]![1]));
+    const overlay = document.querySelector<HTMLElement>(".minimap-overlay")!;
+    if (overlay.hidden) map.el.querySelector<SVGElement>(".minimap-map")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    tick();
+    for (const [where, start] of lanes) {
+      for (const headingDeg of [90, 270]) {
+        for (let x = 0; x <= 8.5001; x += 0.1) {
+          const east = -Math.round(x * 10) / 10;
+          const at: ExplorerPose = { east, north: -start.z, up: 0, headingDeg, mode: "walk" };
+          go(at);
+          const id = currentFloorId(bundle, at.up, at.east, at.north);
+          expect(id, `${where} x=${east} floor`).not.toBeNull();
+          expect(arrowShown(map), `${where} x=${east} arrow`).toBe(true);
+          expect(nearestDrawnMetres(map.el, at), `${where} x=${east} small line`).toBeLessThanOrEqual(0.02);
+          expect(overlay.hidden, `${where} enlarged map hidden`).toBe(false);
+          expect(nearestDrawnMetres(overlay, at), `${where} x=${east} enlarged line`).toBeLessThanOrEqual(0.02);
+          const floorLabel = label();
+          expect(floorLabel, `${where} x=${east} floor label`).toBe(floorDisplayName(floors.get(id!)!, "en"));
+          expect(overlay.querySelector(".minimap-overlay-title")!.textContent, `${where} x=${east} enlarged floor`).toContain(floorLabel);
+          expect(overlay.querySelector<SVGElement>(".minimap-arrow")!.style.display, `${where} x=${east} enlarged arrow`).toBe("");
+        }
+      }
+    }
+  });
+
+  it("shows the ticket-gate dot at the turn on both lanes and keeps the bundle free of a lane floor warning", () => {
+    const { map, label } = create("ja", scenePose({ x: 0, y: 0, z: 1.85 }));
+    for (const z of [1.85, -0.835]) {
+      go(scenePose({ x: 0, y: 0, z }));
+      expect(label(), `z=${z}`).toBe("1F 改札");
+      expect(map.el.querySelectorAll('.minimap-poi[data-category="ticket_gate"]').length, `small dot z=${z}`).toBeGreaterThan(0);
+    }
+    const warnings = validateBundle(bundle).filter((issue) => issue.code === "floor.change.walk");
+    for (const edgeId of ["wideTurn__gate", "ordinaryTurn__ordinary"])
+      expect(warnings.filter((issue) => issue.ref === edgeId), edgeId).toEqual([]);
+  });
+
+  it("keeps the public side around the exits off the ticket-gate label", () => {
+    const streetId = currentFloorId(bundle, 0, 0, -29);
+    expect(streetId).not.toBeNull();
+    const { label } = create("ja", scenePose({ x: 0, y: 0, z: 17 }));
+    for (const [x, z] of [[0, 17], [0, -17]] as const) {
+      go(scenePose({ x, y: 0, z }));
+      expect(currentFloorId(bundle, 0, x, -z), `public side x=${x} z=${z}`).toBe(streetId);
+      expect(label(), `public side x=${x} z=${z}`).not.toMatch(/改札|切符|券売|階不明/);
+    }
   });
 
   it("shows the same floor, arrow and walk line on the enlarged map", () => {
