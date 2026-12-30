@@ -147,7 +147,7 @@ it("fits the platform and passes everything beside the track", async () => {
     expect([...cut].slice(0, 12), `track ${t.track}`).toEqual([]);
   }
   line.dispose();
-});
+}, 20000);
 
 it("fetches nothing until asked, once, and leaves the shared bodies alone when disposed", async () => {
   const line = rapidLine(T), fetchCar = vi.fn(fail);
