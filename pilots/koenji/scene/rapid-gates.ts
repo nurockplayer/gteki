@@ -4,8 +4,8 @@
  * The JR Koenji rapid platform doors: narrow-pocket double sliding leaves, as on JR East smart platform doors
  * (https://www.jrem.co.jp/product/smarthomedoor.html). Each leaf is split at mid-span; the outer half steps back
  * toward the track into a second lane behind the inner half, then both slide into the cabinet gap beside the
- * doorway, which hides them behind its front face. The full 2 m doorway clears. Nothing calls set() until the train
- * is tied to it: the doors are built closed and stay closed.
+ * doorway, which hides them behind its front face. The full 2 m doorway clears. The station drives set() from the
+ * rapid line's clock, so each track's doors move with its train's; they start closed.
  */
 import type * as THREE from "three";
 import { WALKER_BODY } from "../../../packages/scene-api/src/index.ts";
@@ -35,6 +35,8 @@ export type RapidGates = {
   readonly colliders: THREE.Mesh[];
   /** Open or close one platform side. `open` runs 0 (shut) to 1 (2 m clear at every doorway on that side). */
   set(track: RapidTrack, open: number): void;
+  /** The opening currently set on this track, 0 (shut) to 1. */
+  opened(track: RapidTrack): number;
   carryWalker(position: THREE.Vector3): boolean;
   /** Give back the leaf meshes, their geometry and materials, and the colliders. Idempotent. */
   dispose(): void;
@@ -109,9 +111,10 @@ export function rapidGates(stage: Stage): RapidGates {
     }
   }
 
-  const halfGap = { 3: 0, 4: 0 };
+  const halfGap = { 3: 0, 4: 0 }, shown: Record<RapidTrack, number> = { 3: 0, 4: 0 };
   function set(track: RapidTrack, open: number) {
     const t = Math.max(0, Math.min(1, open));
+    shown[track] = t;
     const back = Math.min(1, t / STEP), slide = t > STEP ? (t - STEP) / (1 - STEP) : 0;
     for (const { mesh, rows } of meshes) {
       const arr = mesh.instanceMatrix.array as Float32Array;
@@ -172,5 +175,5 @@ export function rapidGates(stage: Stage): RapidGates {
     meshes.length = 0; geometries.length = 0; materials.length = 0;
   }
 
-  return { group, colliders, set, carryWalker, dispose };
+  return { group, colliders, set, opened: track => shown[track], carryWalker, dispose };
 }

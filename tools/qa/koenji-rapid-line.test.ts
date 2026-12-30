@@ -506,3 +506,61 @@ it("gives back the rapid gates' geometry, materials and colliders when the stati
   g.dispose();
   g.set(3, 1); g.set(3, 0);
 });
+
+// ---- H6: the rapid line on the station clock and its platform doors.
+
+it("opens and shuts each track's platform doors with its train doors over one full cycle", () => {
+  const station = scene, line = station.root.userData.rapidLine, g = gates(station);
+  expect(line, "rapid line on the scene root").toBeTruthy();
+  expect(g).toBeTruthy();
+  for (const t of line.trains) {
+    let open = 0, shut = 0;
+    for (let s = 0; s <= RAPID_CYCLE; s += 0.25) {
+      station.update(0, s);
+      expect(g.opened(t.track), `track ${t.track} platform doors at ${s} s`).toBe(t.open);
+      if (t.open === 1) open++;
+      if (t.open === 0) shut++;
+    }
+    expect(open, `track ${t.track} open clock`).toBeGreaterThan(0);
+    expect(shut, `track ${t.track} shut clock`).toBeGreaterThan(0);
+  }
+  // The platform leaves themselves, not only the reported opening: clear when the train is open, shut when closed.
+  for (const [track, edge, out] of RAPID) {
+    const train = line.trains.find((t: any) => t.track === track);
+    const at = (s: number, want: number) => {
+      station.update(0, s);
+      expect(train.open, `track ${track} at ${s} s`).toBe(want);
+    };
+    const plane = edge - out * 0.15;
+    const eachDoor = (check: (gap: number, inside: number, x: number) => void) => {
+      const boxes = leafBoxes(station);
+      for (const d of rapidDoors.filter(d => d.track === track)) {
+        const x = d.x, near = boxes.filter(p => p.box.max.x > x - 1.7 && p.box.min.x < x + 1.7 && Math.abs(p.at.z - plane) < 0.35 && p.box.max.y > 8 && p.box.min.y < 9.5);
+        const left = Math.max(-Infinity, ...near.filter(p => p.box.max.x <= x + 1e-6).map(p => p.box.max.x));
+        const right = Math.min(Infinity, ...near.filter(p => p.box.min.x >= x - 1e-6).map(p => p.box.min.x));
+        check(right - left, near.filter(p => p.box.max.x > left + 1e-6 && p.box.min.x < right - 1e-6).length, x);
+      }
+    };
+    at(track === 3 ? 30 : 75, 1);
+    eachDoor((gap, inside, x) => {
+      expect(gap, `open gap at ${x}`).toBeGreaterThanOrEqual(1.3);
+      expect(inside, `leaf in the opening at ${x}`).toBe(0);
+    });
+    at(track === 3 ? 60 : 15, 0);
+    eachDoor((gap, _inside, x) => expect(gap, `shut gap at ${x}`).toBeLessThan(0.02));
+  }
+});
+
+it("leaves no train object behind when the station is disposed", async () => {
+  const station = await buildScene({ THREE: T, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const line = station.root.userData.rapidLine;
+  expect(line, "rapid line on the scene root").toBeTruthy();
+  await line.load(fail);
+  const group = station.root.getObjectByName("koenji-rapid-line");
+  expect(group, "train group on the station").toBeTruthy();
+  expect(group.children.length).toBeGreaterThan(0);
+  station.dispose();
+  expect(station.root.getObjectByName("koenji-rapid-line"), "train group after disposal").toBeUndefined();
+  expect(line.group.parent).toBeNull();
+  expect(line.group.children.length).toBe(0);
+});
