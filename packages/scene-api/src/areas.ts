@@ -18,13 +18,15 @@ export interface Area {
   ground(ctx: SceneContext, scene: StationScene): Promise<AreaGround>;
   /** Built on every approach and released on leaving. */
   draw(ctx: SceneContext, scene: StationScene): Promise<AreaDrawing>;
+  /** With a host's loading card (`holdLift`), this area's ground and drawing wait until the walker is 1 m from the opening position. Keep heavy imports in `ground`/`draw`, not in the definition. */
+  afterFirstStep?: true;
 }
 
-/** With a loading card up, how far the walker goes from the opening position before any area loads. */
-const FIRST_STEP_M = 1;
 /** Metres from the bounds. They differ so that pacing across one of them does not reload the area. */
 export const AREA_ENTER_M = 40;
 export const AREA_LEAVE_M = 60;
+/** Metres from the opening position before an `afterFirstStep` area may start while a loading card is up. */
+export const FIRST_STEP_M = 1;
 
 function release(drawing: AreaDrawing, keep: THREE.Texture | undefined): void {
   drawing.root.removeFromParent();
@@ -46,9 +48,8 @@ function release(drawing: AreaDrawing, keep: THREE.Texture | undefined): void {
 
 /**
  * Mounts areas around the walker. `files` import the area definitions, starting with the first approach so that
- * none of them is part of the scene's own load. A host with a loading card (`holdLift`) opens without them: they
- * start with the first step, so an opening near an area does not pay for it. Until an area's ground is there the
- * walker has nothing to step onto, and its ground and closed doors arrive in the same call.
+ * none of them is part of the scene's own load. Until an area's ground is there the walker has nothing to step
+ * onto, and its ground and closed doors arrive in the same call.
  */
 export function mountAreas(ctx: SceneContext, scene: StationScene, files: readonly (() => Promise<Area>)[]): StationScene {
   if (!files.length) return scene;
@@ -56,6 +57,7 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
   const entries: Entry[] = [];
   const walker = new THREE.Vector3();
   let opening: THREE.Vector3 | undefined;
+  let stepped = false;
   let definitions: Promise<void> | undefined;
   let defined = false, disposed = false;
 
@@ -83,12 +85,14 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
         if (entry.drawing) release(entry.drawing, scene.generatedMeshEnvMap);
         entry.drawing = undefined;
       } else if (!entry.inside && distance <= AREA_ENTER_M) {
+        if (entry.area.afterFirstStep && ctx.holdLift && !stepped) continue;
         entry.inside = true;
         // A load still running from the last visit sees `inside` again and finishes for this one.
         if (entry.loading) continue;
         entry.loading = load(entry)
           .catch(error => console.error("[gteki] area failed", error))
           .finally(() => { entry.loading = undefined; });
+        ctx.holdLift?.(entry.loading);
       }
     }
   }
@@ -100,7 +104,7 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
       scene.approach?.(position);
       walker.copy(position);
       opening ??= position.clone();
-      if (!definitions && ctx.holdLift && opening.distanceTo(position) < FIRST_STEP_M) return;
+      if (!stepped && opening.distanceTo(position) >= FIRST_STEP_M) stepped = true;
       if (defined) visit();
       definitions ??= Promise.all(files.map(file => file().then(
         area => { entries.push({ area, inside: false }); },
@@ -109,6 +113,7 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
         defined = true;
         if (!disposed) visit();
       });
+      if (!defined) ctx.holdLift?.(definitions);
     },
     railLoadingAt(position) {
       const own = scene.railLoadingAt?.(position);

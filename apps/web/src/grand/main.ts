@@ -6,7 +6,7 @@ import type { City } from "./city.ts";
 import { dragLook } from "./dragLook.ts";
 import { clock, dispose } from "./kit.ts";
 import { Frame, GUIDE_REACH, Nav, type Floor, type Spot } from "./nav.ts";
-import { ISLANDS, LINES, S, TRACKS, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
+import { ISLANDS, LINES, S, TRACKS, buildNav, places, seesB1, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
 import { crowd } from "./crowd.ts";
 import { People, view } from "./people.ts";
 import { RIDES, Ride, type RideId } from "./ride.ts";
@@ -15,7 +15,7 @@ import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
 import { arrival, rideOf, tokyoHref } from "./links.ts";
-import { isLivery, loadShells } from "./rolling.ts";
+import { isLivery, loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
@@ -81,7 +81,7 @@ async function buildShinjuku() {
     name: f => { const z = f?.zone ?? ""; if (z === "transfer") return [f!.id === "south-b1" ? "B1" : f!.id.startsWith("odakyu") ? "2F" : "↑↓", f!.id.startsWith("odakyu") ? "小田急改札前" : "南口連絡通路", "JR 南改札方面・3D 示意"]; if (z.startsWith("train-")) { const t = trackNo(+z.slice(6)); return [`${t.no} 番線`, `${LINES[t.line].ja}　${t.ja}`, t.dest ? "車內・門關閉後發車" : "車內參觀"]; } if (z === "platform") { const i = islandHere(), [a, b] = ISLANDS[i]!.faces; return ["月台", `${b.no}・${a.no} 番線`, `${LINES[b.line].ja}／${LINES[a.line].ja}`]; } if (z === "b1") return ["B1", f!.id === "concourse" ? "改札內大廳" : "東西自由通路", f!.id === "concourse" ? "往 1–16 番線" : "東口、西口、ルミネエスト、京王"]; if (z === "south") return ["2F", "南口大廳", "南改札・甲州街道"]; return ["地上", me.x > 80 ? "東口側" : "西口側", nearestStore()]; },
     tick(dt, f) {
       traffic.update(dt); city.update(dt); walkers.update(dt);
-      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under && f?.zone !== "transfer"; station.b1.visible = me.y < 0.6;
+      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under && f?.zone !== "transfer"; station.b1.visible = seesB1(me.x, me.y, me.z);
       const gate = !!f?.id.startsWith("gate-"); if (gate && !inGate) tone(CHIME.gate); inGate = gate;
       const z = f?.zone ?? "", now = z.startsWith("train-") ? trackNo(+z.slice(6)) : null; if (now !== aboard && leaving < 0) { aboard = now; if (now) say(`已上車：${LINES[now.line].ja}　${now.dest ? `往${now.dest === "tokyo" ? "東京" : "池袋"}。車門關閉後發車。` : "這班車目前只能上車參觀，關門前會請你回到月台。"}`); }
       if (leaving >= 0 && aboard) { leaving += dt; traffic.door(aboard, Math.max(0, 1 - leaving / 1.3)); aboard.state.open = true; if (leaving > 1.7) { const t = aboard; leaving = -1; aboard = null; void goRide(rideOf(t)).then(() => traffic.release(t)); } }

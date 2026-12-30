@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { RailDemoLink, RailStationKey } from "./railTravel.ts";
+import type { RailAlight, RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
 import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
@@ -13,12 +13,13 @@ import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_
 const DWELL = DOOR_SECONDS + 1;
 /** Where each arrival puts you, in the station that is modelled. */
 const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
+  yoyogi: { ja: "代々木駅の2番線から歩けます（イメージ）。", en: "Explore from Yoyogi Station platform 2 (illustrative)." },
   shinjuku: { ja: "下車後は都営大江戸線の地下1階から探索します。JRからの連絡経路は未再現です。", en: "Explore from Toei Oedo B1. The transfer from JR is not modeled." },
   ikebukuro: { ja: "下車後は地下1階の中央通路から探索します。", en: "Explore from Central Passage on B1." },
   tokyo: { ja: "下車後は東京駅の中から探索します。駅構内の配置は未測量のイメージです。", en: "Explore from inside Tokyo Station. Its layout is illustrative, not surveyed." },
   shibuya: { ja: "下車後は山手線ホームから探索します。駅構内の配置は未測量のイメージです。", en: "Explore from the Yamanote platform. Its layout is illustrative, not surveyed." },
 };
-type Stage = "boarding" | "moving" | "loading" | "arrived" | "error";
+type Stage = "boarding" | "moving" | "stopped" | "loading" | "arrived" | "error";
 
 export class RailRideDemo {
   private readonly root = document.createElement("section");
@@ -28,6 +29,9 @@ export class RailRideDemo {
   private readonly stageTitle = document.createElement("p");
   private readonly stageMessage = document.createElement("p");
   private readonly action = document.createElement("button");
+  private readonly alight = document.createElement("button");
+  private readonly route = document.createElement("p");
+  private requested: RailAlight | undefined;
   private readonly cancelButton = document.createElement("button");
   private readonly progress = document.createElement("div");
   private environment: THREE.WebGLRenderTarget | null = null;
@@ -50,14 +54,13 @@ export class RailRideDemo {
     private readonly host: HTMLElement,
     private readonly link: RailDemoLink,
     private readonly lang: "ja" | "en",
-    private readonly onArrival: () => Promise<boolean>,
+    private readonly onArrival: (to: RailStationKey, arrivalNode: string | undefined) => Promise<boolean>,
     private readonly onClose: () => void,
     low = false,
+    private readonly canAlight?: (to: RailStationKey, arrivalNode: string) => boolean,
   ) {
     this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
-    const from = railStationName(link.from, lang);
-    const to = railStationName(link.to, lang);
     this.root.className = "rail-ride";
     this.root.setAttribute("role", "dialog");
     this.root.setAttribute("aria-modal", "true");
@@ -84,9 +87,7 @@ export class RailRideDemo {
     banner.className = "rail-ride-banner";
     const title = document.createElement("h2");
     title.textContent = ja ? link.lineJa : link.lineEn;
-    const route = document.createElement("p");
-    route.className = "rail-ride-route";
-    route.textContent = from + "  →  " + to;
+    this.route.className = "rail-ride-route";
     const hint = document.createElement("p");
     hint.className = "rail-ride-demo-note";
     const onPlatform = link.arrivalNode?.startsWith("platform") || link.arrivalNode === "jr-island-7-8";
@@ -94,7 +95,7 @@ export class RailRideDemo {
       ? `乗車体験 · ホーム・車窓は未測量のイメージです。下車後は${onPlatform ? "到着ホーム" : "駅の探索開始地点"}から歩けます。`
       : `Preview · Platforms and scenery are unsurveyed. ${onPlatform ? "Get off and walk from the arrival platform." : "Exit at the station’s exploration start."}`;
     if (link.abridged) hint.textContent += ja ? " 途中駅は一部だけを再現しています。" : " Only some of the stops on the way are shown.";
-    banner.append(title, route, hint);
+    banner.append(title, this.route, hint);
 
     const sheet = document.createElement("div");
     sheet.className = "rail-ride-sheet";
@@ -108,14 +109,27 @@ export class RailRideDemo {
     this.action.className = "primary rail-ride-action";
     this.action.type = "button";
     this.action.addEventListener("click", () => {
-      if (this.stage === "boarding") this.beginRide();
-      else if (this.stage === "arrived" || this.stage === "error") this.dismiss();
+      if (this.stage === "boarding" || this.stage === "stopped") this.beginRide();
+      else if (this.stage === "error") void this.arrive(this.requested);
+      else if (this.stage === "arrived") this.dismiss();
     });
     this.cancelButton.className = "ghost rail-ride-cancel";
     this.cancelButton.type = "button";
     this.cancelButton.textContent = ja ? "終了 ✕" : "Exit ✕";
     this.cancelButton.addEventListener("click", () => { if (this.stage !== "loading") this.dismiss(); });
-    sheet.append(this.stageTitle, this.stageMessage, track, this.action);
+    this.alight.type = "button";
+    this.alight.className = "ghost rail-ride-alight";
+    this.alight.addEventListener("click", () => {
+      if (this.stage === "stopped") {
+        void this.arrive(link.via![this.leg]!.alight);
+      } else if (this.stage === "boarding" || this.stage === "moving") {
+        this.requested = this.requested ? undefined : link.via?.[this.leg]?.alight;
+        this.setStage(this.stage);
+      }
+    });
+    const stopChoice = document.createElement("div");
+    stopChoice.append(this.alight);
+    sheet.append(this.stageTitle, this.stageMessage, track, this.action, stopChoice);
     this.root.append(this.renderer.domElement, banner, this.cancelButton, sheet);
     this.host.append(this.root);
     // A real modal: background controls and WebGL input must not remain interactive.
@@ -139,13 +153,29 @@ export class RailRideDemo {
     this.stage = stage;
     this.root.dataset.stage = stage;
     const ja = this.lang === "ja";
-    const to = railStationName(this.link.to, this.lang);
+    const destination = this.requested ?? this.link;
+    const to = railStationName(destination.to, this.lang);
+    this.route.textContent = railStationName(this.link.from, this.lang) + "  →  " + to;
+    const stop = this.link.via?.[this.leg]?.alight;
+    this.alight.hidden = !((stage === "boarding" || stage === "moving" || stage === "stopped") && stop && this.canAlight?.(stop.to, stop.arrivalNode));
+    this.alight.disabled = this.alight.hidden || (this.stopped && stage === "moving");
+    if (this.alight.hidden && document.activeElement === this.alight) this.cancelButton.focus();
+    if (stop && !this.alight.hidden) {
+      const undo = this.requested && !this.stopped;
+      const name = railStationName(undo ? this.link.to : stop.to, this.lang);
+      this.alight.textContent = undo
+        ? ja ? name + "まで乗る" : "Stay aboard for " + name
+        : ja ? name + "で降りる" : "Get off at " + name;
+    }
     const next = this.link.via?.[this.leg]?.[this.lang] ?? to;
-    const exit = this.link.arrivalNode === "jr-island-7-8"
+    const terminus = railStationName(this.link.to, this.lang);
+    const exit = destination.arrivalNode === "platform-15"
+      ? ja ? "新宿駅の15番線から歩けます（イメージ）。" : "Explore from Shinjuku Station platform 15 (illustrative)."
+      : destination.arrivalNode === "jr-island-7-8"
       ? ja ? "池袋駅の7・8番線ホームから歩けます（イメージ）。" : "Explore from the shared platform for tracks 7 and 8 (illustrative)."
-      : this.link.arrivalNode === "platform-4"
+      : destination.arrivalNode === "platform-4"
         ? ja ? "東京駅の4番線から歩けます（イメージ）。" : "Explore from Tokyo Station platform 4 (illustrative)."
-        : EXITS[this.link.to][this.lang];
+        : EXITS[destination.to][this.lang];
     const copy: Record<Stage, [string, string, string]> = {
       boarding: ja
         ? ["まもなく発車します", this.link.platformJa + "｜乗車して出発", "乗車する"]
@@ -153,6 +183,9 @@ export class RailRideDemo {
       moving: ja
         ? [this.stopped ? next + " に停車中" : "次は " + next, this.stopped ? "そのままご乗車ください" : "走行中 · 窓の外をご覧ください", to + "まで乗車中"]
         : [this.stopped ? "At " + next : "Next stop: " + next, this.stopped ? "Stay aboard for " + to : "Train in motion · Enjoy the journey", "Riding to " + to],
+      stopped: ja
+        ? [next + " に停車中 · ドアが開いています", "ここで降りますか？", terminus + "まで乗る"]
+        : ["At " + next + " · Doors open", "Get off here or stay on this train?", "Stay aboard for " + terminus],
       loading: ja
         ? ["まもなく " + to, "到着駅の3Dシーンを読み込み中", "到着待ち…"]
         : ["Approaching " + to, "Loading destination 3D station", "Arriving…"],
@@ -160,8 +193,8 @@ export class RailRideDemo {
         ? [to + " に到着しました", exit, "下車して探索"]
         : ["Arrived at " + to, exit, "Exit train"],
       error: ja
-        ? ["到着駅を開けませんでした", "通信やデータの状態をご確認ください。", "デモを終了"]
-        : ["Could not open destination", "Check the station data or connection.", "Close demo"],
+        ? ["到着駅を開けませんでした", "もう一度試すか、終了して駅に戻ってください。", "もう一度試す"]
+        : ["Could not open destination", "Try again or exit to return to the station.", "Retry arrival"],
     };
     const [title, message, button] = copy[stage];
     this.stageTitle.textContent = title;
@@ -175,20 +208,28 @@ export class RailRideDemo {
   }
 
   private beginRide(): void {
-    if (this.stage !== "boarding") return;
+    if (this.stage === "stopped") {
+      this.requested = undefined;
+      this.leg++;
+      this.stopped = false;
+    }
     this.rideTime = 0;
     this.lastTime = performance.now();
     this.setStage("moving");
   }
 
-  private async arrive(): Promise<void> {
-    if (this.closed || this.stage !== "moving") return;
+  private async arrive(stop?: RailAlight): Promise<void> {
+    if (this.closed || (this.stage !== "moving" && this.stage !== "stopped" && this.stage !== "error")) return;
+    this.requested = stop;
     this.setStage("loading");
     try {
-      const ok = await this.onArrival();
+      const destination = stop ?? this.link;
+      const ok = await this.onArrival(destination.to, destination.arrivalNode);
       if (!this.closed) this.setStage(ok ? "arrived" : "error");
-    } catch {
-      if (!this.closed) this.setStage("error");
+    } catch (error) {
+      if (this.closed) return;
+      console.warn("[gteki] rail onArrival threw", error);
+      this.setStage("error");
     }
   }
 
@@ -225,6 +266,10 @@ export class RailRideDemo {
     if (this.needsPaint || (moving && !this.reduceMotion)) {
       this.needsPaint = false;
       this.pose(delta, now);
+      // Pause the leg clock on the first fully open frame, even after a stall.
+      if (this.stage === "moving" && this.stopped && this.doors === 1 && !this.alight.hidden) {
+        this.setStage("stopped");
+      }
       this.renderer.clear();
       this.renderer.render(this.ride.world, this.camera);
       this.renderer.clearDepth();
@@ -269,8 +314,8 @@ export class RailRideDemo {
     // `inert` does not stop the explorer's window-level walk listener; swallow walk keys here (capture).
     swallowBackgroundWalkKey(e);
     if (e.key === "Tab") {
-      // Contain focus within the two controls, including during disabled-button loading.
-      const targets = [this.action, this.cancelButton].filter((button) => !button.disabled);
+      // Follow DOM order, including the optional stop and disabled-button loading.
+      const targets = [this.cancelButton, this.action, this.alight].filter(button => !button.disabled && !button.hidden);
       const first = targets[0];
       const last = targets[targets.length - 1];
       if (!first || !last) { e.preventDefault(); this.root.focus(); return; }

@@ -1015,7 +1015,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
   // has the same conservative z band in collision and the rendered trapezoid fits inside it.
   // A passage inside the same shaft, parallel to a face, is part of the enclosed
   // volume and must not open a doorway through its own wall.
-  const addWall = (lv: LevelLayout, a: XY, b: XY, bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap: (p: XY) => number = () => streetUnderside, inside?: (p: XY) => boolean, surface = bottom, lintels?: Map<string, Lintel>) => {
+  const addWall = (lv: LevelLayout, a: XY, b: XY, bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap: (p: XY) => number = () => streetUnderside, inside?: (p: XY) => boolean, surface = bottom, lintels?: Map<string, Lintel>, headroom = 0) => {
     const count = Math.max(1, Math.ceil(len(sub(b, a)) / WALL_PIECE));
     const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x), minY = Math.min(a.y, b.y), maxY = Math.max(a.y, b.y);
     const wallMinZ = Math.min(bottom(a), bottom(b)), wallMaxZ = Math.min(Math.max(cap(a), cap(b)), Math.max(top(a), top(b)));
@@ -1061,7 +1061,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
           const zs = floorsThrough(p, q, s);
           if (!zs.length) continue;
           const lintel = lintels?.get(pieceKey(p))?.z;
-          const lo = Math.min(...zs) - 0.6, hi = lintel !== undefined && Math.max(...zs) + 2.45 <= lintel ? lintel : Math.max(...zs) + s.clearance;
+          const lo = Math.min(...zs) - 0.6, hi = lintel !== undefined && Math.max(...zs) + 2.45 <= lintel ? lintel : Math.max(...zs) + Math.max(s.clearance, headroom);
           bands = bands.flatMap(([a, b]): [number, number][] => b <= lo || a >= hi ? [[a, b]] : [[a, Math.min(b, lo)], [Math.max(a, hi), b]].filter(([x, y]) => y! - x! > 0.015) as [number, number][]);
         }
         return bands;
@@ -1103,7 +1103,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
       }
     }
   };
-  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom, hallFace?: (a: XY, b: XY) => boolean, lintels?: Map<string, Lintel>) => {
+  const enclose = (lv: LevelLayout, rings: XY[][], bottom: (p: XY) => number, top: (p: XY) => number, finish: "shaft" | "fascia", skipExisting = false, cap?: (p: XY) => number, inside?: (p: XY) => boolean, surface = bottom, hallFace?: (a: XY, b: XY) => boolean, lintels?: Map<string, Lintel>, headroom?: number) => {
     for (const ring of rings) for (let i = 0; i < ring.length; i++) {
       const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
       if (len(sub(b, a)) <= 0.01) continue;
@@ -1111,7 +1111,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
         addWall(lv, a, b, (p) => Math.min(bottom(p), lv.z - 0.2), (p) => Math.max(top(p), lv.ceilingZ),
           finish, skipExisting, cap, inside, () => lv.z);
       } else {
-        addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface, lintels);
+        addWall(lv, a, b, bottom, top, finish, skipExisting, cap, inside, surface, lintels, headroom);
       }
     }
   };
@@ -1185,6 +1185,9 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
     // Exit 1's generic stair shoulder projects into the B1 concourse. Its CAD
     // partition (B019) bounds the shaft on this side and carries the level stripe.
     const exit1 = group.some((r) => r.edgeId === "e:03bd24ff9bc0412b92016f57625f0ba5");
+    // The B3 foot of these escalators opens higher, so its header clears the Exit row of sign 453ea111 from the
+    // platform side (#1976). Opening heights are construction defaults, not a survey.
+    const signMouth = group.some((r) => r.edgeId === "e:2692fe08625f4a3f92d69a1380a58ccd");
     const partition = exit1 ? plan.levels.find((l) => l.floorId === lv.floorId)!.spaces
       .find((s) => s.id === "7bb4b421d5e74e26ba168e239c06c8e9")!.rings[0]! : null;
     const hallDirection = partition && sub(partition[1]!, partition[0]!);
@@ -1350,7 +1353,7 @@ function finishUnderground(layout: Layout, plan: Plan, passages: Passage[], elev
           shaftRoofCuts.push({ prefix: `shaft-roof:${si}:`, rings: panel });
           shaftVoids.push({ rings: panel, bottom: () => z - 0.18, top: () => z + collarClearance, ceilingTop: () => z + collarClearance });
           enclose(lv, panel, () => z - 0.18, () => z + collarClearance, "shaft", false, undefined, undefined,
-            () => group[0]!.mode === "stairs" ? z - 0.18 : z, hallFace);
+            () => group[0]!.mode === "stairs" ? z - 0.18 : z, hallFace, undefined, signMouth && end === 0 ? 2.85 : undefined);
         }
       }
     }

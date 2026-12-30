@@ -26,7 +26,7 @@ function drawing(live: Set<string>, visit: number, envMap: THREE.Texture): AreaD
   return { root };
 }
 
-function setup(draw: (visit: number) => Promise<AreaDrawing>, host: Partial<SceneContext> = {}) {
+function setup(draw: (visit: number) => Promise<AreaDrawing>, host: Partial<SceneContext> = {}, afterFirstStep = false) {
   const mountChunk = vi.fn();
   const envMap = new THREE.Texture();
   const base = { root: new THREE.Group(), walkable: [], generatedMeshEnvMap: envMap, dispose() {} } as unknown as StationScene;
@@ -35,6 +35,7 @@ function setup(draw: (visit: number) => Promise<AreaDrawing>, host: Partial<Scen
     bounds: new THREE.Box3(new THREE.Vector3(0, -5, -5), new THREE.Vector3(10, 5, 5)),
     ground: async () => ({ walkable: [new THREE.Mesh()], colliders: [new THREE.Mesh()] }),
     draw: () => draw(visits++),
+    ...(afterFirstStep ? { afterFirstStep: true as const } : {}),
   };
   const file = vi.fn(async () => area);
   const scene = mountAreas({ mountChunk, ...host } as unknown as SceneContext, base, [file]);
@@ -79,13 +80,27 @@ it("releases drawings that arrive after the walker has left", async () => {
 
 it("stays out of a host's opening view, even inside the area, until the walker takes a step", async () => {
   const holdLift = vi.fn();
-  const { scene, file, mountChunk } = setup(async visit => drawing(new Set(), visit, new THREE.Texture()), { holdLift });
+  const { scene, file, mountChunk } = setup(async visit => drawing(new Set(), visit, new THREE.Texture()), { holdLift }, true);
   for (let frame = 0; frame < 5; frame++) scene.approach!(at(5));
   await settle();
-  expect(file).not.toHaveBeenCalled();
+  expect(file).toHaveBeenCalled();
+  expect(mountChunk).not.toHaveBeenCalled();
+  expect(scene.root.children).toHaveLength(0);
+  const openingHeld = holdLift.mock.calls.map(([piece]) => piece);
+  expect(openingHeld.length).toBeGreaterThan(0);
+  expect(openingHeld.every(piece => piece === openingHeld[0])).toBe(true);
   scene.approach!(at(6.5));
   await scene.railLoadingAt!(at(6.5));
   expect(mountChunk).toHaveBeenCalledTimes(1);
   expect(scene.root.children).toHaveLength(1);
-  expect(holdLift).not.toHaveBeenCalled();
+  expect(new Set(holdLift.mock.calls.map(([piece]) => piece)).size).toBe(2);
+});
+
+it("holds the loading card for an area without afterFirstStep, as on main", async () => {
+  const holdLift = vi.fn();
+  const { scene, mountChunk } = setup(async visit => drawing(new Set(), visit, new THREE.Texture()), { holdLift });
+  for (let frame = 0; frame < 5; frame++) scene.approach!(at(5));
+  await settle();
+  expect(mountChunk).toHaveBeenCalledTimes(1);
+  expect(new Set(holdLift.mock.calls.map(([piece]) => piece)).size).toBe(2);
 });

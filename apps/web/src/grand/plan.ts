@@ -10,14 +10,15 @@
  */
 import { Frame, inside, type Floor, type Nav, type P2 } from "./nav.ts";
 import { modeledStores } from "./frontages.ts";
+import { SERIES, type Series } from "../../../../stations/shared/rolling-stock/series.ts";
+
+export { SERIES };
 
 export const S = new Frame(80, -420, 0.0749);
 export const Y = { platform: 1.1, b1: -4.4, b1Ceil: -1.4, south: 7, southCeil: 11.2, train: 1.14 } as const;
 export const HALF = 4.3, TRACK = 5.9, CAR = 20, DOORS = [-7.5, -2.5, 2.5, 7.5] as const, DOOR = 1.3;
 
 export type LineId = "yamanote" | "chuo" | "sobu" | "saikyo" | "azusa" | "nex";
-/** A vehicle series with its own car body, see rolling.ts. Lines of one series differ only in livery. */
-export type Series = "e233" | "e235";
 export interface Line { ja: string; en: string; code: string; color: string; cars: number; express?: boolean; series?: Series }
 export const LINES: Record<LineId, Line> = {
   yamanote: { ja: "山手線", en: "Yamanote Line", code: "JY", color: "#9acd32", cars: 11, series: "e235" },
@@ -30,6 +31,12 @@ export const LINES: Record<LineId, Line> = {
 export type Dest = "ikebukuro" | "tokyo";
 export interface Track { no: number; line: LineId; ja: string; en: string; /** +1 leaves toward the south. */ dir: 1 | -1; dest?: Dest; island: number; side: 1 | -1; u: number; wc: number; state: TrainState }
 export interface TrainState { offset: number; doors: number; open: boolean; visible: boolean }
+
+/** Each line's stations next to Shinjuku, north then south. The expresses pass theirs without stopping. */
+export const NEIGHBOURS: Record<LineId, [string, string]> = { yamanote: ["新大久保", "代々木"], sobu: ["大久保", "代々木"], chuo: ["中野", "四ツ谷"], saikyo: ["池袋", "渋谷"], azusa: ["立川", "四ツ谷"], nex: ["池袋", "渋谷"] };
+/** What a train here says over its doors: the next stop where it is known, or else only its direction. */
+export const nextStop = (t: Pick<Track, "line" | "ja"> & Partial<Pick<Track, "dir">>) =>
+  !t.dir || LINES[t.line].express ? t.ja : "つぎは　" + NEIGHBOURS[t.line][t.dir < 0 ? 0 : 1];
 
 const face = (no: number, line: LineId, ja: string, en: string, dir: 1 | -1, dest?: Dest) => ({ no, line, ja, en, dir, ...(dest ? { dest } : {}) });
 /** West to east; the higher number is the west face. */
@@ -49,13 +56,6 @@ export const TRACKS: Track[] = ISLANDS.flatMap((s, island) => s.faces.map((f, i)
 }));
 export const trackNo = (n: number) => TRACKS.find(t => t.no === n)!;
 export const carCentres = (t: Track) => { const n = LINES[t.line].cars; return Array.from({ length: n }, (_, i) => t.wc + (i - (n - 1) / 2) * CAR); };
-/** Door centres along a car, from the midpoint between its bogies, and the depth of the cab from the car end.
- * `lead` is written with the cab toward −w. rolling.test.ts keeps these equal to what the car GLBs record. */
-export const SERIES: Record<Series, { mid: readonly number[]; lead: readonly number[]; cab: number }> = {
-  e233: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.1 },
-  // Same door layout as the E233; the cab depth has no published figure.
-  e235: { mid: [-7.41, -2.47, 2.47, 7.41], lead: [-6.07, -2.47, 2.47, 7.41], cab: 2.2 },
-};
 /** −1 for the first car, whose cab faces −w, +1 for the last, 0 between. */
 export const carEnd = (i: number, cars: number): -1 | 0 | 1 => i === 0 ? -1 : i === cars - 1 ? 1 : 0;
 export const doorOffsets = (line: LineId, end: -1 | 0 | 1 = 0): readonly number[] => {
@@ -77,6 +77,17 @@ export const FLIGHTS: Flight[] = [
   ] as Flight[]),
   ...[5, 6, 7].map(island => ({ island, w0: 116, w1: 128, y0: Y.south, y1: Y.platform, belt: -1, open: [116, 128] }) as Flight),
 ];
+/** Whether B1 can be seen from here: below the platforms, or on a platform close enough to a stair well to look down into it. At 30 m the well mouth is a few pixels, so B1 does not pop in. */
+export function seesB1(x: number, y: number, z: number): boolean {
+  if (y < 0.6) return true;
+  if (y > Y.platform + 0.5) return false;
+  const [u, w] = S.from(x, z);
+  return FLIGHTS.some(f => {
+    if (f.y0 !== Y.b1 && f.y1 !== Y.b1) return false;
+    const c = ISLANDS[f.island]!.u;
+    return u > c + WELL[0] - 5 && u < c + WELL[1] + 5 && w > f.open[0] - 30 && w < f.open[1] + 30;
+  });
+}
 
 // B1 stands where P1 measured the two gates (jr-west-gate and jr-east-gate in stations/shinjuku/data/rail/positions.ts).
 // The paid concourse has a bay on its east side for the east gate. The free passage runs north of the gates and widens
@@ -139,6 +150,7 @@ export const GATES = [
   { id: "east", ja: "東改札", en: "East Gate", u0: 44, u1: 62, w: -48, y: Y.b1, out: -1 },
   { id: "south", ja: "南改札", en: "South Gate", u0: 10, u1: 40, w: 117.5, y: Y.south, out: 1 },
 ] as const;
+export const redGateLamp = (machine: number) => machine % 5 === 2;
 export const B1_GATES = [GATES[0], GATES[1]] as const;
 export const EXITS = [
   { id: "east", ja: "東口", en: "East Exit", u0: 112, u1: 124, foot: 112, head: 124 },
@@ -216,23 +228,79 @@ function wallBut(nav: Nav, w: number, u0: number, u1: number, y: number, gaps: (
   nav.line(frame, at, w, u1, w, y, y + 3);
 }
 
-// In the Explorer the south rehearsal stops at the two Yamanote islands.
+/** Roof columns along an island's platform: every 10 m from r0 + 5 to r1, clear of its stairwells. */
+export function platformColumns(i: number, r0: number, r1: number) {
+  const own = FLIGHTS.filter(f => f.island === i), out: number[] = [];
+  for (let w = r0 + 5; w < r1 - 1; w += 10) if (!own.some(f => w > f.open[0] - 1.2 && w < f.open[1] + 1.2) && !(w > 82 && w < 118)) out.push(w);
+  return out;
+}
+/** Vending machines or benches along an island's platform: every 19 m from w0 + 9, clear of its stairwells. */
+export function platformStops(i: number) {
+  const s = ISLANDS[i]!, own = FLIGHTS.filter(f => f.island === i), out: number[] = [];
+  for (let w = s.w0 + 9; w < s.w1 - 6; w += 19) if (!own.some(f => w > f.open[0] - 4 && w < f.open[1] + 4) && !(w > 80 && w < 130)) out.push(w);
+  return out;
+}
+
+// Trains stand at the two Yamanote islands. The South Gate's stairs also open the two Chuo rapid islands: 12 and 8.
 export const SOUTH_TRACKS = [14, 15] as const;
+export const SOUTH_OPEN = [14, 15, 12, 8] as const;
+export type SouthTrack = typeof SOUTH_OPEN[number];
+/** The islands those flights stand on, west to east. */
+export const SOUTH_ISLANDS = [...new Set(SOUTH_OPEN.map(no => trackNo(no).island))].sort((a, b) => a - b);
 export const SOUTH_PLATFORM_START = 55;
-export function southFlight(no: 14 | 15) {
+export function southFlight(no: SouthTrack) {
   const t = trackNo(no), island = ISLANDS[t.island]!;
   const flight = FLIGHTS.find(f => f.island === t.island && f.y1 === Y.south)!;
   const doors = boardingDoors(t).filter(w => w >= SOUTH_PLATFORM_START && w < flight.w1);
   return { no, t, island, flight, doors };
 }
 
+/** What stands on the South rehearsal's tracks: the E235, or the shared JY train when the E235 files cannot be loaded. */
+export type SouthTrain = "classic" | "e235";
+/** The shared JY train has one door pitch, so its doors stand up to 0.24 m off the platform doors. */
+export function southDoors(no: SouthTrack, train: SouthTrain): readonly number[] {
+  const { t, doors } = southFlight(no), pitch = doors[1]! - doors[0]!;
+  if (train === "e235") return doors;
+  return doors.map((_, i) => t.side > 0 ? doors.at(-1)! - (doors.length - 1 - i) * pitch : doors[0]! + i * pitch);
+}
+
+/** The openings, floor and sides of one kind of train, while it stands there. */
+function southTrain(nav: Nav, no: SouthTrack, train: SouthTrain, on: () => boolean) {
+  const { t, island, flight, doors: screens } = southFlight(no), doors = southDoors(no, train);
+  const across = (k: number) => island.u + t.side * k, edge = across(3.82), near = across(TRACK - 1.42), far = across(TRACK + 1.42);
+  const pitch = doors[1]! - doors[0]!, fence = Y.platform + 1.25, top = Y.train + 2.3;
+  // The shared train's cab and last door lie beyond the two platform fences.
+  const [w0, w1] = train === "e235" ? [t.wc - (LINES.yamanote.cars * CAR) / 2, t.wc + (LINES.yamanote.cars * CAR) / 2]
+    : [doors[0]! - pitch, doors.at(-1)! + pitch];
+  let screen: number = SOUTH_PLATFORM_START, side = w0;
+  doors.forEach((d, i) => {
+    const s = screens[i]!;
+    nav.line(S, edge, screen, edge, s - .95, Y.platform, fence, on);
+    nav.line(S, near, side, near, d - DOOR / 2, Y.platform, top, on);
+    // Nobody steps sideways between the platform doors and the car.
+    for (const k of [-1, 1]) nav.line(S, edge, s + k * .95, near, d + k * DOOR / 2, Y.platform, fence, on);
+    screen = s + .95; side = d + DOOR / 2;
+  });
+  nav.line(S, edge, screen, edge, flight.w1, Y.platform, fence, on);
+  nav.line(S, near, side, near, w1, Y.platform, top, on);
+  nav.line(S, far, w0, far, w1, Y.platform, top, on);
+  const lip = across(HALF);
+  nav.slab(`train-${no}`, `train-${no}`, S, Math.min(lip, far), Math.max(lip, far), w0, w1, Y.train, { on });
+  const cab = train === "e235" ? .25 + cabDepth("yamanote") : 0;
+  for (const w of [w0 + cab, w1 - cab]) nav.line(S, near, w, far, w, Y.platform, top, on);
+  // Between cars only the gangway is open.
+  const joints = train === "e235" ? carCentres(t).slice(1).map(c => c - CAR / 2) : [(w0 + w1) / 2];
+  for (const w of joints) for (const [a, b] of [[near, across(TRACK - .5)], [across(TRACK + .5), far]] as const) nav.line(S, a, w, b, w, Y.platform, top, on);
+}
+
 /** The way from the hall's gates to a platform's stairs, for someone walking in. */
-export function southTurn(no: 14 | 15, place: SouthPlace) {
+export function southTurn(no: SouthTrack, place: SouthPlace) {
   const across = southFlight(no).island.u + (STAIR[0] + STAIR[1]) / 2 - ((GATES[2].u0 + GATES[2].u1) / 2 + place.du);
   return Math.abs(across) < 3 ? "↑" : across < 0 ? "←" : "→";
 }
 
-export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH) {
+/** `standing` tells which train is at a track now. Without one its platform doors stay shut. */
+export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH, standing: () => SouthTrain | null = () => null) {
   const g = GATES[2], { du, frame } = place, w1 = SOUTH.w1 + place.dw;
   gateFloor(nav, g, frame);
   wallBut(nav, HALL.w0, HALL.u0, HALL.u1, Y.south, [[g.u0, g.u1]], frame);
@@ -240,18 +308,25 @@ export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH) {
   wallBut(nav, w1, SOUTH.u0, HALL.u1, Y.south, [[g.u0 + du, g.u1 + du]]);
   for (const u of [SOUTH.u0, HALL.u1]) nav.line(S, u, SOUTH.w0, u, w1, Y.south, Y.southCeil);
   for (let u = -36; u < HALL.u1; u += 14) nav.block(S, u-.45, u+.45, 107.55, 108.45, Y.south, Y.southCeil);
-  const mouths = SOUTH_TRACKS.map(no => {
+  const parked: readonly number[] = SOUTH_TRACKS;
+  const mouths = SOUTH_OPEN.map(no => {
     const { t, island: { u }, flight: f } = southFlight(no);
     platformFloor(nav, t.island, SOUTH_PLATFORM_START, f.w1, speed / Math.hypot(1, (f.y1-f.y0)/(f.w1-f.w0)));
+    const train = parked.includes(no);
     for (const side of [-1, 1]) {
       const edge = u + side * (t.side === side ? 3.82 : HALF);
-      nav.line(S, edge, SOUTH_PLATFORM_START, edge, f.w1, Y.platform, Y.platform+1.25);
+      // Only a track that can hold a train opens its platform edge, and only while it stands there.
+      nav.line(S, edge, SOUTH_PLATFORM_START, edge, f.w1, Y.platform, Y.platform+1.25, train && t.side === side ? () => !standing() : undefined);
     }
-    // Roof support at 64 and the paired vending machines / benches at 68.
-    nav.block(S, u-.21, u+.21, 63.79, 64.21, Y.platform, 5);
-    nav.block(S, u-1.2, u+1.2, 66.7, 69.3, Y.platform, Y.platform+2);
+    if (train) for (const kind of ["classic", "e235"] as const) southTrain(nav, no, kind, () => standing() === kind);
     return [u + WELL[0], u + WELL[1]] as const;
   });
+  // Roof columns and the paired vending machines / benches, where the island's platform draws them.
+  for (const i of SOUTH_ISLANDS) {
+    const s = ISLANDS[i]!, r0 = s.roof ? s.roof[0]! : s.w0;
+    for (const w of platformColumns(i, r0, SOUTH.w0)) if (w >= SOUTH_PLATFORM_START) nav.block(S, s.u-.21, s.u+.21, w-.21, w+.21, Y.platform, 5);
+    for (const w of platformStops(i)) if (w >= SOUTH_PLATFORM_START && w < SOUTH.w0) nav.block(S, s.u-1.2, s.u+1.2, w-1.3, w+1.3, Y.platform, Y.platform+2);
+  }
   wallBut(nav, SOUTH.w0, SOUTH.u0, HALL.u1, Y.south, mouths);
 }
 

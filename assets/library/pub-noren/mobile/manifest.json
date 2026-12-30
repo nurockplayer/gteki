@@ -1,0 +1,35 @@
+{
+  "source": "../../../../tools/blender/sculta/pub-noren/build.py",
+  "source_commit": "624c4abc6f4edef12eceef9bf9449ddecaa08ffb",
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_pub_noren",
+      "family": "street_retail",
+      "file": "glb/gteki_pub_noren.glb",
+      "sha256": "a4cd2e4dcf2d3b379f789be2b51d473aa253bcb36ece03d080e906c652b4938e",
+      "bytes": 222556,
+      "triangles": 3102,
+      "materials": [
+        "pub_noren",
+        "iron",
+        "lacquer",
+        "brass",
+        "cedar",
+        "pub_chochin"
+      ],
+      "length_depth_height_m": [
+        2.288,
+        0.476,
+        0.898
+      ],
+      "dimension_basis": "synthetic",
+      "placement": "wall",
+      "collision_nodes": []
+    }
+  ]
+}

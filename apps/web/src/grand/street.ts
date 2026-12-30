@@ -69,14 +69,30 @@ export function flat(ring: readonly P2[], holes: readonly P2[][], y: number | ((
 export const mixP = (a: P2, b: P2, t: number): P2 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 export const streetMaterials = () => ({ stone: material("granite", { rough: 0.6 }), paint: material("plain", { rough: 0.5 }), steel: material("metal", { metal: 0.8, rough: 0.35 }), rough: material("plain", { rough: 0.95 }), wood: material("wood", { rough: 0.55 }), marble: material("marble", { rough: 0.2 }), leaf: material("grass", { rough: 0.95 }) });
 
+/** Openings in the street ground: the cutting, the Kōshū-kaidō deck and both exits. */
+export function groundHoles(): P2[][] {
+  const { north, south } = deckEdge;
+  return [CORRIDOR, [...north, ...[...south].reverse()], ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))];
+}
+/** The stone ground at street level, with the openings cut out. */
+export function groundGeometry(): THREE.BufferGeometry {
+  // The openings overlap (the deck crosses the cutting), so merge them before cutting; ShapeGeometry holes cannot overlap.
+  type Poly = [number, number][][];
+  const cut = groundHoles().map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly);
+  const parts = polygonClipping.difference([GROUND.map(p => [p[0], p[1]] as [number, number])] as Poly, ...cut)
+    .map(poly => flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0));
+  return mergeGeometries(parts)!;
+}
+
 /** Draws the street inside `ring`, less `extraHoles`. Without a ring it is the whole district, with the carriageways nobody surveyed inferred. */
 export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[], rnd: () => number, ring: readonly P2[] = GROUND, extraHoles: readonly P2[][] = []) {
   const whole = ring === GROUND, map = region(ring), M = streetMaterials(), L = lamp(2.4);
   const { north, south } = deckEdge, deckRing: P2[] = [...north, ...[...south].reverse()], exitRings = whole ? EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])) : [];
-  const holes = [CORRIDOR, deckRing, ...exitRings, ...extraHoles];
+  const wholeGround = whole && !extraHoles.length;
+  const holes = wholeGround ? groundHoles() : [CORRIDOR, deckRing, ...exitRings, ...extraHoles];
 
   // Ground and roads.
-  const stone = new THREE.Mesh(flat(ring, holes, 0), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
+  const stone = new THREE.Mesh(wholeGround ? groundGeometry() : flat(ring, holes, 0), material("granite", { rough: 0.75, angle: 0.15 })); stone.geometry.computeVertexNormals(); stone.receiveShadow = true;
   const tint = (m: THREE.Mesh, c: number) => { const n = m.geometry.getAttribute("position").count, a = new Float32Array(n * 3), k = new THREE.Color(c); for (let i = 0; i < n; i++) k.toArray(a, i * 3); m.geometry.setAttribute("color", new THREE.BufferAttribute(a, 3)); const mat = (m.material as THREE.MeshStandardMaterial).clone(); mat.onBeforeCompile = (m.material as THREE.MeshStandardMaterial).onBeforeCompile; const key = (m.material as THREE.MeshStandardMaterial).customProgramCacheKey() + "-vc"; mat.customProgramCacheKey = () => key; mat.vertexColors = true; m.material = mat; };
   tint(stone, 0xb2aea5); const marks = whole ? streets(map, stone.material as THREE.MeshStandardMaterial, blocks) : []; root.add(stone);
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];

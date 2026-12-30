@@ -31,6 +31,7 @@ describe("layout equivalence", () => {
     // 2026-12-16 JST: the stacked landing pitch (#2258) changes only wall and fascia pieces in its own column (previous hash 60c7c16b…).
     // 2026-12-24 JST: the flights above exit 2's lower shafts cut those shafts' end walls (#2258): 13 B1 walls become 10, and one fascia plane closes the cut (previous hash fce1156d…).
     // 2026-12-26 JST: one lintel height per landing opening (#2378): B1 and B5 walls and the shaft fascias beside them change; every other list is identical (previous hash f50904ff…).
-    expect(digest).toBe("aabae73267c800a06a237e52ccdd8483e6013b4449bae0c437b93a10691bc7cd");
+    // 2026-12-29 JST: the B3 escalator mouth under sign 453ea111 opens to 2.85 m (#1976): the bottoms of five B3 header pieces rise 0.4 m; nothing else changes (previous hash aabae732…).
+    expect(digest).toBe("8d16746a6bd8b58358f33f8674cb1fda1e4b757befe4c2914bbb85307ccbef0e");
   });
 });

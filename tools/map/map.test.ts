@@ -12,6 +12,9 @@ const mapDir = path.join(repoRoot, "docs/map");
 // Parsing the sources and starting git can pass the 5 s default on one CPU (tachi-run) or a busy host.
 vi.setConfig({ testTimeout: 60_000 });
 
+// Parsing every source file takes 2 s, but almost 2 min at background priority on a busy host (tachi-run --host --cpu).
+vi.setConfig({ testTimeout: 300_000 });
+
 describe("docs/map references", () => {
   it("every referenced path and wiki link exists", () => {
     expect(brokenReferences(repoRoot)).toEqual([]);

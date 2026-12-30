@@ -50,9 +50,10 @@ const touches = (walls: Nav, p: THREE.Vector3) => walls.near(p.x, p.z).some(w =>
 
 /**
  * Collision for the Explorer's walker from a Grand nav: its floors, its walls, and its doors as they open and shut.
+ * `movementOnly`: walls that only stop movement (m08 shutters), marked for the Explorer.
  * `host`: the walls the Explorer already has there. The walker is not moved off a nav wall into one of them.
  */
-export function navGround(nav: Nav, host?: Nav): AreaGround {
+export function navGround(nav: Nav, movementOnly?: ReadonlySet<() => boolean>, host?: Nav): AreaGround {
   // Everything that opens and shuts on the same condition shares a mesh.
   const collect = <T extends { on?: () => boolean }>(items: readonly T[], write: (item: T, out: number[]) => void) => {
     const groups = new Map<On, number[]>();
@@ -70,6 +71,7 @@ export function navGround(nav: Nav, host?: Nav): AreaGround {
   };
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const floors = collect(nav.floors, floorTriangles), walls = collect(nav.walls, wallTriangles);
+  for (const { on, mesh } of walls) if (on && movementOnly?.has(on)) mesh.userData.gtekiMovementOnly = true;
   const doors = [...floors, ...walls].filter(({ on }) => on);
   // Rays skip a mesh that is on no layer.
   const refresh = () => { for (const { on, mesh } of doors) if (on!()) mesh.layers.set(0); else mesh.layers.disableAll(); };

@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
 import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
-import { deckEdge, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
+import { deckEdge, EXIT_W, EXITS, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
@@ -17,10 +17,11 @@ import { hall, hallGround, life, PAID } from "./south-hall.ts";
 const RING: P2[] = S.rect(-225, -41.5, -165, 300);
 /** The same with its east side a little inside the corridor, which is cut out of it: edges that coincide break the clipping. */
 const PAVED: P2[] = S.rect(-225, -40, -165, 300);
-/** The Explorer's own stairs down at Exit 1 and Exit 2, which stay open. */
+/** The stairs down that stay open: the Explorer's own at Exit 1 and Exit 2, and the West Exit's to JR B1. */
 const STAIRS: P2[][] = [
   [[-61, -212], [-58, -212], [-58, -207], [-61, -207]],
   [[-57, -151], [-45, -151], [-45, -141], [-57, -141]],
+  ...EXITS.filter(e => e.id === "west").map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])),
 ];
 /** Grand's paving is finished for daylight; the Explorer's street here is always at night. */
 const NIGHT = 0.3;
@@ -35,7 +36,7 @@ export function ground(scene: StationScene): AreaGround {
   streetNav(nav, [], { ring: PAVED, holes: STAIRS });
   hallGround(nav);
   for (const w of scene.walls ?? []) host.wall([w.a.x, -w.a.y], [w.b.x, -w.b.y], w.zMin, w.zMax);
-  return navGround(nav, host);
+  return navGround(nav, undefined, host);
 }
 
 /** Planes that face away from a convex ring: a point is inside when it is behind all of them, which `clipIntersection` cuts away. */

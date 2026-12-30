@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { GraphFile } from "@gteki/schema";
 import { crowdEdges, EXIT_1_OPENING_WALK } from "../../shinjuku/gteki/explorer-crowd.ts";
 import shinjukuGraph from "../../shinjuku/gteki/graph.json";
-import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, type Lane } from "./crowd.ts";
+import { GATE_HOLD_S, LOW_QUALITY_MAX_COUNT, QUEUE_GAP_M, QUEUE_STOP_M, buildCrowd, transformLowCrowdVertex, walkedLane, type Lane } from "./crowd.ts";
 import crowdLanes from "./crowd_lanes.json";
 import graph from "../gteki/graph.json";
 import station from "../gteki/station.json";
@@ -75,14 +75,19 @@ describe("visible crowds recover in narrow station passages", () => {
 
     // Query the actual rendered feet against the surveyed lane (or the adapter's lane for Shinjuku).
     const cells = new Map<number, { start: THREE.Vector3; axis: THREE.Vector3; length: number;
-      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number }[]>();
+      side: THREE.Vector3; along: number; lane: Lane | undefined; gateDirection: number; bends: number[] }[]>();
     const key = (x: number, z: number) => x * 4096 + z;
     const cell = (coord: number) => Math.floor(coord / 4);
+    // Walkers round the two slight bends at the foot of the Exit 35 flight (9 to 11 degrees) instead of turning on them.
+    // Measured over this run (seed 7, 53 samples), they leave the 1 mm band only within 0.500 m of a bend, by up to
+    // 0.021 m along and 0.014 m in height. Everywhere else the band stays 1 mm.
+    const BEND_REACH = 0.52, BEND_ALONG = 0.025, BEND_HEIGHT = 0.017;
     for (const edge of edges) {
       if (edge.verification !== "verified" || edge.geometry.some((p) => p.z === null)) continue;
+      const bends = edge.id === "e_low__x35" ? [21.069, 21.776] : [];
       let along = 0;
       const path = edge.geometry.map(({ x, y, z }) => toRenderer(x, y, z!));
-      const lane = lanes[edge.id];
+      const lane = walkedLane(edge.id, lanes);
       const padding = Math.max(0, ...(lane?.left ?? []), ...(lane?.right ?? [])) + 0.001;
       const gateDirection = gates.includes(edge.to) ? 1 : gates.includes(edge.from) ? -1 : 0;
       for (let j = 1; j < path.length; j++) {
@@ -91,7 +96,7 @@ describe("visible crowds recover in narrow station passages", () => {
         const length = Math.hypot(axis.x, axis.z);
         if (length === 0) continue;
         axis.divideScalar(length);
-        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection };
+        const segment = { start, axis, length, side: new THREE.Vector3(-axis.z, 0, axis.x), along, lane, gateDirection, bends };
         for (let x = cell(Math.min(start.x, end.x) - padding); x <= cell(Math.max(start.x, end.x) + padding); x++) {
           for (let z = cell(Math.min(start.z, end.z) - padding); z <= cell(Math.max(start.z, end.z) + padding); z++) {
             const id = key(x, z);
@@ -133,7 +138,9 @@ describe("visible crowds recover in narrow station passages", () => {
         for (const seg of cells.get(key(cell(feet.x), cell(feet.z))) ?? []) {
           rel.copy(feet).sub(seg.start);
           const d = rel.x * seg.axis.x + rel.z * seg.axis.z;
-          if (d < -0.001 || d > seg.length + 0.001 || Math.abs(rel.y - seg.axis.y * d) > 0.001) continue;
+          const bend = seg.bends.some((at) => Math.abs(seg.along + d - at) < BEND_REACH);
+          const over = bend ? BEND_ALONG : 0.001;
+          if (d < -over || d > seg.length + over || Math.abs(rel.y - seg.axis.y * d) > (bend ? BEND_HEIGHT : 0.001)) continue;
           const bin = seg.lane ? Math.max(0, Math.min(seg.lane.left.length - 1, Math.floor((seg.along + d) / seg.lane.stepM))) : 0;
           const across = rel.dot(seg.side);
           if (across < -(seg.lane?.left[bin] ?? 0) - 0.001 || across > (seg.lane?.right[bin] ?? 0) + 0.001 || Math.abs(across) >= closest) continue;
@@ -1635,4 +1642,71 @@ describe("low crowd packed stride (shader attribute budget)", () => {
     expect(material.customProgramCacheKey()).toContain("-g4");
     c.dispose();
   });
+});
+
+// #2736: the guided walk back from Exit 35 follows the middle of these stairs, so people keep to their own left there.
+describe("ikebukuro crowd on the Exit 35 stairs", () => {
+  const toRenderer = (x: number, y: number, z: number) => new THREE.Vector3(x, z, -y);
+  type RealEdge = Parameters<typeof buildCrowd>[1][number];
+  const edges = (graph as { edges: RealEdge[] }).edges;
+  const gates = (graph as { nodes: { id: string; kind?: string }[] }).nodes.filter((n) => n.kind === "ticket_gate").map((n) => n.id);
+  const line = edges.find((e) => e.id === "e_low__x35")!.geometry.map((p) => toRenderer(p.x, p.y, p.z!));
+  const FLIGHT_FROM = 21.5; // horizontal metres from e_low to the foot of the flight
+  /** From drawn feet (low tier) or chest (high tier): horizontal distance along the edge and signed distance to the left going up, or null away from the stairs' line. */
+  const locate = (p: THREE.Vector3) => {
+    let best: { along: number; left: number } | null = null, from = 0;
+    for (let i = 1; i < line.length; i++) {
+      const a = line[i - 1]!, b = line[i]!, len = Math.hypot(b.x - a.x, b.z - a.z), ux = (b.x - a.x) / len, uz = (b.z - a.z) / len;
+      const t = Math.min(len, Math.max(0, (p.x - a.x) * ux + (p.z - a.z) * uz));
+      const y = a.y + (b.y - a.y) * t / len, off = Math.hypot(p.x - a.x - ux * t, p.z - a.z - uz * t);
+      if (p.y > y - 0.4 && p.y < y + 1.8 && off < 1.5 && (!best || off < Math.abs(best.left))) {
+        best = { along: from + t, left: off * Math.sign((p.x - a.x) * uz - (p.z - a.z) * ux) };
+      }
+      from += len;
+    }
+    return best;
+  };
+
+  it.each([["phone", 56, 390 / 844], ["desktop", 150, 1280 / 800]] as const)("leaves the guide line clear for the walk down on %s", (_, count, aspect) => {
+    const dt = 1 / 60;
+    const crowd = buildCrowd(THREE, edges, toRenderer, count, new THREE.Texture(), crowdLanes.lanes as Record<string, Lane>, "evening", gates);
+    const mesh = named(crowd, "torso");
+    const camera = new THREE.PerspectiveCamera(60, aspect, 0.05, 2000);
+    const top = line.at(-1)!, down = line.at(-2)!.clone().sub(top).normalize();
+    const m = new THREE.Matrix4(), feet = new THREE.Vector3(), cat = new THREE.Vector3();
+    const last = new Map<number, { along: number; left: number }>();
+    const climbers = new Set<number>(), near: string[] = [], outside: string[] = [];
+    let slide = 0, least = Infinity, most = -Infinity;
+    // A minute at the top, facing the street, fills the stairs behind; then the first 8 s of the return at 1 m/s; three times over.
+    for (let frame = 0; frame < 3 * 68 * 60; frame++) {
+      const walked = frame % (68 * 60) / 60 - 60, facing = walked < 0 ? -1 : 1;
+      cat.copy(top).addScaledVector(down, Math.max(0, walked));
+      camera.position.copy(cat).addScaledVector(down, -2.6 * facing).add(new THREE.Vector3(0, 1.2, 0));
+      camera.lookAt(cat.clone().addScaledVector(down, 2 * facing));
+      camera.updateMatrixWorld(true);
+      mesh.onBeforeRender(null as never, null as never, camera, null as never, null as never, null as never);
+      crowd.update(dt, frame * dt);
+      for (let i = 0; i < count; i++) {
+        mesh.getMatrixAt(i, m);
+        const at = m.elements[5] ? locate(feet.setFromMatrixPosition(m)) : null, was = last.get(i);
+        if (!at || at.along < FLIGHT_FROM) { last.delete(i); continue; }
+        last.set(i, at);
+        // Drawn geometry: the rail stands about 0.85 to 1.05 m to the left going up, the parapet 0.68 to 0.9 m to the right.
+        if (at.left > 0.8 || at.left < -0.66) outside.push(`${i} @${at.along.toFixed(1)}: ${at.left.toFixed(2)}`);
+        if (!was || Math.abs(at.along - was.along) > 0.2) continue;
+        slide = Math.max(slide, Math.abs(at.left - was.left));
+        if (at.along <= was.along) continue; // coming up only
+        climbers.add(i);
+        least = Math.min(least, at.left);
+        most = Math.max(most, at.left);
+        if (at.left < 0.45) near.push(`${i} @${at.along.toFixed(1)}: ${at.left.toFixed(2)}`);
+      }
+    }
+    crowd.dispose();
+    console.info(`Exit 35 ${count}: ${climbers.size} climbers, ${near.length} near the line, ${least.toFixed(2)} to ${most.toFixed(2)} m to the left, slide ${slide.toFixed(3)} m/frame`);
+    expect(climbers.size).toBeGreaterThanOrEqual(3);
+    expect(near.slice(0, 5)).toEqual([]);
+    expect(outside.slice(0, 5)).toEqual([]);
+    expect(slide).toBeLessThan(0.05);
+  }, 60_000);
 });

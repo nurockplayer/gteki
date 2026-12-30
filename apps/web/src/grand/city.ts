@@ -12,6 +12,7 @@ import east from "./east-district.json";
 import maruiMen from "./marui-men.json";
 import { Kit, clock, glass, hash, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { buildStreet, mixP, outward, streetMaterials, sum } from "./street.ts";
+export { groundGeometry, groundHoles } from "./street.ts";
 import { inside, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, Y, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
 import { THEMES, type Theme } from "./themes.ts";
@@ -181,9 +182,9 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   const people = street.alongStores(blocks.filter(b => STORE_LOOK[code(b.id)] && code(b.id) !== "df40b0c1"), doors, (b, x, z, ry, width, i, k) => kit.in(x, 0, z, ry, () => {
     const look = STORE_LOOK[code(b.id)]!, w = width - 0.5;
     kit.box(M.marble, new THREE.Color(look.color).multiplyScalar(0.5).getHex(), 0, 2.1, 0.08, width + 0.02, 4.2, 0.22); kit.box(M.paint, 0xf4ead8, 0, 1.95, 0.2, w, 2.7, 0.04); kit.box(warm, 0xffe3b4, 0, 3.24, 0.36, w - 0.2, 0.05, 0.24); kit.box(M.steel, 0x9a8256, 0, 3.4, 0.36, w + 0.1, 0.1, 0.5); kit.box(M.marble, 0x3a3733, 0, 0.3, 0.36, w + 0.1, 0.6, 0.5); kit.box(glass(), 0xd7e6e8, 0, 1.95, 0.6, w, 2.7, 0.02);
-    for (const e of [-1, 1]) kit.box(M.steel, 0x9a8256, e * (w / 2 + 0.03), 1.95, 0.36, 0.07, 2.8, 0.52);
-    const c = [0x7c2f3a, 0x2e4a63, 0xc9b28a, 0x3f5b46, 0x26282d, 0xb8643f][(k + i) % 6]!;
-    for (const e of [-0.9, 0.9]) { figure(kit, e, 0.62, 0.36, c, (k + i) % 2 ? 0.3 : -0.25); } kit.put("ball", M.paint, 0xd8a43a, 0, 0.85, 0.4, 0.46, 0.46, 0.4);
+          for (const e of [-1, 1]) kit.box(M.steel, 0x9a8256, e * (w / 2 + 0.03), 1.95, 0.36, 0.07, 2.8, 0.52);
+          const c = [0x7c2f3a, 0x2e4a63, 0xc9b28a, 0x3f5b46, 0x26282d, 0xb8643f][(k + i) % 6]!;
+          for (const e of [-0.9, 0.9]) { figure(kit, e, 0.62, 0.36, c, (k + i) % 2 ? 0.3 : -0.25); } kit.put("ball", M.paint, 0xd8a43a, 0, 0.85, 0.4, 0.46, 0.46, 0.4);
   }));
   // The street disappears underground. Keep both passage shopfronts with the B1 hall.
   const passageDoors = new Kit("passage-doors", undefined, 70);

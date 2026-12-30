@@ -8,11 +8,26 @@ import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
 import { stationKit } from "../scene/kit.ts";
 import { passage } from "../scene/route.ts";
 import { hall } from "../scene/hall.ts";
+import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
+import { rapidLine } from "../scene/rapid-line.ts";
 
 const vintageRack = {
   high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
   low: new URL("../../../assets/library/vintage-rack/mobile/glb/gteki_vintage_rack.glb", import.meta.url),
+};
+
+const recordSign = {
+  high: new URL("../../../assets/library/record-sign/full/glb/gteki_record_sign.glb", import.meta.url),
+  low: new URL("../../../assets/library/record-sign/mobile/glb/gteki_record_sign.glb", import.meta.url),
+};
+const recordCase = {
+  high: new URL("../../../assets/library/record-case/full/glb/gteki_record_case.glb", import.meta.url),
+  low: new URL("../../../assets/library/record-case/mobile/glb/gteki_record_case.glb", import.meta.url),
+};
+const pubNoren = {
+  high: new URL("../../../assets/library/pub-noren/full/glb/gteki_pub_noren.glb", import.meta.url),
+  low: new URL("../../../assets/library/pub-noren/mobile/glb/gteki_pub_noren.glb", import.meta.url),
 };
 
 export const openingPose: OpeningPose = {
@@ -32,9 +47,10 @@ function drawing(ctx: SceneContext) {
     m.position.set(x, y, z);
     m.scale.set(w, h, d);
     root.add(m);
+    return m;
   }
   function wall(x: number, y: number, z: number, w: number, h: number, d: number) {
-    volume("collider", x, y, z, w, h, d);
+    return volume("collider", x, y, z, w, h, d);
   }
   function floor(x: number, y: number, z: number, w: number, d: number) {
     volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
@@ -79,13 +95,41 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
   const bays = railway(stage);
-  const [catStairAt, city, rack] = await Promise.all([
+  const gates = root.userData.rapidGates;
+  const line = rapidLine(T);
+  root.add(line.group);
+  root.userData.rapidLine = line;
+  const [catStairAt, city, rack, sign, records, noren] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
+    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]),
   ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;
-  root.add(rack);
+  // Second cue for the turn, seen from the gate on desktop: the same rack at the
+  // inner corner against the 雑貨 front. south-pal.ts owns the collider.
+  const corner = rack.clone();
+  corner.position.set(-22.15, 0, 27.18);
+  corner.rotation.y = Math.PI;
+  // Inside the open west shop, the mended coat faces the back room.
+  // pal-vintage.ts owns both west colliders.
+  const inside = rack.clone();
+  inside.position.set(-32.95, 0, 32.8);
+  inside.rotation.y = 0;
+  // Beside its door, seen from the street before the turn.
+  const outside = rack.clone();
+  outside.position.set(-28.1, 0, 33.55);
+  outside.rotation.y = Math.PI;
+  root.add(rack, corner, inside, outside);
+  // Upstairs record shop. pal-records.ts owns the opening, stairs, room and colliders.
+  sign.position.set(-23, 0, 38);
+  records.position.set(-23, 0.85, 39.75);
+  sign.rotation.y = records.rotation.y = -Math.PI / 2;
+  root.add(sign, records);
+  // Lantern and short curtain over the open pub door on LOOK. look-izakaya.ts owns the shop and its colliders.
+  noren.position.set(-23.5, 0, 67.1);
+  noren.rotation.y = -Math.PI / 2;
+  root.add(noren);
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
@@ -99,21 +143,50 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
+  // The stainless sides need an environment to reflect, on both tiers: the Explorer lights the scene with a
+  // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
+  let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
+  async function reflectEnv() {
+    if (!ctx.renderer) return undefined;
+    const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
+    if (disposed) return undefined; // Left while it was loading: nothing would release the target.
+    envTarget = roomEnvironment(T, ctx.renderer);
+    return envTarget.texture;
+  }
+  const shown: Record<number, number> = { 3: -1, 4: -1 };
   city.root.userData.gteki_street_surface = true;
   root.add(city.root);
+  cutSouthShells(T, city.root);
   return {
     root, ...roles, catStairAt,
+    carryWalker: root.userData.rapidGates.carryWalker,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
+    startPlayablePresentation() {
+      // Trains load after the station is shown: no train file in the first load.
+      reflectEnv().catch(() => undefined).then(env => { if (!disposed) line.load(undefined, env); });
+    },
     update(dt, _time, camera) {
       staff.update(dt);
+      line.update(_time);
+      // Platform doors stay shut until the trains are in the scene, then take their opening on this update.
+      for (const t of line.trains) {
+        const open = line.ready ? t.open : 0;
+        if (shown[t.track] !== open) { shown[t.track] = open; gates.set(t.track, open); }
+      }
       if (!camera) return;
       const { x, y, z } = camera.position;
       stage.relief(x, y, z);
-      // Door hardware below the skyline is hidden by the viaduct from the enclosed passage.
+      // Door hardware and trains below the skyline are hidden by the viaduct from the enclosed passage.
       const inside = y < 3.8 && Math.abs(z) < 13;
+      line.group.visible = !inside;
       for (const bay of bays) bay.visible = !inside;
     },
-    dispose() { city.dispose(); disposePlacement(root); },
+    dispose() {
+      disposed = true;
+      line.dispose();
+      envTarget?.dispose();
+      city.dispose(); disposePlacement(root);
+    },
   };
 }

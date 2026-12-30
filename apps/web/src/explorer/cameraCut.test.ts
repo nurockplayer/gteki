@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { CameraCut, injectCut } from "./cameraCut.ts";
+import { CameraCut, cameraCutMeshes, injectCut } from "./cameraCut.ts";
 
 const builtIn = (name: "basic" | "standard") => ({ vertexShader: THREE.ShaderLib[name].vertexShader, fragmentShader: THREE.ShaderLib[name].fragmentShader, uniforms: {} as Record<string, THREE.IUniform> });
 const compile = (mat: THREE.Material) => {
@@ -65,6 +65,24 @@ describe("camera see-through cut", () => {
     expect(custom.customProgramCacheKey()).not.toContain("gteki-camera-cut");
   });
 
+  it("cuts marked meshes (or children of a marked group) and leaves an unmarked mesh solid", () => {
+    const stoolMat = new THREE.MeshStandardMaterial(), directMat = new THREE.MeshStandardMaterial(), wallMat = new THREE.MeshStandardMaterial();
+    const root = new THREE.Group();
+    const stools = new THREE.Group();
+    stools.userData.gtekiCameraCut = true;
+    const seat = mesh(stoolMat), leg = mesh(directMat), wall = mesh(wallMat);
+    leg.userData.gtekiCameraCut = true;
+    stools.add(seat);
+    root.add(stools, leg, wall);
+    const picked = cameraCutMeshes(root);
+    expect(picked).toEqual([seat, leg]);
+    const cut = new CameraCut();
+    expect(cut.apply(root, picked)).toEqual([seat, leg]);
+    expect(cut.cuts(stoolMat)).toBe(true);
+    expect(cut.cuts(directMat)).toBe(true);
+    expect(cut.cuts(wallMat)).toBe(false);
+  });
+
   it("chains the scene's onBeforeCompile and keeps hook identity in the program key", () => {
     const calls: string[] = [];
     const hookA = () => { calls.push("A"); }, hookB = () => { calls.push("B"); };
@@ -127,6 +145,33 @@ describe("camera see-through cut", () => {
     expect(r.y).toBeGreaterThan(r.w);
     cut.update(camera, new THREE.Vector3(0, 1.6, 0), false);
     expect(r.toArray()).toEqual([0, 0, 0, 0]);
+  });
+
+  it("cuts a stool only between the camera and the head; past the head it stays whole", () => {
+    const cut = new CameraCut();
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 2, 4);
+    camera.lookAt(0, 1.6, 0);
+    camera.updateMatrixWorld();
+    const head = new THREE.Vector3(0, 1.6, 0);
+    cut.update(camera, head, true);
+    const stoolMat = new THREE.MeshStandardMaterial(), signMat = new THREE.MeshStandardMaterial();
+    const stool = mesh(stoolMat), sign = mesh(signMat);
+    stool.userData.gtekiCameraCut = true;
+    const root = new THREE.Group().add(stool, sign);
+    cut.apply(root, [...cameraCutMeshes(root), sign]);
+    const len = camera.position.distanceTo(head);
+    const dir = head.clone().sub(camera.position).normalize();
+    const at = (m: number) => camera.position.clone().addScaledVector(dir, m);
+    // Between camera and head the stool is cut (nothing drawn on the axis there).
+    expect(cut.drawnSpans(at(len * 0.45), at(len * 0.55), stoolMat)).toEqual([]);
+    // 0.2 m past the head the stool stays whole, for both the material and explorer's material-less call.
+    expect(cut.drawnSpans(head, at(len + 0.2), stoolMat)).toEqual([[0, 1]]);
+    expect(cut.drawnSpans(head, at(len + 0.2))).toEqual([[0, 1]]);
+    // Signs keep the capsule head cap: still cut 0.2 m past the head.
+    expect(cut.drawnSpans(head, at(len + 0.2), signMat)).toEqual([]);
+    expect(compile(stoolMat).fragmentShader).toContain("gtekiSpan");
+    expect(compile(signMat).fragmentShader).not.toContain("gtekiSpan");
   });
 
   it("reports which parts of a world segment cut materials still draw", () => {

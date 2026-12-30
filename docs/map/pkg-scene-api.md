@@ -22,7 +22,7 @@ The contract between a station's scene module (the station's gteki/scene.ts, exp
 - `packages/scene-api/src/wallProps.ts` — `buildWallProps()` (#858 item 12): one merged mesh per station for neutral decorative wall props, with the interactive prop's reaction boxes appended last so the station extends the mesh's draw range instead of adding a draw. `wallPropDrawRanges()` returns the idle/full index counts.
 
 - `packages/scene-api/src/hero-zones.ts` — `streamHeroZones()` mounts preview GLBs and lightmaps on walker approach. See [hero-zone streaming](../assets/hero-zone-streaming.md).
-- `packages/scene-api/src/areas.ts` — `mountAreas()` loads illustrative areas around the walker (enter within 40 m of the bounds, leave beyond 60 m). Ground and walls mount once and stay; drawings are built on each approach and released on leaving. Areas add no navigation data. With a host loading card nothing loads until the first step (1 m), so an opening near an area does not wait or pay for it.
+- `packages/scene-api/src/areas.ts` — `mountAreas()` loads illustrative areas around the walker (enter within 40 m of the bounds, leave beyond 60 m). Ground and walls mount once and stay; drawings are built on each approach and released on leaving. Areas add no navigation data.
 
 ## Data flow
 - Station the station's gteki/scene.ts `buildScene(ctx)` → `apps/web/src/explorer/explorer.ts:951` (`station.scene.buildScene(ctx)`) → `walkable`, `colliders` and `cameraBlockers` feed the explorer's collision (`apps/web/src/explorer/walker.ts` and `apps/web/src/explorer/explorer.ts` use `WALKER_BODY`).

@@ -258,7 +258,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="walk"][data-panel="open"]:has(.sheet.open) .cat-verbs { display: none; }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
-.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
+.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; pointer-events: none; }
 .app[data-mode="walk"] .hint:not([hidden]) { display: block; }
 
 /* ---- guide mascots (#132): placeholder art; transform/opacity animation only, off for reduced motion and the phone tier ---- */
@@ -649,6 +649,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .rail-ride-progress { height: 100%; width: 0; background: linear-gradient(90deg,#68dbd4,#dbfff7); transition: width .1s linear; }
 .rail-ride-action { display: block; width: 100%; min-height: 44px; }
 .rail-ride-action:disabled { opacity: .58; cursor: default; }
+.rail-ride-alight { width: 100%; min-height: 44px; margin-top: 8px; }
 @media (max-width: 620px) {
   .rail-launch { padding: 9px 12px; }
   .rail-ride::after { background: linear-gradient(180deg, #030a14d9, #030a1499 19%, transparent 35%, transparent 59%, #020811cc); }
@@ -804,6 +805,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .trial-note { flex: 0 0 100%; max-width: none; box-sizing: border-box; font-size: 11px; }
   .station-switch { order: 3; margin-top: 6px; }
   .layer-preview { order: 4; margin-top: 6px; }
+  .app[data-mode="walk"].cold-opening .layer-preview { margin-inline-start: auto; }
   .app[data-mode="guide"] .topbar::after { display: none; }
   /* The minimap and the controls hint start under the second row. */
   .app { --top-clear: max(calc(60px + env(safe-area-inset-top)), calc(var(--topbar-bottom, 0px) + 4px)); }
@@ -1115,6 +1117,15 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-width: 720px) {
   .app[data-mode="walk"][data-panel="open"] :is(.minimap, .hint) { display: none; }
   .app[data-mode="overview"]:has(.greybox-legend:not([hidden])) .hud { bottom: calc(18px + 32px + env(safe-area-inset-bottom) + var(--credit-extra)); }
+  /* In the overview the centred ride pill shares the route sheet's band. A first-direction card keeps both buttons
+     visible, so the HUD rides above the sheet's reserved 38vh band (and the greybox badge there when folded) instead
+     of the pill covering the B1 gate button. 38vh caps the sheet, so the gap holds however the card text wraps. */
+  .app[data-mode="overview"]:has(.sheet.open > .card.first-direction) .hud {
+    bottom: calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
+  .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open > .card.first-direction):has(.greybox-legend:not([hidden])) .hud {
+    bottom: calc(38vh + 50px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
 }
 
 /* ---- Store floors (2026-12-15 JST): entry buttons, and what the directory hides while it is open ---- */
