@@ -152,13 +152,13 @@ export class Signs {
   flush() {
     for (const p of this.pages) {
       // A page keeps only the rows its signs drew on: WebGL2 mips an atlas that is not a power of two high.
-      const used = Math.min(PAGE, p.y + p.row + 2);
-      if (used < PAGE) {
-        const canvas = document.createElement("canvas"); canvas.width = PAGE; canvas.height = used;
-        canvas.getContext("2d")!.drawImage(p.canvas, 0, 0, PAGE, used, 0, 0, PAGE, used);
+      const used = Math.min(this.size, p.y + p.row + 2);
+      if (used < this.size) {
+        const canvas = document.createElement("canvas"); canvas.width = this.size; canvas.height = used;
+        canvas.getContext("2d")!.drawImage(p.canvas, 0, 0, this.size, used, 0, 0, this.size, used);
         p.canvas = canvas; p.map.image = canvas;
         for (const kind of ["lit", "paper"] as const) {
-          const q = p[kind], k = PAGE / used;
+          const q = p[kind], k = this.size / used;
           for (let i = 1; i < q.uv.length; i += 2) q.uv[i] = 1 - (1 - q.uv[i]!) * k;
         }
       }
