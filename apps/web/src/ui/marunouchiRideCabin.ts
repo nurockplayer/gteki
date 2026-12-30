@@ -573,7 +573,8 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
       held.add(mesh.geometry);
       for (const mat of Array.isArray(mesh.material) ? mesh.material : [mesh.material]) {
         held.add(mat);
-        if (mat.map) held.add(mat.map);
+        const { map } = mat as THREE.MeshBasicMaterial;
+        if (map) held.add(map);
       }
     });
     for (const item of held) item.dispose();
