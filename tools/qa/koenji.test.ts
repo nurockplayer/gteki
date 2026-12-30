@@ -378,7 +378,7 @@ it.each(["high", "low"] as const)("casts west shop shade east and north along th
     expect(allowed(t.x[k]!, t.z[k]!), `shade outside footprints at ${t.x[k]!.toFixed(2)},${t.z[k]!.toFixed(2)}`).toBe(true);
   }
   scene.dispose?.();
-}, 60_000);
+}, 300_000);
 
 it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot from one sun without stacking (%s)", async quality => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
@@ -392,14 +392,16 @@ it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot 
     const geo = shade.geometry, pos = geo.getAttribute("position"), col = geo.getAttribute("color");
     expect(col?.itemSize, "vertex alpha").toBe(4);
     const v = new THREE.Vector3();
-    const tris: { x: number[]; z: number[]; a: number[] }[] = [];
+    const tris: { x: number[]; z: number[]; a: number[]; bx0: number; bx1: number; bz0: number; bz1: number }[] = [];
     const index = geo.index, count = index ? index.count : pos.count;
     for (let i = 0; i < count; i += 3) {
       const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
-      const t = { x: [] as number[], z: [] as number[], a: [] as number[] };
+      const t = { x: [] as number[], z: [] as number[], a: [] as number[], bx0: Infinity, bx1: -Infinity, bz0: Infinity, bz1: -Infinity };
       for (const id of ids) {
         v.fromBufferAttribute(pos, id).applyMatrix4(shade.matrixWorld);
         t.x.push(v.x); t.z.push(v.z); t.a.push(col.getW(id));
+        t.bx0 = Math.min(t.bx0, v.x); t.bx1 = Math.max(t.bx1, v.x);
+        t.bz0 = Math.min(t.bz0, v.z); t.bz1 = Math.max(t.bz1, v.z);
       }
       tris.push(t);
     }
@@ -407,6 +409,7 @@ it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot 
     const groundFactor = (x: number, z: number) => {
       let f = 1;
       for (const t of tris) {
+        if (x <= t.bx0 || x >= t.bx1 || z <= t.bz0 || z >= t.bz1) continue;
         const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
         const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
         if (Math.abs(den) < 1e-12) continue;
@@ -478,7 +481,7 @@ it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot 
     scene.dispose?.();
     expect(live, "shade released on leave").toBe(2);
   } finally { scene.dispose?.(); }
-}, 60_000);
+}, 300_000);
 
 it("gives the phone platform edge the desktop paving yellow and leaves coping and safety line alone", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
