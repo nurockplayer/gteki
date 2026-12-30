@@ -25,7 +25,7 @@ const levels = [
   ["upper", "ホーム階段の踊り場", "Island landing", 5.92], ["record", "2F レコードショップ", "2F Record shop", 4],
   ["recordStairs", "レコード店階段の踊り場", "Record shop landing", 1.92],
 ] as const;
-const ticketNodes = new Set(["wideTurn", "gate", "insideWide", "paid", "ordinaryTurn", "ordinary", "insideOrdinary"]);
+const ticketNodes = new Set(["wideTurn", "gate", "insideWide", "paid", "hallFoot", "ordinaryTurn", "ordinary", "insideOrdinary"]);
 for (const path of [passage, route, rapidRoute]) for (const [i, p] of path.entries()) {
   const stop = stops.find(([id]) => id === p.id);
   const kind = stop ? stop[1] === "other" ? "junction" : stop[1] : /Head|Foot|Landing/.test(p.id) ? "stair_end" : "junction";

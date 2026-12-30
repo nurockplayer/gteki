@@ -281,6 +281,33 @@ describe("Koenji minimap along the south walk", () => {
         }
       }
     }
+  }, 20000);
+
+  it("keeps the paid hall at the stair foot on the ticket-gate floor on both maps", () => {
+    const at: ExplorerPose = { east: -8.5, north: 0, up: 0, headingDeg: 90, mode: "walk" };
+    const { map, label } = create("ja", at);
+    const overlay = document.querySelector<HTMLElement>(".minimap-overlay")!;
+    if (overlay.hidden) map.el.querySelector<SVGElement>(".minimap-map")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    tick();
+    for (const [lang, expected] of [["ja", "1F 改札"], ["en", "1F Gates"]] as const) {
+      if (lang === "en") {
+        map.setStation(bundle, lang);
+        tick();
+        if (overlay.hidden) map.el.querySelector<SVGElement>(".minimap-map")!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        tick();
+      }
+      for (let i = 0; i <= 33; i++) {
+        const east = Math.round((-8.5 - i * 0.1) * 10) / 10;
+        go({ ...at, east });
+        expect(label(), `${lang} x=${east} small label`).toBe(expected);
+        expect(arrowShown(map), `${lang} x=${east} small arrow`).toBe(true);
+        expect(nearestDrawnMetres(map.el, { ...at, east }), `${lang} x=${east} small line`).toBeLessThanOrEqual(0.02);
+        expect(overlay.hidden, `${lang} x=${east} enlarged map hidden`).toBe(false);
+        expect(overlay.querySelector(".minimap-overlay-title")!.textContent, `${lang} x=${east} enlarged label`).toContain(expected);
+        expect(overlay.querySelector<SVGElement>(".minimap-arrow")!.style.display, `${lang} x=${east} enlarged arrow`).toBe("");
+        expect(nearestDrawnMetres(overlay, { ...at, east }), `${lang} x=${east} enlarged line`).toBeLessThanOrEqual(0.02);
+      }
+    }
   });
 
   it("shows the ticket-gate dot at the turn on both lanes and keeps the bundle free of a lane floor warning", () => {
