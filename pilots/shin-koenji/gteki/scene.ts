@@ -118,8 +118,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     text(g, "LOOK", bw / 2, H * 0.47, H * 0.28, "#fff8e1", "center", bw * 0.86, 800);
     text(g, "ルック商店街", bw / 2, H * 0.79, H * 0.105, "#fff8e1", "center", bw * 0.9);
     const x = bw + H * 0.1, room = W - x - H * 0.08;
-    text(g, "JR 高円寺駅 方面", x, H * 0.36, H * 0.27, "#172331", "left", room, 800);
-    text(g, "青梅街道沿い 右へ →", x, H * 0.74, H * 0.18, "#a83456", "left", room, 800);
+    text(g, "JR 高円寺駅 方面", x, H * 0.5, H * 0.27, "#172331", "left", room, 800);
   };
   const trainPictogram: Draw = (g, W, H) => {
     g.fillStyle = "#1757a6"; g.fillRect(0, 0, W, H);
@@ -591,12 +590,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     // E1 has a low projecting canopy against a building, flanked by machines.
     // Storeys, bays and occupancy are illustrative. Keep this frontage off the stairs.
     if (!south) {
-      // Exit 2 landmarks: the station name over the stair header, read walking back; the LOOK direction
-      // above the closed rail on the walk axis, read walking out. Both clear the walk and add no collider.
-      // The 15-20 cm sideways offset follows the follow camera's shoulder so the panels sit centred on a phone.
-      landmark("exit2-station", -8.8, 1.64, 37.43, 0, 2.1, 0.66, exit2Station);
-      landmark("exit2-look", -9.2, 1.45, 46.8, pi, 2.1, 0.78, exit2Look);
-      for (const e of [-1, 1]) b.rod(-9.2 + e * 0.92, 0.92, 46.84, 0.045, 1.84, steel);
+      // Exit 2 landmarks: the low station-name cue on the shopfront wall left of the stair opening (read
+      // walking back); the LOOK direction on posts right of the opening at the closed rail line (read walking
+      // out). Both stand beside the walk, add no collider, and leave the 2.70 m opening over the rail clear.
+      landmark("exit2-station", -6.25, 1.55, 37.74, 0, 2.1, 0.66, exit2Station);
+      landmark("exit2-look", -11.6, 1.45, 46.8, pi, 2.1, 0.78, exit2Look);
+      for (const e of [-1, 1]) b.rod(-11.6 + e * 0.92, 0.92, 46.84, 0.045, 1.84, steel);
       // E2 street photo, 2022. Massing guided by the north LAS band, not a measured facade.
       box(-9, 7.45, 32, 12, 7.9, 10, 0xbdb5a6, "stone");
       for (const x of [-12.85, -5.15]) {
