@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -456,19 +456,38 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
 
 const world = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
 
+interface GateRow { no: SouthTrack; arrow: string; tag: string; ja: string; en: string; color: string }
+/** The boards over the South Gate, top to bottom: Yamanote 14 and 15, then the Chuo rapid stairs the hall reaches.
+ * A row's arrow is turned toward the track's stairs from the place where the boards hang. */
+function southGateSign(place: SouthPlace) {
+  const arrows = "←↑→", { yamanote, chuo } = LINES;
+  const row = (no: SouthTrack, tag: string, ja: string, en: string, color: string): GateRow => ({ no, arrow: southTurn(no, place), tag, ja, en, color });
+  const byArrow = (rows: GateRow[]) => rows.sort((a, b) => arrows.indexOf(a.arrow) - arrows.indexOf(b.arrow));
+  return [
+    { key: "south-jy", rows: byArrow([row(14, "14", "渋谷・品川", "Shibuya, Shinagawa", yamanote.color), row(15, "15", "池袋・上野", "Ikebukuro, Ueno", yamanote.color)]) },
+    { key: "south-jc", rows: byArrow([row(12, "JC", "11・12 高尾方面", "for Takao", chuo.color), row(8, "JC", "7・8 四ツ谷・東京方面", "for Yotsuya, Tōkyō", chuo.color)]) },
+  ];
+}
+
 /** The Explorer loads the four South Gate islands; only the two Yamanote tracks hold stationary trains.
  * `stand` null leaves the tracks empty for `standSouthTrains`. */
 export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthTrain | null = "classic") {
-  const { du, dw } = place, arrows = "←↑→";
+  const { du, dw } = place;
   const kit = new Kit("south-transfer");
   kit.in(S.x, 0, S.z, A, () => {
     southHall(kit, true, place);
     kit.in(du, 0, dw, 0, () => gate(kit, GATES[2]));
     trackbed(kit); for (const i of SOUTH_ISLANDS) platform(kit, i, true);
-    hang(kit, 25 + du, 9.85, 102, 6.8, .7, 0, "south-jy", jr([
-      { arrow:southTurn(14, place), tag:"14", ja:"渋谷・品川", en:"Shibuya, Shinagawa", color:LINES.yamanote.color },
-      { arrow:southTurn(15, place), tag:"15", ja:"池袋・上野", en:"Ikebukuro, Ueno", color:LINES.yamanote.color },
-    ].sort((a, b) => arrows.indexOf(a.arrow) - arrows.indexOf(b.arrow))), Y.southCeil, { key:"south-exit", draw:jr([{ ja:"南改札", en:"South Gate", exit:true, arrow:"↑" }]) });
+    const [jy, jc] = southGateSign(place), board = (r: GateRow) => ({ arrow: r.arrow, tag: r.tag, ja: r.ja, en: r.en, color: r.color });
+    const exit = { key: "south-exit", draw: jr([{ ja: "南改札", en: "South Gate", exit: true, arrow: "↑" }]) };
+    hang(kit, 25 + du, 9.85, 102, 6.8, .7, 0, jy!.key, jr(jy!.rows.map(board)), Y.southCeil, exit);
+    // The Chuo rapid board hangs under the Yamanote one on its rods; rows stay the width a phone reads from the gate.
+    kit.in(25 + du, 8.95, 102, 0, () => {
+      kit.box(M.dark, 0x171c20, 0, 0, 0, 6.8 + .08, .7 + .08, 0.14);
+      kit.sign(0, 0, 0.074, 6.8, .7, 0, jc!.key, jr(jc!.rows.map(board)));
+      kit.sign(0, 0, -0.074, 6.8, .7, Math.PI, exit.key, exit.draw);
+      for (const s of [-1, 1]) kit.rod(M.steel, 0x596168, s * 6.8 * .38, .45, 0, 0.018, .16);
+    });
     for (const no of SOUTH_OPEN) {
       const { island: { u }, flight: f, t } = southFlight(no);
       const color = LINES[t.line].color, tint = parseInt(color.slice(1), 16);
