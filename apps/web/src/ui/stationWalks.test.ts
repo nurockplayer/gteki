@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { createRouter, DEFAULT_PROFILE, describeRoute, routeBetween, routePolyline } from "@gteki/navigation";
 import { parseStationFiles } from "@gteki/schema";
 import type { NavmeshPaths } from "@gteki/scene-api";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { STATION_WALKS, WalkBook } from "./stationWalks.ts";
 
 for (const station of ["shinjuku", "ikebukuro"]) {
@@ -54,4 +54,73 @@ it("keeps a playable session when the browser denies storage", () => {
   book.arrive("ikebukuro", "east-exit-b1", "exit-35");
   expect(book.completed.size).toBe(1);
   expect(book.sessionOnly).toBe(true);
+});
+
+it("keeps both tabs' progress when two tabs read before either writes", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+  const a = new WalkBook(storage);
+  const b = new WalkBook(storage);
+  a.arrive("shinjuku", "poi:exit:1", "poi:platform:oedo");
+  b.arrive("ikebukuro", "west-exit-b1", "east-exit-b1");
+  const next = new WalkBook(storage);
+  expect(next.completed.has("S1")).toBe(true);
+  expect(next.visited("shinjuku", "poi:platform:oedo")).toBe(true);
+  expect(next.visited("ikebukuro", "east-exit-b1")).toBe(true);
+});
+
+it("does not let a stale tab bring back a pin the other tab removed", () => {
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+  const seed = new WalkBook(storage);
+  seed.pin("shinjuku", "poi:platform:oedo");
+  const a = new WalkBook(storage);
+  const b = new WalkBook(storage);
+  a.pin("shinjuku", "poi:platform:oedo");
+  b.arrive("ikebukuro", "west-exit-b1", "east-exit-b1");
+  const next = new WalkBook(storage);
+  expect(next.pinned("shinjuku", "poi:platform:oedo")).toBe(false);
+  expect(next.visited("ikebukuro", "east-exit-b1")).toBe(true);
+});
+
+it("preserves fields it does not know in the stored record", () => {
+  const data = new Map<string, string>();
+  const key = "gteki.walkBook.v1";
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+  data.set(key, JSON.stringify({ completed: [], stops: [], pins: [], future: { version: 2, flag: true } }));
+  const book = new WalkBook(storage);
+  book.pin("shinjuku", "poi:platform:oedo");
+  const stored = JSON.parse(data.get(key)!);
+  expect(stored.future).toEqual({ version: 2, flag: true });
+  expect(stored.pins).toEqual(["shinjuku/poi:platform:oedo"]);
+});
+
+it("merges under the lock when another writer lands after this tab's write", async () => {
+  const key = "gteki.walkBook.v1";
+  const data = new Map<string, string>();
+  const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => { data.set(k, v); } };
+  const other = JSON.stringify({ completed: ["I1"], stops: ["ikebukuro/east-exit-b1"], pins: [] });
+  let locked!: () => void;
+  const lockDone = new Promise<void>(resolve => { locked = resolve; });
+  let requested = false;
+  vi.stubGlobal("navigator", {
+    locks: {
+      request(_name: string, callback: () => unknown) {
+        requested = true;
+        data.set(key, other);
+        return Promise.resolve().then(callback).then(() => locked());
+      },
+    },
+  });
+  try {
+    const book = new WalkBook(storage);
+    book.arrive("shinjuku", "poi:exit:1", "poi:platform:oedo");
+    expect(requested).toBe(true);
+    await lockDone;
+    const stored = JSON.parse(data.get(key)!);
+    expect(stored.completed.sort()).toEqual(["I1", "S1"]);
+    expect(stored.stops.sort()).toEqual(["ikebukuro/east-exit-b1", "shinjuku/poi:platform:oedo"]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
