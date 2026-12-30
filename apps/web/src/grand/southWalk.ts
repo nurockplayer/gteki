@@ -53,7 +53,7 @@ export function southWalk(index: number, ja: boolean) {
   instructions.push(...hall.instructions, { kind:"arrive", stepIndexes:[], vertical:null, distanceM:0, toFloorId:"preview:south",
     text:ja ? "2F・JR南改札の改札外に到着（3Dイメージ）" : "Outside JR South Gate on 2F (3D preview)" });
 
-  const platforms = SOUTH_TRACKS.map(southFlight);
+  const platforms = SOUTH_TRACKS.map(no => ({ ...southFlight(no), no }));
   function platform(no: 14 | 15) {
     const { t, island, flight, doors } = platforms.find(p => p.t.no === no)!;
     const stair = island.u + (STAIR[0] + STAIR[1]) / 2;
