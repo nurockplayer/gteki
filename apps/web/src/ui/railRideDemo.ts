@@ -18,6 +18,7 @@ const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
   ikebukuro: { ja: "下車後は地下1階の中央通路から探索します。", en: "Explore from Central Passage on B1." },
   tokyo: { ja: "下車後は東京駅の中から探索します。駅構内の配置は未測量のイメージです。", en: "Explore from inside Tokyo Station. Its layout is illustrative, not surveyed." },
   shibuya: { ja: "下車後は山手線ホームから探索します。駅構内の配置は未測量のイメージです。", en: "Explore from the Yamanote platform. Its layout is illustrative, not surveyed." },
+  koenji: { ja: "高円寺駅への乗車はまだありません。", en: "Rides to Koenji are not available yet." },
 };
 type Stage = "boarding" | "moving" | "stopped" | "loading" | "arrived" | "error";
 

@@ -114,7 +114,7 @@ function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string,
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   const host = document.createElement("main");
   document.body.append(host);
-  const arrive = vi.fn(async () => true), close = vi.fn();
+  const arrive = vi.fn(async (_to: string, _node: string | undefined, _boarded?: unknown) => true), close = vi.fn();
   const demo = new RailRideDemo(host, link, lang, arrive, close, false, available, boarded);
   return {
     host, arrive, close, tick: (ms: number) => { now = 1000 + ms; frame(now); },

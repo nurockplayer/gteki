@@ -2651,7 +2651,10 @@ export class App {
               const [plan, { southWalk }] = await Promise.all([import("../grand/plan.ts"), import("../grand/southWalk.ts")]);
               if (this.railRide !== ride) return false;
               step = "southPlatformPlace";
-              const place = southPlatformPlace(plan, boardedDoor ?? prompt);
+              // No boarded door means this ride did not start at a platform door: never guess a landing.
+              const boardedAt: RailBoarding | undefined = boardedDoor ?? prompt ?? undefined;
+              if (!boardedAt) return failed("boarding missing");
+              const place = southPlatformPlace(plan, boardedAt);
               if (!place) return failed("platform door missing");
               step = "walkFromSouthFloor";
               this.southThrough = southWalk(1, this.s.lang === "ja");

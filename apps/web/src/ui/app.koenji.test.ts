@@ -38,7 +38,7 @@ function entry(key: string, bundle: StationBundle): StationEntry {
 type Boarding = { track: number; door: number; car: number; service: string };
 type Shell = {
   s: { entries: StationEntry[]; entry: StationEntry; lang: string };
-  stationReady: boolean; explorer: Explorer; railRide: unknown; southThrough: unknown;
+  stationReady: boolean; explorer: Explorer; railRide: unknown; railRideLoading: boolean; southThrough: unknown;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   onWalkPosition(x: number, y: number, z: number): void;
   boardPrompt: Boarding | null; boarded: Boarding | null; dispose(): void;
@@ -177,12 +177,12 @@ it("removes the offer on stepping back or closing, ignores a late press and reco
 });
 
 it("starts one Chuo Rapid ride through Nakano from an open platform 4 door, carrying the car and door", async () => {
-  const { a, root, train, stop, stand } = mount();
+  const { a, ex, root, train, stop, stand } = mount();
   await a.openStation(stop);
   train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
   const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!; // car 8, on the modelled South platform
   const btn = stand(door);
-  const pose = a.explorer.pos.clone();
+  const pose = ex.pos.clone();
   expect(btn.hidden).toBe(false);
   btn.click();
   btn.click(); // a double press starts one ride
@@ -196,7 +196,7 @@ it("starts one Chuo Rapid ride through Nakano from an open platform 4 door, carr
   expect(lang).toBe("en");
   expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
   expect(btn.hidden).toBe(true);
-  expect(a.explorer.pos.toArray()).toEqual(pose.toArray());
+  expect(ex.pos.toArray()).toEqual(pose.toArray());
 });
 
 it("starts no ride for a press once the doors start closing, or a press raced by closing", async () => {
