@@ -358,6 +358,7 @@ hitNormal	function	apps/web/src/explorer/bodyCollision.ts
 pushOut	function	apps/web/src/explorer/bodyCollision.ts
 slideAlong	function	apps/web/src/explorer/bodyCollision.ts
 CameraCut	class	apps/web/src/explorer/cameraCut.ts
+cameraCutMeshes	function	apps/web/src/explorer/cameraCut.ts
 injectCut	function	apps/web/src/explorer/cameraCut.ts
 catCameraEnabled	function	apps/web/src/explorer/catCameraWiring.ts
 placeStrayCamera	function	apps/web/src/explorer/catCameraWiring.ts
@@ -783,9 +784,11 @@ setCasters	function	apps/web/src/explorer/shadows.ts
 shadowFitRange	function	apps/web/src/explorer/shadows.ts
 shadowYRange	function	apps/web/src/explorer/shadows.ts
 shadowsActive	function	apps/web/src/explorer/shadows.ts
+MOUTH_AT	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK	const	apps/web/src/explorer/southLink.ts
 SOUTH_LINK_M	const	apps/web/src/explorer/southLink.ts
 buildSouthLink	function	apps/web/src/explorer/southLink.ts
+ownLight	function	apps/web/src/explorer/southLink.ts
 southLinkNav	function	apps/web/src/explorer/southLink.ts
 southLinkRoute	function	apps/web/src/explorer/southLink.ts
 STAIRWELL_VERTEX_LIMIT	const	apps/web/src/explorer/stairwellCut.ts
@@ -1093,6 +1096,7 @@ ISLANDS	const	apps/web/src/grand/plan.ts
 LINES	const	apps/web/src/grand/plan.ts
 Line	interface	apps/web/src/grand/plan.ts
 LineId	type	apps/web/src/grand/plan.ts
+NEIGHBOURS	const	apps/web/src/grand/plan.ts
 PASS	const	apps/web/src/grand/plan.ts
 Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
@@ -1102,6 +1106,7 @@ SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 SouthPlace	interface	apps/web/src/grand/plan.ts
+SouthTrain	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
 Track	interface	apps/web/src/grand/plan.ts
@@ -1117,8 +1122,10 @@ deckEdge	const	apps/web/src/grand/plan.ts
 doorOffsets	const	apps/web/src/grand/plan.ts
 inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
+nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
+southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
 southTurn	function	apps/web/src/grand/plan.ts
@@ -1129,6 +1136,7 @@ RIDES	const	apps/web/src/grand/ride.ts
 Ride	class	apps/web/src/grand/ride.ts
 RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
+southBodies	const	apps/web/src/grand/southWalk.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
@@ -1147,6 +1155,7 @@ mediaWall	function	apps/web/src/grand/station.ts
 movingSteps	function	apps/web/src/grand/station.ts
 passageRun	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
+standSouthTrains	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
 小田急改札	asset	apps/web/src/grand/station.ts
@@ -1174,6 +1183,7 @@ Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
 lcd	const	apps/web/src/grand/trains.ts
 platformScreens	function	apps/web/src/grand/trains.ts
+standingYamanote	function	apps/web/src/grand/trains.ts
 HOURS_MAX_AGE_DAYS	const	apps/web/src/hours.ts
 HOURS_STALE_DAYS	const	apps/web/src/hours.ts
 hoursStale	function	apps/web/src/hours.ts
@@ -1420,8 +1430,11 @@ rideMotion	function	apps/web/src/ui/railRideScene.ts
 railDemoLink	function	apps/web/src/ui/railRoutes.ts
 railRides	function	apps/web/src/ui/railRoutes.ts
 southPlatformRide	function	apps/web/src/ui/railRoutes.ts
+yoyogiOnwardRide	function	apps/web/src/ui/railRoutes.ts
+yoyogiReturnRide	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
+RailAlight	type	apps/web/src/ui/railTravel.ts
 RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 hasRailRides	function	apps/web/src/ui/railTravel.ts
@@ -1708,6 +1721,38 @@ platformX	const	apps/web/src/yamanote/service.ts
 queueDepth	const	apps/web/src/yamanote/service.ts
 edogawabashi	function	apps/web/src/yamanote/yurakuchoSquares.ts
 gokokuji	function	apps/web/src/yamanote/yurakuchoSquares.ts
+Street parking	asset	assets/library/city-bicycle/full/manifest.json
+city bicycle	asset	assets/library/city-bicycle/full/manifest.json
+mamachari	asset	assets/library/city-bicycle/full/manifest.json
+parked bicycle	asset	assets/library/city-bicycle/full/manifest.json
+ママチャリ	asset	assets/library/city-bicycle/full/manifest.json
+自転車	asset	assets/library/city-bicycle/full/manifest.json
+駐輪	asset	assets/library/city-bicycle/full/manifest.json
+Street parking	asset	assets/library/city-bicycle/mobile/manifest.json
+city bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
+mamachari	asset	assets/library/city-bicycle/mobile/manifest.json
+parked bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
+ママチャリ	asset	assets/library/city-bicycle/mobile/manifest.json
+自転車	asset	assets/library/city-bicycle/mobile/manifest.json
+駐輪	asset	assets/library/city-bicycle/mobile/manifest.json
+Street retail	asset	assets/library/pub-noren/full/manifest.json
+bar counter	asset	assets/library/pub-noren/full/manifest.json
+izakaya	asset	assets/library/pub-noren/full/manifest.json
+noren	asset	assets/library/pub-noren/full/manifest.json
+paper lantern	asset	assets/library/pub-noren/full/manifest.json
+pub	asset	assets/library/pub-noren/full/manifest.json
+居酒屋	asset	assets/library/pub-noren/full/manifest.json
+提灯	asset	assets/library/pub-noren/full/manifest.json
+暖簾	asset	assets/library/pub-noren/full/manifest.json
+Street retail	asset	assets/library/pub-noren/mobile/manifest.json
+bar counter	asset	assets/library/pub-noren/mobile/manifest.json
+izakaya	asset	assets/library/pub-noren/mobile/manifest.json
+noren	asset	assets/library/pub-noren/mobile/manifest.json
+paper lantern	asset	assets/library/pub-noren/mobile/manifest.json
+pub	asset	assets/library/pub-noren/mobile/manifest.json
+居酒屋	asset	assets/library/pub-noren/mobile/manifest.json
+提灯	asset	assets/library/pub-noren/mobile/manifest.json
+暖簾	asset	assets/library/pub-noren/mobile/manifest.json
 Fare control	asset	assets/library/rally/full/manifest.json
 coin inlet	asset	assets/library/rally/full/manifest.json
 ticket machine	asset	assets/library/rally/full/manifest.json
@@ -2170,6 +2215,15 @@ Ticket wall	asset	pilots/koenji/scene/hall.ts
 tilted header lightbox	asset	pilots/koenji/scene/hall.ts
 券売機コーナー	asset	pilots/koenji/scene/hall.ts
 指定席券売機	asset	pilots/koenji/scene/hall.ts
+Street retail	asset	pilots/koenji/scene/look-izakaya.ts
+bar counter	asset	pilots/koenji/scene/look-izakaya.ts
+izakaya	asset	pilots/koenji/scene/look-izakaya.ts
+noren	asset	pilots/koenji/scene/look-izakaya.ts
+paper lantern	asset	pilots/koenji/scene/look-izakaya.ts
+pub	asset	pilots/koenji/scene/look-izakaya.ts
+居酒屋	asset	pilots/koenji/scene/look-izakaya.ts
+提灯	asset	pilots/koenji/scene/look-izakaya.ts
+暖簾	asset	pilots/koenji/scene/look-izakaya.ts
 Street retail	asset	pilots/koenji/scene/look-junction.ts
 café	asset	pilots/koenji/scene/look-junction.ts
 café table and stool	asset	pilots/koenji/scene/look-junction.ts
@@ -2857,6 +2911,8 @@ Side	interface	stations/shared/plateau-city/plan.ts
 gateLayout	function	stations/shared/plateau-city/plan.ts
 outline	function	stations/shared/plateau-city/plan.ts
 wallBays	function	stations/shared/plateau-city/plan.ts
+BAY_COLOURS	const	stations/shared/plateau-city/platform-finish.ts
+BayColours	type	stations/shared/plateau-city/platform-finish.ts
 gateReader	function	stations/shared/plateau-city/platform-finish.ts
 platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
@@ -2865,6 +2921,7 @@ island	function	stations/shared/plateau-city/platforms.ts
 JR slit gates	asset	stations/shared/plateau-city/slit-gate.ts
 Platform doors	asset	stations/shared/plateau-city/slit-gate.ts
 slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
+slitLeaf	function	stations/shared/plateau-city/slit-gate.ts
 slitLeaves	function	stations/shared/plateau-city/slit-gate.ts
 ホームドア	asset	stations/shared/plateau-city/slit-gate.ts
 CityData	interface	stations/shared/plateau-city/station.ts
@@ -2892,6 +2949,7 @@ Rolling stock	asset	stations/shared/rolling-stock/bodies.ts
 Shell	interface	stations/shared/rolling-stock/bodies.ts
 isLivery	const	stations/shared/rolling-stock/bodies.ts
 loadShells	function	stations/shared/rolling-stock/bodies.ts
+reflect	const	stations/shared/rolling-stock/bodies.ts
 shell	function	stations/shared/rolling-stock/bodies.ts
 中央線快速 JC	asset	stations/shared/rolling-stock/bodies.ts
 京浜東北線 JK	asset	stations/shared/rolling-stock/bodies.ts
@@ -2914,6 +2972,9 @@ pane	const	stations/shared/rolling-stock/doors.ts
 山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
+StopEnds	type	stations/shared/rolling-stock/motion.ts
+StopPhase	type	stations/shared/rolling-stock/motion.ts
+stopPose	function	stations/shared/rolling-stock/motion.ts
 E233	asset	stations/shared/rolling-stock/series.ts
 E235	asset	stations/shared/rolling-stock/series.ts
 Rolling stock	asset	stations/shared/rolling-stock/series.ts
@@ -2995,6 +3056,7 @@ JY	asset	stations/shared/yamanote/train.ts
 Rolling stock	asset	stations/shared/yamanote/train.ts
 Yamanote	asset	stations/shared/yamanote/train.ts
 boardingZ	const	stations/shared/yamanote/train.ts
+formation	function	stations/shared/yamanote/train.ts
 parkedTrain	function	stations/shared/yamanote/train.ts
 train	function	stations/shared/yamanote/train.ts
 山手線	asset	stations/shared/yamanote/train.ts
@@ -3130,6 +3192,26 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
+BANKS	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+LANES	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+LINK	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+PILLARS	const	stations/shinjuku/scene/areas/m08-platform-east.ts
+addEastHall	function	stations/shinjuku/scene/areas/m08-platform-east.ts
+B1	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+BENCH	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+BENCHES	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+COLUMNS	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+DECK	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+EAST	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+F	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+ROOF	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+STAIR	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+VOLUME	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+Y	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+buildPlatform	function	stations/shinjuku/scene/areas/m08-platform-plan.ts
+doorMatrices	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+drawPlatform	function	stations/shinjuku/scene/areas/m08-platform.ts
+platformGround	function	stations/shinjuku/scene/areas/m08-platform.ts
 navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
 b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
@@ -3708,6 +3790,17 @@ VIADUCT	const	stations/tokyo/scene/layout.ts
 hallBays	const	stations/tokyo/scene/layout.ts
 platformSpan	const	stations/tokyo/scene/layout.ts
 sides	const	stations/tokyo/scene/layout.ts
+Drawing	type	stations/yoyogi/gteki/scene.ts
+Station entrance	asset	stations/yoyogi/gteki/scene.ts
+YoyogiScene	type	stations/yoyogi/gteki/scene.ts
+buildScene	function	stations/yoyogi/gteki/scene.ts
+fin screen	asset	stations/yoyogi/gteki/scene.ts
+openingPose	const	stations/yoyogi/gteki/scene.ts
+rail arch	asset	stations/yoyogi/gteki/scene.ts
+代々木西口	asset	stations/yoyogi/gteki/scene.ts
+library	function	stations/yoyogi/scene/library.ts
+railway	function	stations/yoyogi/scene/railway.ts
+west	function	stations/yoyogi/scene/west.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
@@ -3727,10 +3820,26 @@ Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
 ticket machine	asset	tools/blender/gteki_assets/families/props.py
 券売機	asset	tools/blender/gteki_assets/families/props.py
+Street parking	asset	tools/blender/sculta/city-bicycle/build.py
+city bicycle	asset	tools/blender/sculta/city-bicycle/build.py
+mamachari	asset	tools/blender/sculta/city-bicycle/build.py
+parked bicycle	asset	tools/blender/sculta/city-bicycle/build.py
+ママチャリ	asset	tools/blender/sculta/city-bicycle/build.py
+自転車	asset	tools/blender/sculta/city-bicycle/build.py
+駐輪	asset	tools/blender/sculta/city-bicycle/build.py
 Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+Street retail	asset	tools/blender/sculta/pub-noren/build.py
+bar counter	asset	tools/blender/sculta/pub-noren/build.py
+izakaya	asset	tools/blender/sculta/pub-noren/build.py
+noren	asset	tools/blender/sculta/pub-noren/build.py
+paper lantern	asset	tools/blender/sculta/pub-noren/build.py
+pub	asset	tools/blender/sculta/pub-noren/build.py
+居酒屋	asset	tools/blender/sculta/pub-noren/build.py
+提灯	asset	tools/blender/sculta/pub-noren/build.py
+暖簾	asset	tools/blender/sculta/pub-noren/build.py
 Street retail	asset	tools/blender/sculta/record-case/build.py
 hanging sign	asset	tools/blender/sculta/record-case/build.py
 record display case	asset	tools/blender/sculta/record-case/build.py

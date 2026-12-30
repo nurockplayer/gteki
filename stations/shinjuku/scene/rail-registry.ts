@@ -1,7 +1,6 @@
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
-import { type AccessFences, buildAccessFences } from "../../ikebukuro/scene/fences.ts";
 import { positions as gatePositions } from "../data/rail/positions.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { buildPreviewPlatforms } from "./rail/preview-platforms.ts";
@@ -26,15 +25,11 @@ for (const entry of lanes) {
 
 const names = (text: Names) => [{ lang: "ja", text: text.ja }, { lang: "en", text: text.en }];
 /**
- * #2255: the Ikebukuro preview's grey hoarding, in front of the E27 B1 north dead end (n:c01041e0, wall
- * (-49.17, 225.17)–(-46.40, 225.60)) where the JR lane opening and both Odakyu West attach walks left the concourse.
- * The wall and its "この先 データ未収録" veil stay closed behind it. Ends in ENU x, y (m), 0.45 m inside the wall.
+ * The E27 B1 north dead end (n:c01041e0): the concourse wall at the node and the end wall (-49.17, 225.17)–(-46.40, 225.60)
+ * behind it open into the illustrative passage to the JR South Gate (apps/web/src/explorer/southLink.ts). It leads nowhere in the station
+ * graph. `along` is the passage's own axis; the box runs from 0.4 m before the node to 1.9 m past it.
  */
-const CLOSED_ACCESS: AccessFences = {
-  label: { ja: "通行可否 未確認", en: "Access unverified" },
-  fences: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z0: -7.8, z1: -5.2 }],
-  marks: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z: -7.8 }],
-};
+const SOUTH_PASSAGE = { position: [-47.626, 224.748, -7.8] as XYZ, along: [-0.0749, 0.9972] as const, width_m: 2.6, depth_m: 2.3, height_m: 2.6 };
 const previewNote = names({ ja: "プレビュー用の参考経路です。実際の場所や通行を確認したものではありません。", en: "Representative preview. Placement and access have not been surveyed." });
 
 /** Compose navigation before search/router creation, independent of the E27 plan and mesh bake. */
@@ -144,28 +139,18 @@ export function attachRailScene(ctx: SceneContext, scene: StationScene): Station
   const V = ctx.THREE.Vector3;
   const point = ([x, y, z]: XYZ) => new V(...ctx.enuToRenderer({ x, y, z }));
   // #2255: a representative lane's access is unverified, so its opening is not cut through the station wall.
-  const openings = lanes.flatMap(({ lane }) => lane.status === "representative" ? [] : (lane.openings ?? []).map(opening => {
+  const openings = [SOUTH_PASSAGE, ...lanes.flatMap(({ lane }) => lane.status === "representative" ? [] : lane.openings ?? [])].map(opening => {
     const [x, y] = opening.along;
     return { center: point(opening.position), along: new V(x, 0, -y), across: new V(y, 0, x),
       width: opening.width_m, depth: opening.depth_m, height: opening.height_m };
-  }));
+  });
   const queued = lanes.flatMap(({ lane, load }) => {
     if (!load) return [];
     const anchors = lane.gates.flatMap(gate => gate.position ? [point(gate.position)] : []);
     return [{ lane, load, anchors }];
   });
   const mounted = mountRailChunks(ctx, withPreviewPlatforms(ctx, scene), queued, 24);
-  const hoarding = buildAccessFences(ctx.THREE, CLOSED_ACCESS, (x, y, z) => point([x, y, z]), undefined, true);
-  mounted.root.add(hoarding.visual, hoarding.collider);
-  return {
-    ...mounted,
-    openings,
-    colliders: [...(mounted.colliders ?? []), hoarding.collider],
-    dispose() {
-      hoarding.dispose();
-      mounted.dispose();
-    },
-  };
+  return { ...mounted, openings };
 }
 
 /**

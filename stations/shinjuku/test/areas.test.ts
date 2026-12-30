@@ -3,7 +3,7 @@ import type { StationBundle } from "@gteki/schema";
 import { type Area, mountAreas } from "@gteki/scene-api/areas";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import * as THREE from "three";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer/bodyCollision.ts";
 import { prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
@@ -44,7 +44,7 @@ beforeAll(async () => {
   scene.approach!(new THREE.Vector3());
   await scene.railLoadingAt!(new THREE.Vector3());
   prepareRayTrees(targets.camera);
-}, 60_000);
+}, 180_000);
 
 const cast = (origin: THREE.Vector3, direction: THREE.Vector3, far: number) => {
   ray.set(origin, direction);
@@ -92,9 +92,12 @@ function follow(path: readonly Spot[], from: Spot): THREE.Vector3 {
 
 const routes = [
   ...[1, 3, 5, 8, 10, 12, 14, 16].flatMap(n => [["east-plaza", `track-${n}`], [`track-${n}`, "south-gate"]]),
-  ["south-b1", "south-meeting"], ["south-meeting", "south-b1"], ["south-meeting", "west-gate"], ["east-plaza", "west-plaza"],
+  ["south-b1", "south-meeting"], ["south-meeting", "west-gate"], ["east-plaza", "west-plaza"],
   ["passage", "door-lumine-2-shinjuku"], ["passage", "door-keio-shinjuku-b1"], ["east-plaza", "door-isetan-shinjuku-main"],
 ] as [string, string][];
+
+// Room for a busy host only: walks of 4 s took 62 s on one. follow() itself throws when a walk stops advancing.
+vi.setConfig({ testTimeout: 180_000 });
 
 describe("a Grand area under the Explorer's walker", () => {
   it.each(routes.flatMap(([a, b]) => [[a, b], [b, a]]))("walks from %s to %s", (a, b) => {
@@ -102,7 +105,7 @@ describe("a Grand area under the Explorer's walker", () => {
     const end = follow(nav.route(S, from, to)!.slice(1), from);
     expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
     expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
-  }, 30_000);
+  });
 
   it.each(TRACKS.filter(t => t.dest).map(t => [t.no, t] as const))("lets the walker through track %i's door only while it is open", (_, t) => {
     const shut = nav.walls.filter(w => w.on && S.from(w.ax, w.az)[0] * t.side < t.u * t.side && Math.abs(S.from(w.ax, w.az)[0] - t.u) < 3);

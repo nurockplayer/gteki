@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="320" viewBox="0 0 1024 320">
+<!-- Four separate indigo-dyed panels. No fonts, photos or borrowed marks. -->
+<rect width="1024" height="320" fill="#19354a"/>
+<path d="M0 0H1024V28H0Z" fill="#142e42"/>
+<path d="M0 26H1024M0 308H1024" stroke="#476477" stroke-width="2"/>
+<path d="M0 292H1024M0 298H1024" stroke="#8c9c98" stroke-width="2"/>
+<path d="M4 0V320M251 0V320M261 0V320M507 0V320M517 0V320M763 0V320M773 0V320M1019 0V320" stroke="#324e60" stroke-width="3"/>
+<!-- The shop crest: beneath a cut-out moon, a fish crosses a current. -->
+<g transform="translate(25 51)" fill="#f4e7c7">
+<path d="M184 102 A81 81 0 1 1 136 29 A71 71 0 1 0 184 102Z"/>
+<path d="M174 88 C144 51 100 57 76 78 Q58 92 54 93 L32 76 L38 104 L32 131 L58 115 Q71 115 91 122 C137 138 171 113 178 103 L163 98Z"/>
+<path d="M89 75L102 57L122 68M95 121L104 136L119 123"/>
+<circle cx="149" cy="88" r="5" fill="#19354a"/>
+<path d="M136 75 Q118 96 136 112 M83 90 L71 104 M98 86 L84 107 M113 82 L100 107" fill="none" stroke="#19354a" stroke-width="4"/>
+<path d="M71 146 Q92 130 116 143 T165 141 M94 159 Q111 150 125 157 T155 155" stroke="#e49353" fill="none" stroke-width="5"/>
+<circle cx="166" cy="50" r="12" fill="#e47b48"/>
+</g>
+<!-- Hand cut 居 -->
+<g transform="translate(274 46) scale(2.18)" fill="#f5e9cf">
+<path d="M13 9L22 10L88 6L85 32L80 34L25 36Q24 74 7 91L4 89Q18 56 13 9ZM25 18L25 27L75 24L76 15Z" fill-rule="evenodd"/>
+<path d="M26 47L94 42L94 51L29 56ZM54 34L65 34L63 66L52 66Z"/>
+<path d="M31 63L88 60L85 94L74 95L74 91L43 92L42 96L33 96ZM42 71L43 84L75 82L76 69Z" fill-rule="evenodd"/>
+</g>
+<!-- Hand cut 酒 -->
+<g transform="translate(532 45) scale(2.18)" fill="#f5e9cf">
+<path d="M8 7Q26 12 26 20L20 26Q15 18 6 11ZM3 35Q14 35 22 44L16 51L2 40ZM23 54Q21 73 13 93L3 84Q13 74 20 53Z"/>
+<path d="M28 11L97 7L96 16L74 17L73 30L64 31L64 18L54 18L53 32L44 32L45 19L29 20Z"/>
+<path d="M27 30L94 27L92 94L83 95L82 91L38 93L37 96L28 96ZM38 38L38 84L82 82L84 36Z" fill-rule="evenodd"/>
+<path d="M45 34L54 34Q54 58 39 63L36 59Q46 49 45 34ZM64 34L73 34L73 50Q76 53 85 50L85 59Q64 63 64 56ZM37 67L84 64L84 73L37 75Z"/>
+</g>
+<!-- Hand cut 屋 -->
+<g transform="translate(786 47) scale(2.10)" fill="#f5e9cf">
+<path d="M15 10L23 10L89 7L87 30L27 33Q26 76 8 93L5 90Q18 60 15 10ZM27 17L27 25L77 23L78 15Z" fill-rule="evenodd"/>
+<path d="M29 39L93 35L92 43L61 45L49 58L73 55L68 49L73 46Q86 50 92 61L84 66L79 60L35 67L32 59L38 58L48 46L30 47Z"/>
+<path d="M55 62L65 61L65 89L54 90ZM31 72L87 67L88 75L32 80ZM22 88L94 84L96 93L23 97Z"/>
+</g>
+<g transform="translate(993 263) rotate(-6)" fill="none" stroke="#ed8450" stroke-width="3">
+<rect x="-12" y="-12" width="24" height="25" rx="3"/><path d="M-6 9L-4-6H5V8L2 7M-5-1H4M-6 4H4"/>
+</g>
+</svg>

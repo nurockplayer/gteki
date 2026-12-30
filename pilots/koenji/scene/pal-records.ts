@@ -51,8 +51,8 @@ export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, 
   partition(-12.3, 36.775, 0.2, 2.15, 3.82, 3.32);
   partition(-12.3, 40.675, 0.2, 2.05, 3.82, 3.32);
   partition(-7.1, 38.75, 0.2, 5.9, 3.82, 3.32);
-  partition(-9.7, 35.9, 5.4, 0.2, 3.82, 3.32);
-  // Facing north in the window aisle puts this wall right behind the lens. Keep the view level, so the aisle and bins stay in frame.
+  // Looking down the window aisle from either end puts one of these walls right behind the lens. Keep the view level, so the aisle and bins stay in frame.
+  partition(-9.7, 35.9, 5.4, 0.2, 3.82, 3.32).userData.gtekiCameraLevel = true;
   partition(-9.7, 41.6, 5.4, 0.2, 3.82, 3.32).userData.gtekiCameraLevel = true;
   floor(-9.8, 4, 38.75, 5.2, 5.5);
   for (let i = 0; i < 25; i++)

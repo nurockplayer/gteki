@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<rect width="512" height="512" fill="#ef502f"/>
+<path d="M0 32H512M0 480H512" stroke="#482725" stroke-width="32"/>
+<path d="M0 65H512M0 448H512" stroke="#faae62" stroke-width="9"/>
+<path d="M0 79H512M0 434H512" stroke="#9e3027" stroke-width="4"/>
+<!-- Two bold loops pierced by a skewer, legible from both approaches. -->
+<g fill="#281e1c" stroke="#ffdf9d" stroke-width="6" stroke-linejoin="round">
+<path fill-rule="evenodd" d="M111 133L402 124L386 225L126 236ZM168 166L175 197L333 190L340 160Z"/>
+<path fill-rule="evenodd" d="M84 259L426 244L406 353L108 365ZM148 291L159 324L350 316L358 282Z"/>
+</g>
+<path fill="#281e1c" d="M239 96L288 100L272 401L230 419Z"/>
+</svg>
