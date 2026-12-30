@@ -3,10 +3,11 @@
 import { ESCALATOR_MPS } from "@gteki/scene-api";
 import * as THREE from "three";
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
+import type { StationBoarding } from "@gteki/scene-api";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
-import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
-import { loadShells, reflect } from "../../../../stations/shared/rolling-stock/bodies.ts";
+import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, carCentres, carEnd, doorOffsets, southApproach, southDoors, southFlight, southStanding, southTracks, southTransfer, type SouthTrain } from "./plan.ts";
+import { loadShells, reflect, shell } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildSouthHall, standSouthTrains } from "./station.ts";
 import { MOUTH_AT, buildSouthLink, ownLight, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
 
@@ -15,13 +16,13 @@ const F = EXPLORER_SOUTH.frame, B1 = EXPLORER_SOUTH.b1;
 const REACH = 0.95;
 
 let bodies: Promise<boolean> | undefined, loaded = false;
-/** Fetch the E235 for platforms 14 and 15. False when its files cannot be loaded; the next approach tries again. */
-export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235"]).then(() => loaded = true, () => { bodies = undefined; return false; });
+/** Fetch the E235 and the Chūō Rapid E233 for the South tracks. False when their files cannot be loaded; the next approach tries again. */
+export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235", "e233"]).then(() => loaded = true, () => { bodies = undefined; return false; });
 
 /** The passage and south hall at their recorded place. Local to the 3D walk, never an edge of the public station graph. */
 export function southWalk(index: number, ja: boolean) {
   const nav = new Nav();
-  let standing: SouthTrain | null = null;
+  let standing: SouthTrain[] = [];
   southLinkNav(nav);
   southApproach(nav, true, ESCALATOR_MPS, EXPLORER_SOUTH);
   nav.slab("south-hall", "south", F, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
@@ -97,17 +98,24 @@ export function southWalk(index: number, ja: boolean) {
       barrier.geometry.dispose();
       barrier.geometry = new THREE.BufferGeometry().setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
     }
-    standing = null;
+    standing = [];
     fence();
     // A ride back from Yoyogi lands on the platform with the files already here.
     let e235: boolean | undefined = loaded || undefined, asked = loaded;
-    /** The E235 stands from the moment it is loaded, but never replaces a train in view. The shared JY train fills in for it. */
+    let jy: SouthTrain | null = null, rapid: "simple" | "body" | null = null;
+    /** The E235 stands from the moment it is loaded, but never replaces a train in view; the shared JY train fills in.
+     * The E233 likewise keeps the simple stand-in while in view until its body is loaded. */
     function stand(inView: boolean) {
       if (!trains) return;
       if (!asked) { asked = true; void southBodies().then(ok => { e235 = ok; }); }
-      const next: SouthTrain | null = e235 && !(inView && standing) ? "e235" : standing ?? (e235 === false || inView ? "classic" : null);
-      if (next === standing) return;
-      standSouthTrains(trains, standing = next);
+      const jyNext: SouthTrain | null = e235 && !(inView && jy === "classic") ? "e235"
+        : jy ?? (e235 === false || inView ? "classic" : null);
+      const rapidNext: "simple" | "body" | null = rapid === "simple" && inView ? "simple"
+        : shell("chuo") ? "body" : rapid || inView ? "simple" : null;
+      if (jyNext === jy && rapidNext === rapid) return;
+      jy = jyNext; rapid = rapidNext;
+      standing = [...(jy ? [jy] : []), ...(rapid ? ["e233" as const] : [])];
+      standSouthTrains(trains, standing, rapid === "simple");
       trains.updateMatrixWorld(true);
       fence();
     }
@@ -128,8 +136,26 @@ export function southWalk(index: number, ja: boolean) {
         const [u,w] = S.from(pos.x,pos.z);
         for (const { no, t, island } of platforms) {
           if (aboard === `train-${no}`) return no;
-          const across = (u-island.u)*t.side, doors = southDoors(no, standing ?? "e235");
+          const across = (u-island.u)*t.side, doors = southDoors(no, southStanding(no, standing) ?? "e235");
           if (across >= 2.3 && across <= HALF && doors.some(d => Math.abs(w-d) <= .65)) return no;
+        }
+        return null;
+      },
+      /** The open door a player at this point can board, on the Chūō Rapid tracks (8 and 12): the same data Koenji's
+       * boarding interface returns. No ride is offered from these tracks yet. */
+      boardingAt(pos: THREE.Vector3): StationBoarding | null {
+        if (!inside || Math.abs(pos.y-Y.platform) > .15) return null;
+        const [u,w] = S.from(pos.x,pos.z);
+        for (const no of southTracks("chuo")) {
+          const { t, island } = southFlight(no), across = (u-island.u)*t.side;
+          if (across < 2.3 || across > HALF) continue;
+          const doors = southDoors(no, southStanding(no, standing) ?? "e233");
+          const d = doors.find(x => Math.abs(w-x) <= .65);
+          if (d === undefined) continue;
+          const all = carCentres(t).flatMap((c, i, list) => doorOffsets(t.line, carEnd(i, list.length)).map(k => c + k));
+          const index = all.findIndex(x => Math.abs(x-d) < 1e-9);
+          if (index < 0) continue;
+          return { track: no, door: index, car: Math.floor(index / doorOffsets(t.line, 0).length), service: `shinjuku-chuo-${no}` };
         }
         return null;
       },

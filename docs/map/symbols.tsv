@@ -1142,6 +1142,8 @@ seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
+southStanding	function	apps/web/src/grand/plan.ts
+southTracks	const	apps/web/src/grand/plan.ts
 southTransfer	function	apps/web/src/grand/plan.ts
 southTurn	function	apps/web/src/grand/plan.ts
 storeDoors	function	apps/web/src/grand/plan.ts
@@ -1205,6 +1207,7 @@ Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
 lcd	const	apps/web/src/grand/trains.ts
 platformScreens	function	apps/web/src/grand/trains.ts
+standingRapid	function	apps/web/src/grand/trains.ts
 standingYamanote	function	apps/web/src/grand/trains.ts
 HOURS_MAX_AGE_DAYS	const	apps/web/src/hours.ts
 HOURS_STALE_DAYS	const	apps/web/src/hours.ts
@@ -1457,6 +1460,7 @@ TOP_SPEED	const	apps/web/src/ui/railRideScene.ts
 buildRailRideScene	function	apps/web/src/ui/railRideScene.ts
 frameRideCamera	function	apps/web/src/ui/railRideScene.ts
 rideMotion	function	apps/web/src/ui/railRideScene.ts
+chuoKoenjiRide	function	apps/web/src/ui/railRoutes.ts
 railDemoLink	function	apps/web/src/ui/railRoutes.ts
 railRides	function	apps/web/src/ui/railRoutes.ts
 southPlatformRide	function	apps/web/src/ui/railRoutes.ts
@@ -1465,6 +1469,7 @@ yoyogiReturnRide	function	apps/web/src/ui/railRoutes.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
 RailAlight	type	apps/web/src/ui/railTravel.ts
+RailBoarding	interface	apps/web/src/ui/railTravel.ts
 RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 hasRailRides	function	apps/web/src/ui/railTravel.ts
@@ -2140,6 +2145,7 @@ OpeningPose	interface	packages/scene-api/src/index.ts
 SCENE_API_VERSION	const	packages/scene-api/src/index.ts
 SceneContext	interface	packages/scene-api/src/index.ts
 SpawnPoint	interface	packages/scene-api/src/index.ts
+StationBoarding	interface	packages/scene-api/src/index.ts
 StationLook	type	packages/scene-api/src/index.ts
 StationScene	interface	packages/scene-api/src/index.ts
 StationSceneModule	interface	packages/scene-api/src/index.ts
@@ -3006,6 +3012,19 @@ pane	const	stations/shared/rolling-stock/doors.ts
 StopEnds	type	stations/shared/rolling-stock/motion.ts
 StopPhase	type	stations/shared/rolling-stock/motion.ts
 stopPose	function	stations/shared/rolling-stock/motion.ts
+MaterialWrap	type	stations/shared/rolling-stock/rapid.ts
+RAPID_BODY	const	stations/shared/rolling-stock/rapid.ts
+RAPID_CAR	const	stations/shared/rolling-stock/rapid.ts
+RAPID_CARS	const	stations/shared/rolling-stock/rapid.ts
+RAPID_DOOR	const	stations/shared/rolling-stock/rapid.ts
+RAPID_FLOOR	const	stations/shared/rolling-stock/rapid.ts
+RAPID_SIDE	const	stations/shared/rolling-stock/rapid.ts
+RapidSet	interface	stations/shared/rolling-stock/rapid.ts
+RapidSetOptions	interface	stations/shared/rolling-stock/rapid.ts
+rapidCarCentre	const	stations/shared/rolling-stock/rapid.ts
+rapidCarDoors	const	stations/shared/rolling-stock/rapid.ts
+rapidCarEnd	const	stations/shared/rolling-stock/rapid.ts
+rapidCarSet	function	stations/shared/rolling-stock/rapid.ts
 E233	asset	stations/shared/rolling-stock/series.ts
 E235	asset	stations/shared/rolling-stock/series.ts
 Rolling stock	asset	stations/shared/rolling-stock/series.ts

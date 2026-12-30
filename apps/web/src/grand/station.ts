@@ -3,10 +3,10 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G, type SignOptions } from "./kit.ts";
-import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, platformColumns, platformStops, southFlight, southTracks, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
-import { advert, platformScreens, standingYamanote } from "./trains.ts";
+import { advert, platformScreens, standingRapid, standingYamanote } from "./trains.ts";
 
 const A = S.angle;
 const M = {
@@ -490,9 +490,9 @@ function southGateSign(place: SouthPlace) {
   ];
 }
 
-/** The Explorer loads the four South Gate islands; only the two Yamanote tracks hold stationary trains.
+/** The Explorer loads the four South Gate islands; each line's tracks hold its stationary train.
  * `stand` null leaves the tracks empty for `standSouthTrains`. */
-export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthTrain | null = "classic") {
+export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: readonly SouthTrain[] | null = ["classic"]) {
   const { du, dw } = place;
   const kit = new Kit("south-transfer");
   kit.in(S.x, 0, S.z, A, () => {
@@ -546,21 +546,24 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
   return group;
 }
 
-/** Put one kind of train at both tracks in place of what stands there, or clear them. The E235 body has to be loaded. */
-export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) {
+/** Put the standing trains at their line's tracks in place of what stands there, or clear them.
+ * The E235 body has to be loaded for the `e235` kind; the E233 falls back to its simple stand-in unless the body is loaded. */
+export function standSouthTrains(trains: THREE.Group, kinds: readonly SouthTrain[] | null, rapidPlain = false) {
   for (const old of [...trains.children]) {
     old.removeFromParent();
     if (old.name.startsWith("jy-boarding-")) release(old);
     else {
       dispose(old);
-      old.traverse(o => { if (o instanceof THREE.Mesh && o.geometry.hasAttribute("aSlide")) o.material.dispose(); });
+      old.traverse(o => { if (o instanceof THREE.Mesh && (o.geometry.hasAttribute("aSlide") || o.name === "cabin" || o.name === "lamps")) o.material.dispose(); });
     }
   }
-  if (train === "e235") {
-    const { trains: cars, screens } = standingYamanote(SOUTH_TRACKS.map(southFlight))!;
-    cars.name = "south-e235"; screens.name = "south-screens";
-    trains.add(cars, screens);
-  } else if (train) for (const no of SOUTH_TRACKS) {
+  if (kinds?.includes("e235")) {
+    const standing = standingYamanote(southTracks("yamanote").map(southFlight));
+    if (standing) {
+      standing.trains.name = "south-e235"; standing.screens.name = "south-screens";
+      trains.add(standing.trains, standing.screens);
+    }
+  } else if (kinds?.includes("classic")) for (const no of southTracks("yamanote")) {
     const { t, doors, flight } = southFlight(no);
     const pitch = doors[1]! - doors[0]!;
     const car = parkedTrain({ station: "shinjuku", number: no, width: 2 * HALF,
@@ -571,6 +574,11 @@ export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) 
     car.rotation.y = t.side > 0 ? 0 : Math.PI;
     car.position.set(t.u, Y.platform + car.position.y, first + t.side * car.position.z);
     trains.add(car, platformScreens(t, { value: 1 }));
+  }
+  if (kinds?.includes("e233")) {
+    const cars = standingRapid(southTracks("chuo").map(southFlight), rapidPlain);
+    cars.name = "south-e233";
+    trains.add(cars);
   }
 }
 

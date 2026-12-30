@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { HALF, S, SOUTH_TRACKS, Y, southFlight } from "./plan.ts";
+import { HALF, S, SOUTH_TRACKS, Y, southFlight, type SouthTrack } from "./plan.ts";
 import { southBodies, southWalk } from "./southWalk.ts";
 
 const files: string[] = [];
@@ -27,7 +27,7 @@ beforeAll(() => {
 beforeEach(() => { files.length = 0; });
 
 type Leg = ReturnType<ReturnType<typeof southWalk>["build"]>;
-const spot = (no: 14 | 15, across: number, w: number, y: number = Y.platform) => {
+const spot = (no: SouthTrack, across: number, w: number, y: number = Y.platform) => {
   const { t, island } = southFlight(no), [x, z] = S.to(island.u + t.side * across, w);
   return new THREE.Vector3(x, y, z);
 };
@@ -41,14 +41,14 @@ async function approach() {
   return leg;
 }
 /** Walk straight towards or away from the track. Returns the distance from the island's axis. */
-function step(leg: Leg, no: 14 | 15, p: THREE.Vector3, metres: number) {
+function step(leg: Leg, no: SouthTrack, p: THREE.Vector3, metres: number) {
   const { t, island } = southFlight(no), [ax, az] = S.to(0, 0), [bx, bz] = S.to(t.side, 0), n = Math.ceil(Math.abs(metres) / .08);
   for (let i = 0; i < n; i++) leg.move(p, (bx - ax) * metres / n, (bz - az) * metres / n, 0);
   return (S.from(p.x, p.z)[0] - island.u) * t.side;
 }
 const old = (leg: Leg) => SOUTH_TRACKS.filter(no => leg.group.getObjectByName("jy-boarding-" + no));
 /** Metres from the island's axis to the first thing a level look at chest height meets. */
-function sight(leg: Leg, no: 14 | 15, w: number, from: number) {
+function sight(leg: Leg, no: SouthTrack, w: number, from: number) {
   leg.group.updateMatrixWorld(true);
   const a = spot(no, from, w, Y.platform + 1), b = spot(no, from + 1, w, Y.platform + 1), meshes: THREE.Mesh[] = [];
   leg.group.getObjectByName("south-trains")!.traverse(o => {
@@ -85,7 +85,7 @@ it("keeps a train the player can board when the body files fail", async () => {
   leg.dispose();
 });
 
-it("never swaps the train in view when the files arrive late, and asks for the E235 files alone", async () => {
+it("never swaps the train in view when the files arrive late, and asks for the E235 and E233 files", async () => {
   let go!: () => void;
   const gate = new Promise<void>(done => { go = done; });
   answer = async name => { await gate; return glb(name); };
@@ -94,6 +94,7 @@ it("never swaps the train in view when the files arrive late, and asks for the E
   expect(old(leg)).toEqual([]);
   leg.update(p, 0, true);
   expect(old(leg)).toEqual([14, 15]);
+  expect(leg.group.getObjectByName("south-e233")).toBeDefined();
   go();
   await settle();
   leg.update(p, 0, true);
@@ -101,7 +102,8 @@ it("never swaps the train in view when the files arrive late, and asks for the E
   leg.update(below, 0, true);
   expect(old(leg)).toEqual([]);
   expect(leg.group.getObjectByName("south-e235")).toBeDefined();
-  expect(files.sort()).toEqual(["e235-lead.glb", "e235-mid.glb"]);
+  expect(leg.group.getObjectByName("south-e233")).toBeDefined();
+  expect(files.sort()).toEqual(["e233-lead.glb", "e233-mid.glb", "e235-lead.glb", "e235-mid.glb"]);
   leg.dispose();
 });
 
@@ -151,28 +153,89 @@ it("gives the stainless sides something to reflect, in a scene without an enviro
   leg.dispose();
 });
 
+
+it("stands the E233 at platforms 8 and 12: six open doors per track, edges shut elsewhere, no ride button", async () => {
+  answer = glb;
+  const leg = await approach();
+  const p8 = spot(8, 2.6, southFlight(8).doors[0]!);
+  leg.update(p8, 0, true);
+  // Let a pending shell fetch settle, then look at platform 8 again.
+  await settle();
+  leg.update(p8, 0, true);
+  expect(leg.group.getObjectByName("south-e233")).toBeDefined();
+  const expected = [[57.41, 31, 7], [62.59, 32, 8], [67.53, 33, 8], [72.47, 34, 8], [77.41, 35, 8], [82.59, 36, 9]] as const;
+  for (const no of [12, 8] as const) {
+    const { doors } = southFlight(no);
+    expect(doors).toHaveLength(6);
+    for (const [i, w] of doors.entries()) {
+      expect(w).toBeCloseTo(expected[i]![0], 2);
+      const p = spot(no, 2.6, w);
+      leg.update(p, 0, true);
+      expect(leg.boarding(p), `${no} door ${w} button`).toBeNull();
+      expect(leg.boardingAt(p), `${no} door ${w} boardingAt`).toEqual({ track: no, door: expected[i]![1], car: expected[i]![2], service: expect.any(String) });
+      expect(step(leg, no, p, 3.2), `${no} into car at ${w}`).toBeGreaterThan(5.2);
+      expect(p.y, `${no} car floor at ${w}`).toBeCloseTo(Y.train, 3);
+      expect(step(leg, no, p, -3.2), `${no} back at ${w}`).toBeLessThan(2.8);
+      expect(p.y, `${no} platform at ${w}`).toBeCloseTo(Y.platform, 3);
+    }
+    // Between the doors and beyond their ends the edge stays shut; so does the far platform edge.
+    for (const w of [doors[0]! - 2.4, 60, 65.06, 70, 75, 80, 85]) {
+      const p = spot(no, 2.6, w);
+      leg.update(p, 0, true);
+      expect(leg.boardingAt(p), `${no} beside ${w}`).toBeNull();
+      expect(step(leg, no, p, 3.2), `${no} closed edge at ${w}`).toBeLessThan(3.6);
+      expect(p.y, `${no} stays on platform at ${w}`).toBeCloseTo(Y.platform, 3);
+    }
+  }
+  // Only the six doors of each track slide open; the band is Chuo orange.
+  const cars = leg.group.getObjectByName("south-e233")!;
+  for (const [name, skin] of [["leaves-car", 0xc3c8ca], ["leaves-band", 0xf26a21]] as const) {
+    const mesh = cars.getObjectByName(name) as THREE.InstancedMesh;
+    expect(mesh, name).toBeDefined();
+    const slide = mesh.geometry.getAttribute("aSlide"), m = new THREE.Matrix4(), c = new THREE.Color();
+    let open = 0;
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      if (slide.getX(i) === 0) continue;
+      open++;
+      mesh.getColorAt(i, c);
+      expect(c.getHex(), `${name} colour`).toBe(skin);
+    }
+    expect(open, `${name} open leaves`).toBe(24);
+  }
+  leg.dispose();
+});
+
 it("keeps car, platform edge and platform doors apart, within the draw budget", async () => {
   const leg = await approach();
-  let draws = 0, triangles = 0, rest = 0;
-  const near: Record<string, number[]> = { "south-e235": [], "south-screens": [] };
+  const p8 = spot(8, 2.6, southFlight(8).doors[0]!);
+  leg.update(p8, 0, true);
+  await settle();
+  leg.update(p8, 0, true);
+  let draws = 0, triangles = 0, rest = 0, yamDraws = 0, rapDraws = 0, yamTri = 0, rapTri = 0;
+  const near: Record<string, number[]> = { "south-e235": [], "south-e233": [], "south-screens": [] };
   leg.group.traverse(o => { if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) rest++; });
+  const all: readonly SouthTrack[] = [12, 8, ...SOUTH_TRACKS];
   for (const name of Object.keys(near)) for (const o of leg.group.getObjectByName(name)!.children as THREE.Mesh[]) {
     draws++;
-    const g = o.geometry, n = o instanceof THREE.InstancedMesh ? o.count : 1, m = new THREE.Matrix4(), box = new THREE.Box3();
-    triangles += n * (g.index?.count ?? g.attributes.position!.count) / 3;
+    const g = o.geometry, n = o instanceof THREE.InstancedMesh ? o.count : 1, m = new THREE.Matrix4(), box = new THREE.Box3(), tri = n * (g.index?.count ?? g.attributes.position!.count) / 3;
+    triangles += tri;
+    if (name === "south-e233") { rapDraws++; rapTri += tri; } else { yamDraws++; yamTri += tri; }
     g.computeBoundingBox();
     for (let i = 0; i < n; i++) {
       if (o instanceof THREE.InstancedMesh) o.getMatrixAt(i, m); else m.copy(o.matrix);
       box.copy(g.boundingBox!).applyMatrix4(m);
       if (box.max.y <= Y.platform || box.min.y >= Y.platform + 1.3) continue;
-      const mid = (box.min.x + box.max.x) / 2, no = SOUTH_TRACKS.reduce((a, b) => Math.abs(southFlight(a).t.u - mid) < Math.abs(southFlight(b).t.u - mid) ? a : b);
+      const mid = (box.min.x + box.max.x) / 2, no = all.reduce((a, b) => Math.abs(southFlight(a).t.u - mid) < Math.abs(southFlight(b).t.u - mid) ? a : b);
       const { t, island } = southFlight(no), u = [box.min.x, box.max.x].map(x => (x - island.u) * t.side);
-      near[name]!.push(name === "south-e235" ? Math.min(...u) : Math.max(...u));
+      near[name]!.push(name === "south-screens" ? Math.max(...u) : Math.min(...u));
     }
   }
-  console.info(`E235 at 14 and 15: ${draws} draws with platform doors, ${triangles} triangles; rest of the South walk ${rest - draws} draws`);
+  console.info(`E235 at 14 and 15 and E233 at 12 and 8: ${draws} draws with platform doors, ${triangles} triangles; E235 at 14 and 15: ${yamDraws} draws, ${yamTri} triangles; E233 at 12 and 8: ${rapDraws} draws, ${rapTri} triangles; rest of the South walk ${rest - draws} draws; near ${Object.entries(near).map(([k, v]) => `${k}:${v.length}`).join(" ")}`);
   expect(Math.min(...near["south-e235"]!)).toBeGreaterThan(HALF);
+  expect(Math.min(...near["south-e233"]!)).toBeGreaterThan(HALF);
   expect(Math.max(...near["south-screens"]!)).toBeLessThan(HALF);
-  expect(draws).toBeLessThanOrEqual(24);
+  expect(yamDraws).toBeLessThanOrEqual(24);
+  expect(rapDraws).toBeLessThanOrEqual(16);
   leg.dispose();
 });

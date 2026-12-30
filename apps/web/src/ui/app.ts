@@ -99,8 +99,8 @@ const boardOffer = (key: string | undefined, track: number): BoardOffer | undefi
 /**
  * The platform floor beside the door the rider boarded, on Shinjuku platform 8 (Chuo Rapid E233).
  * Koenji and Shinjuku number the same 40 doors west to east, so the door index maps onto the plan's
- * door positions. No train stands at platform 8 yet and only the South platform segment is modelled:
- * a door outside it lands beside the nearest modelled platform door.
+ * door positions. An E233 stands there with the same six open doors as the South segment; a door outside
+ * it lands beside the nearest modelled platform door.
  */
 function southPlatformPlace(plan: typeof import("../grand/plan.ts"), boarded: RailBoarding | undefined) {
   if (!boarded || !Number.isInteger(boarded.door)) return null;
@@ -2648,7 +2648,10 @@ export class App {
             if (link.from === "koenji" && to === "shinjuku") {
               if (!this.crossing) return failed("south crossing missing");
               step = "southPlatform import";
-              const [plan, { southWalk }] = await Promise.all([import("../grand/plan.ts"), import("../grand/southWalk.ts")]);
+              const [plan, { southBodies, southWalk }] = await Promise.all([import("../grand/plan.ts"), import("../grand/southWalk.ts")]);
+              // The E233 has to stand at platform 8 from the first frame.
+              step = "southBodies";
+              await southBodies();
               if (this.railRide !== ride) return false;
               step = "southPlatformPlace";
               // No boarded door means this ride did not start at a platform door: never guess a landing.

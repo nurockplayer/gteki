@@ -3,7 +3,7 @@
 /** The South Gate hall reaches platforms 12 and 8 on foot; the two Yamanote tracks keep their own tests. */
 import { describe, expect, it, vi } from "vitest";
 import { BODY, Nav, type Spot } from "./nav.ts";
-import { BELT, EXPLORER_SOUTH, HALF, HALL, S, SOUTH_PLATFORM_START, STAIR, WELL, Y, southApproach, southFlight, southTransfer } from "./plan.ts";
+import { BELT, EXPLORER_SOUTH, HALF, HALL, S, SOUTH_PLATFORM_START, STAIR, WELL, Y, southApproach, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
 
 // Walking the real plan data is CPU-bound; a busy host runs it over ten times slower.
 vi.setConfig({ testTimeout: 60_000 });
@@ -11,7 +11,7 @@ vi.setConfig({ testTimeout: 60_000 });
 const { frame, du, dw } = EXPLORER_SOUTH;
 
 /** The Explorer's south walk as the player walks it: approach, public hall, gates, paid hall and stairs. */
-function southNav(standing: () => "e235" | null = () => null) {
+function southNav(standing: () => readonly SouthTrain[] = () => []) {
   const nav = new Nav();
   southApproach(nav, true, 0.5, EXPLORER_SOUTH);
   nav.slab("south-hall", "south", frame, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
@@ -80,10 +80,10 @@ describe("South Gate hall to platforms 12 and 8", () => {
     }
   });
 
-  it.each([12, 8] as const)("keeps both platform edges of track %i closed along the open part, even with the E235 at 14 and 15", no => {
+  it.each([12, 8] as const)("keeps both platform edges of track %i closed with no train there, even with the E235 at 14 and 15", no => {
     const { t, island, flight } = southFlight(no), axis = island.u, id = `platform-${island.faces[0].no}-${island.faces[1].no}`;
     const ws = [SOUTH_PLATFORM_START + 0.5, 57.41, 60, 62.59, 65, 67.53, 70, 72.47, 75, 77.41, 80, 82.59, 85];
-    for (const standing of [null, "e235"] as const) {
+    for (const standing of [[], ["e235"]] as const) {
       const nav = southNav(() => standing), [ox, oz] = S.to(0, 0);
       for (const w of ws) for (const dir of [1, -1] as const) {
         // dir = t.side walks to this track's edge at 3.82; the other way to the far platform edge at HALF.
@@ -100,6 +100,40 @@ describe("South Gate hall to platforms 12 and 8", () => {
         expect(across, `reaches the edge at w=${w}, dir=${dir}`).toBeGreaterThan(limit - 0.05);
         expect(nav.at(p.x, p.z, p.y)?.floor.id, `end floor ${w} ${dir} ${standing}`).toBe(id);
       }
+    }
+    expect(flight.w1).toBe(86);
+  });
+
+  it.each([12, 8] as const)("opens the platform edge of track %i at each of its six E233 doors and nowhere else", no => {
+    const { t, island, flight, doors } = southFlight(no), axis = island.u, id = `platform-${island.faces[0].no}-${island.faces[1].no}`;
+    const nav = southNav(() => ["e233"]), [ox, oz] = S.to(0, 0);
+    const walk = (w: number, dir: 1 | -1, steps: number) => {
+      const [bx, bz] = S.to(dir, 0), ux = bx - ox, uz = bz - oz, p = spot(axis + dir * 2.6, w, Y.platform);
+      for (let i = 0; i < steps; i++) expect(nav.move(p, ux * 0.1, uz * 0.1), `move ${w} ${dir} ${i}`).toBeTruthy();
+      return { across: (S.from(p.x, p.z)[0] - axis) * dir, floor: nav.at(p.x, p.z, p.y)?.floor.id, y: p.y, p };
+    };
+    expect(doors).toHaveLength(6);
+    // Between the doors and beyond the ends the edge stays shut; so does the far platform edge.
+    for (const w of [SOUTH_PLATFORM_START + 0.5, 60, 65.06, 70, 75, 80, 85]) for (const dir of [1, -1] as const) {
+      const limit = (dir === t.side ? 3.82 : HALF) - BODY, { across, floor, y } = walk(w, dir, 20);
+      expect(across, `closed edge w=${w} dir=${dir}`).toBeLessThanOrEqual(limit + 0.02);
+      expect(across, `closed edge reaches w=${w} dir=${dir}`).toBeGreaterThan(limit - 0.05);
+      expect(floor, `closed floor w=${w} dir=${dir}`).toBe(id);
+      expect(y).toBeCloseTo(Y.platform, 6);
+    }
+    // At every E233 door a player walks from the platform into the car and back onto the same floor.
+    for (const w of doors) {
+      const inside = walk(w, t.side, 32);
+      expect(inside.across, `into car at ${w}`).toBeGreaterThan(5.2);
+      expect(inside.floor, `car floor at ${w}`).toBe(`train-${no}`);
+      expect(inside.y).toBeCloseTo(Y.train, 6);
+      for (let i = 0; i < 32; i++) {
+        expect(nav.move(inside.p, -((S.to(t.side, 0)[0] - ox)) * 0.1, -((S.to(t.side, 0)[1] - oz)) * 0.1), `back ${w} ${i}`).toBeTruthy();
+      }
+      const across = (S.from(inside.p.x, inside.p.z)[0] - axis) * t.side;
+      expect(across, `back to platform at ${w}`).toBeLessThan(2.8);
+      expect(nav.at(inside.p.x, inside.p.z, inside.p.y)?.floor.id, `platform floor at ${w}`).toBe(id);
+      expect(inside.p.y).toBeCloseTo(Y.platform, 6);
     }
     expect(flight.w1).toBe(86);
   });

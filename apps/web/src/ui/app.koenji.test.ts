@@ -17,7 +17,11 @@ import type { RailRideDemo } from "./railRideDemo.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 // Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
-vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
+vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => {
+  const hall = new THREE.Group(), trains = new THREE.Group(); trains.name = "south-trains";
+  hall.add(trains);
+  return hall;
+} }));
 vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
 // Keep the real south walk but skip fetching the train shells in jsdom.
 vi.mock("../grand/southWalk.ts", async original => ({ ...await original<object>(), southBodies: async () => true }));
@@ -233,7 +237,14 @@ it("lands on Shinjuku platform 8 beside the boarded door, on its walkable floor 
   const [, link, , arrive, , , , boarded] = rides[0]!;
   expect(link!.to).toBe("shinjuku");
   expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
-  expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+  // The simple E233 doors need a 2D canvas, which jsdom does not draw.
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => k === "then" ? undefined : ctx, apply: () => ctx, set: () => true });
+  const drawing = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+  try {
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+  } finally {
+    drawing.mockRestore();
+  }
   expect(a.s.entry.key).toBe("shinjuku");
   const plan = await import("../grand/plan.ts");
   const t8 = plan.trackNo(8), flight = plan.southFlight(8);
@@ -252,6 +263,19 @@ it("lands on Shinjuku platform 8 beside the boarded door, on its walkable floor 
   expect(ex.world.visible).toBe(false);
   expect(ex.cameraTargets).toBe(leg.camera);
   expect(ex.currentMode).toBe("walk");
+  // An E233 stands at platform 8 with the boarded door open behind the player, and no ride button yet.
+  expect(leg.group.getObjectByName("south-e233")).toBeDefined();
+  expect(leg.boarding(ex.pos)).toBeNull();
+  expect(leg.boardingAt(ex.pos)).toEqual({ track: 8, door: door.index, car: door.car, service: expect.any(String) });
+  // Walk from the platform into that car and back.
+  const [ax, az] = plan.S.to(0, 0), [bx, bz] = plan.S.to(flight.t.side, 0), d = Math.hypot(bx - ax, bz - az);
+  const across = () => (plan.S.from(ex.pos.x, ex.pos.z)[0] - flight.island.u) * flight.t.side;
+  for (let i = 0; i < 40; i++) expect(leg.move(ex.pos, ((bx - ax) / d) * 0.08, ((bz - az) / d) * 0.08, 0)).toBe(true);
+  expect(across()).toBeGreaterThan(5.2);
+  expect(ex.pos.y).toBeCloseTo(plan.Y.train, 3);
+  for (let i = 0; i < 40; i++) expect(leg.move(ex.pos, -((bx - ax) / d) * 0.08, -((bz - az) / d) * 0.08, 0)).toBe(true);
+  expect(across()).toBeLessThan(2.8);
+  expect(ex.pos.y).toBeCloseTo(plan.Y.platform, 3);
   // Controls work on the platform floor.
   const before = ex.pos.clone();
   expect(leg.move(ex.pos, 0.1, 0, 1 / 60)).toBe(true);
