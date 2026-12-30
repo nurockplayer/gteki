@@ -7,6 +7,7 @@ import { buildOverheadConduitRun, buildWallVentGrilles } from "../../../stations
 import { trackbed } from "../../../stations/shared/yamanote/platform.ts";
 import { Kit } from "../../../stations/shared/yamanote/kit.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { rapidGates } from "./rapid-gates.ts";
 import { rapidDoors } from "./rapid-line.ts";
 
 const pi = Math.PI, steel = 0x78868a, dark = 0x384349, cream = 0xe6e4d8, teal = 0x426761;
@@ -19,12 +20,16 @@ const destinations = [
 /** Half the width of a rapid doorway: 1 m of opening and a 0.55 m cabinet. */
 const JAMB = 1.55;
 
-/** The shared slit leaves between two short cabinets. The library cabinet is 2 m a side; the E233 rhythm leaves 0.8 m. */
+/** The fixed parts of a rapid doorway: threshold, cabinets and cabinet-front hardware. The leaves are instanced by rapidGates so they can open. */
 function rapidDoorway(b: Blocks, tone: number, detailed: boolean) {
-  const leaves = Object.create(b) as Blocks;
-  // Leave out the cap and seam at 2 m, which belong to the long cabinet.
-  leaves.box = (x, ...rest) => { if (Math.abs(x) < 2) b.box(x, ...rest); };
-  slitLeaves(leaves, tone, false, detailed);
+  for (const s of [-1, 1]) {
+    b.box(s * 1.18, 1.025, 0.25, 0.16, 0.09, 0.015, 0x434955);
+    b.box(s * 1.18, 1.03, 0.26, 0.07, 0.024, 0.01, 0xbaf3ac, "lit");
+    if (!detailed) continue;
+    b.box(s * 1.18, 0.86, 0.255, 0.119, 0.119, 0.01, 0xf7efda, "paint", 0, 0, Math.PI / 4);
+    b.box(s * 1.18, 0.86, 0.262, 0.029, 0.118, 0.006, 0xd14734, "paint", 0, 0, 0.71);
+    for (const h of [0.245, 1.072]) b.rod(s * 1.39, h, 0.245, 0.012, 0.016, 0x626d76, "metal", Math.PI / 2);
+  }
   b.box(0, 0.006, 0.15, 2, 0.012, 0.18, steel, "metal");
   for (const s of [-1, 1]) {
     const x = s * (1 + JAMB) / 2, w = JAMB - 1;
@@ -102,7 +107,8 @@ export function railway(stage: Drawing) {
       box(e * (138 + end) / 2, 6.31, z, 138 - end, 0.26, 9, 0x96928c, "stone");
       for (let j = -1; j <= 1; j++) put("guard", e * (end - 0.15), 8, z + 3 * j, pi / 2, 3 / 3.6);
       for (const y of [7.31, 7.86]) box(0, y, z + e * 4.5, 2 * end, 0.125, 0.105, 0x565b5e, "metal");
-      wall(0, 8.65, z + e * 4.35, 2 * end, 1.3, 0.2);
+      // The rapid edge wall is cut at every doorway and owned by rapidGates.
+      if (local) wall(0, 8.65, z + e * 4.35, 2 * end, 1.3, 0.2);
       // The rapid doors follow the E233, whose rhythm repeats per 20 m car; four edge lengths fill one.
       const pitch = local ? 6 : 5;
       for (let x = -end; x < end; x += pitch) {
@@ -217,6 +223,10 @@ export function railway(stage: Drawing) {
     root.add(buildOverheadConduitRun(Array.from({ length: half / 3 }, (_, i) =>
       ({ x: 3 - half + i * 6, y: 11.81, z: z + 1.63, scale: [4, 1, 1] }))));
   }
+  const gates = rapidGates(stage);
+  root.add(gates.group);
+  bays.push(gates.group);
+  root.userData.rapidGates = gates;
   root.add(buildWallVentGrilles([-1, 1].map(s => ({ x: -23.7, y: 5.28, z: s * 9.986, yaw: s > 0 ? pi : 0 }))));
   for (let x = -132; x <= 132; x += 24) {
     for (const s of [-1, 1]) {
