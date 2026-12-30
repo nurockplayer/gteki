@@ -135,10 +135,10 @@ export function rapidLine(T: Three) {
     geometries.push(geometry); materials.push(material);
     return mesh;
   }
-  async function build(fetchCar?: FetchCar) {
+  async function build(fetchCar?: FetchCar, env?: InstanceType<Three["Texture"]>) {
     // Imported here, so a scene that never asks for trains does not fetch the loader either.
     const body = await import("../../../stations/shared/rolling-stock/bodies.ts")
-      .then(async m => { await m.loadShells({}, fetchCar); return m.shell("chuo"); })
+      .then(async m => { if (env) m.reflect(env); await m.loadShells({}, fetchCar, ["e233"]); return m.shell("chuo"); })
       .catch(error => { console.warn("Koenji rapid: car bodies did not load, using the simple train", error); return undefined; });
     if (gone) return "simple" as const;
     const own = new Map<Material, Material>();
@@ -182,10 +182,13 @@ export function rapidLine(T: Three) {
   return {
     /** Empty until `load()` resolves. Set `visible` to hide both trains. */
     group,
+    /** True once both trains (bodies or the simple fallback) are in the scene. */
+    get ready() { return ready; },
     doors: rapidDoors,
     trains: trains as readonly RapidTrain[],
-    /** Fetches the bodies once. "simple" when they did not load: a plain train with the same doors stands in. */
-    load: (fetchCar?: FetchCar) => (loading ??= build(fetchCar)),
+    /** Fetches the bodies once. `env` is what the stainless sides reflect. "simple" when they did not load: a plain
+     * train with the same doors stands in. */
+    load: (fetchCar?: FetchCar, env?: InstanceType<Three["Texture"]>) => (loading ??= build(fetchCar, env)),
     update,
     /** The fully open door a player at this point can walk through, or nothing. */
     boardingAt(p: { x: number; y: number; z: number }): Boarding | null {

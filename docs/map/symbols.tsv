@@ -2934,6 +2934,7 @@ platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
 IslandSpec	interface	stations/shared/plateau-city/platforms.ts
 island	function	stations/shared/plateau-city/platforms.ts
+roomEnvironment	function	stations/shared/plateau-city/room-env.ts
 JR slit gates	asset	stations/shared/plateau-city/slit-gate.ts
 Platform doors	asset	stations/shared/plateau-city/slit-gate.ts
 slitCabinets	function	stations/shared/plateau-city/slit-gate.ts
