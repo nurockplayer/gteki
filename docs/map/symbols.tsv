@@ -2914,6 +2914,9 @@ pane	const	stations/shared/rolling-stock/doors.ts
 山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
+StopEnds	type	stations/shared/rolling-stock/motion.ts
+StopPhase	type	stations/shared/rolling-stock/motion.ts
+stopPose	function	stations/shared/rolling-stock/motion.ts
 E233	asset	stations/shared/rolling-stock/series.ts
 E235	asset	stations/shared/rolling-stock/series.ts
 Rolling stock	asset	stations/shared/rolling-stock/series.ts
