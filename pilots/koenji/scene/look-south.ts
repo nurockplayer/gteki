@@ -348,7 +348,7 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
             g.translate(0, 130);
           }
           g.translate(0, -260);
-          for (const x of [200, 496]) {
+          for (const x of [200, 465]) {
             g.save(); g.translate(x, 116); g.rotate(x === 200 ? -0.065 : 0.045);
             g.fillStyle = "#fff2ba"; g.fillRect(-60, -24, 120, 48);
             g.fillStyle = "#ae3023"; g.font = 'bold italic 36px "HanziPen SC", cursive';
@@ -356,7 +356,7 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
             g.restore();
           }
         });
-        signs.add("koharu-board", 1.46, 0.43, -0.15, 1.75, 0.14, 0, 220, (g, W, H) => {
+        signs.add("koharu-board", 1.05, 0.39, 0, 1.75, 0.14, 0, 300, (g, W, H) => {
           g.fillStyle = "#963a25"; g.fillRect(0, 0, W, H);
           text(g, "こはる商店", W / 2, H * 0.36, H * 0.54, "#fff6dc", "center", W * 0.94);
           text(g, "地 サ イ ダ ー", W / 2, H * 0.8, H * 0.29, "#ffe597", "center");
@@ -408,7 +408,7 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
           }
           g.fillStyle = "#532c21"; g.fillRect(0, 199, 320, 21);
         });
-        signs.add("tsukikage-board", 0.96, 0.44, -0.55, 1.97, 0.008, 0, 240, (g, W, H) => {
+        signs.add("tsukikage-board", 0.84, 0.41, -0.14, 1.97, 0.14, 0, 320, (g, W, H) => {
           g.fillStyle = "#183650"; g.fillRect(0, 0, W, H);
           text(g, "喫　茶", W / 2, H * 0.23, H * 0.29, "#ffd681", "center");
           text(g, "つきかげ", W / 2, H * 0.66, H * 0.49, "#fff3d4", "center", W * 0.93);
