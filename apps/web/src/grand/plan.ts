@@ -15,7 +15,7 @@ import { SERIES, type Series } from "../../../../stations/shared/rolling-stock/s
 export { SERIES };
 
 export const S = new Frame(80, -420, 0.0749);
-export const Y = { platform: 1.1, b1: -5.4, b1Ceil: -1.95, south: 7, southCeil: 11.2, train: 1.14 } as const;
+export const Y = { platform: 1.1, b1: -4.4, b1Ceil: -1.4, south: 7, southCeil: 11.2, train: 1.14 } as const;
 export const HALF = 4.3, TRACK = 5.9, CAR = 20, DOORS = [-7.5, -2.5, 2.5, 7.5] as const, DOOR = 1.3;
 
 export type LineId = "yamanote" | "chuo" | "sobu" | "saikyo" | "azusa" | "nex";
@@ -71,14 +71,19 @@ export const STAIR = [-2.1, 0.1] as const, BELT = [0.5, 1.5] as const, WELL = [-
 export interface Flight { island: number; w0: number; w1: number; y0: number; y1: number; belt: 1 | -1; /** Slab opening on the platform. */ open: [number, number] }
 export const FLIGHTS: Flight[] = [
   ...[0, 1, 2, 3, 4].flatMap(island => [
-    { island, w0: 6, w1: 18, y0: Y.b1, y1: Y.platform, belt: 1, open: [12.4, 18] },
-    { island, w0: -20, w1: -8, y0: Y.platform, y1: Y.b1, belt: 1, open: [-20, -14.4] },
+    { island, w0: 6, w1: 18, y0: Y.b1, y1: Y.platform, belt: 1, open: [11.4, 18] },
+    { island, w0: -20, w1: -8, y0: Y.platform, y1: Y.b1, belt: 1, open: [-20, -13.4] },
     { island, w0: 74, w1: 86, y0: Y.platform, y1: Y.south, belt: 1, open: [74, 86] },
   ] as Flight[]),
   ...[5, 6, 7].map(island => ({ island, w0: 116, w1: 128, y0: Y.south, y1: Y.platform, belt: -1, open: [116, 128] }) as Flight),
 ];
 
-export const B1 = { u0: -40, u1: 42, w0: -31, w1: 24 }, PASS = { u0: -100, u1: 112, w0: -60, w1: -36 }, SOUTH = { u0: -42, u1: 90, w0: 86, w1: 116 };
+// B1 stands where P1 measured the two gates (jr-west-gate and jr-east-gate in stations/shinjuku/data/rail/positions.ts).
+// The paid concourse has a bay on its east side for the east gate. The free passage runs north of the gates and widens
+// into a lobby at each end, beside the paid block. The outlines between the gates are illustrative.
+export const B1 = { u0: -40, u1: 42, w0: -46, w1: 24 }, BAY = { u1: 62, w1: -24 };
+export const PASS = { u0: -100, u1: 112, w0: -75, w1: -51 }, LOBBY = { u0: B1.u0, u1: BAY.u1, w1: -36 };
+export const SOUTH = { u0: -42, u1: 90, w0: 86, w1: 116 };
 export const HALL = { u0: 8, u1: 42, w0: 119, w1: 166 };
 // Illustrative section, west to east. Reverse landmark order from JR East's
 // https://media.jreast.co.jp/articles/5644. Only the order, not the run or rise, is surveyed by the source.
@@ -130,10 +135,11 @@ export function southApproach(nav: Nav, open = false, speed = 0.62, place = GRAN
 
 /** Ticket gates: machine centres sit on half metres, so each aisle centre is a whole metre. */
 export const GATES = [
-  { id: "west", ja: "西改札", en: "West Gate", u0: -36, u1: -20, w: -33.5, y: Y.b1, out: -1 },
-  { id: "east", ja: "東改札", en: "East Gate", u0: 18, u1: 36, w: -33.5, y: Y.b1, out: -1 },
+  { id: "west", ja: "西改札", en: "West Gate", u0: -20, u1: -4, w: -48.5, y: Y.b1, out: -1 },
+  { id: "east", ja: "東改札", en: "East Gate", u0: 44, u1: 62, w: -48, y: Y.b1, out: -1 },
   { id: "south", ja: "南改札", en: "South Gate", u0: 10, u1: 40, w: 117.5, y: Y.south, out: 1 },
 ] as const;
+export const B1_GATES = [GATES[0], GATES[1]] as const;
 export const EXITS = [
   { id: "east", ja: "東口", en: "East Exit", u0: 112, u1: 124, foot: 112, head: 124 },
   { id: "west", ja: "西口", en: "West Exit", u0: -112, u1: -100, foot: -100, head: -112 },
@@ -165,8 +171,8 @@ export function storeDoors(rows: readonly RolloutRow[]): Door[] {
     note: r.note,
   }));
   const south = [S.sin, S.cos] as const;
-  for (const [id, u] of [["lumine-est-shinjuku", 64], ["keio-shinjuku", -84]] as const) {
-    const [x, z] = S.to(u, PASS.w1);
+  for (const [id, u] of [["lumine-est-shinjuku", 66], ["keio-shinjuku", -84]] as const) {
+    const [x, z] = S.to(u, LOBBY.w1);
     doors.push({ id, x, z, y: Y.b1, in: south, level: "B1" });
   }
   return doors;
@@ -289,14 +295,12 @@ export function southTransfer(nav: Nav, speed: number, place = GRAND_SOUTH, stan
   wallBut(nav, SOUTH.w0, SOUTH.u0, HALL.u1, Y.south, mouths);
 }
 
-export function buildNav(nav: Nav, blocks: readonly Block[]) {
-  const flightHole = (f: Flight) => S.rect(ISLANDS[f.island]!.u + WELL[0], ISLANDS[f.island]!.u + WELL[1], f.w0, f.w1);
-  // Platforms.
-  ISLANDS.forEach((_, i) => platformFloor(nav, i));
-  // Trains, their doors and the platform edges.
-  for (const t of TRACKS) {
+/** One platform with its flights, its two trains, their doors and the platform edges. */
+function platformArea(nav: Nav, i: number) {
+  platformFloor(nav, i);
+  for (const t of TRACKS.filter(t => t.island === i)) {
     const s = ISLANDS[t.island]!, edge = s.u + t.side * HALF, near = t.u - t.side * 1.42, far = t.u + t.side * 1.42;
-    const spans = boardingDoors(t), shut = () => !(t.dest && t.state.open);
+    const spans = boardingDoors(t), shut = () => !t.state.open;
     let from = s.w0;
     for (const d of spans) {
       nav.line(S, edge, from, edge, d - DOOR / 2, Y.platform, 3); nav.line(S, near, from, near, d - DOOR / 2, Y.platform, 3);
@@ -304,7 +308,6 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
       from = d + DOOR / 2;
     }
     nav.line(S, edge, from, edge, s.w1, Y.platform, 3); nav.line(S, near, from, near, s.w1, Y.platform, 3);
-    if (!t.dest) continue;
     const n = LINES[t.line].cars, w0 = t.wc - (n * CAR) / 2, w1 = t.wc + (n * CAR) / 2, a = Math.min(edge, far), b = Math.max(edge, far);
     nav.slab(`train-${t.no}`, `train-${t.no}`, S, a, b, w0, w1, Y.train, { on: () => t.state.open });
     nav.line(S, far, w0, far, w1, Y.platform, 3); nav.line(S, a, w0, b, w0, Y.platform, 3); nav.line(S, a, w1, b, w1, Y.platform, 3);
@@ -312,32 +315,40 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     const cab = cabDepth(t.line);
     if (cab) for (const w of [w0 + 0.25 + cab, w1 - 0.25 - cab]) nav.line(S, a, w, b, w, Y.platform, 3);
   }
-  // B1: paid concourse, free passage, gates.
+}
+
+/** B1: paid concourse, free passage and the two gates between them. */
+function b1Area(nav: Nav) {
+  const flightHole = (f: Flight) => S.rect(ISLANDS[f.island]!.u + WELL[0], ISLANDS[f.island]!.u + WELL[1], f.w0, f.w1);
   const wells = FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1).map(flightHole);
-  nav.slab("concourse", "b1", S, B1.u0, B1.u1, B1.w0, B1.w1, Y.b1, { holes: wells });
-  nav.slab("passage", "b1", S, PASS.u0, PASS.u1, PASS.w0, PASS.w1, Y.b1);
-  for (const g of GATES) gateFloor(nav, g, S);
-  const b1Gates = GATES.filter(g => g.id !== "south").map(g => [g.u0, g.u1] as const);
-  wallBut(nav, B1.w0, B1.u0, B1.u1, Y.b1, b1Gates); wallBut(nav, PASS.w1, PASS.u0, PASS.u1, Y.b1, b1Gates);
-  wallBut(nav, B1.w1, B1.u0, B1.u1, Y.b1, []); wallBut(nav, PASS.w0, PASS.u0, PASS.u1, Y.b1, []);
-  for (const u of [B1.u0, B1.u1]) nav.line(S, u, B1.w0, u, B1.w1, Y.b1, Y.b1 + 3);
+  nav.slab("concourse", "b1", S, B1.u0, BAY.u1, B1.w0, B1.w1, Y.b1, { holes: [...wells, S.rect(B1.u1, BAY.u1, BAY.w1, B1.w1)] });
+  nav.slab("passage", "b1", S, PASS.u0, PASS.u1, PASS.w0, LOBBY.w1, Y.b1, { holes: [S.rect(LOBBY.u0, LOBBY.u1, PASS.w1, LOBBY.w1)] });
+  for (const g of B1_GATES) gateFloor(nav, g, S);
+  const b1Gates = B1_GATES.map(g => [g.u0, g.u1] as const);
+  for (const w of [B1.w0, PASS.w1]) wallBut(nav, w, B1.u0, BAY.u1, Y.b1, b1Gates);
+  wallBut(nav, B1.w1, B1.u0, B1.u1, Y.b1, []); wallBut(nav, BAY.w1, B1.u1, BAY.u1, Y.b1, []);
+  wallBut(nav, PASS.w0, PASS.u0, PASS.u1, Y.b1, []); wallBut(nav, LOBBY.w1, PASS.u0, PASS.u1, Y.b1, [[LOBBY.u0, LOBBY.u1]]);
+  for (const [u, a, b] of B1_SIDES) nav.line(S, u, a, u, b, Y.b1, Y.b1 + 3);
   for (const [u, w] of COLUMNS) nav.block(S, u - 0.45, u + 0.45, w - 0.45, w + 0.45, Y.b1, Y.b1 + 3);
-  // Street exits.
-  const exitHoles: P2[][] = [];
-  for (const e of EXITS) {
-    const flat = (id: string, w: readonly [number, number], belt = 0) => {
-      const up = e.head > e.foot, [y0, y1] = up ? [Y.b1, 0] : [0, Y.b1];
-      nav.ramp(`exit-${e.id}-${id}`, "b1", S, e.u0, e.u1, w[0], w[1], y0, y1, true, belt * (up ? 1 : -1));
-      for (const k of w) nav.line(S, e.u0, k, e.u1, k, Y.b1, 1.1);
-    };
-    flat("stair", EXIT_W.stair); flat("up", EXIT_W.up, 0.62); flat("down", EXIT_W.down, -0.62);
-    nav.line(S, e.foot, PASS.w0, e.foot, EXIT_W.stair[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.stair[1], e.foot, EXIT_W.up[0], Y.b1, Y.b1 + 3);
-    nav.line(S, e.foot, EXIT_W.up[1], e.foot, EXIT_W.down[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.down[1], e.foot, PASS.w1, Y.b1, Y.b1 + 3);
-    nav.line(S, e.foot, EXIT_W.hole[0], e.foot, EXIT_W.hole[1], 0, 1.1);
-    for (const k of EXIT_W.hole) nav.line(S, e.u0, k, e.u1, k, 0, 1.1);
-    exitHoles.push(S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]));
-  }
-  // South concourse and its public hall on the deck.
+}
+
+/** A street exit: one stair and two escalators from the passage. */
+function exitArea(nav: Nav, e: typeof EXITS[number]) {
+  const flat = (id: string, w: readonly [number, number], belt = 0) => {
+    const up = e.head > e.foot, [y0, y1] = up ? [Y.b1, 0] : [0, Y.b1];
+    nav.ramp(`exit-${e.id}-${id}`, "b1", S, e.u0, e.u1, w[0], w[1], y0, y1, true, belt * (up ? 1 : -1));
+    for (const k of w) nav.line(S, e.u0, k, e.u1, k, Y.b1, 1.1);
+  };
+  flat("stair", EXIT_W.stair); flat("up", EXIT_W.up, 0.62); flat("down", EXIT_W.down, -0.62);
+  nav.line(S, e.foot, PASS.w0, e.foot, EXIT_W.stair[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.stair[1], e.foot, EXIT_W.up[0], Y.b1, Y.b1 + 3);
+  nav.line(S, e.foot, EXIT_W.up[1], e.foot, EXIT_W.down[0], Y.b1, Y.b1 + 3); nav.line(S, e.foot, EXIT_W.down[1], e.foot, LOBBY.w1, Y.b1, Y.b1 + 3);
+  nav.line(S, e.foot, EXIT_W.hole[0], e.foot, EXIT_W.hole[1], 0, 1.1);
+  for (const k of EXIT_W.hole) nav.line(S, e.u0, k, e.u1, k, 0, 1.1);
+}
+
+/** The south concourse, its gate, and its public hall on the deck. */
+function southArea(nav: Nav) {
+  gateFloor(nav, GATES[2], S);
   southApproach(nav);
   nav.slab("south", "south", S, SOUTH.u0, SOUTH.u1, SOUTH.w0, SOUTH.w1, Y.south);
   nav.slab("south-hall", "south", S, HALL.u0, HALL.u1, HALL.w0, HALL.w1, Y.south);
@@ -357,6 +368,24 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
     } else nav.line(S, u, HALL.w0, u, w, Y.south, Y.south + 3);
   }
   wallBut(nav, HALL.w0, HALL.u0, HALL.u1, Y.south, [[GATES[2].u0, GATES[2].u1]]);
+}
+
+/** The parts of the JR station. Each builds on its own; together they are the whole. */
+export type AreaId = `platform-${number}` | "b1" | `exit-${typeof EXITS[number]["id"]}` | "south";
+export const AREAS: { id: AreaId; nav: (nav: Nav) => void }[] = [
+  ...ISLANDS.map((_, i) => ({ id: `platform-${i}` as const, nav: (nav: Nav) => platformArea(nav, i) })),
+  { id: "b1", nav: b1Area },
+  ...EXITS.map(e => ({ id: `exit-${e.id}` as const, nav: (nav: Nav) => exitArea(nav, e) })),
+  { id: "south", nav: southArea },
+];
+
+export function buildNav(nav: Nav, blocks: readonly Block[]) {
+  for (const area of AREAS) area.nav(nav);
+  streetNav(nav, blocks);
+}
+
+/** What the station stands in: the south deck, the street and the city's blocks. */
+export function streetNav(nav: Nav, blocks: readonly Block[]) {
   // Deck: a fan of quads, each on its own plane.
   const { north, south } = deckEdge;
   for (let i = 0; i + 1 < DECK.length; i++) {
@@ -375,17 +404,19 @@ export function buildNav(nav: Nav, blocks: readonly Block[]) {
   }
   // Street, less the cutting, the deck and the exits.
   const deckRing = [...north, ...[...south].reverse()];
-  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...exitHoles] });
+  nav.floor({ id: "street", zone: "street", poly: GROUND, a: 0, b: 0, c: 0, holes: [CORRIDOR, deckRing, S.rect(-75, -42, 137, 143), ...EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1]))] });
   nav.ring(CORRIDOR, -1, 2.4); nav.ring(GROUND, 0, 3); nav.ring(WORKS, 0, 4);
   for (const b of blocks) b.ring.forEach((p, i) => {
     const q = b.ring[(i + 1) % b.ring.length]!;
     if (!inCorridor((p[0] + q[0]) / 2, (p[1] + q[1]) / 2)) nav.wall(p, q, 0, b.h);
   });
 }
+/** Walls of B1 that run along w: the sides of the concourse and its bay, then of the two lobbies. */
+export const B1_SIDES = [[B1.u0, B1.w0, B1.w1], [B1.u1, BAY.w1, B1.w1], [BAY.u1, B1.w0, BAY.w1], [LOBBY.u0, PASS.w1, LOBBY.w1], [LOBBY.u1, PASS.w1, LOBBY.w1]] as const;
 /** Column grid of the B1 halls, kept off the flights and gates. */
 export const COLUMNS: P2[] = [
-  ...[-38, -23, -7.3, 7.9, 23.4, 39].flatMap(u => [-26, -14, 0, 14].map(w => [u, w] as P2)),
-  ...Array.from({ length: 14 }, (_, i) => -92 + i * 15).flatMap(u => [[u, -53], [u, -43]] as P2[]).filter(([u]) => u < 106),
+  ...[-38, -23, -7.3, 7.9, 23.4, 39].flatMap(u => [-37, -26, -14, 0, 14].map(w => [u, w] as P2)), [52.5, -35],
+  ...Array.from({ length: 14 }, (_, i) => -92 + i * 15).flatMap(u => [[u, -68], [u, -58]] as P2[]).filter(([u]) => u < 106),
 ];
 
 /** Named spots for the map, the guide and the tests: [x, z] just off the thing itself. */
@@ -402,11 +433,11 @@ export function places(doors: readonly Door[], portrait = false): Place[] {
       : spot("east-plaza", "東口駅前広場", "東口廣場", 134, -50, 0, -1, 0),
     portrait ? spot("west-plaza", "西口地上", "西口地上", -133.5, -48.7, 0, 1, 0)
       : spot("west-plaza", "西口地上", "西口地上", -120, -50, 0, 1, 0),
-    spot("passage", "東西自由通路", "東西自由通路", 40, -48, Y.b1, -1, 0),
+    spot("passage", "東西自由通路", "東西自由通路", 40, -63, Y.b1, -1, 0),
     // Leave room for the full nine-metre sign on a portrait screen.
-    // Look past the column at (28, -43) towards the middle of the gate.
-    spot("east-gate", "東改札", "東改札", 21.5, -50, Y.b1, 5.5, 16.5),
-    spot("west-gate", "西改札", "西改札", -28, -50, Y.b1, 0, 1),
+    // Look past the column at (43, -58) towards the middle of the gate.
+    spot("east-gate", "東改札", "東改札", 47.5, -64.5, Y.b1, 5.5, 16.5),
+    spot("west-gate", "西改札", "西改札", -12, -64.5, Y.b1, 0, 1),
     spot("south-gate", "南改札", "南改札", 25, 134, Y.south, 0, -1),
     spot("south-b1", "南口方面（B1）", "往南口（B1）", -81, 139, Y.b1, 1, 0),
     spot("south-hall", "南口ホール西側", "南口大廳西側", 10, 146, Y.south, 15, -23),
@@ -414,8 +445,8 @@ export function places(doors: readonly Door[], portrait = false): Place[] {
     ...TRACKS.map(t => {
       // Meet a real opening in the platform barrier, clear of the stairs.
       const near = t.island < 5 ? 26 : 140;
-      const w = t.dest ? boardingDoors(t).reduce((a, b) => Math.abs(b - near) < Math.abs(a - near) ? b : a) : near;
-      return spot(`track-${t.no}`, `${t.no}番線`, `${t.no} 番線`, ISLANDS[t.island]!.u + t.side * 2.15, w, Y.platform, t.side, t.dest ? 0 : 0.6);
+      const w = boardingDoors(t).reduce((a, b) => Math.abs(b - near) < Math.abs(a - near) ? b : a);
+      return spot(`track-${t.no}`, `${t.no}番線`, `${t.no} 番線`, ISLANDS[t.island]!.u + t.side * 2.15, w, Y.platform, t.side, 0);
     }),
     ...doors.map(d => ({ id: `door-${d.id}${d.level === "B1" ? "-b1" : ""}`, ja: d.id, zh: d.id, at: { x: d.x - d.in[0] * 2.4, y: d.y, z: d.z - d.in[1] * 2.4 }, face: Math.atan2(-d.in[0], -d.in[1]) })),
   ];
