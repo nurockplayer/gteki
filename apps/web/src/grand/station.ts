@@ -618,7 +618,7 @@ function flights(k: Kit, i: number) {
 }
 
 const LEDS = [
-  { area: "b1", u: 45, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 }, { area: "b1", u: -4, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 },
+  { area: "b1", u: 40, y: Y.b1 + 2.6, w: B1.w0 + 0.2, W: 7, H: 0.7 }, { area: "b1", u: 0, y: Y.b1 + 2.6, w: B1.w0 + 0.2, W: 7, H: 0.7 },
   { area: "south", u: 25, y: Y.south + 3.2, w: 120.2, W: 9, H: 1.5 },
 ];
 const make = (name: string, fn: (k: Kit) => void) => { const k = new Kit(name, undefined, 60); k.in(S.x, 0, S.z, A, () => fn(k)); return k.build(); };
