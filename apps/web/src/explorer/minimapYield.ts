@@ -81,14 +81,26 @@ export function insideCameraCut(point: Point3, end: Point3, radii: { x: number; 
 }
 
 export type YieldRect = { left: number; right: number; top: number; bottom: number; behind: boolean; distance: number };
-export type YieldState = { lastOverlap: number };
+export type YieldState = { lastOverlap: number; coverSince?: number; yielding?: boolean };
+
+const YIELD_DELAY = 0.4;
+const HOLD = 1.5;
 
 export function minimapYield(rects: readonly YieldRect[], minimap: Pick<YieldRect, "left" | "right" | "top" | "bottom">, now: number, state: YieldState): boolean {
+  let covered = false;
   for (const rect of rects) {
     if (!rect.behind && rect.distance <= 15 && rect.left < minimap.right && rect.right > minimap.left && rect.top < minimap.bottom && rect.bottom > minimap.top) {
-      state.lastOverlap = now;
-      return true;
+      covered = true;
+      break;
     }
   }
-  return now - state.lastOverlap < 0.6;
+  if (covered) {
+    if (state.coverSince === undefined) state.coverSince = now;
+    state.lastOverlap = now;
+    if (now - state.coverSince >= YIELD_DELAY) state.yielding = true;
+  } else {
+    state.coverSince = undefined;
+  }
+  if (state.yielding && now - state.lastOverlap >= HOLD) state.yielding = false;
+  return state.yielding === true;
 }
