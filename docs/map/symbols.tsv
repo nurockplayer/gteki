@@ -1509,6 +1509,7 @@ StationLevelPanelOptions	type	apps/web/src/ui/stationLevelPanel.ts
 LANDING_STATIONS	const	apps/web/src/ui/stationLinks.ts
 LandingStation	type	apps/web/src/ui/stationLinks.ts
 SWITCH_STATIONS	const	apps/web/src/ui/stationLinks.ts
+SWITCH_TRIAL_STATIONS	const	apps/web/src/ui/stationLinks.ts
 SwitchStation	type	apps/web/src/ui/stationLinks.ts
 directoryHref	function	apps/web/src/ui/stationLinks.ts
 hasGameContext	function	apps/web/src/ui/stationLinks.ts
