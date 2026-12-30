@@ -2616,7 +2616,9 @@ export class App {
               if (!this.explorer.walkFromNode(bundle, node, heading, "railArrival")) return failed("returned false");
             }
             step = "setOpeningShot";
-            if (to === "yoyogi" && this.s.loaded.scene?.openingPose) this.explorer.setOpeningShot(this.s.loaded.scene.openingPose);
+            // Arriving by train is not opening the station at its start: never hold the opening pose here, and
+            // release one still held from before so the ordinary follow camera frames the cat before any input.
+            this.explorer.setOpeningShot(null);
             this.panelFold.fold();
             if (to === "yoyogi") landing = this.explorer.yoyogi;
             return true;

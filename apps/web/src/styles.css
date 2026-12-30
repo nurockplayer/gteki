@@ -1115,6 +1115,15 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-width: 720px) {
   .app[data-mode="walk"][data-panel="open"] :is(.minimap, .hint) { display: none; }
   .app[data-mode="overview"]:has(.greybox-legend:not([hidden])) .hud { bottom: calc(18px + 32px + env(safe-area-inset-bottom) + var(--credit-extra)); }
+  /* In the overview the centred ride pill shares the route sheet's band. A first-direction card keeps both buttons
+     visible, so the HUD rides above the sheet's reserved 38vh band (and the greybox badge there when folded) instead
+     of the pill covering the B1 gate button. 38vh caps the sheet, so the gap holds however the card text wraps. */
+  .app[data-mode="overview"]:has(.sheet.open > .card.first-direction) .hud {
+    bottom: calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
+  .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open > .card.first-direction):has(.greybox-legend:not([hidden])) .hud {
+    bottom: calc(38vh + 50px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
 }
 
 /* ---- Store floors (2026-12-15 JST): entry buttons, and what the directory hides while it is open ---- */

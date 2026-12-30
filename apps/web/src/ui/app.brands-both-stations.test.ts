@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import fs from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
@@ -693,6 +694,52 @@ describe("public brand search across stations", () => {
       a.setDestination(poi("poi:gate:2"));
       expect(card(a)).toBeNull();
       expect(a.ui.sheet.querySelector(".card.route")).not.toBeNull();
+    });
+
+    it("keeps the overview ride button clear of the B1 gate button on a phone", () => {
+      const a = swapped();
+      a.setDestination(poi("poi:jreast-gate:7"));
+      a.s.lang = "en";
+      a.renderSheet();
+      (a as unknown as { renderHud(): void }).renderHud();
+      const ride = document.querySelector<HTMLButtonElement>(".hud .rail-launch")!;
+      expect(ride.closest(".hud")).not.toBeNull();
+      expect(ride.closest<HTMLElement>(".app")!.dataset.mode).toBe("overview");
+      expect(a.ui.sheet.classList.contains("open")).toBe(true);
+      expect(card(a)!.classList.contains("first-direction")).toBe(true);
+      const gateButton = card(a)!.querySelector<HTMLButtonElement>("button.primary")!;
+      expect(gateButton.textContent).toBe("Route to B1 northwest gates only");
+      expect(ride.textContent).toMatch(/Ride train|電車に乗る/);
+      // jsdom has no layout, so hold the phone CSS rule that lifts the HUD above the sheet's 38vh band. Both
+      // buttons stay visible, and the band's height cap separates them however the card text wraps or scrolls.
+      const css = fs.readFileSync("apps/web/src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      const phoneBlocks: string[] = [];
+      const at = "@media (max-width: 720px) {";
+      for (let i = css.indexOf(at); i >= 0; i = css.indexOf(at, i + 1)) {
+        let depth = 0, j = i + at.length - 1;
+        for (; j < css.length; j++) {
+          if (css[j] === "{") depth++;
+          else if (css[j] === "}" && --depth === 0) break;
+        }
+        phoneBlocks.push(css.slice(i + at.length, j));
+      }
+      const phone = phoneBlocks.join("\n");
+      const rule = phone.match(/\.app\[data-mode="overview"\]:has\(\.sheet\.open > \.card\.first-direction\) \.hud\s*\{([^}]*)\}/);
+      expect(rule?.[1]).toMatch(/bottom:\s*calc\(38vh \+ (\d+)px \+ env\(safe-area-inset-bottom\) \+ var\(--credit-extra\)\)/);
+      const gap = Number(rule![1]!.match(/\+ (\d+)px/)![1]);
+      expect(gap).toBeGreaterThanOrEqual(8);
+      expect(phone).toMatch(/\.sheet\s*\{[^}]*max-height:\s*38vh/);
+      expect(phone).not.toMatch(/\.card\.first-direction[^{]*\.rail-launch\s*\{[^}]*display:\s*none/);
+      const hide = css.match(/\.app\[data-mode="overview"\]:has\(\.sheet\.open > \.card:is\(([^)]*)\)\) \.hud \.rail-launch \{ display: none; \}/);
+      expect(hide?.[1]).toBe(".route, .onward");
+      for (const [width, height] of [[390, 844], [360, 740]] as const) {
+        expect(width).toBeLessThanOrEqual(720);
+        const credit = 38, band = height * 0.38;
+        // Sheet sits at the credit strip and its height is capped at the band, so its top is at least this high.
+        const sheetTop = height - credit - band;
+        const hudBottom = height - (band + gap + credit);
+        expect(sheetTop - hudBottom, `${width}x${height}`).toBeGreaterThanOrEqual(gap);
+      }
     });
   });
 
