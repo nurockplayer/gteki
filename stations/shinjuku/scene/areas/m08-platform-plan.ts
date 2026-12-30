@@ -13,11 +13,13 @@ export const F = new Frame((west![0]! + east![0]!) / 2, -(west![1]! + east![1]!)
 export const Y = -12;
 /** `doorLine` is the platform side of the doors, where the walker stops. */
 export const DECK = { half: TRACK.deckHalf, edge: 5, doorLine: 4.75, ceiling: 2.9 } as const;
-/** Everything drawn, tunnels and stairwells included. */
+/** B2 envelope, excluding the East connection to B1. */
 export const VOLUME = { u: 63, w: 8.4, y0: Y - 1.7, y1: Y + 4.35 } as const;
 export const COLUMNS: (readonly [number, number])[] = [-2.75, 2.75].flatMap(w => Array.from({ length: 15 }, (_, i) => [-42 + i * 6, w] as const));
-/** One stairwell at each end, closed at its foot until the gates are joined to it. */
-export const STAIR = { mouth: 49.5, back: 58.3, half: 2.2 } as const;
+/** West stays closed. The East stair rises between two fenced escalators. */
+export const STAIR = { mouth: 49.5, back: 58.3, half: 2.2, stairHalf: 1.2, start: 49.95 } as const;
+export const EAST = new Frame(east![0]!, -east![1]!, 0), B1 = east![2]!;
+export const ROOF = B1 + 2.35;
 /** Middles of the bench rows, each `BENCH.half` long either way. */
 export const BENCHES = [-33, -9, 9, 33] as const;
 export const BENCH = { half: 2.75, depth: 0.52 } as const;
@@ -32,9 +34,12 @@ export function buildPlatform(nav: Nav): Nav {
   for (const e of [-1, 1]) {
     nav.line(F, -DECK.half, e * DECK.doorLine, DECK.half, e * DECK.doorLine, Y, Y + 1.3);
     nav.line(F, e * DECK.half, -DECK.edge, e * DECK.half, DECK.edge, Y, top);
-    const [u0, u1] = e < 0 ? [-STAIR.back, -STAIR.mouth] : [STAIR.mouth, STAIR.back];
-    nav.block(F, u0, u1, -STAIR.half, STAIR.half, Y, top);
+    nav.block(F, STAIR.mouth, STAIR.back, e * STAIR.stairHalf, e * STAIR.half, Y, ROOF);
   }
+  nav.block(F, -STAIR.back, -STAIR.mouth, -STAIR.half, STAIR.half, Y, top);
+  nav.line(F, STAIR.back, -STAIR.half, STAIR.back, STAIR.half, Y, top);
+  nav.line(F, STAIR.mouth, 0, STAIR.back, 0, Y, B1 + 0.95);
+  nav.ramp("m08-east-stairs", "m08", F, STAIR.start, STAIR.back, -STAIR.stairHalf, STAIR.stairHalf, Y, B1, true);
   for (const [u, w] of COLUMNS)
     nav.ring(Array.from({ length: 8 }, (_, i) => F.to(u + 0.32 * Math.cos(i * Math.PI / 4), w + 0.32 * Math.sin(i * Math.PI / 4))), Y, top);
   for (const u of BENCHES) nav.block(F, u - BENCH.half, u + BENCH.half, -BENCH.depth, BENCH.depth, Y, Y + 1);
