@@ -1,8 +1,10 @@
-# city-bicycle — gteki_city_bicycle (full, step 1)
+# city-bicycle — gteki_city_bicycle (full and mobile)
 
 Parked Japanese city bicycle (ママチャリ) on its two-legged stand, for street
-placement (issue #2527). Step 1 delivers the full version and the QA sheet;
-mobile, manifest, catalog row and the reuse.md line follow the lead's yes.
+placement (issue #2527). Two tiers share the origin, axis, size, materials and
+per-copy frame colour: `full` (≤ 6000 triangles, ≤ 120 KiB) and `mobile`
+(≤ 1800 triangles, aim 40 KB), selected by quality tier like the vintage rack.
+Shipped copies live under `assets/library/city-bicycle/{full,mobile}/`.
 
 ## References (public pages, ordinary requests, nothing stored in the repo)
 
@@ -41,12 +43,28 @@ blender -b --factory-startup -t 2 --python-exit-code 1 \
   -P tools/blender/sculta/city-bicycle/build.py
 ```
 
-`BICYCLE_PREVIEW=1` renders half size at 6 samples. The build writes
-`.qa/bicycle/` (git-ignored): `full.glb`, `audit.json`, `solids.obj`,
-`solids.txt`, panel PNGs and `sheet.jpg` (1900 px wide: side, front quarter,
-rear quarter, wheel+basket close-up at 1.5 m and 0.95 m camera height, row of
-six). It asserts budgets (≤ 6000 triangles, ≤ 120 KiB, 2 materials), the
-ground contact and the Sculta strict checks `WT=ok NM=0 B=0` for every solid.
+`BICYCLE_PREVIEW=1` renders half size at 6 samples; `BICYCLE_NORENDER=1`
+skips rendering and only writes the two GLBs and `audit.json`. The build writes
+`.qa/bicycle/` (git-ignored): `full.glb`, `mobile.glb`, `audit.json`,
+`solids*.obj`, `solids*.txt`, panel PNGs, `sheet.jpg` (full only, 1900 px wide:
+side, front quarter, rear quarter, wheel+basket close-up, row of six) and
+`sheet2.jpg` (1900 px wide: full and mobile beside each other, side and front
+quarter at 1.5 m and 6 m, and the row of six in each tier). It asserts budgets
+per tier (full ≤ 6000 triangles and ≤ 120 KiB; mobile ≤ 1800 triangles and
+≤ 44 KiB), matching bounds between tiers, the ground contact and the Sculta
+strict checks `WT=ok NM=0 B=0` for every solid.
+
+| GLB | Bytes | Triangles | Primitives (parts / frame) | Width × length × height (m) |
+| --- | ---: | ---: | ---: | --- |
+| full | 117,620 | 5,420 | 2 (4532 / 888) | 0.5712 × 1.8475 × 1.0539 |
+| mobile | 40,012 | 1,462 | 2 (1236 / 226) | 0.5698 × 1.8459 × 1.0539 |
+
+Mobile thins the detail so nothing flickers on a phone: 6 spokes per wheel
+(3.8 mm radius rods) instead of 28, an 8-vertical basket with one rim and no
+mid rings, 6 thicker carrier wires, 14-segment tyres, 12-segment rims,
+4/5-segment mudguards, single-rod brake levers and no flanges, axles, chain
+boss, pedal axles, bell base, lamp arm, stem clamp, chain stays, stand pivot or
+carrier tubes.
 
 - `hardware.py` — Sculta solids (wheels, frame, fork, handlebar, grips, saddle,
   chain cover, cranks, pedals, lamp, bell, reflector, carrier tubes, stand).
@@ -59,23 +77,27 @@ ground contact and the Sculta strict checks `WT=ok NM=0 B=0` for every solid.
 
 Two materials only:
 
-- `bike_frame` — white vertex colour × `baseColorFactor` silver `#b4b9bd`
-  (metallic 0.35, roughness 0.30). Covers frame tubes, fork, mudguards and
-  chain cover. The frame is its own primitive (888 triangles, material
-  `bike_frame`), so a copy is recoloured without another file: set the
-  material colour per copy, or for an `InstancedMesh` set `material.color`
-  to white and pass absolute colours through `setColorAt` (the frame's
-  vertex colour is white, so `instanceColor` is the whole frame colour).
+- `bike_frame` — white vertex colour × `baseColorFactor` mid silver grey
+  `#8d9499` (metallic 0.35, roughness 0.30). Covers frame tubes, fork,
+  mudguards and chain cover. The frame is its own primitive (888 triangles full,
+  226 mobile, material `bike_frame`), so a copy is recoloured without another
+  file: set the material colour per copy, or for an `InstancedMesh` set
+  `material.color` to white and pass absolute colours through `setColorAt`
+  (the frame's vertex colour is white, so `instanceColor` is the whole frame
+  colour).
 - `bike_parts` — vertex colours (`COLOR_0`, normalised u8 RGBA), metallic 0.35,
   roughness 0.42: tyres, rims, hubs, spokes, handlebar, grips, saddle, basket,
-  carrier, stand, cranks, pedals, lamp, lens, bell, red reflector.
+  carrier, stand, cranks, pedals, lamp, lens, bell, red reflector. Bare metal
+  is mid silver grey (`#868d92`–`#a9b0b4`, darker than the pale paving) so the
+  frame and hardware still read in daylight.
 
 GLB post-processing: frame `baseColorFactor` patched to the silver default;
 `COLOR_0` compressed to normalised u8 VEC4 and `NORMAL` to normalised i8 VEC3
-(both core glTF 2.0), which brings the file from 142 KB to 106 KB.
+(both core glTF 2.0), which brings the full file from 142 KB to 117 KB and
+the mobile export to 40 KB.
 
 ## Row of six
 
 Positions 0.78 m apart, yaw −7°..+8°, frame colours silver, black, dark blue,
-red, silver, dark blue (silver `#b4b9bd`, black `#1b1c1e`, dark blue `#1f3a5f`,
-red `#a8231d`).
+red, silver, dark blue (silver `#8d9499`, black `#1b1c1e`, dark blue `#1f3a5f`,
+red `#a8231d`). The same row runs on both tiers in `sheet2.jpg`.

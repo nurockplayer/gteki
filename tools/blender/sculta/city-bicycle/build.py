@@ -29,8 +29,8 @@ import wires  # noqa: E402
 
 scene = bpy.context.scene
 PREVIEW = bool(os.environ.get('BICYCLE_PREVIEW'))
-FRAME_SILVER = 'b4b9bd'
-ROW_COLOURS = ['b4b9bd', '1b1c1e', '1f3a5f', 'a8231d', 'b4b9bd', '1f3a5f']
+FRAME_SILVER = '8d9499'
+ROW_COLOURS = ['8d9499', '1b1c1e', '1f3a5f', 'a8231d', '8d9499', '1f3a5f']
 ROW_YAW = [-7, 5, -4, 8, -6, 3]
 ROW_DY = [0.05, -0.03, 0.06, -0.02, 0.04, -0.05]
 ROW_PITCH = 0.78
@@ -88,7 +88,10 @@ class Model:
         assert not mesh.validate(verbose=True)
         order = list(dict.fromkeys(k for k, _, _ in self.surfaces))
         for key in order:
-            mesh.materials.append(finish(key, *MATS[key]))
+            mat = bpy.data.materials.get(key)
+            if mat is None:
+                mat = finish(key, *MATS[key])
+            mesh.materials.append(mat)
         indexes = {k: i for i, k in enumerate(order)}
         for f, (key, smooth, _) in zip(mesh.polygons, self.surfaces):
             f.material_index = indexes[key]
@@ -238,13 +241,13 @@ def export(obj, name):
     )
 
 
-def build_model():
+def build_model(mobile=False):
     model = Model()
-    parts, specs = hardware.solids(OUT)
+    parts, specs = hardware.solids(OUT, mobile=mobile)
     for name, (verts, faces) in parts.items():
         colour, material, kind = specs[name]
         model.add(verts, faces, colour, 'bike_frame' if material == 'frame' else 'bike_parts', kind)
-    for colour, material, kind, verts, faces in wires.wire_parts():
+    for colour, material, kind, verts, faces in wires.wire_parts(mobile=mobile):
         model.add(verts, faces, colour, 'bike_frame' if material == 'frame' else 'bike_parts', kind)
     return model
 
@@ -333,46 +336,84 @@ def row_copies(obj):
     return copies
 
 
-def sheet(panels):
-    row1 = [panels['side'], panels['front_quarter'], panels['rear_quarter']]
-    row2 = [panels['closeup'], panels['row']]
-    r1, r2 = OUT / '_row1.png', OUT / '_row2.png'
+def compose(rows, out_name):
     run = lambda *a: subprocess.run(['magick', *map(str, a)], check=True)
-    run(*row1, '+append', r1)
-    run(*row2, '+append', r2)
-    run(r1, r2, '-append', '-background', '#808080', '-alpha', 'remove',
-        '-quality', '88', OUT / 'sheet.jpg')
-    for p in (r1, r2):
+    files = []
+    for i, row in enumerate(rows):
+        p = OUT / f'_{out_name}_{i}.png'
+        run(*row, '+append', p)
+        files.append(p)
+    run(*files, '-append', '-background', '#808080', '-alpha', 'remove',
+        '-quality', '88', OUT / out_name)
+    for p in files:
         p.unlink()
-    for p in panels.values():
-        p.unlink()
+    for row in rows:
+        for p in row:
+            p.unlink()
 
 
-def build():
-    lights = studio()
-    model = build_model()
-    obj = model.make('gteki_city_bicycle')
-    metrics = export(obj, 'full')
-    # geometry checks from the authored vertices
+def sheet(panels):
+    rows = [[panels['side'], panels['front_quarter'], panels['rear_quarter']],
+            [panels['closeup'], panels['row']]]
+    compose(rows, 'sheet.jpg')
+
+
+def sheet2(panels):
+    rows = [[panels['f_side_near'], panels['f_front_near'],
+             panels['m_side_near'], panels['m_front_near']],
+            [panels['f_side_far'], panels['f_front_far'],
+             panels['m_side_far'], panels['m_front_far']],
+            [panels['f_row'], panels['m_row']]]
+    compose(rows, 'sheet2.jpg')
+
+
+def check_metrics(metrics, model, tri_cap, byte_cap):
     zs = [v[2] for v in model.verts]
     metrics['min_z_m'] = round(min(zs), 6)
     metrics['max_z_m'] = round(max(zs), 6)
     assert min(zs) > -1e-6 and abs(min(zs)) < 1e-6, min(zs)
-    assert metrics['triangles'] <= 6000, metrics
-    assert metrics['bytes'] <= 122880, metrics
+    assert metrics['triangles'] <= tri_cap, metrics
+    assert metrics['bytes'] <= byte_cap, metrics
+    metrics['tri_budget'] = tri_cap
+    metrics['byte_budget'] = byte_cap
     metrics['frame_colour_default'] = FRAME_SILVER
     metrics['row_colours'] = ROW_COLOURS
+
+
+def build():
+    nor = bool(os.environ.get('BICYCLE_NORENDER'))
+    lights = studio()
     audit = dict(
         blender=bpy.app.version_string,
         sculta=subprocess.check_output(['sculta', '--version'], text=True).strip(),
         origin='ground under the wheelbase middle; front toward glTF +Z; Y up',
         ground='Z=0 in Blender (tyres and stand feet touch)',
-        full=metrics,
         preview=PREVIEW,
     )
+    tiers = []
+    for profile, tri_cap, byte_cap in (('full', 6000, 122880), ('mobile', 1800, 45056)):
+        model = build_model(mobile=(profile == 'mobile'))
+        obj = model.make('gteki_city_bicycle' if profile == 'full' else 'gteki_city_bicycle_mobile')
+        metrics = export(obj, profile)
+        check_metrics(metrics, model, tri_cap, byte_cap)
+        audit[profile] = metrics
+        tiers.append(obj)
+    full_obj, mobj = tiers
+    for key in ('width_x_m', 'length_z_m', 'height_y_m'):
+        a, b = audit['full'][key], audit['mobile'][key]
+        assert abs(a - b) <= 0.02, (key, a, b)
     (OUT / 'audit.json').write_text(json.dumps(audit, indent=2)+'\n')
-    # single-bike panels at the cat's camera height
+    if nor:
+        print(json.dumps(audit))
+        return
+
+    def show(obj, other):
+        obj.hide_render = False
+        other.hide_render = True
+
+    # full single-bike sheet.jpg panels at the cat's camera height
     panels = {}
+    show(full_obj, mobj)
     set_lights(lights)
     panels['side'] = render_panel('side', (-2.9, 0.016, 0.95), (0.0, 0.016, 0.52), 2.27, (700, 740))
     panels['front_quarter'] = render_panel('front_quarter', (-1.20, -1.05, 0.95),
@@ -381,15 +422,39 @@ def build():
                                           (0.0, 0.20, 0.52), 2.68, (580, 740))
     panels['closeup'] = render_panel('closeup', (-1.25, -0.95, 0.95),
                                      (0.0, -0.58, 0.62), 1.12, (640, 700))
-    # row of six
-    copies = row_copies(obj)
-    obj.hide_render = True
+    copies = row_copies(full_obj)
+    full_obj.hide_render = True
     set_lights(lights, row=True)
     panels['row'] = render_panel('row', (-1.4, -4.2, 1.40), (0.0, 0.0, 0.52), 6.15, (1260, 700))
-    obj.hide_render = False
+    full_obj.hide_render = False
     for c in copies:
         bpy.data.objects.remove(c, do_unlink=True)
     sheet(panels)
+
+    # sheet2: full and mobile beside each other, near (1.5 m) and far (6 m)
+    p2 = {}
+    for prefix, obj, other in (('f', full_obj, mobj), ('m', mobj, full_obj)):
+        show(obj, other)
+        set_lights(lights)
+        p2[f'{prefix}_side_near'] = render_panel(
+            f'{prefix}_side_near', (-1.5, 0.016, 0.95), (0.0, 0.016, 0.52), 2.27, (475, 420))
+        p2[f'{prefix}_side_far'] = render_panel(
+            f'{prefix}_side_far', (-6.0, 0.016, 0.95), (0.0, 0.016, 0.52), 2.27, (475, 420))
+        p2[f'{prefix}_front_near'] = render_panel(
+            f'{prefix}_front_near', (-1.20, -1.05, 0.95), (0.0, -0.35, 0.55), 2.50, (475, 420))
+        p2[f'{prefix}_front_far'] = render_panel(
+            f'{prefix}_front_far', (-5.17, -3.36, 0.95), (0.0, -0.35, 0.55), 2.50, (475, 420))
+    for prefix, obj, other in (('f', full_obj, mobj), ('m', mobj, full_obj)):
+        show(obj, other)
+        copies = row_copies(obj)
+        obj.hide_render = True
+        set_lights(lights, row=True)
+        p2[f'{prefix}_row'] = render_panel(
+            f'{prefix}_row', (-1.4, -4.2, 1.40), (0.0, 0.0, 0.52), 6.15, (950, 470))
+        obj.hide_render = False
+        for c in copies:
+            bpy.data.objects.remove(c, do_unlink=True)
+    sheet2(p2)
     print(json.dumps(audit))
 
 
