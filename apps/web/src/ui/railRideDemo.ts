@@ -61,6 +61,8 @@ export class RailRideDemo {
     private readonly canAlight?: (to: RailStationKey, arrivalNode: string) => boolean,
     /** The door the ride started from, carried to the arrival step for placing the rider. */
     private readonly boarded?: RailBoarding,
+    /** The rider is already aboard a moving train: start under way with doors closed and no boarding press. */
+    private readonly underWay = false,
   ) {
     this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
@@ -141,13 +143,15 @@ export class RailRideDemo {
       this.previousInert.set(child, child.inert);
       child.inert = true;
     }
-    this.setStage("boarding");
+    if (underWay) { this.doors = 0; this.lastTime = performance.now(); }
+    this.setStage(underWay ? "moving" : "boarding");
     window.addEventListener("resize", this.resize);
     document.addEventListener("visibilitychange", this.onVisibilityChange);
     window.addEventListener("keydown", this.onKeyDown, true);
     this.motionQuery?.addEventListener("change", this.onMotionChange);
     this.resize();
-    this.action.focus();
+    if (underWay) this.root.focus();
+    else this.action.focus();
     this.frameId = requestAnimationFrame(this.animate);
   }
 

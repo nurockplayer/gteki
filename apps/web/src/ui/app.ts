@@ -350,6 +350,8 @@ export class App {
   private boardPrompt: StationBoarding | null = null;
   /** The track, door and service of the last valid press, for the ride that follows. */
   private boarded: StationBoarding | null = null;
+  /** The closed-train stop an automatic ride started from, so leaving that ride does not start it again. */
+  private autoRideService: string | symbol | null = null;
   /** The ride scene's code loads on the click that starts it, never with the cold open. */
   private railRideLoading = false;
   private loadRailRoutes = () => import("./railRoutes.ts");
@@ -2500,10 +2502,15 @@ export class App {
   /** Offers the train button at an open door of the station's boardable track: one path for every station. */
   private updateBoard() {
     const station = this.s.entry?.key;
-    const at = this.stationReady && !this.railRide && this.explorer.currentMode === "walk"
-      ? this.explorer.boarding?.(this.explorer.avatarEnu) : null;
+    const idle = this.stationReady && !this.railRide && this.explorer.currentMode === "walk";
+    const at = idle ? this.explorer.boarding?.(this.explorer.avatarEnu) : null;
     const offer = at ? boardOffer(station, at.track) : undefined;
     const next = at && offer && this.s.entries.some(e => e.key === offer.to) ? at : null;
+    // Inside the platform-4 train once its doors have closed: the ride starts on its own, already under way.
+    if (idle && !next && !this.railRideLoading && boardsAt(station)) {
+      const inside = this.explorer.aboard?.(this.explorer.avatarEnu);
+      if (inside && inside.track === 4 && inside.service !== this.autoRideService) void this.startRailRide(undefined, undefined, undefined, inside);
+    }
     // Keep one prompt through unchanged frames. Leaving and returning must invalidate an in-flight click.
     const old = this.boardPrompt;
     if (!next || old?.track !== next.track || old.door !== next.door || old.service !== next.service) {
@@ -2550,7 +2557,7 @@ export class App {
   }
 
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15): Promise<void> {
+  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15, inside?: StationBoarding): Promise<void> {
     const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const face = walk?.location?.poiId;
@@ -2561,8 +2568,17 @@ export class App {
       const prompt = this.boardPrompt;
       const stop = this.s.entry?.key;
       const yoyogi = stop === "yoyogi", koenji = stop === "koenji";
-      if ((yoyogi || koenji) && (!prompt || this.updateBoard() !== prompt)) return;
-      if (koenji && prompt) this.boarded = prompt;
+      const stillInside = () => {
+        if (!inside) return true;
+        const now = koenji ? this.explorer.aboard?.(this.explorer.avatarEnu) : null;
+        return !!now && now.track === inside.track && now.door === inside.door && now.service === inside.service;
+      };
+      if (inside) {
+        if (!koenji || inside.track !== 4 || !stillInside()) return;
+        this.boarded = inside;
+        this.autoRideService = inside.service;
+      } else if ((yoyogi || koenji) && (!prompt || this.updateBoard() !== prompt)) return;
+      if (koenji && prompt && !inside) this.boarded = prompt;
       if (yoyogi || koenji || track) {
         const routes = await this.railRoutes();
         if (generation !== this.openGeneration) return;
@@ -2570,6 +2586,8 @@ export class App {
         if (track) {
           link = routes.southPlatformRide(track);
           if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
+        } else if (inside) {
+          link = routes.chuoKoenjiRide("koenji", "shinjuku", String(inside.track), "platform-8");
         } else if (prompt && this.updateBoard() === prompt) {
           link = koenji ? routes.chuoKoenjiRide("koenji", "shinjuku", String(prompt.track), "platform-8")
             : prompt.track === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
@@ -2583,7 +2601,9 @@ export class App {
       if (!demo) return this.trainLoadError();
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
-      if ((link.from === "yoyogi" || link.from === "koenji") && (!prompt || this.updateBoard() !== prompt)) return;
+      if (link.from === "yoyogi" || link.from === "koenji") {
+        if (inside ? !stillInside() : (!prompt || this.updateBoard() !== prompt)) return;
+      }
       this.closeLevels({ focus: false, reframe: false });
       let landing: Explorer["yoyogi"] = null;
       const { entry: departure, loaded: boarded, origin, destination: goal } = this.s;
@@ -2706,7 +2726,8 @@ export class App {
         },
         this.explorer.qualityLevel === "low",
         (to, node) => to === "yoyogi" && node === "platform-2" && this.s.entries.some(e => e.key === to),
-        prompt ?? undefined,
+        inside ?? prompt ?? undefined,
+        inside ? true : undefined,
       );
       this.railRide = ride;
       if (boardsAt(link.from)) this.updateBoard();

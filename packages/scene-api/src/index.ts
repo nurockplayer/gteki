@@ -216,6 +216,8 @@ export interface StationScene {
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
   /** The fully open door a walker at this station-ENU position can board through, or null. */
   boardingAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
+  /** The door of a standing train whose doors are closed around a walker inside it, at this station-ENU position. */
+  aboardAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {

@@ -2,9 +2,9 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** The Chūō Rapid at the rapid island: ten-car E233s on tracks 3 (from Shinjuku) and 4 (to Shinjuku), their clock,
  * and where a player boards and steps off. Door positions come from the shared series table and nowhere else. */
-import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
+import { WALKER_BODY, type SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { stopPose, type StopPhase } from "../../../stations/shared/rolling-stock/motion.ts";
-import { RAPID_CARS, RAPID_CAR, RAPID_DOOR, rapidCarCentre, rapidCarDoors, rapidCarSet } from "../../../stations/shared/rolling-stock/rapid.ts";
+import { RAPID_BODY, RAPID_CARS, RAPID_CAR, RAPID_DOOR, RAPID_FLOOR, RAPID_SIDE, rapidCarCentre, rapidCarDoors, rapidCarSet } from "../../../stations/shared/rolling-stock/rapid.ts";
 
 type Three = SceneContext["THREE"];
 type Material = InstanceType<Three["Material"]>;
@@ -23,6 +23,15 @@ const RAIL = 6.93, WORLD_END = 138;
  * would cut into them. It runs this much further from the platform. */
 const CLEAR = 0.07;
 const CARS = RAPID_CARS, CAR = RAPID_CAR, DOOR = RAPID_DOOR;
+
+/** Platform deck level and rail top in world metres. */
+export const RAPID_DECK = DECK, RAPID_RAIL = RAIL;
+/** World z of a stopped train's centre on this track. */
+export const rapidTrainZ = (track: RapidTrack) => AXIS + TRACKS[track].side * (HALF + 1.5 + CLEAR);
+/** Depth from the platform edge of the car's inner wall face on the platform side. */
+export const RAPID_WALL = 1.5 + CLEAR - (RAPID_SIDE - 0.07);
+/** Depth from the platform edge at which a walker in the doorway is clear inside the car. */
+export const RAPID_CAR_CLEAR = -(RAPID_WALL + WALKER_BODY.radiusM + 1e-4);
 
 export type RapidTrack = 3 | 4;
 export type RapidPhase = StopPhase;
@@ -137,6 +146,20 @@ export function rapidLine(T: Three) {
         if (door) return { track: t.track, door, service: t.service };
       }
       return null;
+    },
+    /** The door of the platform-4 train whose doors are closed around a player inside the car, or nothing. */
+    aboardAt(p: { x: number; y: number; z: number }): Boarding | null {
+      const t = trains.find(t => t.track === 4)!;
+      if (!ready || t.phase !== "closed" || Math.abs(p.y - (RAIL + RAPID_FLOOR)) > 0.5) return null;
+      const zc = rapidTrainZ(4), inner = RAPID_SIDE - 0.07, r = WALKER_BODY.radiusM;
+      // Inside the car walls, clear of them by the body radius (with slack for the frame before the push).
+      if (p.z > zc + inner - r + 0.05 || p.z < zc - inner + r - 0.05) return null;
+      const half = RAPID_BODY / 2 - r + 0.05;
+      const car = Array.from({ length: CARS }, (_, c) => c).find(c => Math.abs(p.x - rapidCarCentre(c)) <= half);
+      if (car === undefined) return null;
+      const door = rapidDoors.filter(d => d.track === 4 && d.car === car)
+        .reduce((a, b) => Math.abs(b.x - p.x) < Math.abs(a.x - p.x) ? b : a);
+      return { track: 4, door, service: t.service };
     },
     /** Restart a track's clock with its train standing here, doors just fully open: a ride arriving at Koenji. */
     arrive(track: RapidTrack, seconds: number) {

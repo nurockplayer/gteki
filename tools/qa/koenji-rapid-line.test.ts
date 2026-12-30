@@ -3,9 +3,11 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, it, vi } from "vitest";
 import { bodyBlock, hitNormal } from "../../apps/web/src/explorer/bodyCollision.ts";
+import { acceptGround, DEFAULT_GROUND } from "../../apps/web/src/explorer/walker.ts";
 import { WALKER_BODY } from "../../packages/scene-api/src/index.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
 import { RAPID_CYCLE, rapidDoors, rapidLine, stepOff } from "../../pilots/koenji/scene/rapid-line.ts";
+import { rapidCarCentre, RAPID_FLOOR } from "../../stations/shared/rolling-stock/rapid.ts";
 import { SERIES } from "../../stations/shared/rolling-stock/series.ts";
 import { slitLeaves } from "../../stations/shared/plateau-city/slit-gate.ts";
 import { Blocks } from "../../stations/shared/plateau-city/parts.ts";
@@ -613,6 +615,87 @@ it("opens and shuts each track's platform doors with its train doors over one fu
     at(track === 3 ? 60 : 15, 0);
     eachDoor((gap, _inside, x) => expect(gap, `shut gap at ${x}`).toBeLessThan(0.02));
   }
+});
+
+it("walks a 0.3 m walker across the open platform 4 doorway into the car and back, and keeps it out when closed, moving or away", async () => {
+  const station = await buildScene({ THREE: T, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const line = station.root.userData.rapidLine;
+  const t4 = line.trains.find((t: any) => t.track === 4);
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!; // car 8 door
+  const car = rapidCarCentre(door.car), floorY = 6.93 + RAPID_FLOOR; // rail top + cabin floor
+  const ray = new T.Raycaster(), down = new T.Vector3(0, -1, 0), target = new T.Vector3();
+  /** Ground under a point, as the Explorer's groundAt casts it. */
+  const ground = (x: number, y: number, z: number) => {
+    ray.set(new T.Vector3(x, y + DEFAULT_GROUND.stepUp + 0.05, z), down);
+    ray.far = DEFAULT_GROUND.stepUp + DEFAULT_GROUND.stepDown + 0.1;
+    return ray.intersectObjects(station.walkable)[0]?.point.y ?? null;
+  };
+  const cast = (origin: any, dir: any, far: number) => {
+    ray.set(origin, dir); ray.far = far;
+    const hit = ray.intersectObjects(station.colliders)[0];
+    return hit ? { distance: hit.distance, normal: hitNormal(hit, dir) } : null;
+  };
+  /** A walker at a point: one Explorer walk frame is door carry, body sweep, then ground. */
+  const walker = (x: number, y: number, z: number, grounded = true) => {
+    const p = new T.Vector3(x, y, z);
+    if (grounded) { const g = ground(x, y, z); if (g !== null) p.y = g; }
+    return {
+      p,
+      /** Moves by (dx, dz); true when the frame moved the walker. */
+      step(dx: number, dz: number) {
+        station.carryWalker?.(p, 1 / 60);
+        target.set(p.x + dx, p.y, p.z + dz);
+        if (bodyBlock(p, target, cast, WALKER_BODY.radiusM)) return false;
+        const g = ground(target.x, p.y, target.z);
+        if (!acceptGround(p.y, g)) return false;
+        p.set(target.x, g!, target.z);
+        return true;
+      },
+      /** Walks `n` frames along (dx, dz) and returns how many moved. */
+      walk(n: number, dx: number, dz: number) { let m = 0; for (let i = 0; i < n; i++) if (this.step(dx, dz)) m++; return m; },
+    };
+  };
+  await line.load(fail);
+  // Open: cross from the platform beside the doorway into the car, over the threshold onto the car floor.
+  station.update(0, 75);
+  expect(t4.phase).toBe("open");
+  const platform = door.z + door.stepOff.facing.z * 0.6;
+  const w = walker(door.x, 8, platform);
+  expect(w.p.y).toBeCloseTo(8, 3);
+  expect(w.walk(40, 0, -door.stepOff.facing.z * 0.05), "platform to car").toBe(40);
+  expect(w.p.z, "inside the car").toBeLessThan(-13.2);
+  expect(w.p.y, "on the car floor").toBeCloseTo(floorY, 2);
+  // Inside the car the sides and ends hold: track side, platform side between doors, the car end.
+  const side = walker(door.x, floorY, -13.4);
+  side.walk(60, 0, -0.05);
+  expect(side.p.z, "track-side wall").toBeGreaterThan(-14.8);
+  expect(side.p.z, "at the track-side wall").toBeLessThan(-14.4);
+  const platformSide = walker(door.x + 2.47, floorY, -13.0);
+  platformSide.walk(40, 0, 0.05);
+  expect(platformSide.p.z, "platform-side wall between doors").toBeLessThan(-12.4);
+  const end = walker(car - 8, floorY, -13.0);
+  end.walk(60, -0.05, 0);
+  expect(end.p.x, "car end wall").toBeGreaterThan(car - 9.75 + WALKER_BODY.radiusM - 0.05);
+  // Back out through the doorway to the platform.
+  const back = walker(door.x, floorY, -13.4);
+  expect(back.walk(40, 0, door.stepOff.facing.z * 0.05), "car to platform").toBe(40);
+  expect(back.p.z, "back on the platform").toBeGreaterThan(-11.7);
+  expect(back.p.y, "on the platform deck").toBeCloseTo(8, 2);
+  // Closed: the same walk from the platform is stopped at the shut doorway and stays on the deck.
+  station.update(0, 6);
+  expect(t4.phase).toBe("closed");
+  const shut = walker(door.x, 8, platform);
+  shut.walk(30, 0, -door.stepOff.facing.z * 0.05);
+  expect(shut.p.z, "stopped before the closed door").toBeGreaterThan(-11.8);
+  expect(shut.p.y).toBeCloseTo(8, 2);
+  // Moving and away: no train floor under the car at all.
+  for (const [s, phase] of [[15, "leaving"], [35, "away"], [50, "approach"]] as const) {
+    station.update(0, s);
+    expect(t4.phase, `at ${s} s`).toBe(phase);
+    const g = ground(door.x, 8.5, -13.0);
+    expect(g === null || g < 7.5, `no car floor while ${phase} (got ${g})`).toBe(true);
+  }
+  station.dispose();
 });
 
 it("leaves no train object behind when the station is disposed", async () => {

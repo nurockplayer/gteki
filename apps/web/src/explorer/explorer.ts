@@ -1342,6 +1342,13 @@ export class Explorer {
       : null;
   }
 
+  /** The closed train door the walker is inside at this station, or null. */
+  get aboard(): StationScene["aboardAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.aboardAt ? scene.aboardAt.bind(scene) : null;
+  }
+
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
   getPose(): ExplorerPose | null {
     if (!this.station) return null;

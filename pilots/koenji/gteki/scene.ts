@@ -11,6 +11,7 @@ import { hall } from "../scene/hall.ts";
 import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
 import { rapidLine } from "../scene/rapid-line.ts";
+import { rapidCarWalk } from "../scene/rapid-car.ts";
 
 const vintageRack = {
   high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
@@ -143,6 +144,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
+  // The platform-4 car's walkable floor and colliders: classified with the station's own, but not saved in its tree.
+  const car = rapidCarWalk(T);
+  roles.walkable.push(...car.walkable);
+  roles.colliders.push(...car.colliders);
   // The stainless sides need an environment to reflect, on both tiers: the Explorer lights the scene with a
   // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
   let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
@@ -165,6 +170,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const hit = line.boardingAt({ x: p.x, y: p.z, z: -p.y });
       return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
     },
+    /** The door of the platform-4 train whose doors are closed around a walker inside the car, in station ENU. */
+    aboardAt(p: { x: number; y: number; z: number }) {
+      const hit = line.aboardAt({ x: p.x, y: p.z, z: -p.y });
+      return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
+    },
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
     startPlayablePresentation() {
@@ -179,6 +189,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         const open = line.ready ? t.open : 0;
         if (shown[t.track] !== open) { shown[t.track] = open; gates.set(t.track, open); }
       }
+      // The platform-4 car stands at the stop only while its train does; its doorways stay shut to walking unless open.
+      const t4 = line.trains.find(t => t.track === 4)!;
+      const standing = line.ready && t4.phase !== "approach" && t4.phase !== "leaving" && t4.phase !== "away";
+      car.update(standing, standing && t4.phase === "open" && t4.open === 1);
       if (!camera) return;
       const { x, y, z } = camera.position;
       stage.relief(x, y, z);
@@ -189,6 +203,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     },
     dispose() {
       disposed = true;
+      car.dispose();
       line.dispose();
       envTarget?.dispose();
       city.dispose(); disposePlacement(root);
