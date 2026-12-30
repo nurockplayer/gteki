@@ -267,7 +267,7 @@ export async function install(
 
   const texParts: Three.BufferGeometry[] = [];
   const paintParts: Three.BufferGeometry[] = [];
-  const quad = (w: number, h: number, matrix: Three.Matrix4, [u0, v0, uw, vh]: readonly number[]) => {
+  const quad = (w: number, h: number, matrix: Three.Matrix4, [u0, v0, uw, vh]: readonly [number, number, number, number]) => {
     const geo = new THREE.PlaneGeometry(w, h);
     const uv = geo.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) {
