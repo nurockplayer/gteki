@@ -25,6 +25,8 @@ vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class
 // Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
 vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
 vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
+// Keep the real south walk but skip fetching the train shells in jsdom.
+vi.mock("../grand/southWalk.ts", async original => ({ ...await original<object>(), southBodies: async () => true }));
 type Ride = ConstructorParameters<typeof RailRideDemo>;
 const rides: Ride[] = [];
 vi.mock("./railRideDemo.ts", () => ({ RailRideDemo: class {
@@ -201,7 +203,7 @@ it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its
   expect(ex.currentMode).toBe("walk");
   expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === arrivalNode)!.position);
   expect(ex.getPose()?.headingDeg).toBeCloseTo(yy.spawnHeadings![arrivalNode]!);
-  expect(ex.setOpeningShot).toHaveBeenCalledWith(openingPose);
+  expect(ex.setOpeningShot).not.toHaveBeenCalledWith(openingPose);
   expect(ex.southBoardingTrack).toBeNull();
   const button = root.querySelector<HTMLButtonElement>(".rail-launch")!;
   frame(42, null);
@@ -493,4 +495,68 @@ it.each([
     vi.doMock("./railRideDemo.ts", () => demo);
     vi.doUnmock("./railRideDemo.ts?retry");
   }
+});
+
+/** The real Explorer's opening-shot state machine, kept by the fake that has no camera. */
+function holdOpeningShot(ex: Explorer) {
+  let held: unknown = null;
+  const set = vi.fn((origin: string | typeof openingPose | null) => { held = origin === null ? null : origin; });
+  ex.setOpeningShot = set;
+  Object.defineProperty(ex, "openingShot", { configurable: true, get: () => held });
+  return { held: () => held };
+}
+
+it("returns to the follow camera when the track 14 ride arrives at Yoyogi platform 2", async () => {
+  const { a, ex, stop, shibuya, tokyo } = mount();
+  const shot = holdOpeningShot(ex);
+  a.southThrough = outward();
+  ex.mountSouthWalk(a.southThrough, 0);
+  const p = a.southThrough.platform(14).points.at(-1)!;
+  ex.pos.set(p.x, p.z, -p.y);
+  ex.southWalk.leg.update(ex.pos, 0, true);
+  await a.startRailRide(undefined, undefined, 14);
+  const [, link, , arrive, close] = rides[0]!;
+  expect(link.via![0]!.alight).toEqual({ to: "yoyogi", arrivalNode: "platform-2" });
+  expect(await arrive("yoyogi", "platform-2")).toBe(true);
+  expect(stop.load).toHaveBeenCalledOnce();
+  expect(tokyo.load).not.toHaveBeenCalled();
+  expect(shibuya.load).not.toHaveBeenCalled();
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === "platform-2")!.position);
+  expect(ex.openingShot).toBeNull();
+  expect(shot.held()).toBeNull();
+  expect(ex.setOpeningShot).toHaveBeenLastCalledWith(null);
+  close();
+});
+
+it("keeps Yoyogi's opening pose when the station is opened directly at its start", async () => {
+  const { a, ex, stop } = mount();
+  const shot = holdOpeningShot(ex);
+  vi.spyOn(ex, "walkFrom").mockReturnValue(true);
+  const open = a.openStation as unknown as (entry: StationEntry, from: string | null, to: string | null, fromRide: false, jump: undefined, fresh: boolean) => Promise<void>;
+  await open.call(a, stop, null, null, false, undefined, true);
+  expect(ex.setOpeningShot).toHaveBeenCalledWith(openingPose);
+  expect(ex.openingShot).toBe(openingPose);
+  expect(shot.held()).toBe(openingPose);
+  expect(ex.setOpeningShot).toHaveBeenLastCalledWith(openingPose);
+});
+
+it("also leaves the follow camera on the ride into Shinjuku platform 15", async () => {
+  const { a, ex, stop, stand } = mount();
+  const shot = holdOpeningShot(ex);
+  await a.openStation(stop);
+  stand(1, "overview");
+  stand().click();
+  await vi.dynamicImportSettled();
+  const [, ride, , arrive, close] = rides[0]!;
+  expect(ride).toEqual(routes.yoyogiReturnRide("platform-1"));
+  (ex as unknown as { walkFromSouthTrain(walk: unknown): boolean }).walkFromSouthTrain = () => true;
+  expect(await arrive(ride.to, ride.arrivalNode)).toBe(true);
+  expect(ride.to).toBe("shinjuku");
+  expect(ride.arrivalNode).toBe("platform-15");
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.openingShot).toBeNull();
+  expect(shot.held()).toBeNull();
+  expect(ex.setOpeningShot).not.toHaveBeenCalledWith(openingPose);
+  close();
 });
