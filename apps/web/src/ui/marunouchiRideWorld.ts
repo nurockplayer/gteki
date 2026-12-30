@@ -50,8 +50,8 @@ const GATE_FIRST = -36;
 const GATE_LEAF_X = GATE_X + 0.13;
 const GATE_LEAF_HALF = 0.5;
 const GATE_LEAF_WIDTH = 2 * GATE_LEAF_HALF;
-/** Keep 1.40 m clear after rounding the instance translations to float32 at the far stops. */
-const GATE_TRAVEL = 0.70003;
+/** Open leaves stop well behind the 2 m fixed panels, so none shows inside the car door even at an angle. */
+const GATE_TRAVEL = 1.35;
 /** Leaf z inside a module relative to the door centre; fixed mullions sit at ±1.0. */
 const GATE_LEAF_MODULES = [-6, 0, 6];
 

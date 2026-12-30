@@ -325,8 +325,8 @@ describe("Marunouchi ride world", () => {
             const mid = (c.z0 + c.z1) / 2;
             const door = [-6, 0, 6].reduce((best, d) => Math.abs(mid - d) < Math.abs(mid - best) ? d : best, 0);
             const dir = Math.sign(mid - door);
-            expect(o.z0 - c.z0, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 0.7, 4);
-            expect(o.z1 - c.z1, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 0.7, 4);
+            expect(o.z0 - c.z0, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 1.35, 4);
+            expect(o.z1 - c.z1, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 1.35, 4);
           } else {
             expect(sameBox(o, c), `stop ${stop} leaf ${i} stays shut`).toBe(true);
           }
@@ -342,6 +342,28 @@ describe("Marunouchi ride world", () => {
             const hits = cast(new THREE.Vector3(0.3, 0.8, door + dz), new THREE.Vector3(side * 3, 0.8, door + dz), gates);
             expect(hits.length, `stop ${stop} door ${door} offset ${dz.toFixed(3)} blocked`).toBe(0);
           }
+        }
+      }
+    } finally { world.dispose(); }
+  });
+
+  it.each([false, true])("shows no sliding leaf inside an open car door, seen from the ride eye or straight on (low %s)", low => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
+    try {
+      for (let stop = 0; stop <= 5; stop++) {
+        const side = stop === 5 ? 1 : -1;
+        world.update(stop * RIDE_DISTANCE);
+        world.setPlatformDoors(stop, 1);
+        scene.updateMatrixWorld(true);
+        const gates = [scene.getObjectByName("marunouchi-platform-gates")!, scene.getObjectByName("marunouchi-platform-gates-fixed")!];
+        const views = [{ eye: RIDE_EYE, door: 0 }, ...[-6, 0, 6].map(door => ({ eye: new THREE.Vector3(0, RIDE_EYE.y, door), door }))];
+        for (const { eye, door } of views) {
+          let seen = 0;
+          for (let cm = -69; cm <= 69; cm += 3) for (const y of [0.3, 0.8, 1.2]) {
+            const hits = cast(eye, new THREE.Vector3(side * 1.4, y, door + cm / 100), gates);
+            if (hits[0]?.object.name === "marunouchi-platform-gates") seen++;
+          }
+          expect.soft(seen, `stop ${stop} door ${door} from x ${eye.x} z ${eye.z}: rays that meet a leaf`).toBe(0);
         }
       }
     } finally { world.dispose(); }
