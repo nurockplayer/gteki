@@ -96,7 +96,7 @@ export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, 
   }
   // Turning back in front of these bins puts them right behind the lens. Keep the view level, so the way down stays in frame.
   bins(-9.67, 38.75, 5, 0).userData.gtekiCameraLevel = true;
-  bins(-7.59, 38.75, 9, 4);
+  bins(-7.59, 38.75, 9, 4).userData.gtekiCameraLevel = true;
   // The feature sleeve faces the top of the stairs. A record slides toward
   // the window side, half hidden inside a printed, two-tone sleeve.
   box(-9.52, 5.295, 38.75, 0.055, 0.474, 0.68, edge);

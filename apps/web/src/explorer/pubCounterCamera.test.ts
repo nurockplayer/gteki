@@ -1,14 +1,19 @@
+import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { expect, it } from "vitest";
 import { lookIzakaya } from "../../../../pilots/koenji/scene/look-izakaya.ts";
+import { palRecords } from "../../../../pilots/koenji/scene/pal-records.ts";
 import { Blocks } from "../../../../stations/shared/plateau-city/parts.ts";
+import { loadGlbAvatar } from "./avatarGlb.ts";
+import { CAT_AVATAR_HEIGHT_M } from "./avatarSelection.ts";
 import { Explorer } from "./explorer.ts";
 import { CAT_SCALE, NO_SLOPE } from "./followCamera.ts";
 import { bodyBlock, hitNormal, pushOut } from "./bodyCollision.ts";
 import { castAll, explorerTargets } from "./raycast.ts";
 
-/** The real follow camera on a preview cat among the pub's real colliders, with no renderer. */
-function catInPub(aspect: number) {
+/** The real follow camera among the shop's real colliders, with no renderer. */
+function catInPub(aspect: number, records = false) {
   const walls: THREE.Mesh[] = [];
   const wall = (x: number, y: number, z: number, w: number, h: number, d: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
@@ -17,7 +22,8 @@ function catInPub(aspect: number) {
     walls.push(mesh);
     return mesh;
   };
-  lookIzakaya({ floor() {}, wall } as never, new Blocks(THREE, "test"), { add() {} } as never);
+  const shop = records ? palRecords : lookIzakaya;
+  shop({ floor() {}, put() {}, volume() {}, wall } as never, new Blocks(THREE, "test"), { add() {} } as never);
   const avatar = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.6).translate(0, 0.15, 0));
   const targets = explorerTargets([], walls, []);
   const state = {
@@ -32,12 +38,65 @@ function catInPub(aspect: number) {
   return Object.assign(Object.create(Explorer.prototype) as typeof state & { placeCamera(dt: number, snap: boolean): void }, state);
 }
 
+it.each([[1280, 800], [390, 844]])("keeps the cat above the shop controls and credits at %i × %i", async (width, height) => {
+  const phone = width < height;
+  const creditTop = height - (phone ? 38 : 30);
+  const usable = phone ? Math.min(creditTop, 756 - 12) : creditTop;
+  const bytes = Uint8Array.from(readFileSync(new URL("../../public/avatars/cat.glb", import.meta.url)));
+  const loader = new GLTFLoader().register(() => ({
+    name: "geometry-only", loadTexture: async () => new THREE.Texture(),
+  }));
+  const rig = await loadGlbAvatar("/avatars/cat.glb", {
+    cat: true, previewNext: true, quality: "low", heightM: CAT_AVATAR_HEIGHT_M,
+    loader: { loadAsync: () => loader.parseAsync(bytes.buffer, "") },
+  });
+  const skin = rig.root.getObjectByName("VIS_cat") as THREE.SkinnedMesh;
+  rig.update(1 / 60, 0);
+  try {
+    for (const [name, x, y, z, yaw, ahead] of [
+      ["turn-stool-66", -20.6, 0, 66.4, Math.PI / 2, [-23.4, 1, 67.1]],
+      ["turn-counter-06", -20.6, 0, 67.1, Math.PI / 2, [-23.4, 1, 67.1]],
+      ["along-north", -20.6, 0, 68.6, 0, [-20.6, 1, 65.6]],
+      ["k6-north", -8.5, 4, 36.95, Math.PI, [-8.5, 5, 40.7]],
+      ["bins west", -8.5, 4, 38.75, Math.PI / 2, [-9.34, 5, 38.75]],
+      ["bins east", -8.5, 4, 38.75, -Math.PI / 2, [-7.92, 5, 38.75]],
+    ] as const) {
+      const cat = catInPub(width / height, y === 4);
+      cat.pos.set(x, y, z);
+      cat.yaw = yaw;
+      rig.root.position.copy(cat.pos);
+      // A standing cat keeps facing the counter as the camera turns to face the door.
+      rig.root.rotation.y = name.startsWith("turn-") ? -Math.PI / 2 : yaw;
+      rig.root.updateMatrixWorld(true);
+      cat.placeCamera(0, true);
+      cat.camera.updateMatrixWorld(true);
+      const p = new THREE.Vector3(), bounds = new THREE.Box3();
+      for (let i = 0; i < skin.geometry.attributes.position!.count; i++) {
+        const bone = skin.skeleton.bones[skin.geometry.attributes.skinIndex!.getX(i)]!;
+        if (bone.name.startsWith("tail_")) continue;
+        skin.getVertexPosition(i, p).applyMatrix4(skin.matrixWorld);
+        bounds.expandByPoint(p.project(cat.camera));
+      }
+      const horizon = cat.camera.position.clone().add(new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw))).project(cat.camera);
+      const view = new THREE.Vector3(...ahead).project(cat.camera);
+      expect.soft((1 - bounds.min.y) * height / 2, name + " feet").toBeLessThanOrEqual(usable);
+      expect.soft((bounds.max.x - bounds.min.x) * width / 2, name + " width").toBeLessThanOrEqual(width / (phone ? 3 : 5));
+      expect.soft(Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x), bounds.max.y), name).toBeLessThan(1);
+      expect.soft(bounds.max.y, name + " head").toBeLessThan(horizon.y);
+      expect.soft(Math.max(Math.abs(view.x), Math.abs(view.y)), name + " ahead").toBeLessThan(1);
+      expect.soft(cat.camera.position.y - y, name).toBeGreaterThanOrEqual(0.5);
+    }
+  } finally { rig.dispose(); }
+});
+
 it.each([["desktop", 1280 / 800], ["phone", 390 / 844]])("turns round at the pub counter with a level view and the cat in it (%s)", (_, aspect) => {
   // The free place at the menu, then right beside a stool.
   for (const z of [67.1, 66.4]) for (const way of [1, -1]) {
     const cat = catInPub(aspect);
     cat.pos.z = z;
     cat.placeCamera(0, true);
+    expect(cat.camera.position.y).toBe(CAT_SCALE.levelHeight);
+    expect(cat.camera.position.x).toBeCloseTo(cat.pos.x - CAT_SCALE.distance);
     const pitch = () => THREE.MathUtils.radToDeg(Math.asin(cat.camera.getWorldDirection(new THREE.Vector3()).y));
     const level = pitch();
     // Half a turn to face the street, a second standing still, half a turn back to the counter.
@@ -49,6 +108,10 @@ it.each([["desktop", 1280 / 800], ["phone", 390 / 844]])("turns round at the pub
       cat.placeCamera(1 / 60, false);
       cat.camera.updateMatrixWorld(true);
       const at = `z ${z}, way ${way}, frame ${frame}`;
+      for (const stoolZ of [65.6, 66.4, 67.8, 68.6]) {
+        const { x, y, z } = cat.camera.position;
+        if (Math.abs(x + 19.94) <= 0.19 && Math.abs(z - stoolZ) <= 0.19) expect(y, at).toBeGreaterThan(0.705);
+      }
       expect(Math.abs(pitch() - level), at).toBeLessThan(6);
       expect(cat.pos.clone().setY(0.15).project(cat.camera).y, at).toBeGreaterThan(-1);
       if (frame === 120) {
