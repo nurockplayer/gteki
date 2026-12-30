@@ -150,6 +150,7 @@ export const GATES = [
   { id: "east", ja: "東改札", en: "East Gate", u0: 44, u1: 62, w: -48, y: Y.b1, out: -1 },
   { id: "south", ja: "南改札", en: "South Gate", u0: 10, u1: 40, w: 117.5, y: Y.south, out: 1 },
 ] as const;
+export const redGateLamp = (machine: number) => machine % 5 === 2;
 export const B1_GATES = [GATES[0], GATES[1]] as const;
 export const EXITS = [
   { id: "east", ja: "東口", en: "East Exit", u0: 112, u1: 124, foot: 112, head: 124 },

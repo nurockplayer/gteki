@@ -1,7 +1,7 @@
 ---
 area: web-grand
 owner: unassigned
-updated: 2026-12-29 JST
+updated: 2026-12-30 JST
 ---
 # Grand Shinjuku (`apps/web/grand.html`)
 
@@ -28,3 +28,15 @@ A separate page. The Explorer also uses the south hall and approach for one illu
 The platform assignments follow the [JR East station guide](https://www.jreast.co.jp/estation/stations/866.html). The station is an interpretation. The canopies give the axes and spacing of tracks 7–16. The exits, gates, platforms, shop positions inside each floor and scenery along the railway are illustrative. The source matches and doors of Marui Men and Times Square South are also illustrative.
 
 The additional street geometry comes from the 2025 Shinjuku LOD1 building and road files in `stations/shinjuku/sources/surface-manifest.json` for tiles 53394526 and 53394536. Use `parseBuildings` and `parseRoads` from `stations/shinjuku/tools/import-surface.ts` on the hash-checked files. Keep features with bounding-box centres 180–755 m east and −185–740 m north of the station origin. Drop IDs already present in the surface, survey city and department stores. Keep the ID, rings and building height, sorted by ID. The Marui Men footprint is stored separately with its ring reversed so its chosen frontage points inwards. Road markings and paving between surveyed roads are drawn for the scene.
+
+## Explorer JR B1
+
+The [J1 preview area](../../stations/shinjuku/scene/areas/jr-b1.area.ts) uses Grand's B1 and two exits. Explorer owns the city. The E27 opening view has no walk to this basement without the west street connection. The crossing is illustrative and adds no routing data.
+
+Checked 2026-12-29 JST. [JR East’s plan and gate views](https://www.jreast.co.jp/press/2020/tokyo/20200602_to01.pdf) put both gates alongside the public passage. The [westbound photo](https://jinseiichidokiri.com/shinjuku-tozaijiyu/) shows square columns, a yellow guide strip and overhead exit signs. Keep Grand’s complete hall, stairs, gate machines and signs together. The [walk video](https://www.youtube.com/watch?v=stjaAaOQxy4) indexes the crossing but playback was not verified. The street mouths and closure treatment are illustrative, with no claim about current construction or real access.
+
+On approach, [the B1 builder](../../stations/shinjuku/scene/areas/jr-b1.ts) combines the K1 hall and exits in one kit, cuts the Explorer paving and asphalt, and registers the shafts for street visibility. The rail wrapper forwards the area's load promise. Collision stays mounted when the drawing and street cuts are released. Grand's plan blocks machines and walls. The preview also shuts the aisle immediately after a red reader in increasing local u, with a red flap on the collision plane.
+
+Lumine Est stands over the east end of the passage. Its B1 floor stops in a wall behind the lobby wall, and `lowerBank` in `stations/shinjuku/scene/depato.ts` puts the escalators between B2 and 1F in the strip that is left. The crossing test loads that interior and fails if any of its triangles enter the passage. Updated 2026-12-30 JST.
+
+S1 should meet the outer edge of the west tactile landing at local u = −120.2, w = −56.4 to −41, height 0. The renderer endpoints (x, y, z) are (−44.083, 0, −467.247) and (−42.931, 0, −451.890). The stair starts at u = −112. Both landings support the existing street only as far as the tactile strip. J2–J4 must remove each shutter and its four walls when supplying the corresponding flights.
