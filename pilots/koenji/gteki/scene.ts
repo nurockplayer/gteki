@@ -149,6 +149,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   async function reflectEnv() {
     if (!ctx.renderer) return undefined;
     const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
+    if (disposed) return undefined; // Left while it was loading: nothing would release the target.
     envTarget = roomEnvironment(T, ctx.renderer);
     return envTarget.texture;
   }
