@@ -12,6 +12,7 @@ import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
 import { BODY_HEIGHTS } from "../../apps/web/src/explorer/bodyCollision.ts";
 import { cutSouthShells, SOUTH_ROW } from "../../pilots/koenji/scene/look-south.ts";
+import { catalogPart } from "../../stations/shared/catalog-placement.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -287,3 +288,85 @@ it("cutSouthShells skips the cut when the city backplate triangle counts differ"
   expect(cut(4381, 1616)).toEqual([4381, 1616]);
   expect(cut(4380, 1617)).toEqual([4380, 1617]);
 });
+
+it("gives the phone platform edge the desktop paving yellow and leaves coping and safety line alone", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const phoneRaw = await catalogPart(new URL("../../assets/library/mobile/glb/gteki_platform_edge_l6000_dots.glb", import.meta.url));
+  const desktopRaw = await catalogPart(new URL("../../assets/library/glb/gteki_platform_edge_l6000_dots.glb", import.meta.url));
+  const low = await buildScene({ THREE, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const high = await buildScene({ THREE, quality: "high" } as Parameters<typeof buildScene>[0]);
+  try {
+    const materialOf = (root: any, name: string) => {
+      let found: any = null;
+      root.traverse((n: any) => { if (n.isMesh && n.material?.name === name) found ??= n.material; });
+      return found;
+    };
+    const edgeMeshes = (root: any) => {
+      const out: any[] = [];
+      root.traverse((o: any) => { if (o.isInstancedMesh && o.parent?.name?.startsWith("kit edge ")) out.push(o); });
+      return out;
+    };
+    // Each phone palette swatch has one constant UV per face. The tactile band is the swatch at
+    // (0.09375, 0.21875); the safety line is (0.71875, 0.21875) and the coping body (0.34375, 0.09375).
+    const cells = (mesh: any) => {
+      const g = mesh.geometry, uv = g.getAttribute("uv"), index = g.getIndex();
+      const count = index ? index.count : g.getAttribute("position").count;
+      const out: { cell: string; material: any }[] = [];
+      for (let i = 0; i < count; i += 3) {
+        const verts = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+        const u = uv.getX(verts[0]!), v = uv.getY(verts[0]!);
+        for (const w of verts.slice(1)) {
+          expect(Math.abs(uv.getX(w) - u), "one palette cell per face").toBeLessThan(1e-6);
+          expect(Math.abs(uv.getY(w) - v), "one palette cell per face").toBeLessThan(1e-6);
+        }
+        const near = (cu: number, cv: number) => Math.abs(u - cu) < 1e-3 && Math.abs(v - cv) < 1e-3;
+        const cell = near(0.09375, 0.21875) ? "tactile" : near(0.71875, 0.21875) ? "line" : near(0.34375, 0.09375) ? "coping" : "other";
+        out.push({ cell, material: mesh.material });
+      }
+      return out;
+    };
+    const phoneTris = edgeMeshes(low.root).flatMap(cells);
+    const materials = (cell: string) => [...new Set(phoneTris.filter(t => t.cell === cell).map(t => t.material))];
+    expect(phoneTris.filter(t => t.cell === "other"), "unclassified palette faces").toEqual([]);
+    const tactile = materials("tactile"), line = materials("line"), coping = materials("coping");
+    expect(tactile, "one paving material").toHaveLength(1);
+    expect(line, "one safety line material").toHaveLength(1);
+    expect(coping, "one coping material").toHaveLength(1);
+    expect(line[0]).toBe(coping[0]);
+    expect(tactile[0]).not.toBe(line[0]);
+    // The paving takes the desktop rule's colour and emissive; the rest stays the untouched palette.
+    const paving = tactile[0], rest = line[0], rawPalette = materialOf(phoneRaw, "gteki_palette");
+    const deskYellow = edgeMeshes(high.root).map((m: any) => m.material).find((m: any) => m.name === "gteki_tactile_dots");
+    expect(deskYellow, "desktop tactile material").toBeTruthy();
+    expect(paving.color.r).toBe(1.4);
+    expect(paving.color.g).toBe(1.2);
+    expect(paving.color.b).toBe(0.18);
+    expect([paving.color.r, paving.color.g, paving.color.b]).toEqual([deskYellow.color.r, deskYellow.color.g, deskYellow.color.b]);
+    expect(paving.emissive.getHex()).toBe(0xd6a500);
+    expect(paving.emissive.getHex()).toBe(deskYellow.emissive.getHex());
+    expect(paving.emissiveIntensity).toBe(deskYellow.emissiveIntensity);
+    expect(paving.emissiveMap).toBe(deskYellow.emissiveMap);
+    expect(paving.emissiveMap).toBeNull();
+    expect(rest.name).toBe("gteki_palette");
+    expect([rest.color.r, rest.color.g, rest.color.b]).toEqual([rawPalette.color.r, rawPalette.color.g, rawPalette.color.b]);
+    expect([rest.emissive.r, rest.emissive.g, rest.emissive.b]).toEqual([rawPalette.emissive.r, rawPalette.emissive.g, rawPalette.emissive.b]);
+    expect(rest.emissiveIntensity).toBe(rawPalette.emissiveIntensity);
+    expect(Boolean(rest.emissiveMap)).toBe(true);
+    // The desktop edge keeps the tactile rule and leaves coping and safety line as loaded.
+    expect(deskYellow.color.r).toBe(1.4);
+    expect(deskYellow.color.g).toBe(1.2);
+    expect(deskYellow.color.b).toBe(0.18);
+    expect(deskYellow.emissive.getHex()).toBe(0xd6a500);
+    for (const name of ["gteki_floor_granite_dark", "gteki_vertical_safety_yellow"]) {
+      const built = edgeMeshes(high.root).map((m: any) => m.material).find((m: any) => m.name === name);
+      const base = materialOf(desktopRaw, name);
+      expect(built, name).toBeTruthy();
+      expect(built.color.getHex(), name).toBe(base.color.getHex());
+      expect(built.emissive.getHex(), name).toBe(base.emissive.getHex());
+    }
+  } finally {
+    low.dispose?.();
+    high.dispose?.();
+  }
+}, 60_000);
