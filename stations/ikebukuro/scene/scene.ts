@@ -363,7 +363,6 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(3, 58.429, 36.014, 29.90, -23.3, .66, .84, .03); // col_262, south-west face
   mount(4, 63.240, 34.676, 29.90, -113.3, .66, .84, .03); // col_263, north-west face, approach view
   mount(1, 64.358, 34.194, 29.90, 66.7, .66, .84, .03); // col_263, south-east face, return view
-  mount(4, 48.966, 40.818, 29.90, 66.7, .66, .84, .03); // col_260, south-east face, return view
   mount(2, 72.28, 40.42, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, first bay (normal -23.3)
   mount(3, 73.45, 40.04, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, second bay
   mount(0, 85.00, 39.00, 29.42, -26.3, .90, 1.15, .05); // oblique north-east wall

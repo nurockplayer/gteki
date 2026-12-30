@@ -192,7 +192,10 @@ export function buildEastConcourse(THREE: ThreeNS, toRenderer: (x: number, y: nu
   for (const part of parts.splice(0)) part.dispose();
 
   // Blue base skirts (0.70 m) with a steel cap rail on existing columns; each panel sits proud of the
-  // surveyed face (0.03 m on the square columns, 0.05 m on the sleeve-clad kit columns).
+  // surveyed face (0.03 m on the square columns; on the kit columns it clears the dark 0.41 m pier sleeve
+  // that dressPierSleeves adds in dressed halls: that sleeve is scaled from (body_m / 2 - cornerInset) with
+  // a 0.012 m box oversize, so its outside is (axis / 2 + 0.02) * 0.311 / 0.2912132; the blue face stands
+  // 4 mm beyond that and the steel cap 15 mm beyond the blue).
   const skirtParts: THREE.BufferGeometry[] = [];
   const navy = new THREE.Color("#1b4a7a");
   const SUP = new THREE.Color("#b9c2c7");
@@ -211,23 +214,26 @@ export function buildEastConcourse(THREE: ThreeNS, toRenderer: (x: number, y: nu
       skirtParts.push(plain);
     };
     for (const [zc, sh, t, colour] of [[baseZ + 0.35, 0.70, 0.03, navy], [baseZ + 0.7225, 0.045, 0.045, SUP]] as const) {
-      if (!skip.includes("+x")) slab(colour, t, sh, halfD * 2 + t, halfW + t / 2, 0, zc);
-      if (!skip.includes("-x")) slab(colour, t, sh, halfD * 2 + t, -(halfW + t / 2), 0, zc);
-      if (!skip.includes("+y")) slab(colour, halfW * 2, sh, t, 0, halfD + t / 2, zc);
-      if (!skip.includes("-y")) slab(colour, halfW * 2, sh, t, 0, -(halfD + t / 2), zc);
+      // Each pair runs to the other side's outer face, so the corners are solid at both heights.
+      if (!skip.includes("+x")) slab(colour, t, sh, (halfD + t) * 2, halfW + t / 2, 0, zc);
+      if (!skip.includes("-x")) slab(colour, t, sh, (halfD + t) * 2, -(halfW + t / 2), 0, zc);
+      if (!skip.includes("+y")) slab(colour, (halfW + t) * 2, sh, t, 0, halfD + t / 2, zc);
+      if (!skip.includes("-y")) slab(colour, (halfW + t) * 2, sh, t, 0, -(halfD + t / 2), zc);
     }
   };
-  // Square columns col_260–263 (base 28.49). col_263 keeps its north (+x) and north-west (+y) passage
-  // faces untouched: only the south-west (-x) and south-east (-y) faces are dressed.
+  // Square columns col_260–262 (base 28.49). col_263, the turning column, keeps its original grey base on
+  // all four faces: any skirt there would encroach on its protected north passage clearance.
   for (const [east, north, rotation, width, depth, skip] of [
     [48.406, 41.058, 66.75, 1.345, 1.218, []],
     [53.563, 38.838, 66.71, 1.346, 1.218, []],
     [58.694, 36.632, 66.75, 1.345, 1.218, []],
-    [63.799, 34.435, 66.70, 1.345, 1.218, ["+x", "+y"]],
   ] as const) {
     painted(east, north, 28.49, rotation, width / 2, depth / 2, skip);
   }
-  // Sleeve-clad kit columns along the stretch (sleeve face = surveyed face + 0.02 m; skirt outer + 0.05 m).
+  // Sleeve-clad kit columns along the stretch. painted() takes the inner half of each panel; adding its
+  // 0.03 m thickness gives the blue outside, so subtract that: kitHalf(axis / 2) = outer - 0.03.
+  const KIT_OUTER_SCALE = 0.311 / (0.3 - 0.03 * (1 - Math.SQRT1_2));
+  const kitHalf = (axisHalf: number) => KIT_OUTER_SCALE * (axisHalf + 0.02) + 0.004 - 0.03;
   for (const [east, north, rotation, width, depth, baseZ] of [
     [88.854, 24.230, 156.75, 0.897, 0.808, 27.79],
     [91.882, 31.444, 66.09, 0.956, 0.956, 27.79],
@@ -237,7 +243,7 @@ export function buildEastConcourse(THREE: ThreeNS, toRenderer: (x: number, y: nu
     [82.768, 35.983, 64.40, 0.807, 0.807, 28.002],
     [87.446, 33.635, 63.57, 0.963, 0.963, 27.79],
   ] as const) {
-    painted(east, north, baseZ, rotation, width / 2 + 0.02, depth / 2 + 0.02, []);
+    painted(east, north, baseZ, rotation, kitHalf(width / 2), kitHalf(depth / 2), []);
   }
   const skirtMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
   const skirts = new THREE.Mesh(merge(THREE, skirtParts), skirtMaterial);
