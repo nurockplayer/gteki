@@ -312,6 +312,7 @@ export class App {
   /** The ride scene's code loads on the click that starts it, never with the cold open. */
   private railRideLoading = false;
   private loadRailRoutes = () => import("./railRoutes.ts");
+  private loadRailRideDemo = () => import("./railRideDemo.ts");
   private loadRidePicker = () => import("./ridePicker.ts");
   private readonly ui = {
     stationSelect: el("select", "station-select"),
@@ -1109,7 +1110,7 @@ export class App {
   /** #463: one optional approximate-area figure per endpoint note, keyed to the station load, the record and the language. */
   private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
-  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
+  private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide: LoadedStation | false = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
     if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
     // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
@@ -1198,7 +1199,7 @@ export class App {
       // Keep the Central 2 guide out of the Shinjuku opening. Load it alongside
       // Ikebukuro so its buttons are synchronous as soon as the station is ready.
       const [loaded, guide] = await Promise.all([
-        entry.load(this.explorer.previewNext, this.explorer.requestedLook),
+        fromRide || entry.load(this.explorer.previewNext, this.explorer.requestedLook),
         entry.key === "ikebukuro" ? import("./exit35Walk.ts") : undefined,
       ]);
       if (!current()) { this.removeBootCard(); return; }
@@ -1226,6 +1227,7 @@ export class App {
       this.s.router = null;
       this.s.search = null;
       this.identityView.hideCard();
+      if (fromRide) throw err;
       this.showLoadError(err);
       return;
     }
@@ -2465,6 +2467,18 @@ export class App {
     return this.yoyogiPrompt;
   }
 
+  // Use only this build's alternate import on the next click if the browser cached a rejection.
+  private railRoutes() {
+    return this.loadRailRoutes().catch(() => {
+      this.loadRailRoutes = import.meta.glob<typeof import("./railRoutes.ts")>("./railRoutes.ts", { query: "?retry" })["./railRoutes.ts"]!;
+    });
+  }
+
+  private trainLoadError(): void {
+    this.toast(this.s.lang === "ja" ? "電車のデモを読み込めませんでした。もう一度試すか、ページを再読み込みしてください。"
+      : "Couldn’t load the train demo. Try again or refresh the page.", 6000);
+  }
+
   /** "Ride train": straight aboard with one destination, otherwise ask where to. */
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
@@ -2472,19 +2486,13 @@ export class App {
     if (from === "yoyogi") return this.startRailRide();
     // Retry only the failed chunk on the next click, with a fresh URL for browsers that cache the rejection.
     const [routes, picker] = await Promise.all([
-      this.loadRailRoutes().catch(() => {
-        this.loadRailRoutes = import.meta.glob<typeof import("./railRoutes.ts")>("./railRoutes.ts", { query: "?retry" })["./railRoutes.ts"]!;
-      }),
+      this.railRoutes(),
       this.loadRidePicker().catch(() => {
         this.loadRidePicker = import.meta.glob<typeof import("./ridePicker.ts")>("./ridePicker.ts", { query: "?retry" })["./ridePicker.ts"]!;
       }),
     ]);
     if (generation !== this.openGeneration || this.s.entry?.key !== from || !this.stationReady) return;
-    if (!routes || !picker) {
-      this.toast(this.s.lang === "ja" ? "電車のデモを読み込めませんでした。もう一度試すか、ページを再読み込みしてください。"
-        : "Couldn’t load the train demo. Try again or refresh the page.", 6000);
-      return;
-    }
+    if (!routes || !picker) return this.trainLoadError();
     // Only rides whose destination this build carries.
     const rides = routes.railRides(from).filter(r => this.s.entries.some(e => e.key === r.to));
     if (rides.length < 2) return void this.startRailRide(undefined, rides[0]);
@@ -2504,58 +2512,117 @@ export class App {
       this.railRideLoading = true;
       let link = walk ? platformRide(face ?? "") : chosen;
       const prompt = this.yoyogiPrompt;
-      if (this.s.entry?.key === "yoyogi") {
-        if (!prompt || this.updateYoyogiBoard() !== prompt) return;
-        const routes = await this.loadRailRoutes();
-        if (generation !== this.openGeneration || this.updateYoyogiBoard() !== prompt) return;
-        link = prompt.platform === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
-      } else if (track) {
-        link = (await this.loadRailRoutes()).southPlatformRide(track);
-        if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
+      const yoyogi = this.s.entry?.key === "yoyogi";
+      if (yoyogi && (!prompt || this.updateYoyogiBoard() !== prompt)) return;
+      if (yoyogi || track) {
+        const routes = await this.railRoutes();
+        if (generation !== this.openGeneration) return;
+        if (!routes) return this.trainLoadError();
+        if (track) {
+          link = routes.southPlatformRide(track);
+          if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
+        } else if (prompt && this.updateYoyogiBoard() === prompt) {
+          link = prompt.platform === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
+        } else return;
       }
       if (!link || !this.s.entries.some(e => e.key === link.to)) return;
-      const { RailRideDemo } = await import("./railRideDemo.ts");
+      const demo = await this.loadRailRideDemo().catch(() => {
+        this.loadRailRideDemo = import.meta.glob<typeof import("./railRideDemo.ts")>("./railRideDemo.ts", { query: "?retry" })["./railRideDemo.ts"]!;
+      });
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
+      if (!demo) return this.trainLoadError();
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
       if (link.from === "yoyogi" && (!prompt || this.updateYoyogiBoard() !== prompt)) return;
       this.closeLevels({ focus: false, reframe: false });
       let landing: Explorer["yoyogi"] = null;
-      const ride: RailRideDemo = new RailRideDemo(
+      const { entry: departure, loaded: boarded, origin, destination: goal } = this.s;
+      const pose = this.explorer.getPose();
+      const ride: RailRideDemo = new demo.RailRideDemo(
         this.root, link, this.s.lang,
         async (to, arrivalNode) => {
-          const destination = this.s.entries.find(e => e.key === to);
-          if (!destination || this.railRide !== ride || generation !== this.openGeneration) return false;
-          if (link.from === "yoyogi" && (to !== link.to || arrivalNode !== link.arrivalNode)) return false;
-          if (to === "yoyogi" && arrivalNode !== "platform-2") return false;
-          await this.openStation(destination, undefined, undefined, true);
-          if (this.railRide !== ride || !this.stationReady || this.s.entry !== destination || !this.s.loaded) return false;
-          const { bundle } = this.s.loaded;
-          if (link.from === "yoyogi" && to === "shinjuku") {
-            if (!this.crossing) return false;
-            const { southBodies, southWalk } = await import("../grand/southWalk.ts");
-            // The player steps out beside the train, so it has to stand there from the first frame.
-            await southBodies();
+          // A retry owns the same ride, but opening a station advances openGeneration.
+          // A normal station selection disposes the ride and must win over either load.
+          if (this.railRide !== ride) return false;
+          let step = "destination";
+          const failed = async (reason: string, error?: unknown) => {
             if (this.railRide !== ride) return false;
-            this.southThrough = southWalk(1, this.s.lang === "ja");
-            this.onPreview = true;
-            if (!this.explorer.walkFromSouthTrain(this.southThrough)) return false;
+            console.warn(`[gteki] rail arrival ${to}/${arrivalNode} ${step} ${reason}`, error ?? "");
+            if (this.s.entry !== departure && boarded && departure) {
+              // The scene was already replaced. Rebuild from the loaded departure data
+              // without requesting its files again. A failed ground probe leaves the feet in place.
+              await this.openStation(departure, origin?.kind === "poi" ? origin.poi.id : null, goal?.id, boarded);
+              if (this.railRide !== ride || !this.stationReady) return false;
+              if (track) {
+                const hall = south ?? (await import("../grand/southWalk.ts")).southWalk(0, this.s.lang === "ja");
+                if (this.railRide !== ride) return false;
+                if (south) this.computeRoute(false, () => south);
+                const { x, y, z } = this.explorer.avatarEnu;
+                this.explorer.mountSouthWalk(hall, Infinity).update(R(x, y, z), 0, true);
+                this.explorer.setMode("walk");
+              } else if (pose && pose.mode !== "overview") {
+                this.explorer.walkFrom({ x: pose.east, y: pose.north, z: pose.up }, pose.headingDeg, "platform");
+              } else {
+                const start = boarded.bundle.spawnNodeIds?.[0];
+                if (start) this.explorer.walkFromNode(boarded.bundle, start, spawnHeading(boarded.bundle, { kind: "node", nodeId: start }, []), "railArrival");
+              }
+              this.panelFold.fold();
+            }
+            return false;
+          };
+          const destination = this.s.entries.find(e => e.key === to);
+          if (!destination) return failed("station missing");
+          if (link.from === "yoyogi" && (to !== link.to || arrivalNode !== link.arrivalNode)) return failed("wrong endpoint");
+          if (to === "yoyogi" && arrivalNode !== "platform-2") return failed("wrong platform");
+          try {
+            // Keep the departure walk intact until the station data and scene module are available.
+            step = "station.load";
+            const loaded = await destination.load(this.explorer.previewNext, this.explorer.requestedLook);
+            if (this.railRide !== ride) return false;
+            if (loaded.sceneImportError) return failed("scene import threw", loaded.sceneImportError);
+            step = "openStation";
+            await this.openStation(destination, undefined, undefined, loaded);
+            if (this.railRide !== ride) return false;
+            if (!this.stationReady || this.s.entry !== destination || !this.s.loaded) return failed("loadStation returned false");
+            if (this.explorer.sceneError) return failed("scene build threw", this.explorer.sceneError);
+            const { bundle } = this.s.loaded;
+            if (link.from === "yoyogi" && to === "shinjuku") {
+              if (!this.crossing) return failed("south crossing missing");
+              step = "southWalk import";
+              const { southBodies, southWalk } = await import("../grand/southWalk.ts");
+              // The player steps out beside the train, so it has to stand there from the first frame.
+              step = "southBodies";
+              await southBodies();
+              if (this.railRide !== ride) return false;
+              step = "walkFromSouthTrain";
+              this.southThrough = southWalk(1, this.s.lang === "ja");
+              this.onPreview = true;
+              if (!this.explorer.walkFromSouthTrain(this.southThrough)) return failed("returned false");
+              this.panelFold.fold();
+              return true;
+            }
+            if (to === "yoyogi" && !this.explorer.yoyogi) return failed("yoyogi capability missing");
+            const node = bundle.nodes.some(n => n.id === arrivalNode) ? arrivalNode
+              : to === "yoyogi" || link.from === "yoyogi" ? undefined : bundle.spawnNodeIds?.[0];
+            if (!node) return failed("arrival node missing");
+            step = "spawnHeading";
+            const heading = spawnHeading(bundle, { kind: "node", nodeId: node }, []);
+            if (node === "jr-island-7-8") {
+              step = "walkFromTrain";
+              if (!await this.explorer.walkFromTrain(bundle, node, heading)) return failed("returned false");
+              if (this.railRide !== ride) return false;
+            } else {
+              step = "walkFromNode";
+              if (!this.explorer.walkFromNode(bundle, node, heading, "railArrival")) return failed("returned false");
+            }
+            step = "setOpeningShot";
+            if (to === "yoyogi" && this.s.loaded.scene?.openingPose) this.explorer.setOpeningShot(this.s.loaded.scene.openingPose);
             this.panelFold.fold();
+            if (to === "yoyogi") landing = this.explorer.yoyogi;
             return true;
+          } catch (error) {
+            return failed("threw", error);
           }
-          if (to === "yoyogi" && !this.explorer.yoyogi) return false;
-          if (link.from === "yoyogi" && this.explorer.sceneError) return false;
-          const node = bundle.nodes.some(n => n.id === arrivalNode) ? arrivalNode
-            : to === "yoyogi" || link.from === "yoyogi" ? undefined : bundle.spawnNodeIds?.[0];
-          if (!node) return false;
-          const heading = spawnHeading(bundle, { kind: "node", nodeId: node }, []);
-          if (node === "jr-island-7-8") {
-            if (!await this.explorer.walkFromTrain(bundle, node, heading) || this.railRide !== ride) return false;
-          } else if (!this.explorer.walkFromNode(bundle, node, heading, "railArrival")) return false;
-          if (to === "yoyogi" && this.s.loaded.scene?.openingPose) this.explorer.setOpeningShot(this.s.loaded.scene.openingPose);
-          this.panelFold.fold();
-          if (to === "yoyogi") landing = this.explorer.yoyogi;
-          return true;
         },
         () => {
           if (this.railRide !== ride) return;

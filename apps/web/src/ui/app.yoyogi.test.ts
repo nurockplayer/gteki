@@ -128,6 +128,54 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
+async function atSouthDoor(track: 14 | 15) {
+  const shell = mount();
+  const { a, ex, home, root } = shell;
+  a.s.entries.push(entry("ikebukuro", sj));
+  await a.openStation(home);
+  Object.assign(ex, { quality: "low", camera: { aspect: 390 / 844 }, bodyYaw: .6 });
+  const hall = outward();
+  const door = hall.platform(track).points.at(-1)!;
+  ex.pos.set(door.x, door.z, -door.y);
+  ex.mountSouthWalk(hall, Infinity).update(ex.pos, 0, true);
+  ex.setMode("walk");
+  ex.events.onWalkPosition(door.x, door.y, door.z);
+  const button = root.querySelector<HTMLButtonElement>(".south-board")!;
+  expect(button.hidden).toBe(false);
+  return { ...shell, button };
+}
+
+it.each(["station file", "platform floor"])("keeps a walk and retries Yoyogi 2 after a failed %s", async failure => {
+  const { a, ex, button, home, stop } = await atSouthDoor(14);
+  const pose = ex.getPose();
+  button.click();
+  await vi.dynamicImportSettled();
+  const [, , , arrive, close] = rides[0]!;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    if (failure === "station file") vi.mocked(stop.load).mockRejectedValueOnce(new Error("404 yoyogi/graph"));
+    else vi.spyOn(ex, "groundAt").mockReturnValueOnce(null);
+    expect(await arrive("yoyogi", "platform-2")).toBe(false);
+    expect(a.s.entry).toBe(home);
+    expect(a.stationReady).toBe(true);
+    expect(ex.getPose()).toEqual(pose);
+    expect(ex.southBoardingTrack).toBe(14);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(" ")).toMatch(failure === "station file"
+      ? /yoyogi.*load.*threw.*404 yoyogi\/graph/i : /yoyogi.*walkFromNode.*false/i);
+    if (failure === "station file") {
+      close();
+      expect(ex.currentMode).toBe("walk");
+      expect(ex.southWalk.leg.move(ex.pos, .05, 0, 1 / 30)).toBe(true);
+      return;
+    }
+    expect(await arrive("yoyogi", "platform-2")).toBe(true);
+    close();
+    expect(ex.currentMode).toBe("walk");
+    expect(ex.avatarEnu).toEqual(yy.nodes.find(n => n.id === "platform-2")!.position);
+  } finally { warn.mockRestore(); }
+});
+
 it.each(["tokyo", "shibuya"])("loads only Yoyogi when leaving the %s ride at its first stop", async to => {
   const { a, ex, stop, shibuya, tokyo, root, frame, alight } = mount();
   if (to === "tokyo") {
@@ -414,4 +462,35 @@ it.each(["en", "ja"])("lets a walker without a route board at any open door of 1
   expect(note()).toBeUndefined();
   expect(root.querySelector(".south-board")).toBeNull();
   expect(root.querySelector(".rail-launch")).not.toBeNull();
+});
+
+it.each([
+  [14, "./railRoutes.ts"], [15, "./railRoutes.ts"],
+  [14, "./railRideDemo.ts"], [15, "./railRideDemo.ts"],
+] as const)("can board again at %i after a missing %s", async (track, chunk) => {
+  const { a, ex, root, button } = await atSouthDoor(track);
+  a.s.lang = track === 14 ? "ja" : "en";
+  const pose = ex.getPose();
+  const demo = await import("./railRideDemo.ts");
+  const blocked = () => { throw new Error("404 train chunk"); };
+  vi.doMock(chunk, blocked);
+  vi.doMock("./railRideDemo.ts?retry", () => demo);
+  try {
+    button.click();
+    await vi.dynamicImportSettled();
+    expect(root.querySelector(".toast.show")?.textContent).toMatch(track === 14
+      ? /電車.*読み込めません.*もう一度.*再読み込み/ : /load the train.*try again.*refresh/i);
+    expect(ex.getPose()).toEqual(pose);
+    expect(ex.southBoardingTrack).toBe(track);
+    expect(button.disabled).toBe(false);
+    expect(rides).toHaveLength(0);
+    button.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(1);
+    expect(rides[0]![1]).toEqual(routes.southPlatformRide(track));
+  } finally {
+    vi.doUnmock("./railRoutes.ts");
+    vi.doMock("./railRideDemo.ts", () => demo);
+    vi.doUnmock("./railRideDemo.ts?retry");
+  }
 });
