@@ -1137,8 +1137,8 @@ nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
 platformColumns	function	apps/web/src/grand/plan.ts
 platformStops	function	apps/web/src/grand/plan.ts
-seesB1	function	apps/web/src/grand/plan.ts
 redGateLamp	const	apps/web/src/grand/plan.ts
+seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts
 southFlight	function	apps/web/src/grand/plan.ts
@@ -3227,6 +3227,13 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
+jrB1Bounds	const	stations/shinjuku/scene/areas/index.ts
+JR free passage	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+東改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+東西自由通路	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+西改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
+basementGround	function	stations/shinjuku/scene/areas/jr-b1.ts
+drawBasement	function	stations/shinjuku/scene/areas/jr-b1.ts
 BANKS	const	stations/shinjuku/scene/areas/m08-platform-east.ts
 LANES	const	stations/shinjuku/scene/areas/m08-platform-east.ts
 LINK	const	stations/shinjuku/scene/areas/m08-platform-east.ts
@@ -3247,13 +3254,6 @@ buildPlatform	function	stations/shinjuku/scene/areas/m08-platform-plan.ts
 doorMatrices	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 drawPlatform	function	stations/shinjuku/scene/areas/m08-platform.ts
 platformGround	function	stations/shinjuku/scene/areas/m08-platform.ts
-jrB1Bounds	const	stations/shinjuku/scene/areas/index.ts
-JR free passage	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
-東改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
-東西自由通路	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
-西改札	asset	stations/shinjuku/scene/areas/jr-b1.area.ts
-basementGround	function	stations/shinjuku/scene/areas/jr-b1.ts
-drawBasement	function	stations/shinjuku/scene/areas/jr-b1.ts
 navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
 b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
