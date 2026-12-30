@@ -61,6 +61,8 @@ export class RailRideDemo {
   private walkZ = RIDE_EYE.z;
   private readonly keys = new Set<string>();
   private stick: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  /** Touches still on the ride canvas, so another finger can take the stick when the first lifts. */
+  private readonly touches = new Map<number, { x: number; y: number; left: boolean }>();
   private entryLatch = false;
   /** The doors have already been seen fully open at an exitable stop or on arrival. */
   private exitReady = false;
@@ -230,7 +232,14 @@ export class RailRideDemo {
         ? ["到着駅を開けませんでした", "もう一度試すか、終了して駅に戻ってください。", "もう一度試す"]
         : ["Could not open destination", "Try again or exit to return to the station.", "Retry arrival"],
     };
-    const [title, message, button] = copy[stage];
+    // At the walked-on terminus, once the doors have opened: walk out, not stay aboard or ride on.
+    const walkOutCopy: [string, string, string] | null = this.walkOutAtTerminus && stage === "moving" && this.stopped &&
+      this.leg === (this.link.via?.length ?? 0) && this.exitReady
+      ? ja
+        ? [next + " に停車中", "開いたドアから降りてください。", "開いたドアから降りる"]
+        : ["At " + next, "Walk out through the open door to get off.", "Walk out the open door"]
+      : null;
+    const [title, message, button] = walkOutCopy ?? copy[stage];
     this.stageTitle.textContent = title;
     this.stageMessage.textContent = message;
     this.action.textContent = button;
@@ -406,22 +415,37 @@ const ok = this.boarded
   private readonly onBlur = (): void => {
     this.keys.clear();
     this.stick = null;
+    this.touches.clear();
   };
 
   /** Touch joystick on the left of the car view, as on the station walk. */
   private readonly onPointerDown = (e: PointerEvent): void => {
+    if (e.pointerType !== "touch") return;
     const rect = this.renderer.domElement.getBoundingClientRect();
-    if (e.pointerType !== "touch" || this.stick || e.clientX - rect.left >= rect.width * 0.45) return;
+    const left = e.clientX - rect.left < rect.width * 0.45;
+    this.touches.set(e.pointerId, { x: e.clientX, y: e.clientY, left });
+    if (!left || this.stick) return;
     this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: e.clientX, y: e.clientY };
     this.renderer.domElement.setPointerCapture?.(e.pointerId);
   };
 
   private readonly onPointerMove = (e: PointerEvent): void => {
+    const touch = this.touches.get(e.pointerId);
+    if (touch) { touch.x = e.clientX; touch.y = e.clientY; }
     if (this.stick?.id === e.pointerId) { this.stick.x = e.clientX; this.stick.y = e.clientY; }
   };
 
   private readonly onPointerEnd = (e: PointerEvent): void => {
-    if (this.stick?.id === e.pointerId) this.stick = null;
+    this.touches.delete(e.pointerId);
+    if (this.stick?.id !== e.pointerId) return;
+    this.stick = null;
+    // A second finger still on the stick side takes over from where it rests.
+    for (const [id, touch] of this.touches) {
+      if (!touch.left) continue;
+      this.stick = { id, ox: touch.x, oy: touch.y, x: touch.x, y: touch.y };
+      this.renderer.domElement.setPointerCapture?.(id);
+      break;
+    }
   };
 
   private moveInput(): { x: number; y: number } {
@@ -463,6 +487,10 @@ const ok = this.boarded
       this.exitReady = true;
       const mv = this.moveInput();
       if (mv.x !== 0 || mv.y !== 0) this.entryLatch = true;
+      // The walked-on terminus card changes to the open door once the doors have opened.
+      if (this.stage === "moving" && this.walkOutAtTerminus && this.stopped && this.leg === (this.link.via?.length ?? 0)) {
+        this.setStage("moving");
+      }
     } else if (!open) this.exitReady = false;
   }
 

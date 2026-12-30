@@ -361,18 +361,18 @@ it("returns to Shinjuku South track 15 without directing the player to Oedo", as
 });
 
 function autoBoardRide(link: typeof tokyo, arrive: (to: string, node: string | undefined) => Promise<boolean>,
-  available: (to: string, node: string | undefined) => boolean = () => true, boarded?: RailBoarding, underWay = false) {
+  available: (to: string, node: string | undefined) => boolean = () => true, boarded?: RailBoarding, underWay = false, lang: "ja" | "en" = "en") {
   let now = 1000, frame: FrameRequestCallback;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   const host = document.createElement("main");
   document.body.append(host);
   const close = vi.fn();
-  const demo = new RailRideDemo(host, link, "en", arrive, close, false, available, boarded, underWay, true);
+  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available, boarded, underWay, true);
   type Camera = { rotation: { y: number }; position: { x: number; z: number }; getWorldDirection(v: THREE.Vector3): THREE.Vector3 };
   const camera = (demo as unknown as { camera: Camera }).camera;
   const canvas = host.querySelector("canvas")!;
-  Object.defineProperty(canvas, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 }) });
+  Object.defineProperty(canvas, "getBoundingClientRect", { configurable: true, value: () => ({ left: 0, top: 0, right: 800, bottom: 500, width: 800, height: 500 }) });
   return {
     demo, host, close, arrive, camera,
     tick: (ms: number) => { now = 1000 + ms; frame(now); },
@@ -380,10 +380,10 @@ function autoBoardRide(link: typeof tokyo, arrive: (to: string, node: string | u
     x: () => (demo as unknown as { camera: { position: { x: number; z: number } } }).camera.position.x,
     z: () => (demo as unknown as { camera: { position: { x: number; z: number } } }).camera.position.z,
     key: (type: "keydown" | "keyup", code: string) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code.slice(-1) })),
-    touch: (type: "pointerdown" | "pointermove" | "pointerup", x: number, y: number) => {
+    touch: (type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel", x: number, y: number, id = 1) => {
       const e = new MouseEvent(type, { bubbles: true, clientX: x, clientY: y });
       Object.defineProperty(e, "pointerType", { value: "touch" });
-      Object.defineProperty(e, "pointerId", { value: 1 });
+      Object.defineProperty(e, "pointerId", { value: id });
       canvas.dispatchEvent(e);
     },
     dispose() { demo.dispose(); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); },
@@ -617,5 +617,89 @@ it("rides on foot under way with autoBoard: closed doors, Nakano without exit, w
     await Promise.resolve();
     expect(arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-8", boarded);
     expect(ride.close).toHaveBeenCalledOnce();
+  } finally { ride.dispose(); }
+});
+
+/** 390x844 ride canvas with the phone camera framing, and the left-half stick point (28% across, 49% down). */
+function phoneRide(ride: ReturnType<typeof autoBoardRide>) {
+  const root = ride.host.querySelector<HTMLElement>(".rail-ride")!;
+  Object.defineProperty(root, "clientWidth", { value: 390 });
+  Object.defineProperty(root, "clientHeight", { value: 844 });
+  const canvas = ride.host.querySelector("canvas")!;
+  Object.defineProperty(canvas, "getBoundingClientRect", { value: () => ({ left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844 }) });
+  window.dispatchEvent(new Event("resize"));
+  return { x: 390 * 0.28, y: 844 * 0.49 };
+}
+
+function koenjiRideUnderWay(arrive: (to: string, node: string | undefined) => Promise<boolean>) {
+  const link = chuoKoenjiRide("koenji", "shinjuku", "4", "platform-8");
+  const boarded: RailBoarding = { track: 4, door: 32, car: 8, service: "stop-1" };
+  return { ride: autoBoardRide(link, arrive, () => false, boarded, true), boarded };
+}
+
+it("walk out of the walked-on ride at the open Shinjuku terminus with the phone touch stick drag", async () => {
+  const arrive = vi.fn(async () => true);
+  const { ride, boarded } = koenjiRideUnderWay(arrive);
+  try {
+    const stick = phoneRide(ride);
+    for (let t = 100; t <= 25000; t += 100) ride.tick(t);
+    expect(ride.stage()).toBe("moving");
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    // Finger at 28% across, 49% down of the phone canvas; drag 37 px left and 31 px up, and hold.
+    ride.touch("pointerdown", stick.x, stick.y);
+    ride.touch("pointermove", stick.x - 37, stick.y - 31);
+    for (let t = 25100; t <= 29000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-8", boarded);
+    expect(ride.close).toHaveBeenCalledOnce();
+  } finally { ride.dispose(); }
+});
+
+it("keeps the touch stick working after a pointercancel, after lifting, and with a second finger", async () => {
+  const arrive = vi.fn(async () => true);
+  const { ride, boarded } = koenjiRideUnderWay(arrive);
+  try {
+    const stick = phoneRide(ride);
+    for (let t = 100; t <= 25000; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    // A drag the browser cancels as a pan: the stick clears, and a new touch takes over.
+    ride.touch("pointerdown", stick.x, stick.y, 1);
+    ride.touch("pointermove", stick.x - 37, stick.y - 31, 1);
+    ride.tick(25100);
+    ride.touch("pointercancel", stick.x - 37, stick.y - 31, 1);
+    ride.touch("pointerdown", stick.x, stick.y, 2);
+    ride.touch("pointermove", stick.x - 37, stick.y - 31, 2);
+    ride.tick(25200);
+    // A second finger rests on the stick side; lifting the first finger hands it the stick.
+    ride.touch("pointerdown", stick.x - 10, stick.y - 10, 3);
+    ride.touch("pointerup", stick.x - 37, stick.y - 31, 2);
+    ride.touch("pointermove", stick.x - 47, stick.y - 41, 3);
+    for (let t = 25300; t <= 29000 && !arrive.mock.calls.length; t += 100) ride.tick(t);
+    await Promise.resolve();
+    expect(arrive).toHaveBeenCalledExactlyOnceWith("shinjuku", "platform-8", boarded);
+    expect(ride.close).toHaveBeenCalledOnce();
+  } finally { ride.dispose(); }
+});
+
+it.each(["en", "ja"] as const)("at the open walked-on terminus the card says to walk out through the open door, and at Nakano to stay aboard (%s)", async lang => {
+  const link = chuoKoenjiRide("koenji", "shinjuku", "4", "platform-8");
+  const boarded: RailBoarding = { track: 4, door: 32, car: 8, service: "stop-1" };
+  const arrive = vi.fn(async () => true);
+  const ride = autoBoardRide(link, arrive, () => false, boarded, true, lang);
+  try {
+    // Nakano: doors open at the intermediate stop; still aboard the train.
+    for (let t = 100; t <= 10500; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    const atNakano = ride.host.querySelector(".rail-ride-sheet")!.textContent!;
+    expect(atNakano).toMatch(lang === "ja" ? /そのままご乗車ください/ : /Stay aboard/);
+    expect(atNakano).toMatch(lang === "ja" ? /新宿まで乗車中/ : /Riding to Shinjuku/);
+    expect(atNakano).not.toMatch(lang === "ja" ? /ドアから降りて/ : /walk out through the open door/i);
+    // The terminus comes up: a fresh open door means walk out, not stay aboard or ride on.
+    for (let t = 10600; t <= 25000; t += 100) ride.tick(t);
+    expect(update.mock.lastCall![0].doors).toBe(1);
+    const atShinjuku = ride.host.querySelector(".rail-ride-sheet")!.textContent!;
+    expect(atShinjuku).toMatch(lang === "ja" ? /開いたドアから降りて/ : /walk out through the open door/i);
+    expect(atShinjuku).not.toMatch(lang === "ja" ? /そのままご乗車|まで乗車中/ : /Stay aboard|Riding to/);
+    expect(arrive).not.toHaveBeenCalled();
   } finally { ride.dispose(); }
 });

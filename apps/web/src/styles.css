@@ -619,7 +619,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   overflow: hidden; color: #f5f9ff; background: #08111b;
   isolation: isolate;
 }
-.rail-ride-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.rail-ride-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .rail-ride::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(3,10,20,.78), rgba(3,10,20,.43) 16%, transparent 33%, transparent 56%, rgba(2,8,17,.88));
