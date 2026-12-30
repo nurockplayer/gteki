@@ -509,6 +509,25 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: readon
       // Seen from the tracks the lower board is a plain casing; only the upper board carries the exit plate.
       for (const s of [-1, 1]) kit.rod(M.steel, 0x596168, s * 6.8 * .38, .45, 0, 0.018, .16);
     });
+    // Boards for walkers coming up from the South platforms: platform 15 lies west of every stair head.
+    // The arrow is the turn in the viewer's own frame, computed from the stair heads and the 15 flight.
+    const t15 = southFlight(15).t, color15 = LINES[t15.line].color;
+    const way = (facing: readonly [number, number], u: number, w: number) => {
+      const { island, flight: f } = southFlight(15);
+      const du = island.u + (STAIR[0] + STAIR[1]) / 2 - u, dw = f.w1 - w;
+      const fwd = du * facing[0] + dw * facing[1], side = -du * facing[1] + dw * facing[0];
+      return fwd > 0 && Math.abs(side) < Math.max(3, 0.35 * fwd) ? "↑" : side < 0 ? "←" : "→";
+    };
+    const row15 = (arrow: string) => ({ arrow, tag: "15", ja: t15.ja, en: t15.en, color: color15 });
+    // The stair-head boards hang 6 m ahead of the stair top (w 92): clear of the down boards at w 88 and of
+    // the turn-<no> boards that run along the stair aisle at w 100 to 104, and above them in the stair view.
+    for (const no of [8, 12] as const) {
+      const u = southFlight(no).island.u + (STAIR[0] + STAIR[1]) / 2;
+      hang(kit, u, 9.9, 92, 5.2, .64, Math.PI, "p15-"+no, jr([row15(way([0, 1], u, 92))]), Y.southCeil,
+        { key: "p15-back-"+no, draw: jr([row15(way([0, -1], u, 92))]) });
+    }
+    for (const u of [22, 6, -10] as const) hang(kit, u, 9.9, 98, 4.4, .64, Math.PI/2, "p15-w"+u, jr([row15(way([-1, 0], u, 98))]), Y.southCeil,
+      { key: "p15-we"+u, draw: jr([row15(way([1, 0], u, 98))]) });
     for (const no of SOUTH_OPEN) {
       const { island: { u }, flight: f, t } = southFlight(no);
       const color = LINES[t.line].color, tint = parseInt(color.slice(1), 16);

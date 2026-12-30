@@ -282,6 +282,46 @@ it("lands on Shinjuku platform 8 beside the boarded door, on its walkable floor 
   expect(ex.pos.distanceTo(before)).toBeGreaterThan(0.09);
 });
 
+it("lands at every open platform 8 door facing the way to the foot of the 7/8 stairs", async () => {
+  const plan = await import("../grand/plan.ts");
+  const t8 = plan.trackNo(8), flight = plan.southFlight(8);
+  const axis = flight.island.u, uDoor = axis + flight.t.side * 2.6;
+  const uStair = axis + (plan.STAIR[0] + plan.STAIR[1]) / 2, wFoot = flight.flight.w0;
+  const fullDoors = plan.carCentres(t8).flatMap((c, i, all) =>
+    plan.doorOffsets(t8.line, plan.carEnd(i, all.length)).map(d => c + d));
+  expect(flight.doors).toHaveLength(6);
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => k === "then" ? undefined : ctx, apply: () => ctx, set: () => true });
+  const drawing = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(ctx as never);
+  try {
+    for (const w of flight.doors) {
+      const index = fullDoors.findIndex(x => Math.abs(x - w) < 1e-6);
+      const door = rapidDoors.find(d => d.track === 4 && d.index === index);
+      expect(door, `rapid door at platform 8 w ${w}`).toBeDefined();
+      const { a, ex, root, train, stop, stand } = mount();
+      await a.openStation(stop);
+      train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+      const btn = stand(door!);
+      btn.click();
+      await vi.dynamicImportSettled();
+      const [, , , arrive, , , , boarded] = rides.at(-1)!;
+      expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+      // The way from the door to the stair foot: straight across when the line to the foot stays clear of the
+      // stair well; from a door beside the flight (past its foot along +w) back along the platform to the foot.
+      const side = axis + plan.WELL[0], k = (side - uDoor) / (uStair - uDoor);
+      const wSide = w + k * (wFoot - w);
+      const beside = k > 0 && k < 1 && wSide > wFoot + 1e-6 && wSide < flight.flight.w1;
+      const aim = beside ? { u: uDoor, w: wFoot } : { u: uStair, w: wFoot };
+      const [x0, z0] = plan.S.to(uDoor, w), [x1, z1] = plan.S.to(aim.u, aim.w);
+      const dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz);
+      const fx = -Math.sin(ex.bodyYaw), fz = -Math.cos(ex.bodyYaw);
+      expect(fx * dx / d + fz * dz / d, `landing facing from the door at w ${w}`).toBeGreaterThan(0.999);
+      root.remove(); rides.length = 0;
+    }
+  } finally {
+    drawing.mockRestore();
+  }
+});
+
 it.each(["station file", "platform floor"] as const)("returns to Koenji platform 4 when Shinjuku fails (%s), keeps walking and boards the next open train", async failure => {
   const { a, ex, train, stop, stand } = mount();
   await a.openStation(stop);

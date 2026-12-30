@@ -115,7 +115,10 @@ function southPlatformPlace(plan: typeof import("../grand/plan.ts"), boarded: Ra
   const across = flight.island.u + flight.t.side * 2.6;
   const stair = flight.island.u + (plan.STAIR[0] + plan.STAIR[1]) / 2;
   const at = (u: number, at: number) => { const [x, z] = plan.S.to(u, at); return { x, y: -z, z: plan.Y.platform }; };
-  return { door: at(across, w), aisle: at(stair, w) };
+  // Face the foot of the platform's south stairs (flight.w0), not the island across. Doors beside the
+  // flight (past its foot along +w) reach it back along the platform, not through the stair well's side.
+  const foot = flight.flight.w0;
+  return { door: at(across, w), aisle: w >= foot ? at(across, foot) : at(stair, foot) };
 }
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
