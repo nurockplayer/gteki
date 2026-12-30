@@ -72,7 +72,7 @@
   },
   {
    "id": "gate",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -5,
     "y": -1.85,
@@ -89,7 +89,7 @@
   },
   {
    "id": "insideWide",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -8.5,
     "y": -1.85,
@@ -106,7 +106,7 @@
   },
   {
    "id": "paid",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -8.5,
     "y": 0,
@@ -123,7 +123,7 @@
   },
   {
    "id": "hallFoot",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -11.8,
     "y": 0,
@@ -310,7 +310,7 @@
   },
   {
    "id": "ordinary",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -5,
     "y": 0.84,
@@ -327,7 +327,7 @@
   },
   {
    "id": "insideOrdinary",
-   "floorId": "street",
+   "floorId": "ticket",
    "position": {
     "x": -8.5,
     "y": 0.84,
@@ -441,6 +441,958 @@
     {
      "sourceId": "gteki-koenji",
      "featureId": "authored:rapid"
+    }
+   ]
+  },
+  {
+   "id": "southTurn",
+   "floorId": "street",
+   "position": {
+    "x": 0,
+    "y": -24.5,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:southTurn"
+    }
+   ]
+  },
+  {
+   "id": "palGate",
+   "floorId": "street",
+   "position": {
+    "x": -17.5,
+    "y": -24.5,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:palGate"
+    }
+   ]
+  },
+  {
+   "id": "palArch",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -24.5,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:palArch"
+    }
+   ]
+  },
+  {
+   "id": "palShops",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -32,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:palShops"
+    }
+   ]
+  },
+  {
+   "id": "palRecords",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -43.5,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:palRecords"
+    }
+   ]
+  },
+  {
+   "id": "vintageOut",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -31.9,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageOut"
+    }
+   ]
+  },
+  {
+   "id": "vintageDoor",
+   "floorId": "street",
+   "position": {
+    "x": -29.3,
+    "y": -31.9,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageDoor"
+    }
+   ]
+  },
+  {
+   "id": "vintageRoom",
+   "floorId": "street",
+   "position": {
+    "x": -31.4,
+    "y": -31.9,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageRoom"
+    }
+   ]
+  },
+  {
+   "id": "vintageSouthAisle",
+   "floorId": "street",
+   "position": {
+    "x": -31.4,
+    "y": -33.62,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageSouthAisle"
+    }
+   ]
+  },
+  {
+   "id": "vintageBack",
+   "floorId": "street",
+   "position": {
+    "x": -34.7,
+    "y": -33.62,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageBack"
+    }
+   ]
+  },
+  {
+   "id": "vintageCoat",
+   "floorId": "street",
+   "position": {
+    "x": -34.7,
+    "y": -32.8,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageCoat"
+    }
+   ]
+  },
+  {
+   "id": "vintageCurtain",
+   "floorId": "street",
+   "position": {
+    "x": -34.7,
+    "y": -30.52,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageCurtain"
+    }
+   ]
+  },
+  {
+   "id": "vintageNorthAisle",
+   "floorId": "street",
+   "position": {
+    "x": -31.4,
+    "y": -30.52,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:vintageNorthAisle"
+    }
+   ]
+  },
+  {
+   "id": "recordOut",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -38.75,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordOut"
+    }
+   ]
+  },
+  {
+   "id": "recordDoor",
+   "floorId": "street",
+   "position": {
+    "x": -23,
+    "y": -38.75,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordDoor"
+    }
+   ]
+  },
+  {
+   "id": "recordFoot",
+   "floorId": "street",
+   "position": {
+    "x": -22,
+    "y": -38.75,
+    "z": 0
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordFoot"
+    }
+   ]
+  },
+  {
+   "id": "recordLowerLanding",
+   "floorId": "recordStairs",
+   "position": {
+    "x": -18.4,
+    "y": -38.75,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordLowerLanding"
+    }
+   ]
+  },
+  {
+   "id": "recordUpperLanding",
+   "floorId": "recordStairs",
+   "position": {
+    "x": -16.9,
+    "y": -38.75,
+    "z": 1.92
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordUpperLanding"
+    }
+   ]
+  },
+  {
+   "id": "recordHead",
+   "floorId": "record",
+   "position": {
+    "x": -13,
+    "y": -38.75,
+    "z": 4
+   },
+   "kind": "stair_end",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordHead"
+    }
+   ]
+  },
+  {
+   "id": "recordTop",
+   "floorId": "record",
+   "position": {
+    "x": -10.75,
+    "y": -38.75,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordTop"
+    }
+   ]
+  },
+  {
+   "id": "recordNorthAisle",
+   "floorId": "record",
+   "position": {
+    "x": -10.75,
+    "y": -36.95,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordNorthAisle"
+    }
+   ]
+  },
+  {
+   "id": "recordWindow",
+   "floorId": "record",
+   "position": {
+    "x": -8.5,
+    "y": -36.95,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordWindow"
+    }
+   ]
+  },
+  {
+   "id": "recordSouthAisle",
+   "floorId": "record",
+   "position": {
+    "x": -8.5,
+    "y": -40.7,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordSouthAisle"
+    }
+   ]
+  },
+  {
+   "id": "recordTurn",
+   "floorId": "record",
+   "position": {
+    "x": -10.75,
+    "y": -40.7,
+    "z": 4
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:recordTurn"
+    }
+   ]
+  },
+  {
+   "id": "lookCrossing",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -48.6,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookCrossing"
+    }
+   ]
+  },
+  {
+   "id": "lookCafeFront",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -56,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookCafeFront"
+    }
+   ]
+  },
+  {
+   "id": "lookSouth",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -60,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookSouth"
+    }
+   ]
+  },
+  {
+   "id": "cafeDoor",
+   "floorId": "street",
+   "position": {
+    "x": -21,
+    "y": -56,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:cafeDoor"
+    }
+   ]
+  },
+  {
+   "id": "cafeWindow",
+   "floorId": "street",
+   "position": {
+    "x": -21,
+    "y": -52.4,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:cafeWindow"
+    }
+   ]
+  },
+  {
+   "id": "lookPubFront",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -67.1,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookPubFront"
+    }
+   ]
+  },
+  {
+   "id": "lookGuide",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -75.35,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookGuide"
+    }
+   ]
+  },
+  {
+   "id": "lookLaneMouth",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -85.3,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookLaneMouth"
+    }
+   ]
+  },
+  {
+   "id": "lookLane",
+   "floorId": "street",
+   "position": {
+    "x": -20,
+    "y": -85.3,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookLane"
+    }
+   ]
+  },
+  {
+   "id": "lookBooks",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -92.4,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookBooks"
+    }
+   ]
+  },
+  {
+   "id": "lookArch",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -102.58,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookArch"
+    }
+   ]
+  },
+  {
+   "id": "lookCorner",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -106.3,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookCorner"
+    }
+   ]
+  },
+  {
+   "id": "lookEnd",
+   "floorId": "street",
+   "position": {
+    "x": -26,
+    "y": -110.75,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:lookEnd"
+    }
+   ]
+  },
+  {
+   "id": "pubDoor",
+   "floorId": "street",
+   "position": {
+    "x": -23.5,
+    "y": -67.1,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:pubDoor"
+    }
+   ]
+  },
+  {
+   "id": "pubRoom",
+   "floorId": "street",
+   "position": {
+    "x": -21.5,
+    "y": -67.1,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:pubRoom"
+    }
+   ]
+  },
+  {
+   "id": "pubAisle",
+   "floorId": "street",
+   "position": {
+    "x": -20.6,
+    "y": -67.1,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:pubAisle"
+    }
+   ]
+  },
+  {
+   "id": "pubSouthSeats",
+   "floorId": "street",
+   "position": {
+    "x": -20.6,
+    "y": -68.6,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:pubSouthSeats"
+    }
+   ]
+  },
+  {
+   "id": "pubNorthSeats",
+   "floorId": "street",
+   "position": {
+    "x": -20.6,
+    "y": -66.4,
+    "z": 0
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:pubNorthSeats"
+    }
+   ]
+  },
+  {
+   "id": "jc1x-119",
+   "floorId": "platforms",
+   "position": {
+    "x": -119,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x-119"
+    }
+   ]
+  },
+  {
+   "id": "jc1x-75",
+   "floorId": "platforms",
+   "position": {
+    "x": -75,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x-75"
+    }
+   ]
+  },
+  {
+   "id": "jc1x-37",
+   "floorId": "platforms",
+   "position": {
+    "x": -37,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x-37"
+    }
+   ]
+  },
+  {
+   "id": "jc1x0",
+   "floorId": "platforms",
+   "position": {
+    "x": 0,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x0"
+    }
+   ]
+  },
+  {
+   "id": "jc1x37",
+   "floorId": "platforms",
+   "position": {
+    "x": 37,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x37"
+    }
+   ]
+  },
+  {
+   "id": "jc1x75",
+   "floorId": "platforms",
+   "position": {
+    "x": 75,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x75"
+    }
+   ]
+  },
+  {
+   "id": "jc1x119",
+   "floorId": "platforms",
+   "position": {
+    "x": 119,
+    "y": 4.95,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc1x119"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x119",
+   "floorId": "platforms",
+   "position": {
+    "x": 119,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x119"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x75",
+   "floorId": "platforms",
+   "position": {
+    "x": 75,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x75"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x37",
+   "floorId": "platforms",
+   "position": {
+    "x": 37,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x37"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x0",
+   "floorId": "platforms",
+   "position": {
+    "x": 0,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x0"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x-37",
+   "floorId": "platforms",
+   "position": {
+    "x": -37,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x-37"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x-75",
+   "floorId": "platforms",
+   "position": {
+    "x": -75,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x-75"
+    }
+   ]
+  },
+  {
+   "id": "jc-1x-119",
+   "floorId": "platforms",
+   "position": {
+    "x": -119,
+    "y": 10.05,
+    "z": 8
+   },
+   "kind": "junction",
+   "inOut": "inside",
+   "sourceRefs": [
+    {
+     "sourceId": "gteki-koenji",
+     "featureId": "authored:jc-1x-119"
     }
    ]
   }
@@ -1337,6 +2289,2211 @@
     {
      "x": -9.4,
      "y": 7.5,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "south__southTurn",
+   "from": "south",
+   "to": "southTurn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.5,
+   "geometry": [
+    {
+     "x": 0,
+     "y": -29,
+     "z": 0
+    },
+    {
+     "x": 0,
+     "y": -24.5,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "southTurn__palGate",
+   "from": "southTurn",
+   "to": "palGate",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 17.5,
+   "geometry": [
+    {
+     "x": 0,
+     "y": -24.5,
+     "z": 0
+    },
+    {
+     "x": -17.5,
+     "y": -24.5,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "palGate__palArch",
+   "from": "palGate",
+   "to": "palArch",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 8.5,
+   "geometry": [
+    {
+     "x": -17.5,
+     "y": -24.5,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -24.5,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "palArch__vintageOut",
+   "from": "palArch",
+   "to": "vintageOut",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 7.4,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -24.5,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -31.9,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageOut__palShops",
+   "from": "vintageOut",
+   "to": "palShops",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.1,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -31.9,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -32,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "palShops__recordOut",
+   "from": "palShops",
+   "to": "recordOut",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6.75,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -32,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -38.75,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordOut__palRecords",
+   "from": "recordOut",
+   "to": "palRecords",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.75,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -38.75,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -43.5,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "palRecords__lookCrossing",
+   "from": "palRecords",
+   "to": "lookCrossing",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -43.5,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -48.6,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookCrossing__lookCafeFront",
+   "from": "lookCrossing",
+   "to": "lookCafeFront",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 7.4,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -48.6,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -56,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookCafeFront__lookSouth",
+   "from": "lookCafeFront",
+   "to": "lookSouth",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -56,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -60,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookSouth__lookPubFront",
+   "from": "lookSouth",
+   "to": "lookPubFront",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 7.1,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -60,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -67.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookPubFront__lookGuide",
+   "from": "lookPubFront",
+   "to": "lookGuide",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 8.25,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -67.1,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -75.35,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookGuide__lookLaneMouth",
+   "from": "lookGuide",
+   "to": "lookLaneMouth",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.95,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -75.35,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -85.3,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookLaneMouth__lookBooks",
+   "from": "lookLaneMouth",
+   "to": "lookBooks",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 7.1,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -85.3,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -92.4,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookBooks__lookArch",
+   "from": "lookBooks",
+   "to": "lookArch",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 10.18,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -92.4,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -102.58,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookArch__lookCorner",
+   "from": "lookArch",
+   "to": "lookCorner",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.72,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -102.58,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -106.3,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookCorner__lookEnd",
+   "from": "lookCorner",
+   "to": "lookEnd",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 4.45,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -106.3,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -110.75,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookLaneMouth__lookLane",
+   "from": "lookLaneMouth",
+   "to": "lookLane",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 6,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -85.3,
+     "z": 0
+    },
+    {
+     "x": -20,
+     "y": -85.3,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageOut__vintageDoor",
+   "from": "vintageOut",
+   "to": "vintageDoor",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.3,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -31.9,
+     "z": 0
+    },
+    {
+     "x": -29.3,
+     "y": -31.9,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageDoor__vintageRoom",
+   "from": "vintageDoor",
+   "to": "vintageRoom",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.1,
+   "geometry": [
+    {
+     "x": -29.3,
+     "y": -31.9,
+     "z": 0
+    },
+    {
+     "x": -31.4,
+     "y": -31.9,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageRoom__vintageSouthAisle",
+   "from": "vintageRoom",
+   "to": "vintageSouthAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.72,
+   "geometry": [
+    {
+     "x": -31.4,
+     "y": -31.9,
+     "z": 0
+    },
+    {
+     "x": -31.4,
+     "y": -33.62,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageSouthAisle__vintageBack",
+   "from": "vintageSouthAisle",
+   "to": "vintageBack",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.3,
+   "geometry": [
+    {
+     "x": -31.4,
+     "y": -33.62,
+     "z": 0
+    },
+    {
+     "x": -34.7,
+     "y": -33.62,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageBack__vintageCoat",
+   "from": "vintageBack",
+   "to": "vintageCoat",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.82,
+   "geometry": [
+    {
+     "x": -34.7,
+     "y": -33.62,
+     "z": 0
+    },
+    {
+     "x": -34.7,
+     "y": -32.8,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageCoat__vintageCurtain",
+   "from": "vintageCoat",
+   "to": "vintageCurtain",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.28,
+   "geometry": [
+    {
+     "x": -34.7,
+     "y": -32.8,
+     "z": 0
+    },
+    {
+     "x": -34.7,
+     "y": -30.52,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageCurtain__vintageNorthAisle",
+   "from": "vintageCurtain",
+   "to": "vintageNorthAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.3,
+   "geometry": [
+    {
+     "x": -34.7,
+     "y": -30.52,
+     "z": 0
+    },
+    {
+     "x": -31.4,
+     "y": -30.52,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageNorthAisle__vintageRoom",
+   "from": "vintageNorthAisle",
+   "to": "vintageRoom",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.38,
+   "geometry": [
+    {
+     "x": -31.4,
+     "y": -30.52,
+     "z": 0
+    },
+    {
+     "x": -31.4,
+     "y": -31.9,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "vintageRoom__vintageOut",
+   "from": "vintageRoom",
+   "to": "vintageOut",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.4,
+   "geometry": [
+    {
+     "x": -31.4,
+     "y": -31.9,
+     "z": 0
+    },
+    {
+     "x": -26,
+     "y": -31.9,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookCafeFront__cafeDoor",
+   "from": "lookCafeFront",
+   "to": "cafeDoor",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -56,
+     "z": 0
+    },
+    {
+     "x": -21,
+     "y": -56,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "cafeDoor__cafeWindow",
+   "from": "cafeDoor",
+   "to": "cafeWindow",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.6,
+   "geometry": [
+    {
+     "x": -21,
+     "y": -56,
+     "z": 0
+    },
+    {
+     "x": -21,
+     "y": -52.4,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "lookPubFront__pubDoor",
+   "from": "lookPubFront",
+   "to": "pubDoor",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.5,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -67.1,
+     "z": 0
+    },
+    {
+     "x": -23.5,
+     "y": -67.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "pubDoor__pubRoom",
+   "from": "pubDoor",
+   "to": "pubRoom",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2,
+   "geometry": [
+    {
+     "x": -23.5,
+     "y": -67.1,
+     "z": 0
+    },
+    {
+     "x": -21.5,
+     "y": -67.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "pubRoom__pubAisle",
+   "from": "pubRoom",
+   "to": "pubAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.9,
+   "geometry": [
+    {
+     "x": -21.5,
+     "y": -67.1,
+     "z": 0
+    },
+    {
+     "x": -20.6,
+     "y": -67.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "pubAisle__pubSouthSeats",
+   "from": "pubAisle",
+   "to": "pubSouthSeats",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.5,
+   "geometry": [
+    {
+     "x": -20.6,
+     "y": -67.1,
+     "z": 0
+    },
+    {
+     "x": -20.6,
+     "y": -68.6,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "pubSouthSeats__pubNorthSeats",
+   "from": "pubSouthSeats",
+   "to": "pubNorthSeats",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.2,
+   "geometry": [
+    {
+     "x": -20.6,
+     "y": -68.6,
+     "z": 0
+    },
+    {
+     "x": -20.6,
+     "y": -66.4,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "pubNorthSeats__pubAisle",
+   "from": "pubNorthSeats",
+   "to": "pubAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 0.7,
+   "geometry": [
+    {
+     "x": -20.6,
+     "y": -66.4,
+     "z": 0
+    },
+    {
+     "x": -20.6,
+     "y": -67.1,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordOut__recordDoor",
+   "from": "recordOut",
+   "to": "recordDoor",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3,
+   "geometry": [
+    {
+     "x": -26,
+     "y": -38.75,
+     "z": 0
+    },
+    {
+     "x": -23,
+     "y": -38.75,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordDoor__recordFoot",
+   "from": "recordDoor",
+   "to": "recordFoot",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1,
+   "geometry": [
+    {
+     "x": -23,
+     "y": -38.75,
+     "z": 0
+    },
+    {
+     "x": -22,
+     "y": -38.75,
+     "z": 0
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordFoot__recordLowerLanding",
+   "from": "recordFoot",
+   "to": "recordLowerLanding",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.08,
+   "geometry": [
+    {
+     "x": -22,
+     "y": -38.75,
+     "z": 0
+    },
+    {
+     "x": -18.4,
+     "y": -38.75,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordLowerLanding__recordUpperLanding",
+   "from": "recordLowerLanding",
+   "to": "recordUpperLanding",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.5,
+   "geometry": [
+    {
+     "x": -18.4,
+     "y": -38.75,
+     "z": 1.92
+    },
+    {
+     "x": -16.9,
+     "y": -38.75,
+     "z": 1.92
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordUpperLanding__recordHead",
+   "from": "recordUpperLanding",
+   "to": "recordHead",
+   "direction": "both",
+   "mode": "stairs",
+   "lengthM": 4.42,
+   "geometry": [
+    {
+     "x": -16.9,
+     "y": -38.75,
+     "z": 1.92
+    },
+    {
+     "x": -13,
+     "y": -38.75,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": true,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordHead__recordTop",
+   "from": "recordHead",
+   "to": "recordTop",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.25,
+   "geometry": [
+    {
+     "x": -13,
+     "y": -38.75,
+     "z": 4
+    },
+    {
+     "x": -10.75,
+     "y": -38.75,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordTop__recordNorthAisle",
+   "from": "recordTop",
+   "to": "recordNorthAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.8,
+   "geometry": [
+    {
+     "x": -10.75,
+     "y": -38.75,
+     "z": 4
+    },
+    {
+     "x": -10.75,
+     "y": -36.95,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordNorthAisle__recordWindow",
+   "from": "recordNorthAisle",
+   "to": "recordWindow",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.25,
+   "geometry": [
+    {
+     "x": -10.75,
+     "y": -36.95,
+     "z": 4
+    },
+    {
+     "x": -8.5,
+     "y": -36.95,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordWindow__recordSouthAisle",
+   "from": "recordWindow",
+   "to": "recordSouthAisle",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 3.75,
+   "geometry": [
+    {
+     "x": -8.5,
+     "y": -36.95,
+     "z": 4
+    },
+    {
+     "x": -8.5,
+     "y": -40.7,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordSouthAisle__recordTurn",
+   "from": "recordSouthAisle",
+   "to": "recordTurn",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 2.25,
+   "geometry": [
+    {
+     "x": -8.5,
+     "y": -40.7,
+     "z": 4
+    },
+    {
+     "x": -10.75,
+     "y": -40.7,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "recordTurn__recordTop",
+   "from": "recordTurn",
+   "to": "recordTop",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 1.95,
+   "geometry": [
+    {
+     "x": -10.75,
+     "y": -40.7,
+     "z": 4
+    },
+    {
+     "x": -10.75,
+     "y": -38.75,
+     "z": 4
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x-119__jc1x-75",
+   "from": "jc1x-119",
+   "to": "jc1x-75",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44,
+   "geometry": [
+    {
+     "x": -119,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": -75,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x-75__jc1x-37",
+   "from": "jc1x-75",
+   "to": "jc1x-37",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 38,
+   "geometry": [
+    {
+     "x": -75,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": -37,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x-37__jc1x0",
+   "from": "jc1x-37",
+   "to": "jc1x0",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 37,
+   "geometry": [
+    {
+     "x": -37,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 0,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x0__jc1x37",
+   "from": "jc1x0",
+   "to": "jc1x37",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 37,
+   "geometry": [
+    {
+     "x": 0,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 37,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x37__jc1x75",
+   "from": "jc1x37",
+   "to": "jc1x75",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 38,
+   "geometry": [
+    {
+     "x": 37,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 75,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x75__jc1x119",
+   "from": "jc1x75",
+   "to": "jc1x119",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44,
+   "geometry": [
+    {
+     "x": 75,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 119,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x119__jc-1x119",
+   "from": "jc1x119",
+   "to": "jc-1x119",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": 119,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 119,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x119__jc-1x75",
+   "from": "jc-1x119",
+   "to": "jc-1x75",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44,
+   "geometry": [
+    {
+     "x": 119,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": 75,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x75__jc-1x37",
+   "from": "jc-1x75",
+   "to": "jc-1x37",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 38,
+   "geometry": [
+    {
+     "x": 75,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": 37,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x37__jc-1x0",
+   "from": "jc-1x37",
+   "to": "jc-1x0",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 37,
+   "geometry": [
+    {
+     "x": 37,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": 0,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x0__jc-1x-37",
+   "from": "jc-1x0",
+   "to": "jc-1x-37",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 37,
+   "geometry": [
+    {
+     "x": 0,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": -37,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x-37__jc-1x-75",
+   "from": "jc-1x-37",
+   "to": "jc-1x-75",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 38,
+   "geometry": [
+    {
+     "x": -37,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": -75,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc-1x-75__jc-1x-119",
+   "from": "jc-1x-75",
+   "to": "jc-1x-119",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 44,
+   "geometry": [
+    {
+     "x": -75,
+     "y": 10.05,
+     "z": 8
+    },
+    {
+     "x": -119,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x-119__jc-1x-119",
+   "from": "jc1x-119",
+   "to": "jc-1x-119",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": -119,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": -119,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "jc1x0__jc-1x0",
+   "from": "jc1x0",
+   "to": "jc-1x0",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 5.1,
+   "geometry": [
+    {
+     "x": 0,
+     "y": 4.95,
+     "z": 8
+    },
+    {
+     "x": 0,
+     "y": 10.05,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "rapid__jc1x0",
+   "from": "rapid",
+   "to": "jc1x0",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.74,
+   "geometry": [
+    {
+     "x": -9.4,
+     "y": 7.5,
+     "z": 8
+    },
+    {
+     "x": 0,
+     "y": 4.95,
+     "z": 8
+    }
+   ],
+   "paid": null,
+   "crossesFareBoundary": null,
+   "wheelchair": null,
+   "steps": null,
+   "hours": null,
+   "closed": false,
+   "verification": "geometry_only",
+   "geometryEvidence": {
+    "sourceIds": [
+     "gteki-koenji"
+    ],
+    "method": "Illustrative station plan. No surveyed dimensions, real access evidence or guidance.",
+    "checkedDate": "2026-12-27"
+   },
+   "accessEvidence": null
+  },
+  {
+   "id": "rapid__jc-1x0",
+   "from": "rapid",
+   "to": "jc-1x0",
+   "direction": "both",
+   "mode": "walk",
+   "lengthM": 9.74,
+   "geometry": [
+    {
+     "x": -9.4,
+     "y": 7.5,
+     "z": 8
+    },
+    {
+     "x": 0,
+     "y": 10.05,
      "z": 8
     }
    ],

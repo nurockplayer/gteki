@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { SCHEMA_VERSION as schema, parseStationFiles, type StationManifestFile, type GraphFile, type PoiFile } from "../../../packages/schema/src/index.ts";
 import { contract, PLATEAU, text } from "../../../stations/shared/plateau-city/contract.ts";
 import city from "./city.json" with { type: "json" };
-import { route, rapidRoute, passage } from "../scene/route.ts";
+import { route, rapidRoute, passage, paths } from "../scene/route.ts";
 
 const stationId = "koenji", operatorId = "jr-east", day = "2026-12-27";
 const notes = "gteki-koenji", buildings = "suginami-2025-bldg";
@@ -20,20 +20,58 @@ const stops = [
   ["rapid", "platform", "3・4番線 中央線快速", "3–4 Chuo Rapid", true],
 ] as const;
 const levels = [
-  ["street", "1F 改札", "1F Gates", 0], ["m2", "中2階", "M2F", 4], ["platforms", "2F ホーム", "2F Islands", 8],
-  ["lower", "改札階段の踊り場", "Hall landing", 1.92], ["upper", "ホーム階段の踊り場", "Island landing", 5.92],
+  ["street", "1F 地上", "1F Ground", 0], ["ticket", "1F 改札", "1F Gates", 0], ["m2", "中2階", "M2F", 4],
+  ["platforms", "2F ホーム", "2F Islands", 8], ["lower", "改札階段の踊り場", "Hall landing", 1.92],
+  ["upper", "ホーム階段の踊り場", "Island landing", 5.92], ["record", "2F レコードショップ", "2F Record shop", 4],
+  ["recordStairs", "レコード店階段の踊り場", "Record shop landing", 1.92],
 ] as const;
+const ticketNodes = new Set(["gate", "insideWide", "paid", "hallFoot", "ordinary", "insideOrdinary"]);
 for (const path of [passage, route, rapidRoute]) for (const [i, p] of path.entries()) {
   const stop = stops.find(([id]) => id === p.id);
   const kind = stop ? stop[1] === "other" ? "junction" : stop[1] : /Head|Foot|Landing/.test(p.id) ? "stair_end" : "junction";
   if (!k.nodes.some(n => n.id === p.id))
-    k.put(p.id, levels.find(l => l[3] === p.y)![0], k.enu(p.x, p.z, p.y), kind, kind === "exit" ? "boundary" : "inside");
+    k.put(p.id, ticketNodes.has(p.id) ? "ticket" : levels.find(l => l[3] === p.y)![0], k.enu(p.x, p.z, p.y), kind, kind === "exit" ? "boundary" : "inside");
   const prev = path[i - 1];
   if (!prev || k.edges.some(e => e.from === prev.id && e.to === p.id || e.from === p.id && e.to === prev.id)) continue;
   const gate = prev.id === "gate" || prev.id === "ordinary";
   k.link(prev.id, p.id, gate ? "gate" : p.y !== prev.y ? "stairs" : "walk");
   k.edges.at(-1)!.geometryEvidence = drawn;
 }
+// South exit, PAL arcade and LOOK street (ground) plus the four enterable shops and the record shop stairs.
+const recordFloor = (p: { y: number }) => p.y === 0 ? "street" : p.y === 4 ? "record" : "recordStairs";
+const extraPaths: [{ id: string; x: number; y: number; z: number }[], (p: { y: number }) => string][] = [
+  [paths.southPal, () => "street"], [paths.palVintage, () => "street"], [paths.palRecords, recordFloor],
+  [paths.palLook, () => "street"], [paths.lookCafe, () => "street"], [paths.lookStreet, () => "street"], [paths.lookPub, () => "street"],
+  [paths.rapidDeck, () => "platforms"],
+];
+for (const [path, floorOf] of extraPaths) for (const p of path) {
+  if (p.id === "lookLaneBack" || k.nodes.some(n => n.id === p.id)) continue;
+  const kind = /Head|Foot|Landing/.test(p.id) ? "stair_end" : "junction";
+  k.put(p.id, floorOf(p), k.enu(p.x, p.z, p.y), kind, "inside");
+}
+function link(a: string, b: string, mode = "walk") {
+  if (a === b || k.edges.some(e => e.from === a && e.to === b || e.from === b && e.to === a)) return;
+  k.link(a, b, mode);
+  k.edges.at(-1)!.geometryEvidence = drawn;
+}
+function linkPath(path: { id: string; y: number }[]) {
+  for (let i = 1; i < path.length; i++) {
+    const a = path[i - 1]!, b = path[i]!;
+    if (a.id === "lookLaneBack" || b.id === "lookLaneBack") continue;
+    link(a.id, b.id, a.y !== b.y ? "stairs" : "walk");
+  }
+}
+const mainStreet = [
+  "south", "southTurn", "palGate", "palArch", "vintageOut", "palShops", "recordOut", "palRecords",
+  "lookCrossing", "lookCafeFront", "lookSouth", "lookPubFront", "lookGuide", "lookLaneMouth",
+  "lookBooks", "lookArch", "lookCorner", "lookEnd",
+];
+for (let i = 1; i < mainStreet.length; i++) link(mainStreet[i - 1]!, mainStreet[i]!);
+link("lookLaneMouth", "lookLane");
+for (const path of [paths.palVintage, paths.lookCafe, paths.lookPub, paths.palRecords, paths.rapidDeck]) linkPath(path);
+// Platform deck cross links west/east and to the existing rapid platform node, clear of the stair well.
+link("jc1x-119", "jc-1x-119"); link("jc1x0", "jc-1x0");
+link("rapid", "jc1x0"); link("rapid", "jc-1x0");
 export const graph: GraphFile = { schema, stationId, nodes: k.nodes, edges: k.edges };
 export const places: PoiFile = { schema, stationId, pois: stops.map(([id, kind, ja, en, paid]) =>
   k.poi("poi-" + id, kind, ja, en, [], k.node(id).floorId, id, drawn, paid)) };
@@ -57,7 +95,7 @@ export const manifest: StationManifestFile = {
     attribution: "東京都（航空レーザ点群、加工）", modified: true, retrievedAt: null, datasetDate: "2024",
   }],
   floors: levels.map(([id, ja, en, height]) => ({
-    id, operatorId, ordinal: id === "street" ? 1 : id === "platforms" ? 2 : null, intermediate: height > 0 && height < 8,
+    id, operatorId, ordinal: id === "street" || id === "ticket" ? 1 : id === "platforms" || id === "record" ? 2 : null, intermediate: height > 0 && height < 8,
     elevationSource: "symbolic", elevationM: null, renderElevationM: height,
     sourceLabels: [{ operatorId, label: ja, sourceId: notes }], displayNames: text(ja, en),
   })),
