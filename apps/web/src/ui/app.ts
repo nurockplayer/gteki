@@ -3733,11 +3733,12 @@ export class App {
 
   /** Join a guide ending at Gate 1 to the south walk by the public passage between them. Returns the walk's entry, m. */
   private extendSouth(southWalk: typeof import("../grand/southWalk.ts").southWalk, step: number): number | null {
-    const { loaded, router, lang, polyline, instructions } = this.s;
+    const { loaded, router, lang, polyline, instructions, route: leg } = this.s;
     const gate = loaded && stationCrossing(loaded.key, loaded.bundle)?.node;
-    if (!gate || !router) return null;
+    const start = leg?.ok ? leg.nodeIds.at(-1) : gate;
+    if (!gate || !start || !router) return null;
     const { bundle } = loaded;
-    const route = router.route([gate], [SOUTH_PASSAGE], this.profile());
+    const route = router.route([start], [SOUTH_PASSAGE], this.profile());
     if (!route.ok) return null;
     const nav = PRIVATE_BUILD ? null : this.explorer.navmeshRoutePaths();
     polyline.push(...routePolyline(bundle, route, this.explorer.connectorRoutePaths(), nav?.edges, nav?.joins)
@@ -3753,11 +3754,18 @@ export class App {
   }
 
   private offerSouthAtGate(box: HTMLElement) {
-    const { loaded, origin, destination, route, profile, lang } = this.s;
+    const { loaded, origin, destination, route, profile } = this.s;
     const crossing = this.crossing;
     if (loaded?.key !== "shinjuku" || !crossing || !route?.ok || route.nodeIds.at(-1) !== crossing.node ||
       origin?.kind !== "poi" || origin.atPreviewEntrance || origin.poi.id !== "poi:exit:1" ||
       destination?.id !== "poi:gate:1" || profile.stepFree || profile.unpaidOnly) return;
+    this.offerSouthContinue(box);
+  }
+
+  /** B1 Gate 1's illustrative walk on to JR South Gate, in the same scene. */
+  private offerSouthContinue(box: HTMLElement) {
+    const { route, profile, lang } = this.s;
+    if (!route?.ok || profile.stepFree || profile.unpaidOnly) return;
     const button = el("button", "primary south-continue", lang === "ja"
       ? "ここからJR南改札へ歩く（3Dイメージ）"
       : "Continue to JR South Gate (3D preview)");
@@ -4671,16 +4679,8 @@ export class App {
     }
     const notice = this.gateArrivalNotice();
     if (notice) {
-      const note = el("p", "guide-provisional-note", notice);
-      if (this.beyondGate()?.id === "poi:jreast-gate:7") {
-        const link = el("a", undefined, lang === "ja"
-          ? "B1から小田急改札前を経て2FのJR南改札まで歩く（3Dイメージ・現地案内用ではありません）"
-          : "Walk from B1 past Odakyu to JR South Gate on 2F (3D preview only, not for navigation)");
-        link.href = "./grand.html?at=south-hall";
-        link.style.cssText = "display:block;padding:8px 0;color:var(--accent)";
-        note.append(link);
-      }
-      box.append(note);
+      box.append(el("p", "guide-provisional-note", notice));
+      if (this.beyondGate()?.id === "poi:jreast-gate:7") this.offerSouthContinue(box);
     }
     const gateArrival = this.atlasGateArrival();
     const stated: GuideCard = ins.modeledEnd || (this.arrived && (this.seibuGuide || this.southThrough)) ? { line: ins.text, detail: null }
