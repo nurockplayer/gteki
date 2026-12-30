@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
-import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_PLATFORM_START, SOUTH_TRACKS, southFlight, southTurn, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -192,8 +192,7 @@ function platform(k: Kit, i: number, transfer = false) {
     for (let w = r0 + 6; w < r1; w += 6) k.span(M.rough, 0x77797a, s.u - 8, s.u + 8, H - 0.35, H + 0.1, w - 0.25, w + 0.25);
     for (const e of [-1.2, -0.9, 0.9, 1.15]) k.rod(M.steel, e > 1 ? 0xb1473d : 0x9da3a6, s.u + e, H - 0.55, (r0 + r1) / 2, 0.07, r1 - r0, Math.PI / 2);
   }
-  for (let w = r0 + 5; w < r1 - 1; w += 10) {
-    if (own.some(f => w > f.open[0] - 1.2 && w < f.open[1] + 1.2) || (w > 82 && w < 118)) continue;
+  for (const w of platformColumns(i, r0, r1)) {
     k.box(M.steel, s.roof ? 0x5c7a80 : 0xa5a7a5, s.u, (top + H) / 2, w, s.roof ? 0.34 : 0.8, H - top, s.roof ? 0.34 : 0.8); k.box(M.paint, 0xe9e8e0, s.u, top + 1.35, w, s.roof ? 0.4 : 0.86, 1.7, s.roof ? 0.4 : 0.86);
     k.box(M.paint, 0xe3b51f, s.u, top + 0.24, w, s.roof ? 0.42 : 0.88, 0.1, s.roof ? 0.42 : 0.88);
     for (const e of [-1, 1]) k.sign(s.u, top + 1.62, w + e * (s.roof ? 0.206 : 0.436), 0.36, 1.05, e > 0 ? 0 : Math.PI, "col-name", (g, W, h) => { g.fillStyle = "#f4f3ec"; g.fillRect(0, 0, W, h); text(g, "新", W / 2, h * 0.28, 620, "#15191c", { align: "center", weight: 800 }); text(g, "宿", W / 2, h * 0.52, 620, "#15191c", { align: "center", weight: 800 }); text(g, "Shinjuku", W / 2, h * 0.76, 190, "#15191c", { align: "center" }); }, { lit: 0 });
@@ -210,8 +209,7 @@ function platform(k: Kit, i: number, transfer = false) {
     for (let w = s.w0 + 14; w < s.w1 - 8; w += 28) if (w > r0 && w < r1 && !(w > 76 && w < 122 && i < 5)) hang(k, s.u + e * 2.1, top + 2.72, w, 3.1, 0.5, 0, `face-${f.no}`, jr([{ ja: `${f.no}  ${l.ja}`, en: `${l.en}  ${f.en}`, tag: l.code || "特急", color: l.color }]), H - 0.7, { key: `face-${f.no}`, draw: jr([]) });
   }
   // Kiosk, benches, machines, kept clear of the wells.
-  for (let w = s.w0 + 9; w < s.w1 - 6; w += 19) {
-    if (own.some(f => w > f.open[0] - 4 && w < f.open[1] + 4) || (w > 80 && w < 130)) continue;
+  for (const w of platformStops(i)) {
     const n = Math.round(w) + i;
     if (n % 3 === 0) { vending(k, s.u - 0.55, top, w, 0, n); vending(k, s.u + 0.55, top, w, 0, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
   }
@@ -458,22 +456,41 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
 
 const world = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
 
-/** The Explorer loads just the two Yamanote islands and their stationary trains.
+interface GateRow { no: SouthTrack; arrow: string; tag: string; ja: string; en: string; color: string }
+/** The boards over the South Gate, top to bottom: Yamanote 14 and 15, then the Chuo rapid stairs the hall reaches.
+ * A row's arrow is turned toward the track's stairs from the place where the boards hang. */
+function southGateSign(place: SouthPlace) {
+  const arrows = "←↑→", { yamanote, chuo } = LINES;
+  const row = (no: SouthTrack, tag: string, ja: string, en: string, color: string): GateRow => ({ no, arrow: southTurn(no, place), tag, ja, en, color });
+  const byArrow = (rows: GateRow[]) => rows.sort((a, b) => arrows.indexOf(a.arrow) - arrows.indexOf(b.arrow));
+  return [
+    { key: "south-jy", rows: byArrow([row(14, "14", "渋谷・品川", "Shibuya, Shinagawa", yamanote.color), row(15, "15", "池袋・上野", "Ikebukuro, Ueno", yamanote.color)]) },
+    { key: "south-jc", rows: byArrow([row(12, "JC", "11・12 高尾方面", "for Takao", chuo.color), row(8, "JC", "7・8 四ツ谷・東京方面", "for Yotsuya, Tōkyō", chuo.color)]) },
+  ];
+}
+
+/** The Explorer loads the four South Gate islands; only the two Yamanote tracks hold stationary trains.
  * `stand` null leaves the tracks empty for `standSouthTrains`. */
 export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthTrain | null = "classic") {
-  const { du, dw } = place, arrows = "←↑→";
+  const { du, dw } = place;
   const kit = new Kit("south-transfer");
   kit.in(S.x, 0, S.z, A, () => {
     southHall(kit, true, place);
     kit.in(du, 0, dw, 0, () => gate(kit, GATES[2]));
-    trackbed(kit); for (const i of [0, 1]) platform(kit, i, true);
-    const color = LINES.yamanote.color;
-    hang(kit, 25 + du, 9.85, 102, 6.8, .7, 0, "south-jy", jr([
-      { arrow:southTurn(14, place), tag:"14", ja:"渋谷・品川", en:"Shibuya, Shinagawa", color },
-      { arrow:southTurn(15, place), tag:"15", ja:"池袋・上野", en:"Ikebukuro, Ueno", color },
-    ].sort((a, b) => arrows.indexOf(a.arrow) - arrows.indexOf(b.arrow))), Y.southCeil, { key:"south-exit", draw:jr([{ ja:"南改札", en:"South Gate", exit:true, arrow:"↑" }]) });
-    for (const no of SOUTH_TRACKS) {
+    trackbed(kit); for (const i of SOUTH_ISLANDS) platform(kit, i, true);
+    const [jy, jc] = southGateSign(place), board = (r: GateRow) => ({ arrow: r.arrow, tag: r.tag, ja: r.ja, en: r.en, color: r.color });
+    const exit = { key: "south-exit", draw: jr([{ ja: "南改札", en: "South Gate", exit: true, arrow: "↑" }]) };
+    hang(kit, 25 + du, 10.75, 102, 6.8, .7, 0, jy!.key, jr(jy!.rows.map(board)), Y.southCeil, exit);
+    // The Chuo rapid board hangs under the Yamanote one on its rods; rows stay the width a phone reads from the gate.
+    kit.in(25 + du, 9.85, 102, 0, () => {
+      kit.box(M.dark, 0x171c20, 0, 0, 0, 6.8 + .08, .7 + .08, 0.14);
+      kit.sign(0, 0, 0.074, 6.8, .7, 0, jc!.key, jr(jc!.rows.map(board)));
+      // Seen from the tracks the lower board is a plain casing; only the upper board carries the exit plate.
+      for (const s of [-1, 1]) kit.rod(M.steel, 0x596168, s * 6.8 * .38, .45, 0, 0.018, .16);
+    });
+    for (const no of SOUTH_OPEN) {
       const { island: { u }, flight: f, t } = southFlight(no);
+      const color = LINES[t.line].color, tint = parseInt(color.slice(1), 16);
       flight(kit, u, f.w0, f.w1, f.y0, f.y1, f.belt, world, A);
       for (const x of WELL) kit.span(M.panel, 0xd9d6cc, u+x-.04, u+x+.04, Y.platform, Y.southCeil, f.w0, f.w1);
       kit.span(M.ceil, 0xeeeae0, u+WELL[0], u+WELL[1], Y.southCeil, Y.southCeil+.2, f.w0, f.w1);
@@ -484,7 +501,7 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
         jr([{ arrow, tag:String(no), ja:t.ja, en:t.en, color }]), { lit:1.2 });
       for (const x of WELL) {
         const wall = u+x+(x<0 ? .055 : -.055);
-        kit.box(M.paint, 0x9acd32, wall, 8.5, (f.w0+f.w1)/2, .024, .12, f.w1-f.w0);
+        kit.box(M.paint, tint, wall, 8.5, (f.w0+f.w1)/2, .024, .12, f.w1-f.w0);
         kit.box(L, 0xfff6e3, wall, 10.85, (f.w0+f.w1)/2, .11, .12, f.w1-f.w0);
       }
       for (const w of [SOUTH_PLATFORM_START, f.w1]) {
@@ -540,7 +557,7 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   const { du, dw } = place, hall = (fn: () => void) => k.in(du, 0, dw, 0, fn);
   hall(() => southApproach(k, open, place));
   const y = Y.south, c = Y.southCeil, U = { ...SOUTH, w1: SOUTH.w1 + dw, u1: open ? HALL.u1 : SOUTH.u1 };
-  const blocked = (u: number, radius: number) => (open ? [0, 1] : [0, 1, 2, 3, 4]).some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2 + (open ? radius : 0));
+  const blocked = (u: number, radius: number) => (open ? SOUTH_ISLANDS : [0, 1, 2, 3, 4]).some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2 + (open ? radius : 0));
   k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); hall(() => k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, SOUTH.w1, HALL.w1));
   k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
   lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); hall(() => lightPanels(k, HALL.u0, HALL.u1, SOUTH.w1, 153, c, 6, 3.4));
@@ -559,7 +576,7 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   const shops = [-36, -27, -18, -9, 0, 9, 18, 27, 36].filter(u => u + 4 <= g0 || u - 4 >= g1);
   for (let i = 0; i < 5; i++) shopfront(k, shops[i]!, y, U.w1 - 0.12, Math.PI, 8, 3.5, i + 4);
   for (let u = -36; u < U.u1; u += 14) k.box(M.panel, 0xd8d3c8, u, (y + c) / 2, 108, 0.9, c - y, 0.9);
-  (open ? ISLANDS.slice(0,2) : ISLANDS).forEach((s, i) => hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c));
+  (open ? SOUTH_ISLANDS : ISLANDS.map((_, i) => i)).forEach(i => { const s = ISLANDS[i]!; hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c); });
   // Façade on the deck.
   hall(() => {
   k.box(M.steel, 0x3b4348, 25, c + 0.9, 153, 35, 2.2, 0.8); k.sign(25, c + 0.95, 153.42, 22, 1.7, 0, "south-front", (g, w, h) => { g.fillStyle = "#2c3338"; g.fillRect(0, 0, w, h); text(g, "JR 新宿駅", 300, h * 0.5, h * 0.62, "#fff", { align: "center", weight: 800 }); text(g, "南口  South Exit", 720, h * 0.52, h * 0.42, "#ffd400", { align: "center", weight: 700 }); }, { density: 90, lit: 1.2 });
