@@ -485,7 +485,7 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
     kit.in(25 + du, 9.85, 102, 0, () => {
       kit.box(M.dark, 0x171c20, 0, 0, 0, 6.8 + .08, .7 + .08, 0.14);
       kit.sign(0, 0, 0.074, 6.8, .7, 0, jc!.key, jr(jc!.rows.map(board)));
-      kit.sign(0, 0, -0.074, 6.8, .7, Math.PI, exit.key, exit.draw);
+      // Seen from the tracks the lower board is a plain casing; only the upper board carries the exit plate.
       for (const s of [-1, 1]) kit.rod(M.steel, 0x596168, s * 6.8 * .38, .45, 0, 0.018, .16);
     });
     for (const no of SOUTH_OPEN) {
