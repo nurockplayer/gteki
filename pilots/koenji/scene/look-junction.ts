@@ -196,7 +196,7 @@ export function lookJunction({ floor, wall, put, T, root, quality }: Drawing, b:
   bay(-29.12, 66.1, east, 6, 4, "洋服", 0xb9a48c);
   bay(-22.88, 61.1, -east, 6, 38, "軽食", 0xa4705d);
   lookIzakaya({ floor, wall }, b, signs);
-  lookSouth({ floor, wall, put }, b, signs);
+  lookSouth({ floor, wall, put, T, root, quality }, b, signs);
 
   cafe();
 
