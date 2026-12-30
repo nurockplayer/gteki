@@ -81,7 +81,7 @@ it("gives every closed B1 stair end a dark skirting on its hall side", async () 
         const hits = ray.intersectObjects(meshes, false);
         expect(hits.length, `stair end island ${f.island} high=${high} u=${uu.toFixed(2)} h=${h}`).toBeGreaterThan(0);
         const hit = hits[0]!, mesh = hit.object as THREE.InstancedMesh;
-        expect(hit.object.material, `stair end island ${f.island} high=${high} u=${uu.toFixed(2)} h=${h}`).toBe(FINISH.granite);
+        expect((hit.object as THREE.Mesh).material, `stair end island ${f.island} high=${high} u=${uu.toFixed(2)} h=${h}`).toBe(FINISH.granite);
         expect(hit.instanceId).toBeDefined();
         col.fromBufferAttribute(mesh.instanceColor!, hit.instanceId!);
         expect(col.r, `stair end island ${f.island} high=${high} skirting red`).toBeCloseTo(dark.r, 1);
@@ -94,7 +94,7 @@ it("gives every closed B1 stair end a dark skirting on its hall side", async () 
       ray.set(new THREE.Vector3(sx, Y.b1 + 0.34, sz), new THREE.Vector3(tx - sx, 0, tz - sz).normalize());
       ray.far = 1.2;
       const above = ray.intersectObjects(meshes, false)[0];
-      expect(above?.object.material, `stair end island ${f.island} high=${high} wall above skirting`).toBe(FINISH.wall);
+      expect((above?.object as THREE.Mesh | undefined)?.material, `stair end island ${f.island} high=${high} wall above skirting`).toBe(FINISH.wall);
     }
   }
 }, 120000);
