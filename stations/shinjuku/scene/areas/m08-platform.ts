@@ -271,7 +271,7 @@ function eastFlight(b: Blocks, signs: Signs) {
   // Readable from the side walk and from the front door facing across the platform.
   signs.add("east-side", 1.85, 0.42, 49.46, 2.62, -3.25, -PI / 2, 250, gate("東改札", "East Gate", "↗"));
   box(49.52, 2.62, -3.25, 0.1, 0.46, 1.9, 0x25282a);
-  signs.add("east-back", 1.68, 0.46, 51, 1.57, -2.21, PI, 280, gate("東改札", "Turn back", "→"));
+  signs.add("east-back", 1.04, 0.34, 51, 1.57, -2.21, PI, 360, gate("東改札", "Turn back", "→"));
   signs.add("east-return", 1.85, 0.42, 53, 2.55, -3.25, -PI / 2, 250, gate("東改札", "Turn back", "↶"));
   box(53.06, 2.55, -3.25, 0.1, 0.46, 1.9, 0x25282a);
   signs.add("east-column", 0.56, 0.92, 41.68, 1.55, -2.75, -PI / 2, 320, (g, W, H) => {

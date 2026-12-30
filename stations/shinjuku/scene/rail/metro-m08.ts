@@ -220,7 +220,7 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
         }
       });
   }
-  for (const [x, z, yaw, label] of [[-5.4, -3.65, -Math.PI / 2, "→"], [-0.15, -0.17, Math.PI, "↑"]] as const) {
+  for (const [x, z, yaw, label] of [[-5.4, -3.65, -Math.PI / 2, "→"], [-1.55, -0.17, Math.PI, "↑"]] as const) {
     signs.add("jr" + label, 3.3, 0.34, x, 2.13, z, yaw, 220, (g, w, h) => {
       g.fillStyle = "#ffda32"; g.fillRect(0, 0, w, h);
       text(g, label + "  JR線・東口    A9", w * 0.04, h * 0.33, h * 0.55, "#15191b");
@@ -248,7 +248,8 @@ export default function buildMetroM08(ctx: SceneContext, lane: RailLane): Statio
   };
   guideRun(LINK[0]![0] + 0.16, (LINK[0]![1] + LINK[5]![1]) / 2 + 0.6, x, z + 0.6);
   guideRun(x, z + 0.6, -6, -3.65);
-  guideRun(-6, -3.65, 2.915, -3.65);
+  guideRun(-6, -3.65, 5.6, -3.65);
+  for (const u of [2.915, 5.55]) details.box(u, 0.019, -3.65, 0.5, 0.012, 0.5, 0xf5bf13);
   details.box(2.915, 0.009, -2.25, 0.3, 0.012, 2.8, 0xf3c427);
   const extra = details.build(), lettering = signs.build();
   extra.traverse(o => { if (o instanceof T.InstancedMesh) { keep(o); keep(o.geometry); keep(o.material); } });

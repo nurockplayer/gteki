@@ -14,7 +14,7 @@ export const LANES = BANKS.flatMap(({ z, rows }) => {
     return lane;
   }));
 });
-export const PILLARS = [[-5.2, 4.4], [5.2, 4.4], [-5.2, 10], [5.2, 10], [3.6, -3.4], [0.75, -0.2]] as const;
+export const PILLARS = [[-5.2, 4.4], [5.2, 4.4], [-5.2, 10], [5.2, 10], [4.75, -5.4], [0.75, -0.2]] as const;
 const landing = (u: number, w: number) => EAST.from(...F.to(u, w));
 export const LINK: P2[] = [
   landing(STAIR.back, -STAIR.half), landing(61.3, -STAIR.half), [-6, -6.2],
