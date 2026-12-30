@@ -149,3 +149,37 @@ describe("goldenFrame label sweep", () => {
     expect(held.rays).toHaveBeenCalledTimes(10);
   });
 });
+
+describe("Yoyogi opposite platform label", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("hides the unselected platform label of the other side in walk mode only", () => {
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const label = (poiId: string, x: number, selected = false) => ({
+      poiId, obj: { matrixWorld: new THREE.Matrix4().setPosition(x, 0, 0), visible: true, element: { textContent: "", classList: { toggle: () => {} } } },
+      groundY: 0, floorId: "platforms", occluded: "none", state: "shown", selected, decluttered: false,
+      size: { w: 10, h: 10 }, identityHidden: false, identityOffsetY: 0, reshownUntil: 0,
+    });
+    const poiLabels = [label("poi-platform-1", -5), label("poi-platform-2", 5), label("poi-west-gate", 4)];
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 10);
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      station: { key: "yoyogi" }, mode: "walk", labelMode: "walk", quality: "low", camera, poiLabels, labelSweep: new OcclusionSweep(), labelSweepDoneAt: 1000,
+      labelCamPos: new THREE.Vector3(), labelCamQuat: new THREE.Quaternion(), labelAt: new THREE.Vector3(),
+      pos: new THREE.Vector3(-4, 0, 0), viewSize: { w: 100, h: 100 },
+      refreshOccluders: () => {}, updateIdentityLabels: () => {}, labelOccluded: () => "none", updateDeclutter: () => {},
+    });
+    const states = () => { explorer.updateLabels(1 / 60); return poiLabels.map((l) => l.state); };
+    expect(states()).toEqual(["shown", "hidden", "shown"]);
+    explorer.pos.set(4, 0, 0);
+    expect(states()).toEqual(["hidden", "shown", "shown"]);
+    poiLabels[0]!.selected = true;
+    expect(states()).toEqual(["shown", "shown", "shown"]);
+    poiLabels[0]!.selected = false;
+    explorer.mode = "overview";
+    expect(states()).toEqual(["shown", "shown", "shown"]);
+    explorer.mode = "walk";
+    explorer.station = { key: "shinjuku" };
+    expect(states()).toEqual(["shown", "shown", "shown"]);
+  });
+});

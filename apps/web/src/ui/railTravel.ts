@@ -1,5 +1,6 @@
 /** A deliberately separate, demo-only rail layer. It must never alter pedestrian graph truth. */
-export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya";
+export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya" | "yoyogi";
+export type RailAlight = { readonly to: RailStationKey; readonly arrivalNode: string };
 
 export interface RailDemoLink {
   readonly from: RailStationKey;
@@ -7,7 +8,7 @@ export interface RailDemoLink {
   readonly lineId: "jr-saikyo" | "jr-shonan-shinjuku" | "jr-yamanote" | "jr-chuo-rapid";
   readonly lineJa: string;
   readonly lineEn: string;
-  readonly via?: readonly { ja: string; en: string }[];
+  readonly via?: readonly { ja: string; en: string; alight?: RailAlight }[];
   /** Platform numbers are JR East's published information, not a survey of this scene; say so in both languages. */
   readonly platformJa: string;
   readonly platformEn: string;
@@ -42,11 +43,14 @@ export const LINKS: Record<"ikebukuro" | "shinjuku", RailDemoLink> = {
 export const NAMES: Record<RailStationKey, { ja: string; en: string }> = {
   ikebukuro: { ja: "池袋", en: "Ikebukuro" }, shinjuku: { ja: "新宿", en: "Shinjuku" },
   tokyo: { ja: "東京", en: "Tokyo" }, shibuya: { ja: "渋谷", en: "Shibuya" },
+  yoyogi: { ja: "代々木", en: "Yoyogi" },
 };
 export function railStationName(station: RailStationKey, lang: "ja" | "en"): string { return NAMES[station][lang]; }
 
-/** Whether trains leave this station. The routes themselves (`railRoutes.ts`) load when a ride is asked for. */
-export function hasRailRides(station: string): station is RailStationKey { return Object.hasOwn(NAMES, station); }
+/** Station-wide picker only. Yoyogi's return requires boarding at track 1. */
+export function hasRailRides(station: string): station is Exclude<RailStationKey, "yoyogi"> {
+  return station !== "yoyogi" && Object.hasOwn(NAMES, station);
+}
 
 // Only the four Shinjuku-bound faces in stations/ikebukuro/data/rail/jr.json.
 // JR East inner-loop order: https://media.jreast.co.jp/articles/1214

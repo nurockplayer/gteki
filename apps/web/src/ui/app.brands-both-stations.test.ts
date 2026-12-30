@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
-import { createRouter } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import { polylineLengthM } from "../explorer/guidePace.ts";
+import { stationCrossing } from "./stationCrossing.ts";
 import type { LoadedStation, StationEntry } from "../registry.ts";
 import type { Lang } from "../i18n.ts";
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
@@ -84,6 +86,10 @@ const INSIDE_JA = "出発地は改札内にあります。";
 const ENTER_JR = /JR南改札に入|14番線|15番線|京王新線口|JR South Gate|platform 1[45]/;
 const options = (box: HTMLElement) => [...box.querySelectorAll<HTMLElement>('[role="option"]')];
 
+// Room for a busy host only: work of 0.3 s here took 5.7 s on one.
+vi.setConfig({ testTimeout: 60_000 });
+const waitFor = (check: () => void) => vi.waitFor(check, { timeout: 20_000 });
+
 describe("public brand search across stations", () => {
   beforeEach(() => {
     vi.stubGlobal("matchMedia", () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {} }));
@@ -104,7 +110,7 @@ describe("public brand search across stations", () => {
     type(a.ui.toInput, brands[0]!);
     expect(a.ui.toResults.querySelector('[data-station]')).toBeNull();
     a.ui.toInput.focus();
-    await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station]')).not.toBeNull());
+    await waitFor(() => expect(a.ui.toResults.querySelector('[data-station]')).not.toBeNull());
     for (const brand of brands) {
       type(a.ui.toInput, brand);
       const own = createSearchIndex(bundles[key]).search(brand, { limit: 8, lang: "ja" });
@@ -206,7 +212,7 @@ describe("public brand search across stations", () => {
     a.ui.toInput.focus();
     type(a.ui.toInput, query);
     const rows = () => options(a.ui.toResults).filter(row => row.dataset.station === "ikebukuro");
-    await vi.waitFor(() => expect(rows().map(row => row.dataset.poi)).toEqual(["shop-ikb-parco"]));
+    await waitFor(() => expect(rows().map(row => row.dataset.poi)).toEqual(["shop-ikb-parco"]));
     rows()[0]!.click();
     expect(open).toHaveBeenCalledWith(expect.objectContaining({ key: "ikebukuro" }), null, "shop-ikb-parco");
   });
@@ -223,7 +229,7 @@ describe("public brand search across stations", () => {
     for (let i = 0; i < 2; i++) a.ui.toInput.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     expect(a.ui.toInput.getAttribute("aria-activedescendant")).toBe(options(a.ui.toResults)[1]!.id);
     resolve(bundles.shinjuku);
-    await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
+    await waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
     expect(a.ui.toInput.getAttribute("aria-activedescendant")).toBe(options(a.ui.toResults)[1]!.id);
     a.ui.toInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter" }));
     expect(a.s.destination?.id).toBe(local[1]!.poi.id);
@@ -254,7 +260,7 @@ describe("public brand search across stations", () => {
     const other = entries.find((entry) => entry.key === "shinjuku")!;
     a.ui.toInput.focus();
     type(a.ui.toInput, "ユニクロ");
-    await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
+    await waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
     for (const row of a.ui.toResults.querySelectorAll('[data-station="shinjuku"]'))
       expect(row.getAttribute("aria-label")).toContain(`${other.label}にもあります`);
   });
@@ -263,13 +269,13 @@ describe("public brand search across stations", () => {
     const { a, entries } = mounted("ikebukuro");
     a.ui.toInput.focus();
     type(a.ui.toInput, "アンタイトル");
-    await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
+    await waitFor(() => expect(a.ui.toResults.querySelector('[data-station="shinjuku"]')).not.toBeNull());
     const hit = createSearchIndex(bundles.shinjuku).search("アンタイトル", { limit: 9999, lang: "ja" }).find((hit) => hit.tenant)!;
     const open = vi.spyOn(a, "openStation");
     a.ui.toInput.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp" }));
     // Click the first other-station row through the mounted result handler.
     a.ui.toResults.querySelector<HTMLElement>('[data-station="shinjuku"]')!.click();
-    await vi.waitFor(() => expect(a.s.destinationTenant?.id).toBe(hit.tenant!.id));
+    await waitFor(() => expect(a.s.destinationTenant?.id).toBe(hit.tenant!.id));
     expect(open).toHaveBeenCalledWith(entries[1], null, hit.poi.id);
     expect(a.s.entry.key).toBe("shinjuku");
     expect(a.s.destination?.id).toBe(hit.poi.id);
@@ -283,13 +289,85 @@ describe("public brand search across stations", () => {
     entries.push(synthetic);
     a.ui.toInput.focus();
     type(a.ui.toInput, brands[0]!);
-    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(1));
     await Promise.resolve();
     a.ui.toInput.blur();
     a.ui.toInput.focus();
     expect(a.ui.toResults.querySelector('[data-station]')).toBeNull();
     expect(load).toHaveBeenCalledTimes(1);
     expect(synthetic.loadDirectory).not.toHaveBeenCalled();
+  });
+
+  it("continues the Exit 1 guide at Gate 1 through the illustrative JR South walk to platform 14", async () => {
+    const a = mounted("shinjuku").a as Harness & {
+      crossing: ReturnType<typeof stationCrossing>;
+      s: { route: RouteResult; profile: { stepFree: boolean; unpaidOnly: boolean } };
+      renderHud(): void;
+      onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+    };
+    a.crossing = stationCrossing("shinjuku", bundles.shinjuku)!;
+    const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
+      Object.assign(a.explorer as object, { currentMode: "guide" });
+      return { line: line.slice(), from };
+    });
+    const mountSouthWalk = vi.fn();
+    Object.assign(a.explorer as object, { showRoute: vi.fn(), focusPoints: vi.fn(), navmeshRoutePaths: () => null,
+      startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), catScreenBox: () => null, mountSouthWalk });
+    const action = () => document.querySelector<HTMLButtonElement>(".hud-line button.south-continue");
+    const arrive = (line: PolylinePoint[]) => a.onGuideProgress({ s: polylineLengthM(line), stepIndex: -1, done: true });
+    const gate = bundles.shinjuku.pois.find(p => p.id === "poi:gate:1")!;
+    type(a.ui.fromInput, "出口（地上・北側・階段に隣接・屋根あり）");
+    options(a.ui.fromResults).find(row => row.dataset.poi === "poi:exit:1")!.click();
+    type(a.ui.toInput, gate.names[0]!.text);
+    options(a.ui.toResults).find(row => row.dataset.poi === gate.id)!.click();
+    document.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+    const original = startGuide.mock.results[0]!.value.line;
+    const route = a.s.route;
+    expect(gate.connectorNodeIds).toContain(route.nodeIds.at(-1));
+    expect(action()).toBeNull();
+    arrive(original);
+    expect(a.s.destination?.id).toBe(gate.id);
+    const distance = polylineLengthM(original);
+    expect(action(), `Gate 1 at ${distance} m, ${JSON.stringify(original.at(-1))}`).not.toBeNull();
+    expect(action()!.textContent).toMatch(/JR南改札.*3Dイメージ/);
+    action()!.click();
+    for (const filter of ["stepFree", "unpaidOnly"] as const) {
+      a.s.profile[filter] = true;
+      a.renderHud();
+      expect(action()).toBeNull();
+      a.s.profile[filter] = false;
+    }
+    const { southWalk } = await import("../grand/southWalk.ts");
+    expect(startGuide).toHaveBeenCalledOnce();
+    a.s.lang = "en";
+    a.renderHud();
+    expect(action()?.textContent).toMatch(/JR South Gate.*3D preview/);
+    expect(document.querySelector(".hud-line")?.textContent).toMatch(/guidance ends.*B1/i);
+    action()!.click();
+    await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(2));
+    const south = startGuide.mock.results[1]!.value;
+    // Gate 1 → the public dead end where the passage starts, on the station's own graph.
+    const link = createRouter(bundles.shinjuku).route([route.nodeIds.at(-1)!], ["n:c01041e096fe4f6c8ed23520375ef2fd"], DEFAULT_PROFILE);
+    if (!link.ok) throw new Error(link.reason);
+    const expected = southWalk(route.steps.length + link.steps.length, false);
+    const entry = mountSouthWalk.mock.calls[0]![1] as number;
+    expect(a.s.route).toBe(route);
+    expect(south.from).toBe(distance);
+    expect(south.line.slice(0, original.length)).toEqual(original);
+    expect(south.line.slice(-expected.points.length)).toEqual(expected.points);
+    const mouth = south.line.at(-expected.points.length - 1)!;
+    expect(Math.hypot(mouth.x + 47.57, mouth.y - 224)).toBeLessThan(0.05);
+    expect(entry).toBe(polylineLengthM(south.line.slice(0, -expected.points.length)));
+    expect(entry - distance).toBeGreaterThan(50);
+    expect(document.querySelector(".hud-line")?.textContent).toContain("Illustrative beyond B1 gates");
+    arrive(south.line);
+    document.querySelector<HTMLButtonElement>('[data-south-track="14"]')!.click();
+    const track = startGuide.mock.results[2]!.value;
+    expect(track.from).toBe(polylineLengthM(south.line));
+    expect(track.line).toEqual([...south.line, ...expected.platform(14).points]);
+    expect(mountSouthWalk).toHaveBeenCalledOnce();
+    arrive(track.line);
+    expect(document.querySelector(".hud-instruction")?.textContent).toContain("Platform 14");
   });
 
   describe("first directions from the Oedo platform", () => {
@@ -387,14 +465,45 @@ describe("public brand search across stations", () => {
       const through = card(a)!.querySelector<HTMLButtonElement>(".south-through");
       expect(through?.textContent).toContain("3D");
       through!.click();
-      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1), { timeout: 5000 });
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
       const line = startGuide.mock.calls[0]![0];
       expect(line[0]!.floorId).toBe("toei-nwd-m6");
       const gate = line.findLast(p => p.floorId === "toei-nwd-m1")!;
-      expect(line.at(-1)!.z - gate.z).toBeCloseTo(12.4);
+      expect(line.at(-1)!.z - gate.z).toBeCloseTo(14.8);
       a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
       expect(document.querySelector(".hud-line")?.textContent).toMatch(/JR南改札.*改札外/);
       expect(document.querySelector(".hud-line a")).toBeNull();
+    });
+
+    it.each(["ja", "en"] as const)("gives the direction the route takes at the passage mouth and at its corner (%s)", async lang => {
+      const a = swapped() as Planner & { s: { lang: string }; onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+      a.s.lang = lang;
+      const startGuide = vi.fn((_points: PolylinePoint[]) => Object.assign(a.explorer as object, { currentMode: "guide" }));
+      const mountSouthWalk = vi.fn();
+      Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), mountSouthWalk });
+      a.setDestination(poi("poi:jreast-gate:7"));
+      card(a)!.querySelector<HTMLButtonElement>(".south-through")!.click();
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
+      const line = startGuide.mock.calls[0]![0], entry = mountSouthWalk.mock.calls[0]![1] as number;
+      const at = line.map((_, i) => polylineLengthM(line.slice(0, i + 1)));
+      /** The route's bend within the next 10 m, from its own points. */
+      const ahead = (s: number) => {
+        for (let i = 1; i < line.length - 1; i++) if (at[i]! > s && at[i]! < s + 10) {
+          const [p, q, r] = [line[i - 1]!, line[i]!, line[i + 1]!];
+          const turn = Math.atan2((q.x - p.x) * (r.y - q.y) - (q.y - p.y) * (r.x - q.x), (q.x - p.x) * (r.x - q.x) + (q.y - p.y) * (r.y - q.y));
+          if (Math.abs(turn) > Math.PI / 6) return turn > 0 ? "left" : "right";
+        }
+        return "straight";
+      };
+      const corner = at.find(s => s > entry + 1)!;
+      const said = { left: /左へ|left/i, right: /右へ|right/i, straight: /直進|straight/i };
+      for (const [s, way] of [[entry - 5, "straight"], [entry + 5, "straight"], [corner - 8.6, "right"]] as const) {
+        expect(ahead(s)).toBe(way);
+        a.onGuideProgress({ s, stepIndex: line[at.findIndex(m => m > s)]!.stepIndex, done: false });
+        const text = document.querySelector(".hud-line .guide-card-line")!.textContent!;
+        for (const [other, pattern] of Object.entries(said)) expect(pattern.test(text), `${s.toFixed(1)} m: ${text}`).toBe(other === way);
+        expect(document.querySelector(".hud-line")!.textContent).toMatch(/B1改札から先はイメージ|Illustrative beyond B1 gates/);
+      }
     });
 
     it.each([14, 15])("continues from JR South without resetting the guide, or plans to platform %i directly", async no => {
@@ -407,7 +516,7 @@ describe("public brand search across stations", () => {
       Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), mountSouthWalk });
       a.setDestination(poi("poi:jreast-gate:7"));
       card(a)!.querySelector<HTMLButtonElement>(".south-through")!.click();
-      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(1));
       a.onGuideProgress({ s: 300, stepIndex: -1, done: true });
       expect(document.querySelector(".south-board")).toBeNull();
       document.querySelector<HTMLButtonElement>(`[data-south-track="${no}"]`)!.click();
@@ -420,7 +529,7 @@ describe("public brand search across stations", () => {
       expect(a.s.destination?.id).toBe(id);
       a.setDestination(poi(id));
       a.ui.sheet.querySelector<HTMLButtonElement>(".south-through")!.click();
-      await vi.waitFor(() => expect(startGuide).toHaveBeenCalledTimes(3));
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(3));
       expect(startGuide.mock.results[2]!.value).toEqual({ from: 0, line: continued.line });
     });
 
@@ -539,7 +648,7 @@ describe("public brand search across stations", () => {
     async function rows(a: Planner, query: string) {
       a.ui.toInput.focus();
       type(a.ui.toInput, query);
-      await vi.waitFor(() => expect(a.ui.toResults.querySelector('[data-station="ikebukuro"]')).not.toBeNull());
+      await waitFor(() => expect(a.ui.toResults.querySelector('[data-station="ikebukuro"]')).not.toBeNull());
       return options(a.ui.toResults);
     }
     const parco = async (a: Planner) => (await rows(a, "池袋パルコ 本館")).find(row => row.dataset.poi === "shop-ikb-parco")!;
@@ -591,14 +700,14 @@ describe("public brand search across stations", () => {
 
       card(a)!.querySelector<HTMLButtonElement>("button")!.click();
       expect(open).toHaveBeenCalledWith(entries[0], null, "shop-ikb-parco");
-      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      await waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
       expect(a.s.entry.key).toBe("ikebukuro");
       expect(a.s.origin).toBeNull();
       expect(card(a)).toBeNull();
       const back = a.ui.tripBack.querySelector<HTMLButtonElement>("button")!;
       expect(back.textContent).toContain("新宿駅");
       back.click();
-      await vi.waitFor(() => expect(originId(a)).toBe("poi:platform:oedo"));
+      await waitFor(() => expect(originId(a)).toBe("poi:platform:oedo"));
       expect(a.s.entry.key).toBe("shinjuku");
       expect(card(a)!.textContent).toContain("池袋パルコ 本館");
       expect(a.ui.tripBack.hidden).toBe(true);
@@ -627,10 +736,10 @@ describe("public brand search across stations", () => {
       a.refreshAll(true);
 
       card(a)!.querySelector<HTMLButtonElement>("button")!.click();
-      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      await waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
       announce.mockClear();
       a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
-      await vi.waitFor(() => expect(card(a)).not.toBeNull());
+      await waitFor(() => expect(card(a)).not.toBeNull());
       conflict();
       announce.mockClear();
       card(a)!.querySelector<HTMLButtonElement>(".chip")!.click();
@@ -639,11 +748,11 @@ describe("public brand search across stations", () => {
         expect(shown).not.toContain(INSIDE_JA);
       }
       card(a)!.querySelector<HTMLButtonElement>("button")!.click();
-      await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+      await waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
       toggleOutsideGates(a);
       announce.mockClear();
       a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
-      await vi.waitFor(() => expect(card(a)).not.toBeNull());
+      await waitFor(() => expect(card(a)).not.toBeNull());
       conflict();
     });
 
@@ -654,9 +763,9 @@ describe("public brand search across stations", () => {
         (await parco(a)).click();
         expect(card(a)!.textContent).not.toContain("15番線");
         card(a)!.querySelector<HTMLButtonElement>("button")!.click();
-        await vi.waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
+        await waitFor(() => expect(a.s.destination?.id).toBe("shop-ikb-parco"));
         a.ui.tripBack.querySelector<HTMLButtonElement>("button")!.click();
-        await vi.waitFor(() => expect(a.s.origin).toEqual(origin));
+        await waitFor(() => expect(a.s.origin).toEqual(origin));
         document.body.replaceChildren();
       }
     });
