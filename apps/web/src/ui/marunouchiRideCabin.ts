@@ -337,7 +337,7 @@ function addSide(p: Parts, side: number, low: boolean): void {
     // Lintel over the doorway, 0.9 m of solid wall where each leaf parks; yellow jamb strips and sill line.
     p.paint.add(wallPanel(side, c - DOOR_HALF, c + DOOR_HALF, DOOR_TOP, WALL_TOP, [], 0, WALL_THICK, 2), "#f1eae3");
     for (const dir of [-1, 1]) p.paint.box("#e5c235", 0.01, 1.3, 0.07, at(-0.004), 1.0, c + dir * (DOOR_HALF + 0.045));
-    p.floor.box("#3f4143", 0.14, 0.005, MARUNOUCHI_DOOR_CLEAR, at(0.07), 0.0025, c);
+    p.floor.box("#3f4143", 0.14 + WALL_THICK, 0.005, MARUNOUCHI_DOOR_CLEAR, at(0.07 - WALL_THICK / 2), 0.0025, c);
     p.paint.box("#e5c235", 0.045, 0.006, MARUNOUCHI_DOOR_CLEAR - 0.04, at(0.055), 0.007, c);
 
     // Wide black-framed display above the door: dark screen with one plain line-colour stripe, no text or logo.

@@ -28,8 +28,8 @@ const RAIL_TOP = -1.065;
 const NEIGHBOUR_X = 4.6;
 
 /** Platform floor top, its track edge and its extent along z relative to the stop. */
-const PLATFORM_TOP = -0.04;
-const PLATFORM_EDGE = 1.65;
+const PLATFORM_TOP = -0.016;
+const PLATFORM_EDGE = 1.53;
 /** Platform back wall face, measured from the car centreline; the box ends just behind it. */
 const PLATFORM_WALL = 5.8;
 const PLATFORM_BACK = 5.86;
@@ -48,10 +48,10 @@ const GATE_FIRST = -36;
  * deepest fixed part (the base plinth reaches 1.93 m from the car centreline).
  */
 const GATE_LEAF_X = GATE_X + 0.13;
-const GATE_LEAF_HALF = 0.495;
-const GATE_LEAF_WIDTH = 0.93;
-/** Slide of each leaf at full opening: 1.46 m clear between them (the car doors need 1.40 m). */
-const GATE_TRAVEL = 0.7;
+const GATE_LEAF_HALF = 0.5;
+const GATE_LEAF_WIDTH = 2 * GATE_LEAF_HALF;
+/** Keep 1.40 m clear after rounding the instance translations to float32 at the far stops. */
+const GATE_TRAVEL = 0.70003;
 /** Leaf z inside a module relative to the door centre; fixed mullions sit at ±1.0. */
 const GATE_LEAF_MODULES = [-6, 0, 6];
 
@@ -252,11 +252,15 @@ function platformParts(low: boolean, side: -1 | 1): {
   // Half-height platform doors: 10 fixed modules of 6 m; the red sliding leaves are instanced in the world.
   for (let k = 0; k < GATE_COUNT; k++) {
     const zc = GATE_FIRST + k * GATE_MODULE;
-    gates.box("#24272a", 0.18, 0.16, GATE_MODULE, x(GATE_X), top + 0.08, zc);
-    gates.box("#34373b", 0.16, 0.06, GATE_MODULE, x(GATE_X), top + 1.27, zc);
-    for (const dz of [-2.965, 2.965]) gates.box("#c2c7ca", 0.16, 1.1, 0.07, x(GATE_X), top + 0.7, zc + dz);
-    for (const dz of [-1.0, 1.0]) gates.box("#d2d6d8", 0.12, 1.08, 0.07, x(GATE_X), top + 0.69, zc + dz);
-    for (const dz of [-1.985, 1.985]) gates.box("#b6bbbe", 0.06, 1.0, 1.89, x(GATE_X), top + 0.69, zc + dz);
+    // Keep the plinth and cap on the fixed housings, clear of the sliding opening.
+    for (const dir of [-1, 1]) {
+      const z = zc + dir * 2;
+      gates.box("#24272a", 0.18, 0.16, 2, x(GATE_X), top + 0.08, z);
+      gates.box("#34373b", 0.16, 0.06, 2, x(GATE_X), top + 1.27, z);
+      gates.box("#b6bbbe", 0.06, 1.08, 2, x(GATE_X), top + 0.7, z);
+      gates.box("#c2c7ca", 0.16, 1.1, 0.07, x(GATE_X), top + 0.7, zc + dir * 2.965);
+      gates.box("#d2d6d8", 0.12, 1.1, 0.07, x(GATE_X), top + 0.7, zc + dir);
+    }
   }
 
   return { tile: tile.merge(), trim: trim.merge(), gates: gates.merge(), glow: glow.merge() };
@@ -347,7 +351,7 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
 
   // Sliding leaves: two per opening, all ten openings of every platform in one InstancedMesh so
   // every platform's doors cost one draw call; only the three beside the car move, at `openStop`.
-  const leafGeometry = new Batch().box("#c21d23", 0.055, 1.02, GATE_LEAF_WIDTH, 0, 0, 0).merge();
+  const leafGeometry = new Batch().box("#c21d23", 0.055, 1.28, GATE_LEAF_WIDTH, 0, 0, 0).merge();
   const leaves = new THREE.InstancedMesh(leafGeometry, gateMat, (legs + 1) * GATE_COUNT * 2);
   leaves.name = "marunouchi-platform-gates";
   leaves.frustumCulled = false;
@@ -364,7 +368,7 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
         const travel = stop === openStop && GATE_LEAF_MODULES.includes(zc) ? GATE_TRAVEL * openAmount : 0;
         for (const dz of [-GATE_LEAF_HALF, GATE_LEAF_HALF]) {
           const z = along + zc + dz + Math.sign(dz) * travel;
-          leaves.setMatrixAt(i++, matrix.makeTranslation(side * GATE_LEAF_X, PLATFORM_TOP + 0.68, z));
+          leaves.setMatrixAt(i++, matrix.makeTranslation(side * GATE_LEAF_X, PLATFORM_TOP + 0.66, z));
         }
       }
     }

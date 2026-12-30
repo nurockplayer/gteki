@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
+import { buildMarunouchiRideCabin } from "./marunouchiRideCabin.ts";
 import { buildMarunouchiRideWorld } from "./marunouchiRideWorld.ts";
 import { frameRideCamera, RIDE_DISTANCE, RIDE_EYE } from "./railRideScene.ts";
 
@@ -76,6 +77,61 @@ const doorOpenings = (leaves: Box[]): number[] => {
 };
 
 describe("Marunouchi ride world", () => {
+  it.each([false, true])("clears the passage and supports each step at every stop (low %s)", low => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
+    const car = buildMarunouchiRideCabin(low);
+    const gates = meshes(scene).filter(m => m.name.startsWith("marunouchi-platform-gates"));
+    const passage = [...meshes(car.cabin), ...meshes(scene).filter(isPlatform)];
+    const floor = [car.cabin.getObjectByName("floor")!, scene.getObjectByName("marunouchi-platform-trim")!];
+    try {
+      for (let stop = 0; stop <= 5; stop++) {
+        const side = stop === 5 ? 1 : -1;
+        world.update(stop * RIDE_DISTANCE);
+        world.setPlatformDoors(stop, 0);
+        scene.updateMatrixWorld(true);
+        const across = (z: number, y: number, direction: number) => new THREE.Raycaster(
+          new THREE.Vector3(direction * 1.16, y, z), new THREE.Vector3(direction, 0, 0), 0, 1.18,
+        );
+        let leaks = 0;
+        for (let door = -36; door <= 18; door += 6) {
+          for (const dz of [-0.64, 0, 0.64]) for (const y of [0.54, 1.23]) {
+            if (!across(door + dz, y, side).intersectObjects(gates, false).length) leaks++;
+          }
+        }
+        world.setPlatformDoors(stop, 1);
+        car.setDoors(-1, side < 0 ? 1 : 0);
+        car.setDoors(1, side > 0 ? 1 : 0);
+        scene.updateMatrixWorld(true);
+        car.cabin.updateMatrixWorld(true);
+        let blocked = 0, maxGap = 0, maxStep = 0;
+        for (const door of [-6, 0, 6]) for (const dz of [-0.64, 0, 0.64]) {
+          const z = door + dz;
+          for (const y of [0.06, 0.54, 1.23, 1.68]) {
+            if (across(z, y, side).intersectObjects(passage, false).length) blocked++;
+          }
+          expect(across(z, 0.54, -side).intersectObjects(passage, false).length).toBeGreaterThan(0);
+          let previous = 0, gap = 0;
+          for (let cm = 138; cm <= 182; cm += 2) {
+            const ray = new THREE.Raycaster(new THREE.Vector3(side * cm / 100, 0.25, z), new THREE.Vector3(0, -1, 0), 0, 0.35);
+            const hit = ray.intersectObjects(floor, false)[0];
+            if (!hit) {
+              gap += 2;
+              maxGap = Math.max(maxGap, gap);
+            } else {
+              gap = 0;
+              maxStep = Math.max(maxStep, Math.abs(hit.point.y - previous));
+              previous = hit.point.y;
+            }
+          }
+        }
+        expect.soft(blocked, `stop ${stop} blocked rays`).toBe(0);
+        expect.soft(maxGap, `stop ${stop} floor gap in cm`).toBeLessThanOrEqual(4);
+        expect.soft(maxStep, `stop ${stop} step in m`).toBeLessThanOrEqual(0.03);
+        expect.soft(leaks, `stop ${stop} closed gate leaks`).toBe(0);
+      }
+    } finally { car.dispose(); world.dispose(); }
+  });
+
   it("puts a platform beside the car at every stop, doors on line, and only tunnel halfway between", () => {
     const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, false);
     try {
@@ -353,7 +409,7 @@ describe("Marunouchi ride world", () => {
           for (let k = 0; k < 10; k++) {
             const zc = -36 + k * 6;
             const carDoor = opened === stop && [-6, 0, 6].includes(zc);
-            // Offsets within 0.22 m of the opening's middle; the exact centre is the 6 cm seam between closed leaves.
+            // Offsets within 0.22 m of the opening's middle; the passage test covers the centre seam.
             for (const step of [-4, -3, -2, -1, 1, 2, 3, 4]) {
               const z = zc + step * 0.055;
               const hits = cast(new THREE.Vector3(0.3, 0.63, z), new THREE.Vector3(side * 3, 0.63, z), gates);
