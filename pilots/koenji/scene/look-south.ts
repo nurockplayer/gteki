@@ -589,6 +589,10 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
     for (const [x0, x1, z0, z1] of SHADE_GROUND) {
       const p = clipShade(clipShade(clipShade(clipShade(poly, "x", x0, 1), "x", x1, -1), "z", z0, 1), "z", z1, -1);
       if (p.length < 3) continue;
+      // One-sided material: every triangle must face up, whichever way round the caller listed its corners.
+      let turn = 0;
+      for (let i = 0; i < p.length; i++) { const u = p[i]!, w = p[(i + 1) % p.length]!; turn += u.z * w.x - u.x * w.z; }
+      if (turn < 0) p.reverse();
       for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0]!, p[i]!, p[i + 1]!]) {
         pos.push(q.x, 0.02, q.z); col.push(0, 0, 0, q.a);
       }

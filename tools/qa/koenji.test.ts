@@ -310,6 +310,15 @@ it.each(["high", "low"] as const)("casts west shop shade east and north along th
     }
     tris.push(t);
   }
+  // Shot from the player's side at the real one-sided mesh: a triangle facing down is never drawn.
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  const unseen = tris.filter((t, i) => {
+    const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+    if (Math.abs((z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0)) < 1e-9) return false;
+    ray.set(w.set((x0 + x1 + x2) / 3, 2, (z0 + z1 + z2) / 3), down);
+    return !ray.intersectObject(shade, false).some((h: any) => h.faceIndex === i);
+  });
+  expect(unseen.length, "shade triangles unseen from above").toBe(0);
   const alphaAt = (x: number, z: number) => {
     let best = 0;
     for (const t of tris) {
