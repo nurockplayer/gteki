@@ -480,9 +480,9 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
     trackbed(kit); for (const i of SOUTH_ISLANDS) platform(kit, i, true);
     const [jy, jc] = southGateSign(place), board = (r: GateRow) => ({ arrow: r.arrow, tag: r.tag, ja: r.ja, en: r.en, color: r.color });
     const exit = { key: "south-exit", draw: jr([{ ja: "南改札", en: "South Gate", exit: true, arrow: "↑" }]) };
-    hang(kit, 25 + du, 9.85, 102, 6.8, .7, 0, jy!.key, jr(jy!.rows.map(board)), Y.southCeil, exit);
+    hang(kit, 25 + du, 10.75, 102, 6.8, .7, 0, jy!.key, jr(jy!.rows.map(board)), Y.southCeil, exit);
     // The Chuo rapid board hangs under the Yamanote one on its rods; rows stay the width a phone reads from the gate.
-    kit.in(25 + du, 8.95, 102, 0, () => {
+    kit.in(25 + du, 9.85, 102, 0, () => {
       kit.box(M.dark, 0x171c20, 0, 0, 0, 6.8 + .08, .7 + .08, 0.14);
       kit.sign(0, 0, 0.074, 6.8, .7, 0, jc!.key, jr(jc!.rows.map(board)));
       kit.sign(0, 0, -0.074, 6.8, .7, Math.PI, exit.key, exit.draw);
