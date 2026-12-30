@@ -6,6 +6,9 @@ import { createRouter } from "../../packages/navigation/src/index.ts";
 import { graph, manifest, places } from "../../pilots/koenji/pipeline/data.ts";
 import { paths, blocked } from "../../pilots/koenji/scene/route.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
+import { CameraCut } from "../../apps/web/src/explorer/cameraCut.ts";
+import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
+import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
@@ -37,7 +40,7 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
   const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
   const v = new THREE.Vector3();
   // At 1.2 m into each placement the walking ramp passes below the second tread.
-  for (const [x, base, z] of [[-12.2, 0, 0], [-27.2, 4, 7.5], [-20.2, 4, -7.5]] as const) {
+  for (const [x, base, z] of [[-12.2, 0, 0], [-27.2, 4, 7.5], [-20.2, 4, -7.5], [-21.6, 0, 38.75]] as const) {
     v.set(x, base + 0.213, z);
     expect(scene.catStairAt?.(v)?.height(x, z)).toBeCloseTo(base + 0.322, 3);
   }
@@ -70,6 +73,38 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
   }
   scene.dispose?.();
 // Builds the whole station: under a second alone, over the 5 s default on a loaded host.
+}, 60_000);
+
+it.each(["high", "low"] as const)("keeps the record bins readable and in view from the aisles (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  // Signs are only built where there is a document. A canvas without a context is enough for their meshes.
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+  try {
+    const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+    const cut = new CameraCut();
+    cut.apply(scene.root, cuttableSigns(seeThroughMeshes(scene.root), [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? [])));
+    // The sign face centred here: does the camera cut fade it, and does the phone minimap yield to it (by mesh name)?
+    const faces = (x: number, y: number, z: number) => {
+      const found: { fades: boolean; minimapYields: boolean }[] = [];
+      scene.root.traverse((o: any) => {
+        const p = o.isMesh && !o.isInstancedMesh && o.geometry.type === "BufferGeometry" && o.geometry.getAttribute("position");
+        if (!p || Array.isArray(o.material)) return;
+        for (let i = 0; i + 2 < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.002 && Math.abs(p.getY(i) - y) < 0.2 && Math.abs(p.getZ(i) - z) < 0.8) {
+          found.push({ fades: cut.cuts(o.material), minimapYields: o.name.startsWith("sign-faces:") });
+          return;
+        }
+      });
+      return found;
+    };
+    expect(faces(-10.063, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
+    expect(faces(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([{ fades: true, minimapYields: true }]);
+    // Facing north in the window aisle, the follow camera backs onto this wall.
+    const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, 40.7), new THREE.Vector3(0, 0, 1), 0, 2);
+    expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle").toBe(true);
+    cut.clear();
+    scene.dispose?.();
+  } finally { vi.unstubAllGlobals(); }
 }, 60_000);
 
 it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", async () => {
