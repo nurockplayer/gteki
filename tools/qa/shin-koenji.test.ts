@@ -4,7 +4,7 @@ import { expect, it, vi } from "vitest";
 import { parseStationFiles, validateBundle } from "../../packages/schema/src/index.ts";
 import { createRouter } from "../../packages/navigation/src/index.ts";
 import { route } from "../../pilots/shin-koenji/scene/route.ts";
-import { DOORS, HEADWAY, PASS, TRACK, heardAt, passAt } from "../../pilots/shin-koenji/scene/train.ts";
+import { DOORS, HEADWAY, PASS, TRACK, heardAt, passAt, trainAt } from "../../pilots/shin-koenji/scene/train.ts";
 import { rumbleLevel, trainSoundCues } from "../../stations/shinjuku/gteki/train-sound.ts";
 import { manifest, graph, places } from "../../pilots/shin-koenji/pipeline/data.ts";
 
@@ -204,6 +204,91 @@ it("passes only out of sight, with light and sound from one place and no stoppin
   expect(passAt(0)!.power).toBeCloseTo(0);
   expect(passAt(PASS.seconds / 2)!.power).toBeCloseTo(1);
   expect(passAt(PASS.seconds - 0.01)!.power).toBeLessThan(0.001);
+});
+
+/** Elapsed seconds at which `side` is `t` seconds into its 120 s cycle. */
+const cycle = (side: 1 | -1, t: number) => side === 1 ? t : t + HEADWAY / 2;
+
+it("stands a train centred at all 18 doors on both platforms from 14 to 40 s", () => {
+  // Six 18.0 m cars with doors at -6, 0 and +6 m around each car centre.
+  const carDoors = Array.from({ length: 6 }, (_, car) => (car - 2.5) * 18).flatMap(c => [-6, 0, 6].map(d => c + d)).sort((a, b) => a - b);
+  expect(carDoors).toEqual(DOORS);
+  for (const side of [1, -1] as const) {
+    for (let t = 14; t <= 40; t += 0.25) {
+      const train = trainAt(cycle(side, t), side);
+      expect(train, `side ${side} at ${t} s`).not.toBeNull();
+      expect(train!.phase, `side ${side} at ${t} s`).not.toBe("away");
+      expect(train!.along, `side ${side} at ${t} s`).toBe(0);
+      // The train moved -x in its platform frame, so each car door sits at side * (d - along).
+      expect(carDoors.map(d => side * (d - train!.along)).sort((a, b) => a - b), `side ${side} doors`).toEqual(DOORS);
+    }
+    expect(trainAt(cycle(side, 13.9), side)!.along, `side ${side} before stopping`).toBeLessThan(0);
+    expect(trainAt(cycle(side, 40.1), side)!.along, `side ${side} after leaving`).toBeGreaterThan(0);
+  }
+});
+
+it("keeps the doors shut while the train moves and boards only while they are fully open", () => {
+  for (const side of [1, -1] as const) {
+    const dt = 1 / 60;
+    let boarded = 0, closing = 0, opening = 0;
+    for (let t = 0; t < HEADWAY; t += dt) {
+      const train = trainAt(cycle(side, t), side);
+      if (!train) continue;
+      const next = trainAt(cycle(side, t + dt), side);
+      if (train.phase === "approach" || train.phase === "leaving") expect(train.open, `side ${side} moving at ${t} s`).toBe(0);
+      if (next && Math.abs(next.along - train.along) > 0) expect(train.open, `side ${side} moving at ${t} s`).toBe(0);
+      if (train.phase === "closing") { closing++; expect(train.boarding, `side ${side} closing at ${t} s`).toBe(false); }
+      if (train.phase === "opening") { opening++; expect(train.boarding, `side ${side} opening at ${t} s`).toBe(false); }
+      if (train.boarding) {
+        boarded++;
+        expect(train.phase, `side ${side} boarding at ${t} s`).toBe("open");
+        expect(train.along, `side ${side} boarding at ${t} s`).toBe(0);
+        expect(train.open, `side ${side} boarding at ${t} s`).toBe(1);
+      }
+    }
+    expect(opening).toBeGreaterThan(0);
+    expect(closing).toBeGreaterThan(0);
+    expect(boarded).toBeGreaterThan(0);
+  }
+});
+
+it("moves continuously at 60 Hz across two cycles and has no train before 0 s or after 54 s", () => {
+  for (const side of [1, -1] as const) {
+    expect(trainAt(-1 / 60, side)).toBeNull();
+    expect(trainAt(-10, side)).toBeNull();
+    expect(trainAt(cycle(side, 54), side)).toBeNull();
+    expect(trainAt(cycle(side, 100), side)).toBeNull();
+    expect(trainAt(cycle(side, 0), side)).not.toBeNull();
+    expect(trainAt(cycle(side, 53.9), side)).not.toBeNull();
+    let prev = trainAt(0, side), travelled = 0;
+    for (let i = 1; i <= 2 * HEADWAY * 60; i++) {
+      const train = trainAt(i / 60, side);
+      if (prev && train) {
+        const step = Math.abs(train.along - prev.along);
+        // A 108 m train clears the 120 m deck by 54 s: under 30 m/s a 1/60 s step stays within 0.5 m.
+        expect(step, `side ${side} at ${(i / 60).toFixed(3)} s`).toBeLessThanOrEqual(0.5);
+        travelled += step;
+      }
+      prev = train;
+    }
+    expect(travelled).toBeGreaterThan(100);
+  }
+});
+
+it("runs the platforms 60 s apart and never opens doors on both at once", () => {
+  const doorsOpen = { 1: 0, "-1": 0 };
+  for (let t = 0; t < HEADWAY; t += 0.05) {
+    const a = trainAt(t, 1), b = trainAt(t, -1);
+    expect(b, `platform 2 at ${t} s`).toEqual(trainAt(t + HEADWAY / 2, 1));
+    expect(Boolean(a && b && a.open > 0 && b.open > 0), `both open at ${t} s`).toBe(false);
+    expect(Boolean(a?.boarding && b?.boarding), `both boarding at ${t} s`).toBe(false);
+    if (a) doorsOpen[1] = Math.max(doorsOpen[1], a.open);
+    if (b) doorsOpen["-1"] = Math.max(doorsOpen["-1"], b.open);
+  }
+  expect(doorsOpen).toEqual({ 1: 1, "-1": 1 });
+  // One stops while the other is away.
+  expect(trainAt(74, 1)).toBeNull();
+  expect(trainAt(74, -1)!.along).toBe(0);
 });
 
 it("publishes exactly the two Koenji trials and isolates them from private routing", async () => {

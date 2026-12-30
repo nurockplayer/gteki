@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
+import { stopPose, type StopPhase } from "../../../stations/shared/rolling-stock/motion.ts";
 
 type Three = SceneContext["THREE"];
 
@@ -18,6 +19,33 @@ export const DOORS = Array.from({ length: 18 }, (_, i) => -51 + i * 6);
 export const HEADWAY = 120;
 /** Until rolling stock exists a train only goes by out of sight, beyond the bend of the arrival tunnel. */
 export const PASS = { seconds: 14, from: 104, to: 66 };
+
+/**
+ * The stopping train's cycle, on the same clock as train-sound.ts: stopped by 14 s, doors open at 16 s and close at 35 s,
+ * leaves from 40 s and is gone by 54 s.
+ */
+const STOPPING: readonly (readonly [StopPhase, number])[] = [
+  ["approach", 14], ["stopped", 16], ["opening", 18], ["open", 35], ["closing", 37], ["closed", 40], ["leaving", 54], ["away", HEADWAY],
+];
+/** Metres either side of the stop, so the whole 108 m train clears the 120 m deck by 0 and 54 s. */
+const TRAVEL = TRACK.deckHalf + TRACK.trainHalf;
+
+export interface Train {
+  phase: StopPhase;
+  /** Metres past the stop, in the running direction (local +x to -x); 0 while it stands here. */
+  along: number;
+  /** 0 to 1. */
+  open: number;
+  /** True only while the train stands here with the doors fully open. */
+  boarding: boolean;
+}
+
+/** The train on `side` at `elapsed` seconds, or null while none is here. Platform 2 runs half a cycle later. */
+export function trainAt(elapsed: number, side: 1 | -1): Train | null {
+  if (elapsed < 0) return null;
+  const pose = stopPose(STOPPING, (elapsed + (side === 1 ? 0 : HEADWAY / 2)) % HEADWAY, TRAVEL);
+  return pose.phase === "away" ? null : { ...pose, boarding: pose.phase === "open" };
+}
 
 export interface Pass {
   /** 1 = platform 1, -1 = platform 2. */
