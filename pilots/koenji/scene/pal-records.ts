@@ -95,17 +95,43 @@ export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, 
     return solid;
   }
   // Turning back in front of these bins puts them right behind the lens. Keep the view level, so the way down stays in frame.
-  bins(-9.67, 38.75, 5, 0).userData.gtekiCameraLevel = true;
-  bins(-7.59, 38.75, 9, 4);
+  // The centre case stands 0.18 m further west, so the aisle to the recess wall is 2.00 m wide.
+  bins(-9.85, 38.75, 5, 0).userData.gtekiCameraLevel = true;
+  // The middle of the far-wall bins is a wall-rack recess 1.00 m wide and 0.40 m deep,
+  // 1.00 m clear behind the standing cat: shelves with face-out covers and spine rows.
+  for (const solid of [bins(-7.59, 37.55, 3, 4), bins(-7.59, 39.95, 3, 3)]) solid.userData.gtekiCameraLevel = true;
+  wall(-7.36, 4.57, 38.75, 0.32, 1.14, 1.0).userData.gtekiCameraLevel = true;
+  box(-7.21, 4.57, 38.75, 0.02, 1.14, 0.98, edge);
+  box(-7.37, 4.02, 38.75, 0.29, 0.04, 0.98, edge);
+  for (const z of [38.2125, 39.2875]) {
+    box(-7.56, 4.57, z, 0.72, 1.14, 0.075, oak);
+    wall(-7.56, 4.57, z, 0.72, 1.14, 0.075).userData.gtekiCameraLevel = true;
+  }
+  for (const y of [4.045, 4.395, 4.745, 5.11]) box(-7.37, y, 38.75, 0.30, 0.03, 0.98, oak);
+  for (let row = 0; row < 3; row++) {
+    const base = 4.06 + row * 0.35;
+    for (let i = 0; i < 2; i++) {
+      const z = 38.42 + i * 0.31;
+      box(-7.51, base + 0.16, z, 0.02, 0.31, 0.30, ink);
+      box(-7.518, base + 0.16, z, 0.008, 0.27, 0.26, sleeves[(row * 2 + i) % 7]!);
+      rod(-7.526, base + 0.18, z + 0.045, 0.115, 0.008, sleeves[(row + i + 3) % 7]!, "paint", 0, Math.PI / 2);
+      for (let k = 0; k < 3; k++) box(-7.531, base + 0.06 + k * 0.024, z, 0.006, 0.013, 0.26, k % 2 ? red : white);
+    }
+    for (let i = 0; i < 19; i++) {
+      const z = 38.888 + i * 0.018;
+      box(-7.37, base + 0.155, z, 0.30, 0.30, 0.016, sleeves[(i + row * 2) % 7]!);
+      box(-7.521, base + 0.275, z, 0.004, 0.04, 0.012, white);
+    }
+  }
   // The feature sleeve faces the top of the stairs. A record slides toward
   // the window side, half hidden inside a printed, two-tone sleeve.
-  box(-9.52, 5.295, 38.75, 0.055, 0.474, 0.68, edge);
-  box(-9.56, 5.295, 38.75, 0.035, 0.43, 0.629, 0xf8edcb);
-  rod(-9.588, 5.3, 38.879, 0.174, 0.011, ink, "paint", 0, Math.PI / 2);
-  rod(-9.596, 5.3, 38.879, 0.059, 0.011, red, "paint", 0, Math.PI / 2);
-  box(-9.61, 5.3, 38.679, 0.025, 0.371, 0.371, 0x286a6c);
-  rod(-9.63, 5.32, 38.666, 0.118, 0.012, 0xefb655, "paint", 0, Math.PI / 2);
-  for (let i = 0; i < 4; i++) box(-9.642, 5.19 + i * 0.024, 38.679, 0.01, 0.013, 0.371, white);
+  box(-9.70, 5.295, 38.75, 0.055, 0.474, 0.68, edge);
+  box(-9.74, 5.295, 38.75, 0.035, 0.43, 0.629, 0xf8edcb);
+  rod(-9.768, 5.3, 38.879, 0.174, 0.011, ink, "paint", 0, Math.PI / 2);
+  rod(-9.776, 5.3, 38.879, 0.059, 0.011, red, "paint", 0, Math.PI / 2);
+  box(-9.79, 5.3, 38.679, 0.025, 0.371, 0.371, 0x286a6c);
+  rod(-9.81, 5.32, 38.666, 0.118, 0.012, 0xefb655, "paint", 0, Math.PI / 2);
+  for (let i = 0; i < 4; i++) box(-9.822, 5.19 + i * 0.024, 38.679, 0.01, 0.013, 0.371, white);
   for (let i = 0; i < 7; i++) {
     const x = -11.45 + i * 0.556;
     for (const s of [-1, 1]) {
@@ -120,7 +146,7 @@ export function palRecords({ T, root, floor, put, wall, volume }: Pick<Drawing, 
   if (typeof document !== "undefined") {
     // Stuck on the bins, not hanging: on its own sheet and outside the "signs" role, so the camera cut leaves it whole. The phone minimap still yields to it.
     const label = new Signs(new SignSheet(T, 256, 4), b, true);
-    label.add("pal-crate", 0.56, 0.153, -10.063, 4.653, 38.75, west, 440, (g, w, h) => {
+    label.add("pal-crate", 0.56, 0.153, -10.243, 4.653, 38.75, west, 440, (g, w, h) => {
       g.fillStyle = "#fff1d3"; g.fillRect(0, 0, w, h);
       text(g, "新着盤  /  NEW IN", w / 2, h / 2, h * 0.52, "#432c22", "center", w * 0.89, 800);
     });

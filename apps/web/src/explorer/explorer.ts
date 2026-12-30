@@ -5835,6 +5835,15 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
+    // At a level-view wall, lower the lens with the shortening arm. Keep the full-height
+    // desired pose for the aim below. On release the arm springs out as the hold fades.
+    if (this.squeezed && this.catLevelHold > 0 && baseFreeWalk && !actionWeight && !downhill
+      && (!this.catBoomStop || this.catBoomStop.userData.gtekiCameraLevel)) {
+      const drop = this.catLevelHold * (1 - THREE.MathUtils.smoothstep(this.boomActual, 0.88, boom - 0.02));
+      position.y = THREE.MathUtils.lerp(position.y, this.pos.y + 0.50, drop);
+      // The lower sightline may meet an obstacle the original sweep cleared.
+      this.boomActual = this.sweepCatCamera(position);
+    }
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
     const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
