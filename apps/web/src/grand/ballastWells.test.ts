@@ -123,7 +123,7 @@ it("shows B1 to a player beside a stair well, and hides it along the rest of the
   const at = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return seesB1(x, y, z); };
   for (const f of FLIGHTS.filter(f => f.y0 === Y.b1 || f.y1 === Y.b1)) {
     const u = ISLANDS[f.island]!.u, top = f.y0 === Y.platform ? f.w0 : f.w1, away = Math.sign(top - (f.w0 + f.w1) / 2);
-    for (const d of [0.3, 3, 8]) expect(at(u - 1, Y.platform, top + away * d)).toBe(true);
+    for (const d of [0.3, 3, 8, 28]) expect(at(u - 1, Y.platform, top + away * d)).toBe(true);
     expect(at(u - 1, Y.b1, (f.w0 + f.w1) / 2)).toBe(true);
     expect(at(u, Y.platform, 60)).toBe(false);
   }
