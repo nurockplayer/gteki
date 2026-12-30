@@ -30,6 +30,7 @@ import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
+import { buildEastConcourse } from "./east-concourse.ts";
 import { buildExit35Hall } from "./exit35-hall.ts";
 import { buildExit35Rails } from "./exit35-rails.ts";
 import { passage } from "./sunshine-passage-plan.ts";
@@ -354,7 +355,25 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(0, ...exit35Enu(19.66, -2.948, 28.23), 134.7, 1.18, 1.48, .04);
   mount(4, ...exit35Enu(13.21, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
   mount(1, ...exit35Enu(14.42, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
-
+  // East concourse, P1 stretch s≈70–120 m (x 45–92): framed displays on the square columns (faces turned
+  // to the walker; col_263 north-west and return faces, north side kept clear) and on the sleeve-clad kit
+  // columns, the north corridor wall run and the oblique north-east wall. Non-directional designs only.
+  mount(0, 48.141, 40.440, 29.90, -23.3, .66, .84, .03); // col_260, south-west face
+  mount(2, 53.297, 38.220, 29.90, -23.3, .66, .84, .03); // col_261, south-west face
+  mount(3, 58.429, 36.014, 29.90, -23.3, .66, .84, .03); // col_262, south-west face
+  mount(4, 63.240, 34.676, 29.90, -113.3, .66, .84, .03); // col_263, north-west face, approach view
+  mount(1, 64.358, 34.194, 29.90, 66.7, .66, .84, .03); // col_263, south-east face, return view
+  mount(2, 72.28, 40.42, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, first bay (normal -23.3)
+  mount(3, 73.45, 40.04, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, second bay
+  mount(0, 85.00, 39.00, 29.42, -26.3, .90, 1.15, .05); // oblique north-east wall
+  mount(1, 86.50, 38.26, 29.42, -26.3, .90, 1.15, .05);
+  mount(4, 88.00, 37.51, 29.42, -26.3, .90, 1.15, .05);
+  mount(0, 75.630, 32.551, 29.62, 156.7, .52, .68, .06); // col_298, north-east face
+  mount(2, 80.374, 30.524, 29.41, 156.7, .52, .68, .06); // col_299, north-east face
+  mount(1, 73.994, 28.579, 29.62, 156.7, .52, .68, .06); // col_297, north-east face
+  mount(1, 82.585, 35.601, 29.41, -25.6, .52, .68, .06); // col_301, south-west face
+  mount(3, 87.223, 33.186, 29.20, -26.4, .52, .68, .06); // col_302, south-west face
+  mount(0, 91.680, 30.989, 29.20, -23.9, .52, .68, .06); // col_271, south-west face
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
@@ -1593,6 +1612,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   for (const strip of shopStrips) root.add(strip.mesh);
   const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
   if (passageDressing) root.add(passageDressing.exit35);
+  const eastConcourse = ctx.previewNext ? buildEastConcourse(THREE, toRenderer) : null;
+  if (eastConcourse) root.add(eastConcourse.group);
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
@@ -1894,6 +1915,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const strip of southStrips) strip.dispose();
       southKeepers?.dispose();
       passageDressing?.dispose();
+      eastConcourse?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();
