@@ -2911,6 +2911,8 @@ Side	interface	stations/shared/plateau-city/plan.ts
 gateLayout	function	stations/shared/plateau-city/plan.ts
 outline	function	stations/shared/plateau-city/plan.ts
 wallBays	function	stations/shared/plateau-city/plan.ts
+BAY_COLOURS	const	stations/shared/plateau-city/platform-finish.ts
+BayColours	type	stations/shared/plateau-city/platform-finish.ts
 gateReader	function	stations/shared/plateau-city/platform-finish.ts
 platformBay	function	stations/shared/plateau-city/platform-finish.ts
 queueMark	function	stations/shared/plateau-city/platform-finish.ts
@@ -3190,6 +3192,18 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
+BENCH	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+BENCHES	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+COLUMNS	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+DECK	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+F	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+STAIR	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+VOLUME	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+Y	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+buildPlatform	function	stations/shinjuku/scene/areas/m08-platform-plan.ts
+doorMatrices	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
+drawPlatform	function	stations/shinjuku/scene/areas/m08-platform.ts
+platformGround	function	stations/shinjuku/scene/areas/m08-platform.ts
 navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
 b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
