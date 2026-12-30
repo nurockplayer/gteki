@@ -45,6 +45,22 @@ const boxesOf = (scene: THREE.Scene, pick: (mesh: THREE.Mesh) => boolean): Box[]
   }
   return out;
 };
+const leafBoxes = (scene: THREE.Scene) => boxesOf(scene, m => m.name === "marunouchi-platform-gates").filter(b => b.red);
+const fixedGateBoxes = (scene: THREE.Scene) => boxesOf(scene, m => m.name === "marunouchi-platform-gates-fixed");
+const nearCar = (b: Box) => Math.abs((b.z0 + b.z1) / 2) < 9;
+const onPlatform = (b: Box) => Math.abs((b.z0 + b.z1) / 2) < 21;
+const sortZ = (bs: Box[]) => [...bs].sort((a, b) => (a.z0 + a.z1) - (b.z0 + b.z1));
+const sameBox = (a: Box, b: Box, tol = 1e-9) =>
+  Math.abs(a.x0 - b.x0) <= tol && Math.abs(a.x1 - b.x1) <= tol &&
+  Math.abs(a.y0 - b.y0) <= tol && Math.abs(a.y1 - b.y1) <= tol &&
+  Math.abs(a.z0 - b.z0) <= tol && Math.abs(a.z1 - b.z1) <= tol;
+const clearAtDoor = (leaves: Box[], door: number): number => {
+  const near = leaves.filter(b => Math.abs((b.z0 + b.z1) / 2 - door) < 2);
+  const leftInner = Math.max(...near.filter(b => b.z1 <= door + 0.02).map(b => b.z1));
+  const rightInner = Math.min(...near.filter(b => b.z0 >= door - 0.02).map(b => b.z0));
+  return rightInner - leftInner;
+};
+
 /** Closed leaf pairs on one side of the car: the z midpoint of each narrow gap between two red leaves. */
 const doorOpenings = (leaves: Box[]): number[] => {
   const sorted = leaves.filter(b => b.y1 - b.y0 > 0.9).sort((a, b) => (a.z0 + a.z1) - (b.z0 + b.z1));
@@ -219,5 +235,127 @@ describe("Marunouchi ride world", () => {
     world.dispose();
     expect(held.size).toBe(0);
     expect(meshes(scene).length).toBe(0);
+  });
+
+  it("opens 1.40 m or more at the three doors of one stop and leaves every other door shut", () => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, false);
+    try {
+      for (let stop = 0; stop <= 5; stop++) {
+        const side = stop === 5 ? 1 : -1;
+        world.update(stop * RIDE_DISTANCE);
+        world.setPlatformDoors(stop, 0);
+        scene.updateMatrixWorld(true);
+        const closed = sortZ(leafBoxes(scene));
+        const fixedBefore = sortZ(fixedGateBoxes(scene));
+        world.setPlatformDoors(stop, 1);
+        scene.updateMatrixWorld(true);
+        const open = sortZ(leafBoxes(scene));
+        expect(open.length, `stop ${stop} leaf count`).toBe(closed.length);
+        const fixedAfter = sortZ(fixedGateBoxes(scene));
+        expect(fixedAfter.length, `stop ${stop} fixed count`).toBe(fixedBefore.length);
+        fixedAfter.forEach((b, i) => expect(sameBox(b, fixedBefore[i]!), `stop ${stop} fixed part ${i} moved`).toBe(true));
+
+        // Only the six leaves beside the car on this stop's platform side move; every other door stays shut.
+        let moved = 0;
+        for (let i = 0; i < closed.length; i++) {
+          const c = closed[i]!, o = open[i]!;
+          const active = nearCar(c) && (side < 0 ? c.x1 < 0 : c.x0 > 0);
+          if (active) {
+            moved++;
+            expect(o.x0, `stop ${stop} leaf ${i} slides along z only`).toBeCloseTo(c.x0, 9);
+            expect(o.x1, `stop ${stop} leaf ${i} slides along z only`).toBeCloseTo(c.x1, 9);
+            const mid = (c.z0 + c.z1) / 2;
+            const door = [-6, 0, 6].reduce((best, d) => Math.abs(mid - d) < Math.abs(mid - best) ? d : best, 0);
+            const dir = Math.sign(mid - door);
+            expect(o.z0 - c.z0, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 0.7, 4);
+            expect(o.z1 - c.z1, `stop ${stop} leaf ${i} opens outward`).toBeCloseTo(dir * 0.7, 4);
+          } else {
+            expect(sameBox(o, c), `stop ${stop} leaf ${i} stays shut`).toBe(true);
+          }
+        }
+        expect(moved, `stop ${stop} moving leaves`).toBe(6);
+
+        const gates = [scene.getObjectByName("marunouchi-platform-gates")!, scene.getObjectByName("marunouchi-platform-gates-fixed")!];
+        for (const door of [-6, 0, 6]) {
+          const clear = clearAtDoor(open.filter(b => (side < 0 ? b.x1 < 0 : b.x0 > 0)), door);
+          expect(clear, `stop ${stop} door ${door} clear width`).toBeGreaterThanOrEqual(1.4 - 1e-9);
+          // Straight out from the car through the 1.40 m window meets no gate part.
+          for (const dz of [-0.7 + 1e-3, 0, 0.7 - 1e-3]) {
+            const hits = cast(new THREE.Vector3(0.3, 0.8, door + dz), new THREE.Vector3(side * 3, 0.8, door + dz), gates);
+            expect(hits.length, `stop ${stop} door ${door} offset ${dz.toFixed(3)} blocked`).toBe(0);
+          }
+        }
+      }
+    } finally { world.dispose(); }
+  });
+
+  it("keeps every sliding leaf behind its fixed panels at each tenth of the opening, never through them", () => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, false);
+    try {
+      for (let stop = 0; stop <= 5; stop++) {
+        const side = stop === 5 ? 1 : -1;
+        world.update(stop * RIDE_DISTANCE);
+        for (let step = 0; step <= 10; step++) {
+          world.setPlatformDoors(stop, step / 10);
+          scene.updateMatrixWorld(true);
+          const leaves = leafBoxes(scene).filter(nearCar);
+          const fixed = fixedGateBoxes(scene).filter(onPlatform);
+          expect(leaves.length, `stop ${stop} step ${step} leaves`).toBe(6);
+          for (const leaf of leaves) for (const part of fixed) {
+            const through = leaf.x0 < part.x1 - 1e-9 && leaf.x1 > part.x0 + 1e-9 &&
+              leaf.y0 < part.y1 - 1e-9 && leaf.y1 > part.y0 + 1e-9 &&
+              leaf.z0 < part.z1 - 1e-9 && leaf.z1 > part.z0 + 1e-9;
+            expect(through, `stop ${stop} step ${step} leaf through fixed part`).toBe(false);
+            const coverY = leaf.y0 < part.y1 - 1e-9 && leaf.y1 > part.y0 + 1e-9;
+            const coverZ = leaf.z0 < part.z1 - 1e-9 && leaf.z1 > part.z0 + 1e-9;
+            if (coverY && coverZ) {
+              const hidden = side < 0 ? leaf.x1 <= part.x0 + 1e-9 : leaf.x0 >= part.x1 - 1e-9;
+              expect(hidden, `stop ${stop} step ${step} leaf overlaps fixed part without being behind it`).toBe(true);
+            }
+          }
+        }
+      }
+    } finally { world.dispose(); }
+  });
+
+  it("starts shut and returns every leaf to its start position at 0", () => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, false);
+    try {
+      world.update(0);
+      scene.updateMatrixWorld(true);
+      const start = sortZ(leafBoxes(scene));
+      for (const door of [-6, 0, 6]) expect(clearAtDoor(start, door), `default shut at ${door}`).toBeLessThan(0.1);
+      for (let stop = 0; stop <= 5; stop++) {
+        world.update(stop * RIDE_DISTANCE);
+        world.setPlatformDoors(stop, 1);
+        scene.updateMatrixWorld(true);
+        expect(clearAtDoor(sortZ(leafBoxes(scene)).filter(b => Math.abs((b.z0 + b.z1) / 2) < 20 && Math.sign((b.x0 + b.x1) / 2) === (stop === 5 ? 1 : -1)), 0), `stop ${stop} opened`).toBeGreaterThanOrEqual(1.4 - 1e-9);
+        world.setPlatformDoors(stop, 0);
+      }
+      world.update(0);
+      scene.updateMatrixWorld(true);
+      const end = sortZ(leafBoxes(scene));
+      expect(end.length).toBe(start.length);
+      end.forEach((b, i) => expect(sameBox(b, start[i]!), `leaf ${i} back at start`).toBe(true));
+    } finally { world.dispose(); }
+  });
+
+  it("stays within the draw-call and triangle budget on both tiers", () => {
+    for (const low of [false, true]) {
+      const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
+      try {
+        world.update(0);
+        let calls = 0, triangles = 0;
+        for (const mesh of meshes(scene)) {
+          calls++;
+          const geo = mesh.geometry;
+          const vertices = geo.index ? geo.index.count : geo.getAttribute("position").count;
+          const instances = mesh instanceof THREE.InstancedMesh ? mesh.count : 1;
+          triangles += (vertices / 3) * instances;
+        }
+        expect(calls, `low ${low} draw calls`).toBeLessThanOrEqual(10);
+        expect(triangles, `low ${low} triangles`).toBeLessThanOrEqual(low ? 25000 : 60000);
+      } finally { world.dispose(); }
+    }
   });
 });

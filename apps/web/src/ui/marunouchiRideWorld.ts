@@ -42,6 +42,18 @@ const GATE_X = 1.84;
 const GATE_MODULE = 6;
 const GATE_COUNT = 10;
 const GATE_FIRST = -36;
+/**
+ * Sliding leaves run on a track on the platform side of the fixed panels (as on the real
+ * Marunouchi half-height doors, where open leaves hide behind the silver housings), clear of the
+ * deepest fixed part (the base plinth reaches 1.93 m from the car centreline).
+ */
+const GATE_LEAF_X = GATE_X + 0.13;
+const GATE_LEAF_HALF = 0.495;
+const GATE_LEAF_WIDTH = 0.93;
+/** Slide of each leaf at full opening: 1.46 m clear between them (the car doors need 1.40 m). */
+const GATE_TRAVEL = 0.7;
+/** Leaf z inside a module relative to the door centre; fixed mullions sit at ±1.0. */
+const GATE_LEAF_MODULES = [-6, 0, 6];
 
 const PLATFORM_SPAN = PLATFORM_Z1 - PLATFORM_Z0;
 const PLATFORM_MID = (PLATFORM_Z0 + PLATFORM_Z1) / 2;
@@ -237,7 +249,7 @@ function platformParts(low: boolean, side: -1 | 1): {
     trim.box("#2f3336", 0.66, 0.12, 0.66, x(5.25), top + 3.18, z);
   }
 
-  // Half-height platform doors: 10 modules of 6 m, closed (leaves meet at the module centre).
+  // Half-height platform doors: 10 fixed modules of 6 m; the red sliding leaves are instanced in the world.
   for (let k = 0; k < GATE_COUNT; k++) {
     const zc = GATE_FIRST + k * GATE_MODULE;
     gates.box("#24272a", 0.18, 0.16, GATE_MODULE, x(GATE_X), top + 0.08, zc);
@@ -245,7 +257,6 @@ function platformParts(low: boolean, side: -1 | 1): {
     for (const dz of [-2.965, 2.965]) gates.box("#c2c7ca", 0.16, 1.1, 0.07, x(GATE_X), top + 0.7, zc + dz);
     for (const dz of [-1.0, 1.0]) gates.box("#d2d6d8", 0.12, 1.08, 0.07, x(GATE_X), top + 0.69, zc + dz);
     for (const dz of [-1.985, 1.985]) gates.box("#b6bbbe", 0.06, 1.0, 1.89, x(GATE_X), top + 0.69, zc + dz);
-    for (const dz of [-0.495, 0.495]) gates.box("#c21d23", 0.055, 1.02, 0.93, x(GATE_X), top + 0.68, zc + dz);
   }
 
   return { tile: tile.merge(), trim: trim.merge(), gates: gates.merge(), glow: glow.merge() };
@@ -254,6 +265,11 @@ function platformParts(low: boolean, side: -1 | 1): {
 export interface MarunouchiRideWorld {
   /** Shifts the tunnel and the platforms; `distance` is metres travelled since departure. */
   update(distance: number): void;
+  /**
+   * Opens the three platform door leaves beside the car at `stop` (0…legs) by `open` (0…1); every
+   * other door stays shut. The leaves slide on the platform side of the fixed panels.
+   */
+  setPlatformDoors(stop: number, open: number): void;
   /** Releases every geometry, material and texture this world created. */
   dispose(): void;
 }
@@ -325,9 +341,40 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
   };
   addPlatform(platformGeometry("tile"), tileMat, "marunouchi-platform-tiles");
   addPlatform(platformGeometry("trim"), platformTrimMat, "marunouchi-platform-trim");
-  addPlatform(platformGeometry("gates"), gateMat, "marunouchi-platform-gates");
+  addPlatform(platformGeometry("gates"), gateMat, "marunouchi-platform-gates-fixed");
   addPlatform(platformGeometry("glow"), platformGlowMat, "marunouchi-platform-glow");
   for (const key of ["tile", "trim", "gates", "glow"] as const) { left[key].dispose(); right[key].dispose(); }
+
+  // Sliding leaves: six per platform, one InstancedMesh so every platform's doors cost one draw call.
+  const leafGeometry = new Batch().box("#c21d23", 0.055, 1.02, GATE_LEAF_WIDTH, 0, 0, 0).merge();
+  const leaves = new THREE.InstancedMesh(leafGeometry, gateMat, (legs + 1) * GATE_LEAF_MODULES.length * 2);
+  leaves.name = "marunouchi-platform-gates";
+  leaves.frustumCulled = false;
+  stations.add(leaves);
+  let openStop = -1, openAmount = 0;
+  const placeLeaves = () => {
+    const matrix = new THREE.Matrix4();
+    let i = 0;
+    for (let stop = 0; stop <= legs; stop++) {
+      const side = stop === legs ? 1 : -1;
+      const along = -stop * RIDE_DISTANCE;
+      const travel = stop === openStop ? GATE_TRAVEL * openAmount : 0;
+      for (const zc of GATE_LEAF_MODULES) {
+        for (const dz of [-GATE_LEAF_HALF, GATE_LEAF_HALF]) {
+          const z = along + zc + dz + Math.sign(dz) * travel;
+          leaves.setMatrixAt(i++, matrix.makeTranslation(side * GATE_LEAF_X, PLATFORM_TOP + 0.68, z));
+        }
+      }
+    }
+    leaves.count = i;
+    leaves.instanceMatrix.needsUpdate = true;
+  };
+  placeLeaves();
+  const setPlatformDoors = (stop: number, open: number) => {
+    openStop = stop;
+    openAmount = Math.min(1, Math.max(0, open));
+    placeLeaves();
+  };
 
   const halfModule = MODULE / 2 + 0.02;
   const withTrack: number[] = [], withoutNeighbour: number[] = [], scratch = new THREE.Matrix4();
@@ -357,6 +404,7 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
 
   return {
     update,
+    setPlatformDoors,
     dispose() {
       const used = new Set<{ dispose(): void }>();
       root.traverse(object => {
