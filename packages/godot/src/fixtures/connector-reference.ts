@@ -587,15 +587,27 @@ function flightEnds(points: readonly THREE.Vector3[], i: number, width: number, 
   return [a, b];
 }
 
-function edgeRegions(edge: Edge, points: readonly THREE.Vector3[], half: number, isTurn: (index: number) => boolean, floored: (index: number) => boolean, junction: (index: number, level: string, side: "from" | "to") => void, regions: Region[], levels: Map<string, { edge: Edge; landing: boolean }>) {
-  // Level legs at either end that lie on station floor are that floor, not part of the stair: they carry no wall, so a
-  // walk edge that meets the same node from the side is not cut off. Off the floor they keep their walls, or a walker
-  // could step off the generated tread. The model starts at the first and ends at the last such climb.
-  const climbs = (i: number) => Math.abs(points[i + 1]!.y - points[i]!.y) > 1e-6 || !floored(i);
+const APPROACH_SLOPE_LIMIT = 0.08;
+
+function floorApproach(edge: Edge, from: THREE.Vector3, to: THREE.Vector3, floored: boolean): boolean {
+  if (edge.mode !== "stairs" || !floored) return false;
+  return Math.abs(to.y - from.y) < APPROACH_SLOPE_LIMIT * Math.hypot(to.x - from.x, to.z - from.z);
+}
+
+function flightBounds(edge: Edge, points: readonly THREE.Vector3[], floored: (index: number) => boolean): [number, number] {
+  const climbs = (i: number) => !floorApproach(edge, points[i]!, points[i + 1]!, floored(i)) && (Math.abs(points[i + 1]!.y - points[i]!.y) > 1e-6 || !floored(i));
   let first = 0, last = points.length - 1;
   while (first < last - 1 && !climbs(first)) first++;
   while (last > first + 1 && !climbs(last - 1)) last--;
-  const turns = points.map((_p, i) => i).filter((i) => i > first && i < last && isTurn(i));
+  return [first, last];
+}
+
+function edgeRegions(edge: Edge, points: readonly THREE.Vector3[], half: number, isTurn: (index: number) => boolean, floored: (index: number) => boolean, junction: (index: number, level: string, side: "from" | "to") => void, regions: Region[], levels: Map<string, { edge: Edge; landing: boolean }>) {
+  // Level or nearly level legs at either end that lie on station floor are that floor, not part of the stair: they carry
+  // no wall, strip or rail. Off the floor they keep their walls, or a walker could step off the generated tread.
+  const [first, last] = flightBounds(edge, points, floored);
+  const turnAt = (i: number) => i > first && i < last && isTurn(i);
+  const turns = points.map((_p, i) => i).filter(turnAt);
   const square = (j: number) => planQuad(points[j]!.clone().addScaledVector(planDir(points[j - 1]!, points[j]!), -half), planDir(points[j - 1]!, points[j]!), 2 * half, half);
   // A flight also starts a new level once its shallow bends add up past 90 degrees, so a spiral of shallow bends never
   // stacks over itself inside one plan union (its walls would keep only one height).
@@ -614,7 +626,7 @@ function edgeRegions(edge: Edge, points: readonly THREE.Vector3[], half: number,
     const strip = [points[lo]!];
     for (let i = lo + 1; i <= hi; i++) {
       if (edge.mode === "stairs") {
-        const [a, b] = flightEnds(points, i, 2 * (half - FOOTPRINT_PAD_M), isTurn);
+        const [a, b] = flightEnds(points, i, 2 * (half - FOOTPRINT_PAD_M), turnAt);
         if (a.distanceTo(points[i - 1]!) > 1e-6) strip.push(a);
         if (b.distanceTo(points[i]!) > 1e-6) strip.push(b);
       }
@@ -782,15 +794,18 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       junctions.push({ edgeId: edge.id, node: side === "from" ? edge.from : edge.to, level, at: points[i]!, dir: planDir(points[i]!, toward), half, grade: gradeAway(points[i]!, toward) });
     };
     edgeRegions(edge, points, half, isTurn, floored, junction, ownRegions, levels);
+    const [first, last] = flightBounds(edge, points, floored);
+    const turnAt = (i: number) => i > first && i < last && isTurn(i);
     regionsByEdge.set(edge.id, ownRegions);
     const parts: ConnectorPart[] = [];
     const edgePath: THREE.Vector3[] = [];
     let edgeOmitted = 0;
     for (let i = 1; i < points.length; i++) {
       const from = points[i - 1]!, to = points[i]!;
-      const [flightFrom, flightTo] = edge.mode === "stairs" ? flightEnds(points, i, width, isTurn) : [from, to];
+      const [flightFrom, flightTo] = edge.mode === "stairs" ? flightEnds(points, i, width, turnAt) : [from, to];
+      const plainApproach = floorApproach(edge, from, to, floored(i - 1));
       let flightPath: THREE.Vector3[];
-      if (Math.abs(to.y - from.y) > 1e-6) {
+      if (Math.abs(to.y - from.y) > 1e-6 && !plainApproach) {
         const flight = edge.mode === "stairs" ? buildStairs(flightFrom, flightTo, width, tier) : buildEscalator(from, to, tier);
         edgeOmitted += flight[0]?.userData?.omittedLandings ?? 0;
         if (edge.mode === "stairs") {
@@ -798,6 +813,10 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
           flightPath = stairWalk(flightFrom, flightTo, width, parts);
         } else flightPath = escalatorWalk(from, to);
         parts.push(...flight);
+      }
+      else if (plainApproach && Math.abs(to.y - from.y) > 1e-6) {
+        // Floor-backed gentle approach: slope-matched invisible support, no visible stair parts or guard.
+        flightPath = stairWalk(flightFrom, flightTo, width, parts);
       }
       else {
         flightPath = [flightFrom.clone(), flightTo.clone()];
@@ -808,7 +827,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       }
       if (edgePath.length && edgePath.at(-1)!.distanceTo(flightPath[0]!) < 1e-6) flightPath.shift();
       edgePath.push(...flightPath);
-      if (edge.mode === "stairs" && i < points.length - 1 && isTurn(i) && flightTo.distanceTo(to) > 1e-6) edgePath.push(to.clone());
+      if (edge.mode === "stairs" && i < points.length - 1 && turnAt(i) && flightTo.distanceTo(to) > 1e-6) edgePath.push(to.clone());
       const incoming = to.clone().sub(from); incoming.y = 0;
       const outgoing = i < points.length - 1 ? points[i + 1]!.clone().sub(to) : new THREE.Vector3(); outgoing.y = 0;
       if (incoming.lengthSq() && outgoing.lengthSq() && incoming.angleTo(outgoing) > 1e-6) {

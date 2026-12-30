@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { routePolyline, type RouteResult } from "@gteki/navigation";
 import { auditPolyline } from "../../../../packages/godot/src/route-clip-audit.ts";
 import { describe, expect, it } from "vitest";
@@ -544,7 +545,7 @@ const multiTurnCases = ([
   { name: "switchback 135 degrees (a 45 degree landing)", waypoints: (d: number) => switchbackWaypoints(135, d) },
   { name: "19 degree bends on the leg into a 90 degree landing (safe path, #640 r17)", waypoints: (d: number) => bentLegThenTurn(d) },
   { name: "a 10 degree bend just before a 45 degree landing (#673 r11)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4.345, 2.2, 0.061], [6.639, 4.2, 3.337]], d) },
-  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.1, 4], [9, 2.2, 4], [9, 2.3, 0], [6.5, 2.4, 0]], d) },
+  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.4, 4], [9, 2.9, 4], [9, 3.3, 0], [6.5, 3.6, 0]], d) },
   { name: "a zigzag of three 90 degree landings (#673 r6)", waypoints: (d: number) => mirror([[0, 0, 0], [3, 1, 0], [3, 2, 3], [6, 3, 3], [6, 4, 6]], d) },
 ] as const).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
 /** Every stair with a turning landing whose guard the property tests check. */
@@ -1762,4 +1763,156 @@ it.each([
   expect(audit.wallHits).toBe(0);
   expect(audit.offFloor).toBe(0);
   expect(audit.noFloor).toBe(0);
+});
+
+it("keeps a nearly level approach with station floor plain, and guards it without floor", () => {
+  const waypoints: [number, number, number][] = [[0, 0, 0], [5, 0.117, 0], [8, 2.777, 0]];
+  const sideWallAt = (result: ReturnType<typeof buildConnectors>, x: number) => result.wallSegments.some((w) => Math.abs(w.az - w.bz) < 1e-6 && Math.abs(Math.abs(w.az) - 0.78) < 0.02 && Math.min(w.ax, w.bx) < x && Math.max(w.ax, w.bx) > x);
+  // Floor under the approach only (altitude below the bend).
+  const onFloor = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2, nearMesh: () => false }, "high");
+  expect(sideWallAt(onFloor, 2.5)).toBe(false);
+  // No side strip or handrail stands on the floor-backed approach.
+  const nosing = new THREE.Color("#2a2b2c"), steel = new THREE.Color("#aab2b5");
+  const approachBody = onFloor.root.children.flatMap((child) => {
+    const mesh = child as THREE.Mesh, ranges = (mesh.userData.edgeRanges ?? []) as { start: number; end: number; edgeId?: string }[];
+    const positions = mesh.geometry.getAttribute("position"), colours = mesh.geometry.getAttribute("color");
+    mesh.updateMatrixWorld(true);
+    const out: THREE.Vector3[] = [];
+    for (const range of ranges) if (range.edgeId === "turn") for (let v = range.start; v < range.end; v += 3) {
+      const c = [colours.getX(v), colours.getY(v), colours.getZ(v)];
+      const near = (target: THREE.Color) => c.every((value, i) => Math.abs(value - [target.r, target.g, target.b][i]!) < 1e-4);
+      if (!near(nosing) && !near(steel)) continue;
+      const centroid = new THREE.Vector3();
+      for (let i = 0; i < 3; i++) centroid.add(new THREE.Vector3(positions.getX(v + i), positions.getY(v + i), positions.getZ(v + i)).applyMatrix4(mesh.matrixWorld));
+      centroid.multiplyScalar(1 / 3);
+      if (centroid.x > 0.1 && centroid.x < 4.2 && centroid.y < 1.4 && Math.abs(centroid.z) < 1.0) out.push(centroid);
+    }
+    return out;
+  });
+  expect(approachBody).toEqual([]);
+  // Off the floor the same gentle slope keeps its guard with no station floor under it.
+  const offFloor = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: () => false, nearMesh: () => false }, "high");
+  expect(sideWallAt(offFloor, 2.5)).toBe(true);
+  // A hole in the floor under the approach restores the guard there.
+  const holed = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2 && !(p.x > 2.2 && p.x < 2.5), nearMesh: () => false }, "high");
+  expect(sideWallAt(holed, 2.5)).toBe(true);
+});
+
+it("lets a walker step onto a floor-backed gentle approach from the side and up the first steps", () => {
+  const waypoints: [number, number, number][] = [[0, 0, 0], [5, 0.117, 0], [8, 2.777, 0]];
+  const result = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2, nearMesh: () => false }, "high");
+  // Crossing sideways onto the approach at its middle meets no guard.
+  const feet = 0.0585;
+  for (let z = -1.6; z <= 1.6; z += 0.1) {
+    const r = resolveWalls(2.5, z, 0.3, feet, 1.7, result.wallSegments);
+    expect(Math.hypot(r.x - 2.5, r.z - z), `z=${z.toFixed(1)}`).toBeLessThanOrEqual(0.02);
+  }
+  // The support surface runs from the floor through the approach and the first steps with no gap or step too tall.
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  let previous: number | undefined;
+  for (let x = 0.001; x <= 6.4; x += 0.05) {
+    ray.ray.origin.set(x, 10, 0);
+    const hit = ray.intersectObjects(result.walkable, false)[0];
+    expect(hit, `x=${x.toFixed(2)}`).toBeDefined();
+    if (previous !== undefined) expect(Math.abs(hit!.point.y - previous), `x=${x.toFixed(2)}`).toBeLessThanOrEqual(0.45);
+    previous = hit!.point.y;
+  }
+  // Climbing the first steps along the centreline stays clear and reaches the top.
+  let y = 0.06;
+  for (let x = 5.0; x <= 5.8; x += 0.1) {
+    y = Math.min(0.117 + (x - 5) * 2.66 / 3, 2.777) + 0.05;
+    const r = resolveWalls(x, 0, 0.3, y, 1.7, result.wallSegments);
+    expect(Math.hypot(r.x - x, r.z), `x=${x.toFixed(1)}`).toBeLessThanOrEqual(0.02);
+  }
+});
+
+it("Ikebukuro e_27j: clears the Exit 27 stair approach from the guided path and keeps its flight strips and rails", async () => {
+  const { parseStationFiles } = await import("@gteki/schema");
+  const { loadScene } = await import("../../../../packages/godot/src/route-clip-audit.ts");
+  const { makeGreybox } = await import("../../../../packages/godot/src/navmesh-greybox.ts");
+  const read = (name: string) => JSON.parse(readFileSync(`stations/ikebukuro/gteki/${name}.json`, "utf8"));
+  const graph = read("graph");
+  const parsed = parseStationFiles(read("station"), graph, read("pois"), read("tenants"));
+  if (!parsed.ok) throw new Error("Invalid public station bundle");
+  const bundle = parsed.bundle;
+  const scene = await loadScene("ikebukuro", bundle, "low");
+  const connectors = makeGreybox(bundle, scene, false).connectors;
+  const edgeId = "e_27j__x27";
+  const renderer = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.z, -p.y);
+  const edge = graph.edges.find((e: { id: string }) => e.id === edgeId) as { geometry: { x: number; y: number; z: number }[] };
+  const [p0, p1, p2, p3] = edge.geometry.map(renderer) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const nosing = new THREE.Color("#2a2b2c"), steel = new THREE.Color("#aab2b5");
+  const colourOf = (c: THREE.Color) => [c.r, c.g, c.b] as const;
+  const materialOf = (colours: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, v: number) => {
+    const value = [colours.getX(v), colours.getY(v), colours.getZ(v)];
+    const near = (target: THREE.Color) => value.every((x, i) => Math.abs(x - colourOf(target)[i]!) < 1e-4);
+    return near(nosing) ? "nosing" : near(steel) ? "steel" : undefined;
+  };
+  type Tri = { points: [THREE.Vector3, THREE.Vector3, THREE.Vector3]; kind: "strip" | "rail" | "guard collider" };
+  const collect = (objects: THREE.Object3D[], physical: boolean): Tri[] => {
+    const out: Tri[] = [];
+    for (const object of objects) {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) continue;
+      mesh.updateMatrixWorld(true);
+      const ranges = (mesh.userData.edgeRanges ?? []) as { start: number; end: number; edgeId?: string }[];
+      const positions = mesh.geometry.getAttribute("position"), colours = mesh.geometry.getAttribute("color");
+      for (const range of ranges) if (range.edgeId === edgeId) for (let t = range.start; t < range.end; t += 3) {
+        const v = (i: number) => new THREE.Vector3(positions.getX(t + i), positions.getY(t + i), positions.getZ(t + i)).applyMatrix4(mesh.matrixWorld);
+        const material = physical ? "guard collider" : materialOf(colours, t);
+        if (!material) continue;
+        out.push({ points: [v(0), v(1), v(2)], kind: material === "guard collider" ? material : material === "nosing" ? "strip" : "rail" });
+      }
+    }
+    return out;
+  };
+  const guide = ["c_e2__e_27j", "e_27j__e_hall"].map((id) => {
+    const e = graph.edges.find((edge: { id: string }) => edge.id === id) as { geometry: { x: number; y: number; z: number }[] };
+    return e.geometry.map(renderer);
+  });
+  const inside = (x: number, z: number, [a, b, c]: THREE.Vector3[]) => {
+    const cross = (p: THREE.Vector3, q: THREE.Vector3) => (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
+    const d1 = cross(a!, b!), d2 = cross(b!, c!), d3 = cross(c!, a!);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+  const triangles = [...collect(connectors.root.children, false), ...collect(connectors.colliders, true)];
+  // Nothing generated for the stair crosses either guided walk leg at the junction.
+  const crossing: string[] = [];
+  for (const leg of guide) for (let i = 1; i < leg.length; i++) {
+    const a = leg[i - 1]!, b = leg[i]!, length = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let s = 0; s <= length; s += 0.005) {
+      const x = a.x + (b.x - a.x) * s / length, z = a.z + (b.z - a.z) * s / length;
+      for (const tri of triangles) {
+        const xs = tri.points.map((p) => p.x), zs = tri.points.map((p) => p.z);
+        if (x < Math.min(...xs) - 1e-6 || x > Math.max(...xs) + 1e-6 || z < Math.min(...zs) - 1e-6 || z > Math.max(...zs) + 1e-6) continue;
+        if (inside(x, z, tri.points)) crossing.push(`${tri.kind} at (${x.toFixed(2)}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+  expect([...new Set(crossing)]).toEqual([]);
+  // Nothing of the stair stands beside the approach before the first real step.
+  const approachParts = triangles.filter((tri) => {
+    const c = tri.points[0]!.clone().add(tri.points[1]!).add(tri.points[2]!).multiplyScalar(1 / 3);
+    return c.x > 78.1 && c.x < 79.9 && c.z < p0.z + 0.1 && c.z > p1.z + 1.0 && c.y < p1.y + 1.2;
+  });
+  expect(approachParts).toEqual([]);
+  // The steep flight from the first real step still has both side strips and both handrails.
+  const dir = new THREE.Vector3(p2.x - p1.x, 0, p2.z - p1.z), run = Math.hypot(dir.x, dir.z);
+  dir.normalize();
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const centroid = (tri: Tri) => tri.points[0]!.clone().add(tri.points[1]!).add(tri.points[2]!).multiplyScalar(1 / 3);
+  const alongFlight = (tri: Tri, kind: Tri["kind"], sign: number) => {
+    const c = centroid(tri), along = (c.x - p1.x) * dir.x + (c.z - p1.z) * dir.z;
+    const perp = (c.x - p1.x) * side.x + (c.z - p1.z) * side.z;
+    const surface = p1.y + (p2.y - p1.y) * along / run;
+    return kind === "strip"
+      ? Math.abs(perp - sign * 0.78) < 0.08 && c.y > surface - 0.1 && c.y < surface + 0.45
+      : Math.abs(perp - sign * 0.78) < 0.08 && c.y > surface + 0.75 && c.y < surface + 1.1;
+  };
+  for (const sign of [-1, 1]) {
+    const strip = triangles.some((tri) => tri.kind === "strip" && alongFlight(tri, "strip", sign));
+    const rail = triangles.some((tri) => tri.kind === "rail" && alongFlight(tri, "rail", sign));
+    expect(strip, `strip side=${sign}`).toBe(true);
+    expect(rail, `rail side=${sign}`).toBe(true);
+  }
 });
