@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { buildMarunouchiRideCabin } from "./marunouchiRideCabin.ts";
+import { buildMarunouchiRideCabin, MARUNOUCHI_PASSENGERS } from "./marunouchiRideCabin.ts";
+import { frameRideCamera, RIDE_EYE } from "./railRideScene.ts";
 
 const meshes = (scene: THREE.Scene) => {
   const found: THREE.Mesh[] = [];
@@ -113,6 +114,24 @@ describe("Marunouchi ride cabin", () => {
       for (const centre of [-6, 0, 6]) for (const side of [-1, 1]) expect(blocked(side, centre), `both closed ${side} ${centre}`).toBe(true);
     } finally { own.dispose(); }
   }, 20_000);
+
+  it("seats the nearest passenger beyond the next doors and cuts nobody at the picture edge", () => {
+    expect(MARUNOUCHI_PASSENGERS).toHaveLength(6);
+    const ahead = MARUNOUCHI_PASSENGERS.filter(p => p.z < RIDE_EYE.z);
+    expect(ahead.length).toBeGreaterThanOrEqual(4);
+    for (const p of ahead) expect(p.z, `${p.x} ${p.z}`).toBeLessThan(-0.7);
+    for (const aspect of [1440 / 900, 390 / 844]) {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.copy(RIDE_EYE);
+      frameRideCamera(camera, aspect);
+      camera.updateMatrixWorld(true);
+      for (const { x, z } of ahead) {
+        const inside = [0.65, 1.3].flatMap(reach => [-0.25, 0.25].map(dz =>
+          Math.abs(new THREE.Vector3(Math.sign(x) * reach, 0.9, z + dz).project(camera).x) < 1));
+        expect(new Set(inside).size, `${aspect.toFixed(2)} ${x} ${z}`).toBe(1);
+      }
+    }
+  });
 
   it("releases every geometry, material and texture", () => {
     const own = buildMarunouchiRideCabin(), held = new Set<object>();

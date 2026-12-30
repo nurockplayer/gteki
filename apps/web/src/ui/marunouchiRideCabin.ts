@@ -26,6 +26,15 @@ export const MARUNOUCHI_DOORS: readonly number[] = [-6, 0, 6];
 export const MARUNOUCHI_DOOR_CLEAR = 1.4;
 
 /** -1 is the left side (-x), +1 the right side (+x), facing the direction of travel. */
+/**
+ * Seated passengers. From the starting eye the nearest sits beyond the next doors, and each one ahead
+ * is either wholly inside or wholly outside the picture on both desktop and phone.
+ */
+export const MARUNOUCHI_PASSENGERS: readonly { x: number; z: number }[] = [
+  { x: -1.14, z: -4.8 }, { x: 1.14, z: -1.8 }, { x: -1.14, z: -1.2 },
+  { x: 1.14, z: 4.2 }, { x: 1.14, z: -3.6 }, { x: 1.14, z: -4.8 },
+];
+
 export type RideSide = -1 | 1;
 
 export interface MarunouchiRideCabin {
@@ -545,10 +554,8 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
   };
 
   // Grand's existing commuter GLBs load asynchronously, possibly after the ride ends.
-  const people = typeof document === "undefined" ? null : new People([
-    { x: -1.14, z: 1.8 }, { x: 1.14, z: -1.8 }, { x: -1.14, z: -3.6 },
-    { x: 1.14, z: 4.2 }, { x: -1.14, z: -2.4 }, { x: 1.14, z: -4.8 },
-  ].map(({ x, z }) => ({ x, y: 0, z, ry: Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
+  const people = typeof document === "undefined" ? null : new People(MARUNOUCHI_PASSENGERS
+    .map(({ x, z }) => ({ x, y: 0, z, ry: Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
   if (people) cabin.add(people.group);
 
   const dispose = (): void => {
