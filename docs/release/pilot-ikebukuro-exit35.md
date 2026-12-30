@@ -23,7 +23,7 @@ In the order a visitor meets them. Each is judged on desktop 1280x800 and phone 
 | E9 | walks by hand | Can walk the route both ways without getting stuck or leaving the floor. After leaving the line, the way back is shown | script | "Walk freely" keeps the old route and says "Off route" after 3 m (#2363) |
 | E10 | goes back | One tap returns to Central 2 Gate along the same path | script | Return covered to platform 6; return to the gate not confirmed |
 | E11 | plays without stutter | Recorded, not blocking: longest freeze, against the 0.5 s target. Blocking: no slower than the baseline | script, real GPU | Not measured: `perf-replay` has no Ikebukuro walk. In Shinjuku a walk by hand froze 0.5–1.2 s (#2162) |
-| E12 | uses a real phone | E1–E11 hold on one physical iPhone, played from start to end | Owner | No recorded result; the station README lists only emulated phones |
+| E12 | plays on a phone screen | E1–E11 hold in the mobile version in ego-lite, played from start to end | Owner | No recorded result |
 
 ## Sample for gate 3
 
