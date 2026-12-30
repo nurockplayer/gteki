@@ -16,6 +16,10 @@ describe("exact directory brand with a shop floor", () => {
   const ikebukuro = stationSearch("ikebukuro");
   const shinjuku = stationSearch("shinjuku");
 
+  it.each([["俄", "1F", "本館1階"], ["箸", "6F", "6階"]])("keeps the exact single-character brand %s after a station prefix", (name, level, floorLabel) => {
+    expect(shinjuku(`新宿駅 ${name} ${level}`)[0]?.tenant).toMatchObject({ name, floorLabel });
+  });
+
   it.each(["ハンズ 10F", "ハンズ１０Ｆ", "東京駅 ハンズ 10F"])("selects the printed row for %s", (query) => {
     expect(tokyo(query)).toMatchObject([{
       poi: { id: "shop-tyo-daimaru-tokyo" },

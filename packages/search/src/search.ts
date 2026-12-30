@@ -110,11 +110,11 @@ function stationPrefixes(names: readonly string[]): string[] {
 }
 
 /** Drop a leading station name from the query; null when it is not there or nothing else is left. */
-function stripStation(prefixes: readonly string[], normalized: string, latinTokens: string[]): QueryForm | null {
+function stripStation(prefixes: readonly string[], normalized: string, latinTokens: string[], minChars = MIN_REMAINDER_CHARS): QueryForm | null {
   for (const prefix of prefixes) {
     if (!normalized.startsWith(prefix)) continue;
     const rest = normalized.slice(prefix.length).replace(STATION_WORD, "");
-    if ([...rest].length < MIN_REMAINDER_CHARS) return null;
+    if ([...rest].length < minChars) return null;
     // Latin tokens: drop the words that spell the station name (and a following "station" / "eki").
     let tokens: string[] = [];
     if (latinTokens.length > 1) {
@@ -281,7 +281,7 @@ function shopFloorQuery(query: string, brands: Set<string>, prefixes: readonly s
   const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
   if (!suffix) return null;
   const key = searchKey(query.slice(0, suffix.index));
-  const brand = brands.has(key) ? key : stripStation(prefixes, key, [])?.normalized;
+  const brand = brands.has(key) ? key : stripStation(prefixes, key, [], 1)?.normalized;
   if (!brand || !brands.has(brand)) return null;
   return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
