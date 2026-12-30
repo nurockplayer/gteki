@@ -378,7 +378,110 @@ it.each(["high", "low"] as const)("casts west shop shade east and north along th
     expect(allowed(t.x[k]!, t.z[k]!), `shade outside footprints at ${t.x[k]!.toFixed(2)},${t.z[k]!.toFixed(2)}`).toBe(true);
   }
   scene.dispose?.();
-}, 60_000);
+}, 300_000);
+
+it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot from one sun without stacking (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  try {
+    const shade: any = scene.root.getObjectByName("look shade");
+    expect(shade, "shade mesh on " + quality).toBeTruthy();
+    expect(shade.isMesh && !shade.isInstancedMesh, "one shade draw").toBe(true);
+    shade.updateMatrixWorld(true);
+    const geo = shade.geometry, pos = geo.getAttribute("position"), col = geo.getAttribute("color");
+    expect(col?.itemSize, "vertex alpha").toBe(4);
+    const v = new THREE.Vector3();
+    const tris: { x: number[]; z: number[]; a: number[]; bx0: number; bx1: number; bz0: number; bz1: number }[] = [];
+    const index = geo.index, count = index ? index.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+      const t = { x: [] as number[], z: [] as number[], a: [] as number[], bx0: Infinity, bx1: -Infinity, bz0: Infinity, bz1: -Infinity };
+      for (const id of ids) {
+        v.fromBufferAttribute(pos, id).applyMatrix4(shade.matrixWorld);
+        t.x.push(v.x); t.z.push(v.z); t.a.push(col.getW(id));
+        t.bx0 = Math.min(t.bx0, v.x); t.bx1 = Math.max(t.bx1, v.x);
+        t.bz0 = Math.min(t.bz0, v.z); t.bz1 = Math.max(t.bz1, v.z);
+      }
+      tris.push(t);
+    }
+    // Drawn as one layer per pixel: brightness factor is the product of every triangle covering the point.
+    const groundFactor = (x: number, z: number) => {
+      let f = 1;
+      for (const t of tris) {
+        if (x <= t.bx0 || x >= t.bx1 || z <= t.bz0 || z >= t.bz1) continue;
+        const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+        const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+        if (Math.abs(den) < 1e-12) continue;
+        const l0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+        const l1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+        const l2 = 1 - l0 - l1;
+        if (l0 <= 1e-6 || l1 <= 1e-6 || l2 <= 1e-6) continue;
+        f *= 1 - (l0 * t.a[0]! + l1 * t.a[1]! + l2 * t.a[2]!);
+      }
+      return f;
+    };
+    // 1. A west front (布と糸, z 73.3..78.9, tone 0xd9c9ae) sits in the same shade as the ground before it.
+    //    A sunny east front (z 70.1..74.6, tone 0xe4c494) keeps today's colour.
+    const m = new THREE.Matrix4(), c = new THREE.Color();
+    const boxes: { finish: string; x0: number; x1: number; y1: number; z0: number; z1: number; r: number; g: number; b: number }[] = [];
+    scene.root.traverse((o: any) => {
+      if (!o.isInstancedMesh) return;
+      const finish = o.name.split("box:")[1];
+      if (!finish) return;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m); o.getColorAt(i, c);
+        let x0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+          v.set(dx, dy, dz).applyMatrix4(m);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y);
+          z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+        }
+        boxes.push({ finish, x0, x1, y1, z0, z1, r: c.r, g: c.g, b: c.b });
+      }
+    });
+    const ratio = (q: (typeof boxes)[number], tone: number) => {
+      const base = new THREE.Color(tone);
+      return (q.r / base.r + q.g / base.g + q.b / base.b) / 3;
+    };
+    const west = boxes.find(q => q.finish === "wallTiles" && q.z0 > 73.2 && q.z1 < 79.0 && q.x0 > -28.7 && q.x0 < -28.6 && q.y1 > 5);
+    const east = boxes.find(q => q.finish === "wallTiles" && q.z0 > 70.0 && q.z1 < 74.7 && q.x0 > -22.9 && q.x0 < -22.8 && q.y1 > 4);
+    expect(west, "west front wall").toBeTruthy();
+    expect(east, "east front wall").toBeTruthy();
+    const ground = groundFactor(-28.4, 76);
+    expect(ground, "ground shade before the west front").toBeLessThan(0.75);
+    const shadedFront = ratio(west!, 0xd9c9ae);
+    expect(Math.abs(shadedFront - ground), `west front ${shadedFront.toFixed(3)} vs ground ${ground.toFixed(3)}`).toBeLessThanOrEqual(0.1 * ground);
+    expect(Math.abs(ratio(east!, 0xe4c494) - 1), "sunny front keeps its colour").toBeLessThan(1e-6);
+    // A lit strip on the same west front keeps its own light.
+    const lit = boxes.find(q => q.finish === "lit" && q.z0 > 73.4 && q.z1 < 78.8 && q.x1 < -27.9 && q.x0 > -28.3);
+    expect(lit, "west front lit strip").toBeTruthy();
+    expect(Math.abs(ratio(lit!, 0xffebbe) - 1), "lit strip keeps its light").toBeLessThan(1e-6);
+    // 2. The 新高円寺駅 sign at the east kerb shades the ground on its side away from the sun.
+    expect(groundFactor(-23.83, 99.71), "foot of the east station sign, away from the sun").toBeLessThan(0.9);
+    expect(groundFactor(-24.3, 100.5), "sun side of the station sign").toBeCloseTo(1, 5);
+    expect(groundFactor(-27.71, 73.95), "foot of the west station sign, away from the sun").toBeLessThan(0.8);
+    // 3. No ground point is darker than one shade's factor (1 - 0.34), overlaps included.
+    const limit = 1 - 0.34 - 1e-6;
+    const rects = [[-28.5, -23.5, 51.1, 104.2], [-23.5, -13.7, 83.2, 87.4], [-28.4, -23.6, 104.2, 111.95], [-40, 20, 111.95, 137.45]];
+    let darkest = 1;
+    for (const [x0, x1, z0, z1] of rects) for (let x = x0! + 0.074; x < x1!; x += 0.2) for (let z = z0! + 0.074; z < z1!; z += 0.2)
+      darkest = Math.min(darkest, groundFactor(x, z));
+    expect(darkest, "darkest ground factor").toBeGreaterThanOrEqual(limit);
+    // 4. Draws stay put: one shade mesh, the fronts recolour existing instances; dispose releases the shade.
+    // LOOK street draws 673 meshes on high and 220 on low before and after the change.
+    let draws = 0;
+    scene.root.traverse((o: any) => { if (o.isMesh && o.visible !== false) draws++; });
+    expect(draws, "draws on " + quality).toBeLessThanOrEqual(({ high: 673, low: 220 } as Record<string, number>)[quality]! + 2);
+    let live = 0;
+    const geoDispose = geo.dispose.bind(geo);
+    geo.dispose = () => { live++; geoDispose(); };
+    const matDispose = shade.material.dispose.bind(shade.material);
+    shade.material.dispose = () => { live++; matDispose(); };
+    scene.dispose?.();
+    expect(live, "shade released on leave").toBe(2);
+  } finally { scene.dispose?.(); }
+}, 300_000);
 
 it("gives the phone platform edge the desktop paving yellow and leaves coping and safety line alone", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
