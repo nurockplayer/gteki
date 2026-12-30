@@ -39,8 +39,8 @@ const files = {
 export function platformGround(): AreaGround {
   const nav = buildPlatform(new Nav());
   let z = 0;
-  addEastHall(nav, () => z);
-  const ground = navGround(nav);
+  const shutters = addEastHall(nav, () => z);
+  const ground = navGround(nav, shutters);
   // Cut the camera sheet over the stairs too. The B1 ceiling continues over the full flight.
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const roof = (x0: number, x1: number, z0: number, z1: number, y: number, frame = F) => {
