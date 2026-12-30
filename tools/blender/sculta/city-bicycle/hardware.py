@@ -105,7 +105,7 @@ def script_lines(mobile=False):
         part(name, f'tube({pts_lit(path)},r={n(r)},segs={segs})', colour, material, smooth)
 
     # ---- wheels ----
-    tyre_segs, rim_segs = (14, 12) if mobile else (48, 36)
+    tyre_segs, rim_segs = (28, 28) if mobile else (48, 36)
     tyre_rings, hub_segs = (4, 6) if mobile else (6, 10)
     for tag, ya in (('f', YA_F), ('r', YA_R)):
         part(f'tyre_{tag}',
@@ -122,7 +122,7 @@ def script_lines(mobile=False):
 
     # ---- frame ----
     tube_segs = 6 if mobile else 8
-    steps = 3 if mobile else 8
+    steps = 5 if mobile else 8
     tube('head_tube', [(0, -.515, .665), (0, -.431, .874)], .019, tube_segs, 'frame', 'frame')
     tube('frame_top', quad((0, -.460, .795), (0, -.28, .40), (0, .168, .395), steps),
          .017, tube_segs, 'frame', 'frame')
@@ -134,11 +134,8 @@ def script_lines(mobile=False):
         tube(f'seat_stay_{side}', [(s*.020, .205, .71), (s*.056, YA_R, .33)], .008, 6, 'rail')
         if not mobile:
             tube(f'chain_stay_{side}', [(s*.026, .16, .285), (s*.058, YA_R, .33)], .009, 6, 'rail')
-        if mobile:
-            blade = [(s*.042, -.515, .66), (s*.052, YA_F, .33)]
-        else:
-            blade = [(s*.042, -.515, .66), (s*.047, -.535, .555),
-                     (s*.051, -.548, .44), (s*.052, YA_F, .33)]
+        blade = [(s*.042, -.515, .66), (s*.047, -.535, .555),
+                 (s*.051, -.548, .44), (s*.052, YA_F, .33)]
         tube(f'fork_blade_{side}', blade, .011, 6, 'frame', 'frame')
     if mobile:
         tube('steer_stem', [(0, -.441, .855), (0, -.387, .995), (0, -.46, 1.015)],

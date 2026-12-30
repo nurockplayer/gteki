@@ -121,7 +121,6 @@ def octagon(hx, hy):
 
 FENDER_PROFILE = [(-.030, .000), (-.020, .006), (0.0, .009), (.020, .006),
                   (.030, .000), (.022, -.004), (0.0, -.005), (-.022, -.004)]
-FENDER_PROFILE_MOBILE = [(-.030, .000), (0.0, .009), (.030, .000)]
 
 
 def mudguard(ya, a0, a1, segs, radius=0.350, profile=FENDER_PROFILE):
@@ -184,13 +183,12 @@ def basket(mobile=False):
     # top rim
     out.append(loop_tube(top, .0055, 3) if mobile else loop_tube(top, .0045, 4))
     # horizontal rings
-    if not mobile:
-        for z in (0.715, 0.800, 0.885):
-            s = (z - BOT[3]) / (TOP[3] - BOT[3])
-            pts = []
-            for (bx, by), (tx, ty) in zip(bot2, top2):
-                pts.append((bx + (tx-bx)*s, BASKET_CY + by + (ty-by)*s, z))
-            out.append(loop_tube(pts, .0022, 3))
+    for z in ((0.800, 0.885) if mobile else (0.715, 0.800, 0.885)):
+        s = (z - BOT[3]) / (TOP[3] - BOT[3])
+        pts = []
+        for (bx, by), (tx, ty) in zip(bot2, top2):
+            pts.append((bx + (tx-bx)*s, BASKET_CY + by + (ty-by)*s, z))
+        out.append(loop_tube(pts, .0032 if mobile else .0022, 3))
     # bottom grid
     zb = BOT[3] - 0.002
     if mobile:
@@ -272,10 +270,10 @@ def wire_parts(mobile=False):
 
     if mobile:
         for ya in (YA_F, YA_R):
-            for g in spokes(ya, n=6, r_spoke=0.0038):
+            for g in spokes(ya, n=8, r_spoke=0.0038):
                 put('spoke', 'parts', 'wire', g)
-        for ya, a0, a1, segs in ((YA_F, -35, 95, 4), (YA_R, 52, 188, 5)):
-            put('fender', 'frame', 'curved', mudguard(ya, a0, a1, segs, profile=FENDER_PROFILE_MOBILE))
+        for ya, a0, a1, segs in ((YA_F, -35, 95, 10), (YA_R, 52, 188, 11)):
+            put('fender', 'frame', 'curved', mudguard(ya, a0, a1, segs))
         for g in fender_stays(mobile=True):
             put('spoke', 'parts', 'wire', g)
         for g in basket(mobile=True):

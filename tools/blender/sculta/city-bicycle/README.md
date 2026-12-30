@@ -3,7 +3,7 @@
 Parked Japanese city bicycle (ママチャリ) on its two-legged stand, for street
 placement (issue #2527). Two tiers share the origin, axis, size, materials and
 per-copy frame colour: `full` (≤ 6000 triangles, ≤ 120 KiB) and `mobile`
-(≤ 1800 triangles, aim 40 KB), selected by quality tier like the vintage rack.
+(≤ 2800 triangles, ≤ 64 KiB), selected by quality tier like the vintage rack.
 Shipped copies live under `assets/library/city-bicycle/{full,mobile}/`.
 
 ## References (public pages, ordinary requests, nothing stored in the repo)
@@ -49,22 +49,25 @@ skips rendering and only writes the two GLBs and `audit.json`. The build writes
 `solids*.obj`, `solids*.txt`, panel PNGs, `sheet.jpg` (full only, 1900 px wide:
 side, front quarter, rear quarter, wheel+basket close-up, row of six) and
 `sheet2.jpg` (1900 px wide: full and mobile beside each other, side and front
-quarter at 1.5 m and 6 m, and the row of six in each tier). It asserts budgets
-per tier (full ≤ 6000 triangles and ≤ 120 KiB; mobile ≤ 1800 triangles and
-≤ 44 KiB), matching bounds between tiers, the ground contact and the Sculta
+quarter at 1.5 m and 6 m, and the row of six in each tier) and `sheet3.jpg`
+(1900 px wide: mobile side and front quarter at 1.5 m and the row of six, beside
+the full version). It asserts budgets
+per tier (full ≤ 6000 triangles and ≤ 120 KiB; mobile ≤ 2800 triangles and
+≤ 64 KiB), matching bounds between tiers, the ground contact and the Sculta
 strict checks `WT=ok NM=0 B=0` for every solid.
 
 | GLB | Bytes | Triangles | Primitives (parts / frame) | Width × length × height (m) |
 | --- | ---: | ---: | ---: | --- |
 | full | 117,620 | 5,420 | 2 (4532 / 888) | 0.5712 × 1.8475 × 1.0539 |
-| mobile | 40,012 | 1,462 | 2 (1236 / 226) | 0.5698 × 1.8459 × 1.0539 |
+| mobile | 61,156 | 2,468 | 2 (1844 / 624) | 0.5698 × 1.8483 × 1.0539 |
 
-Mobile thins the detail so nothing flickers on a phone: 6 spokes per wheel
-(3.8 mm radius rods) instead of 28, an 8-vertical basket with one rim and no
-mid rings, 6 thicker carrier wires, 14-segment tyres, 12-segment rims,
-4/5-segment mudguards, single-rod brake levers and no flanges, axles, chain
-boss, pedal axles, bell base, lamp arm, stem clamp, chain stays, stand pivot or
-carrier tubes.
+Mobile thins the detail so nothing flickers on a phone: 8 spokes per wheel
+(3.8 mm radius rods) instead of 28, an 8-vertical basket with one rim and two
+mid rings, 6 thicker carrier wires, 28-segment tyres and rims, 10/11-segment
+mudguards on the full 8-point profile, step-through frame tubes sampled at 5
+points and 4-point fork blades, single-rod brake levers and no flanges, axles,
+chain boss, pedal axles, bell base, lamp arm, stem clamp, chain stays, stand
+pivot or carrier tubes.
 
 - `hardware.py` — Sculta solids (wheels, frame, fork, handlebar, grips, saddle,
   chain cover, cranks, pedals, lamp, bell, reflector, carrier tubes, stand).
@@ -80,7 +83,7 @@ Two materials only:
 - `bike_frame` — white vertex colour × `baseColorFactor` mid silver grey
   `#8d9499` (metallic 0.35, roughness 0.30). Covers frame tubes, fork,
   mudguards and chain cover. The frame is its own primitive (888 triangles full,
-  226 mobile, material `bike_frame`), so a copy is recoloured without another
+  624 mobile, material `bike_frame`), so a copy is recoloured without another
   file: set the material colour per copy, or for an `InstancedMesh` set
   `material.color` to white and pass absolute colours through `setColorAt`
   (the frame's vertex colour is white, so `instanceColor` is the whole frame
@@ -94,10 +97,11 @@ Two materials only:
 GLB post-processing: frame `baseColorFactor` patched to the silver default;
 `COLOR_0` compressed to normalised u8 VEC4 and `NORMAL` to normalised i8 VEC3
 (both core glTF 2.0), which brings the full file from 142 KB to 117 KB and
-the mobile export to 40 KB.
+the mobile export to 61 KB.
 
 ## Row of six
 
 Positions 0.78 m apart, yaw −7°..+8°, frame colours silver, black, dark blue,
 red, silver, dark blue (silver `#8d9499`, black `#1b1c1e`, dark blue `#1f3a5f`,
-red `#a8231d`). The same row runs on both tiers in `sheet2.jpg`.
+red `#a8231d`). The same row runs on both tiers in `sheet2.jpg` and
+`sheet3.jpg`.

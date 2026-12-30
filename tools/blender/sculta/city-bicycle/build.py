@@ -2,7 +2,7 @@
 
 Run from Blender with factory startup:
   blender -b --factory-startup -t 2 --python-exit-code 1 -P build.py
-Writes .qa/bicycle/full.glb, audit.json, panel renders and sheet.jpg.
+Writes .qa/bicycle/full.glb, mobile.glb, audit.json, panel renders and sheet*.jpg.
 """
 import json
 import os
@@ -336,7 +336,7 @@ def row_copies(obj):
     return copies
 
 
-def compose(rows, out_name):
+def compose(rows, out_name, cleanup=True):
     run = lambda *a: subprocess.run(['magick', *map(str, a)], check=True)
     files = []
     for i, row in enumerate(rows):
@@ -347,9 +347,10 @@ def compose(rows, out_name):
         '-quality', '88', OUT / out_name)
     for p in files:
         p.unlink()
-    for row in rows:
-        for p in row:
-            p.unlink()
+    if cleanup:
+        for row in rows:
+            for p in row:
+                p.unlink()
 
 
 def sheet(panels):
@@ -364,7 +365,16 @@ def sheet2(panels):
             [panels['f_side_far'], panels['f_front_far'],
              panels['m_side_far'], panels['m_front_far']],
             [panels['f_row'], panels['m_row']]]
-    compose(rows, 'sheet2.jpg')
+    compose(rows, 'sheet2.jpg', cleanup=False)
+
+
+def sheet3(panels):
+    rows = [[panels['f_side_near'], panels['m_side_near'],
+             panels['f_front_near'], panels['m_front_near']],
+            [panels['f_row'], panels['m_row']]]
+    compose(rows, 'sheet3.jpg', cleanup=False)
+    for p in panels.values():
+        p.unlink()
 
 
 def check_metrics(metrics, model, tri_cap, byte_cap):
@@ -391,7 +401,7 @@ def build():
         preview=PREVIEW,
     )
     tiers = []
-    for profile, tri_cap, byte_cap in (('full', 6000, 122880), ('mobile', 1800, 45056)):
+    for profile, tri_cap, byte_cap in (('full', 6000, 122880), ('mobile', 2800, 65536)):
         model = build_model(mobile=(profile == 'mobile'))
         obj = model.make('gteki_city_bicycle' if profile == 'full' else 'gteki_city_bicycle_mobile')
         metrics = export(obj, profile)
@@ -455,6 +465,7 @@ def build():
         for c in copies:
             bpy.data.objects.remove(c, do_unlink=True)
     sheet2(p2)
+    sheet3(p2)
     print(json.dumps(audit))
 
 
