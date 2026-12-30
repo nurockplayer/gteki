@@ -1,0 +1,101 @@
+// SPDX-License-Identifier: Apache-2.0
+// SPDX-FileCopyrightText: GTEki contributors
+import * as THREE from "three";
+import { describe, expect, it } from "vitest";
+import { buildMarunouchiRideCabin } from "./marunouchiRideCabin.ts";
+
+const meshes = (scene: THREE.Scene) => {
+  const found: THREE.Mesh[] = [];
+  scene.traverse(o => { if (o instanceof THREE.Mesh) found.push(o); });
+  return found;
+};
+/** Rays straight across one side wall, from inside the car to beyond the wall thickness. */
+const solidsOf = (cabin: THREE.Scene) => meshes(cabin).filter(m => !(m.material as THREE.Material).transparent);
+const across = (solids: THREE.Mesh[], side: number, z: number, y: number) => {
+  const from = new THREE.Vector3(side * 1.0, y, z), to = new THREE.Vector3(side * 1.6, y, z);
+  const span = to.clone().sub(from);
+  return new THREE.Raycaster(from, span.clone().normalize(), 0.01, span.length()).intersectObjects(solids, false).length;
+};
+
+describe("Marunouchi ride cabin", () => {
+  it("opens a 1.4 m doorway at z -6, 0 and 6 on each side", () => {
+    const own = buildMarunouchiRideCabin(), solids = solidsOf(own.cabin);
+    try {
+      for (const side of [-1, 1]) {
+        own.setDoors(side as -1 | 1, 1);
+        own.cabin.updateMatrixWorld(true);
+        for (const centre of [-6, 0, 6]) {
+          for (const y of [0.3, 0.75, 1.2, 1.6]) {
+            for (const dz of [-0.66, -0.33, 0, 0.33, 0.66]) expect(across(solids, side, centre + dz, y), `side ${side} door ${centre} dz ${dz} y ${y}`).toBe(0);
+            expect(across(solids, side, centre + 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
+            expect(across(solids, side, centre - 0.76, y), `wall ${side} ${centre} y ${y}`).toBeGreaterThan(0);
+            // Measure where the clear opening ends on the +z side: between the clear point at 0.66 and the wall at 0.76.
+            let lo = 0.66, hi = 0.76;
+            for (let i = 0; i < 9; i++) {
+              const mid = (lo + hi) / 2;
+              if (across(solids, side, centre + mid, y) === 0) lo = mid; else hi = mid;
+            }
+            expect(Math.abs(lo * 2 - 1.4), `opening side ${side} door ${centre} y ${y}`).toBeLessThanOrEqual(0.02);
+          }
+        }
+        // Closing the side for the next pass restores the leaf wall.
+        own.setDoors(side as -1 | 1, 0);
+        own.cabin.updateMatrixWorld(true);
+      }
+    } finally { own.dispose(); }
+  });
+
+  it("slides only the opened side's leaves and brings them back on closing", () => {
+    const own = buildMarunouchiRideCabin(), solids = solidsOf(own.cabin);
+    const blocked = (side: number, z: number) => across(solids, side, z, 0.5) > 0;
+    try {
+      own.cabin.updateMatrixWorld(true);
+      for (const centre of [-6, 0, 6]) for (const side of [-1, 1]) expect(blocked(side, centre), `closed ${side} ${centre}`).toBe(true);
+
+      own.setDoors(-1, 1);
+      own.cabin.updateMatrixWorld(true);
+      for (const centre of [-6, 0, 6]) {
+        expect(blocked(-1, centre), `left open ${centre}`).toBe(false);
+        expect(blocked(1, centre), `right stays shut ${centre}`).toBe(true);
+      }
+
+      // Half open: only the middle clears; each leaf still blocks its own half of the doorway.
+      own.setDoors(-1, 0.5);
+      own.cabin.updateMatrixWorld(true);
+      expect(blocked(-1, 0)).toBe(false);
+      expect(blocked(-1, 0.4)).toBe(true);
+      expect(blocked(-1, -0.4)).toBe(true);
+
+      own.setDoors(-1, 0);
+      own.cabin.updateMatrixWorld(true);
+      for (const centre of [-6, 0, 6]) expect(blocked(-1, centre), `left closed again ${centre}`).toBe(true);
+
+      own.setDoors(1, 1);
+      own.cabin.updateMatrixWorld(true);
+      for (const centre of [-6, 0, 6]) {
+        expect(blocked(1, centre), `right open ${centre}`).toBe(false);
+        expect(blocked(-1, centre), `left stays shut ${centre}`).toBe(true);
+      }
+
+      own.setDoors(1, 0);
+      own.cabin.updateMatrixWorld(true);
+      for (const centre of [-6, 0, 6]) for (const side of [-1, 1]) expect(blocked(side, centre), `both closed ${side} ${centre}`).toBe(true);
+    } finally { own.dispose(); }
+  });
+
+  it("releases every geometry, material and texture", () => {
+    const own = buildMarunouchiRideCabin(), held = new Set<object>();
+    for (const mesh of meshes(own.cabin)) {
+      const material = mesh.material as THREE.MeshBasicMaterial;
+      for (const item of [mesh.geometry as THREE.BufferGeometry, material, material.map]) {
+        if (!item || held.has(item)) continue;
+        held.add(item);
+        (item as unknown as THREE.EventDispatcher<{ dispose: object }>).addEventListener("dispose", () => held.delete(item));
+      }
+    }
+    expect(held.size).toBeGreaterThan(12);
+    own.dispose();
+    expect(held.size).toBe(0);
+    expect(meshes(own.cabin)).toHaveLength(0);
+  });
+});
