@@ -68,6 +68,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       if (typeof document !== "undefined") wayfinding.add(key, w, h, 0, 0, 0.053, 0, 220, draw);
     });
   }
+  /** A panel plus a named marker carrying its face, so tests can check the wording and facing without a canvas. */
+  function landmark(key: string, x: number, y: number, z: number, yaw: number, w: number, h: number, draw: Draw) {
+    panel(key, x, y, z, yaw, w, h, draw);
+    const m = new T.Object3D();
+    m.name = "sign " + key.replace("-", " ");
+    m.userData.gteki_sign = { key, w, h, draw };
+    m.matrixAutoUpdate = false;
+    m.matrix.copy(b.matrix()).multiply(new T.Matrix4().makeRotationY(yaw).setPosition(x, y, z));
+    root.add(m);
+  }
   // Plain lettering and shapes in the station's colours, never a traced logo.
   function operatorTab(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
     g.fillStyle = "#14509a"; g.fillRect(x, y, w, h);
@@ -86,6 +96,30 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     stationRing(g, W - H * 0.29, H * 0.27, H * 0.21);
     text(g, "新高円寺駅", W / 2, H * 0.61, H * 0.36, "#172331", "center", W * 0.92);
     text(g, "Shin-koenji Sta.", W / 2, H * 0.88, H * 0.16, "#172331", "center", W * 0.8, 600);
+  };
+  // Exit 2: the station name read walking back from the street. White with the red M 03 ring and exit 2.
+  const exit2Station: Draw = (g, W, H) => {
+    g.fillStyle = "#fbfbf8"; g.fillRect(0, 0, W, H);
+    const bw = H * 0.88;
+    g.fillStyle = "#ffda47"; g.fillRect(0, 0, bw, H);
+    text(g, "出口", bw / 2, H * 0.25, H * 0.24, "#172331", "center", bw * 0.8, 800);
+    text(g, "2", bw / 2, H * 0.66, H * 0.56, "#172331", "center", bw * 0.6, 800);
+    stationRing(g, W - H * 0.4, H * 0.5, H * 0.3);
+    const right = W - H * 0.74, cx = (bw + right) / 2, room = right - bw - H * 0.1;
+    text(g, "新高円寺駅", cx, H * 0.42, H * 0.4, "#172331", "center", room, 800);
+    text(g, "Shin-koenji Sta.", cx, H * 0.76, H * 0.15, "#172331", "center", room, 600);
+  };
+  // Exit 2: the LOOK street direction read walking out, standing on the rail line. Colours follow pilots/koenji.
+  // It gives a direction, never says the way ahead is open.
+  const exit2Look: Draw = (g, W, H) => {
+    g.fillStyle = "#fff8e1"; g.fillRect(0, 0, W, H);
+    const bw = H * 0.8;
+    g.fillStyle = "#a83456"; g.fillRect(0, 0, bw, H);
+    text(g, "LOOK", bw / 2, H * 0.47, H * 0.28, "#fff8e1", "center", bw * 0.86, 800);
+    text(g, "ルック商店街", bw / 2, H * 0.79, H * 0.105, "#fff8e1", "center", bw * 0.9);
+    const x = bw + H * 0.1, room = W - x - H * 0.08;
+    text(g, "JR 高円寺駅 方面", x, H * 0.36, H * 0.27, "#172331", "left", room, 800);
+    text(g, "青梅街道沿い 右へ →", x, H * 0.74, H * 0.18, "#a83456", "left", room, 800);
   };
   const trainPictogram: Draw = (g, W, H) => {
     g.fillStyle = "#1757a6"; g.fillRect(0, 0, W, H);
@@ -557,6 +591,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     // E1 has a low projecting canopy against a building, flanked by machines.
     // Storeys, bays and occupancy are illustrative. Keep this frontage off the stairs.
     if (!south) {
+      // Exit 2 landmarks: the station name over the stair header, read walking back; the LOOK direction
+      // above the closed rail on the walk axis, read walking out. Both clear the walk and add no collider.
+      // The 15-20 cm sideways offset follows the follow camera's shoulder so the panels sit centred on a phone.
+      landmark("exit2-station", -8.8, 1.64, 37.43, 0, 2.1, 0.66, exit2Station);
+      landmark("exit2-look", -9.2, 1.45, 46.8, pi, 2.1, 0.78, exit2Look);
+      for (const e of [-1, 1]) b.rod(-9.2 + e * 0.92, 0.92, 46.84, 0.045, 1.84, steel);
       // E2 street photo, 2022. Massing guided by the north LAS band, not a measured facade.
       box(-9, 7.45, 32, 12, 7.9, 10, 0xbdb5a6, "stone");
       for (const x of [-12.85, -5.15]) {

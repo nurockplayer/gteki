@@ -59,8 +59,8 @@ async function gateWalk(quality: "high" | "low") {
     input: { consumeLook: () => ({ dx: 0, dy: 0, zoom: 0 }), move: () => ({ x: 0, y: 1, run: false }) },
   });
   /** Hold W along (dx, dz) with the app's own walk step until `reach` metres away or stopped. */
-  function hold(side: number, x: number, z: number, dx: number, dz: number, reach: number) {
-    const start = new THREE.Vector3(side * x, -4, side * z);
+  function hold(side: number, x: number, z: number, dx: number, dz: number, reach: number, y = -4) {
+    const start = new THREE.Vector3(side * x, y, side * z);
     walker.pos.copy(start);
     walker.yaw = Math.atan2(-side * dx, -side * dz);
     walker.colliderTargets = solids.filter((s: any) => s.box.distanceToPoint(start) < reach + 2).map((s: any) => s.object);
@@ -178,6 +178,80 @@ it.each(["high", "low"] as const)("lets the player through every open gate aisle
   expect(seen(-2.4, 7)).toEqual([true, true]);
   expect(seen(-6.4, 0)).toEqual([false, false]);
   scene.dispose();
+}, 120_000);
+
+it.each(["high", "low"] as const)("sets both Exit 2 landmarks facing their reader, over the closed rail (%s)", async quality => {
+  const { hold, drawnBoxes, THREE, scene } = await gateWalk(quality);
+  const rec = () => {
+    const state: any = { fillStyle: "", strokeStyle: "" };
+    const texts: string[] = [], fills: { style: string; w: number; h: number }[] = [], strokes: string[] = [];
+    const ctx = new Proxy(state, {
+      get(t, k) {
+        if (k in t) return t[k];
+        if (k === "fillText") return (s: unknown) => { texts.push(String(s)); };
+        if (k === "fillRect") return (_x: number, _y: number, w: number, h: number) => { fills.push({ style: t.fillStyle, w, h }); };
+        if (k === "stroke") return () => { strokes.push(t.strokeStyle); };
+        return () => {};
+      },
+      set(t, k, v) { t[k] = v; return true; },
+    });
+    return { ctx, texts, fills, strokes };
+  };
+  const marks = [
+    // world position, sign normal z (reader stands on the side the normal points to), face width/height
+    { name: "sign exit2 look", x: 9.2, y: 1.45, z: -46.8, w: 2.1, h: 0.78, faces: 1 },
+    { name: "sign exit2 station", x: 8.8, y: 1.64, z: -37.43, w: 2.1, h: 0.66, faces: -1 },
+  ] as const;
+  const faces = new Map<string, ReturnType<typeof rec>>();
+  for (const m of marks) {
+    const mark = scene.root.getObjectByName(m.name) as any;
+    expect(mark, m.name).toBeTruthy();
+    const p = new THREE.Vector3().setFromMatrixPosition(mark.matrix);
+    expect([p.x, p.y, p.z].map((v: number) => Math.round(v * 100) / 100)).toEqual([m.x, m.y, m.z]);
+    // The face points at the player who is arriving, not away.
+    const n = new THREE.Vector3(0, 0, 1).transformDirection(mark.matrix);
+    expect(n.x).toBeCloseTo(0, 3);
+    expect(Math.abs(n.z)).toBeCloseTo(1, 3);
+    expect(Math.sign(n.z)).toBe(m.faces);
+    // Backboard of that size stands at the mark on the north landing mesh.
+    const board = drawnBoxes("M03").find((box: any) => Math.abs((box.min.x + box.max.x) / 2 - m.x) < 0.03
+      && Math.abs((box.min.y + box.max.y) / 2 - m.y) < 0.03 && Math.abs((box.min.z + box.max.z) / 2 - m.z) < 0.03
+      && Math.abs(box.max.x - box.min.x - (m.w + 0.05)) < 0.02 && Math.abs(box.max.y - box.min.y - (m.h + 0.05)) < 0.02
+      && Math.abs(box.max.z - box.min.z - 0.1) < 0.02);
+    expect(board, m.name + " backboard").toBeTruthy();
+    // The face picture carries the wording and colours the reader needs.
+    const face = mark.userData.gteki_sign;
+    expect(face.w).toBeCloseTo(m.w, 3);
+    expect(face.h).toBeCloseTo(m.h, 3);
+    const r = rec();
+    face.draw(r.ctx, m.w * 220, m.h * 220);
+    faces.set(m.name, r);
+  }
+  const look = faces.get("sign exit2 look")!;
+  expect(look.texts).toContain("LOOK");
+  expect(look.texts).toContain("JR 高円寺駅 方面");
+  expect(look.texts.some(s => s.includes("→") || s.includes("▶"))).toBe(true);
+  expect(look.fills.some(f => f.style === "#fff8e1" && f.w > 400 && f.h > 100)).toBe(true);
+  expect(look.fills.some(f => f.style === "#a83456")).toBe(true);
+  const station = faces.get("sign exit2 station")!;
+  expect(station.texts).toContain("新高円寺駅");
+  expect(station.texts).toContain("M");
+  expect(station.texts).toContain("03");
+  expect(station.texts).toContain("出口");
+  expect(station.texts).toContain("2");
+  expect(station.strokes).toContain("#df233e");
+  expect(station.fills.some(f => f.style === "#fbfbf8" && f.w > 400 && f.h > 100)).toBe(true);
+  // From the stair mouth to the tactile stop the landing stays open, and the rail stays shut.
+  const out = hold(-1, -9, 40.2, 0, 1, 6.2, 0);
+  expect(out.x).toBeCloseTo(-9, 1);
+  expect(out.z).toBeGreaterThan(46);
+  expect(out.z).toBeLessThan(46.9);
+  const push = hold(-1, -9, 43, 0, 1, 5, 0);
+  expect(push.z).toBeGreaterThan(46.1);
+  expect(push.z).toBeLessThan(46.9);
+  const back = hold(-1, -9, 46, 0, -1, 8.1, 0);
+  expect(back.x).toBeCloseTo(-9, 1);
+  expect(back.z).toBeLessThan(38.2);
 }, 120_000);
 
 it("passes only out of sight, with light and sound from one place and no stopping cues", () => {
