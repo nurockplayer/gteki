@@ -241,3 +241,31 @@ it("publishes exactly the two Koenji trials and isolates them from private routi
   }
   for (const id of regular) expect(privatePreview).toContain(`dir: "${id}"`);
 });
+
+it("keeps street labels local to the exit beside the player", async () => {
+  const [THREE, { buildScene }] = await Promise.all([
+    app("stations/shared/node_modules/three/build/three.module.js"),
+    app("pilots/shin-koenji/gteki/scene.ts"),
+  ]);
+  const scene = await buildScene({ THREE, quality: "low" });
+  try {
+    const at = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+    const exits = [at(-9, 0, 43), at(9, 0, -43)];
+    for (const [own, other] of [[exits[0], exits[1]], [exits[1], exits[0]]] as const) {
+      const range = scene.labelRangeAt?.(own) ?? null;
+      expect(range).toBe(25);
+      expect(own.distanceTo(other)).toBeGreaterThan(range!);
+      expect(own.distanceTo(own)).toBeLessThanOrEqual(range!);
+      const near = at(own.x + (own.z > 0 ? 25 : -25), 0, own.z);
+      expect(near.distanceTo(own)).toBeCloseTo(25, 5);
+      expect(scene.labelRangeAt?.(near)).toBe(25);
+      expect(near.distanceTo(other)).toBeGreaterThan(25);
+    }
+    // The ticket hall, both platforms and the underpass keep the long-range labels.
+    for (const p of [at(-4, -4, 18), at(-9, -4, 21), at(-9, -4, 10), at(9, -4, -10), at(9, -4, -21), at(0, -8, 0)]) {
+      expect(scene.labelRangeAt?.(p)).toBeNull();
+    }
+  } finally {
+    scene.dispose();
+  }
+});

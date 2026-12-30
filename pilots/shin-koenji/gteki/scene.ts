@@ -691,6 +691,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(city.root);
   return {
     root, ...roles, startAudio, catStairAt,
+    // On the street keep incidental labels local, so the far exit's chip never sits on this entrance.
+    labelRangeAt: p => p.y > -0.65 ? 25 : null,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
     update(dt, elapsed, camera) {
