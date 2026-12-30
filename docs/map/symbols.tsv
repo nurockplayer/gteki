@@ -2863,6 +2863,11 @@ computeBloomParams	function	stations/shared/film-grade.ts
 resolveZoneFilmGrade	function	stations/shared/film-grade.ts
 Finish	type	stations/shared/finish.ts
 material	function	stations/shared/finish.ts
+GATE_CABINET_ENVELOPE	const	stations/shared/gate-cabinet.ts
+GATE_CABINET_PARTS	const	stations/shared/gate-cabinet.ts
+GATE_READER_OFFSET	const	stations/shared/gate-cabinet.ts
+GateCabinetPart	type	stations/shared/gate-cabinet.ts
+gateCabinetTemplate	function	stations/shared/gate-cabinet.ts
 Ktx2AssetEntry	interface	stations/shared/ktx2-budget.ts
 StreamingPlan	interface	stations/shared/ktx2-budget.ts
 TextureFallbackPolicy	type	stations/shared/ktx2-budget.ts
@@ -3267,12 +3272,7 @@ restrictionAt	function	stations/shinjuku/scene/fare-fence.ts
 restrictionDigest	function	stations/shinjuku/scene/fare-fence.ts
 verifiedFloorSegments	function	stations/shinjuku/scene/fare-fence.ts
 withLiftDoorApproaches	function	stations/shinjuku/scene/fare-fence.ts
-GATE_CABINET_ENVELOPE	const	stations/shinjuku/scene/gate-cabinet.ts
-GATE_CABINET_PARTS	const	stations/shinjuku/scene/gate-cabinet.ts
-GATE_READER_OFFSET	const	stations/shinjuku/scene/gate-cabinet.ts
-GateCabinetPart	type	stations/shinjuku/scene/gate-cabinet.ts
 gateAisleSide	function	stations/shinjuku/scene/gate-cabinet.ts
-gateCabinetTemplate	function	stations/shinjuku/scene/gate-cabinet.ts
 placeGateCabinet	function	stations/shinjuku/scene/gate-cabinet.ts
 GATE_LINTEL_EDGE	const	stations/shinjuku/scene/gate-lintel.ts
 GATE_LINTEL_HERO	const	stations/shinjuku/scene/gate-lintel.ts
