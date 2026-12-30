@@ -1,0 +1,749 @@
+{
+ "schema": "gteki.tenants/0.1",
+ "tenants": [
+  {
+   "id": "tenant-sby-stream-000045-1f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "THE GREAT BURGER STAND"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "1F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-1f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000046-1f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ocean good table"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "1F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-1f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000394-1f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "富山×酒場 ヨイチャベstand"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "1F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-1f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000409-1f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "The World Gin＆Tonic〔Antonic〕"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "1F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-1f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000049-1f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "スシブヤ"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "1F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-1f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000050-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "スターバックス コーヒー"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000050-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "スターバックス コーヒー"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000051-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "酢重 Indigo"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000052-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "DEAN & DELUCA CAFE"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000408-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "秋野テーブル"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000054-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "金のおにぎりと天白のかつお出汁 かつおとぼんた"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000055-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ダイダイ"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000056-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "Petalo"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000057-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "BANH MI STAR SHIBUYA by Nha Viet Nam"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000058-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "札幌ラーメンMARU⑥ROKU"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000059-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "鶏料理 清水"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000060-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "PASTA BROTHERS ＆ I Love Ribs"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000061-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "ビーフキッチン"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000062-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "恵比寿 土鍋炊ごはん なかよし"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000063-2f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "もんじゃのえびせん"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "2F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-2f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000081-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "XIRINGUITO Escribà"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000065-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "圓　弁柄"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000400-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "天婦羅ましろ"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000067-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "SUSHI TOKYO TEN、"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000068-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "大連餃子基地　DALIAN"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000069-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "TEPPAN KITCHEN"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000070-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "Pizza＆Italian Leo"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000071-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "なかめのてっぺん"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000072-3f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "クラフトビールタップ グリル＆キッチン"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "3F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-3f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000073-4f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "Bar & Dining「TORRENT」"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "4F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-4f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  },
+  {
+   "id": "tenant-sby-stream-000411-4f",
+   "poiId": "shop-sby-shibuya-stream",
+   "names": [
+    {
+     "lang": "ja",
+     "text": "名探偵コナンダイナー"
+    }
+   ],
+   "aliases": [],
+   "floorLabel": [
+    {
+     "lang": "ja",
+     "text": "4F"
+    }
+   ],
+   "evidence": {
+    "sourceIds": [
+     "src-sby-stream-4f"
+    ],
+    "method": "UNVERIFIED SEARCH_ONLY",
+    "checkedDate": "2026-12-30"
+   }
+  }
+ ]
+}
