@@ -98,6 +98,41 @@ it("boards at every open door and at none otherwise", async () => {
   line.dispose();
 });
 
+it("exposes boarding on the scene by track, door and service only at an open door after loading", async () => {
+  const station = await buildScene({ THREE: T, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const line = station.root.userData.rapidLine, boardingAt = station.boardingAt!;
+  const door4 = rapidDoors.find(d => d.track === 4)!, door3 = rapidDoors.find(d => d.track === 3)!;
+  // A walker on the platform slab just inside a door, in station ENU (x, north, up).
+  const at = (d: typeof door4, inward = 0.6, dx = 0) => {
+    const z = d.z + d.stepOff.facing.z * inward;
+    return { x: d.x + dx, y: -z, z: 8 };
+  };
+  station.update(0, 75); // track 4 open, track 3 leaving
+  expect(boardingAt(at(door4)), "before the trains load").toBeNull();
+  await line.load(fail);
+  station.update(0, 75);
+  const first = boardingAt(at(door4));
+  expect(first).toEqual({ track: 4, door: door4.index, service: line.trains.find((t: any) => t.track === 4).service });
+  expect(boardingAt(at(door4, 0.6, 1.5)), "beside a door").toBeNull();
+  expect(boardingAt(at(door4, 2)), "steps back from the edge").toBeNull();
+  expect(boardingAt(at(door3)), "on platform 3 while track 3 is leaving").toBeNull();
+  station.update(0, 30); // track 3 open, track 4 away
+  expect(boardingAt(at(door4)), "at platform 4 while track 3 is open").toBeNull();
+  expect(boardingAt(at(door3))).toEqual({ track: 3, door: door3.index, service: line.trains.find((t: any) => t.track === 3).service });
+  for (const s of [67, 4, 6, 49]) {
+    station.update(0, s); // track 4 opening, closing, closed, approach
+    const phase = line.trains.find((t: any) => t.track === 4).phase;
+    expect(["opening", "closing", "closed", "approach"]).toContain(phase);
+    expect(boardingAt(at(door4)), `platform 4 door at ${s} s (${phase})`).toBeNull();
+  }
+  station.update(0, 165); // the next track 4 train, doors fully open
+  const next = boardingAt(at(door4));
+  expect(next?.track).toBe(4);
+  expect(next?.door).toBe(door4.index);
+  expect(next?.service).not.toBe(first?.service);
+  station.dispose();
+});
+
 it("steps off onto clear platform at every door and reports a stair in the way", () => {
   const line = rapidLine(T), ray = new T.Raycaster();
   for (const { track, index, x, z, stepOff: p } of line.doors) {

@@ -1331,6 +1331,17 @@ export class Explorer {
     return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
   }
 
+  /** The open door the walker can board through at this station (track, door and service), or null. */
+  get boarding(): StationScene["boardingAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as (StationScene & { yoyogi?: YoyogiScene["yoyogi"] }) | null;
+    if (scene?.boardingAt) return scene.boardingAt.bind(scene);
+    const yoyogi = scene?.yoyogi;
+    return yoyogi
+      ? p => { const at = yoyogi.boardingAt(p); return at && { track: at.platform, door: at.door, service: at.service }; }
+      : null;
+  }
+
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
   getPose(): ExplorerPose | null {
     if (!this.station) return null;

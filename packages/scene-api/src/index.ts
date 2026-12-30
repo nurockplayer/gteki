@@ -154,6 +154,16 @@ export interface CatStair {
   grade(x: number, z: number, yaw: number): number;
 }
 
+/** The fully open door a walker can board through: its track, the door on that track and this one stop of a train. */
+export interface StationBoarding {
+  /** Track number, e.g. 4 at Koenji or 1 and 2 at Yoyogi. */
+  track: number;
+  /** Door identifier on that track, as the scene numbers its doors. */
+  door: number;
+  /** Changes for every train stop; the next train has another. */
+  service: string | symbol;
+}
+
 export interface StationScene {
   /** Construct station sound when the host first enables audio; idempotent. */
   startAudio?(audio: NonNullable<SceneContext["audio"]>): void;
@@ -202,6 +212,8 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
+  /** The fully open door a walker at this station-ENU position can board through, or null. */
+  boardingAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
