@@ -314,12 +314,28 @@ function basement(k: Kit) {
   k.span(M.ceil, 0xe9e8e2, B1.u1, BAY.u1, c, c + 0.3, B1.w0, BAY.w1); lightPanels(k, B1.u1, BAY.u1, B1.w0, BAY.w1, c, 5.4, 2.9);
   for (const [u0, u1, w0, w1] of free) k.span(M.louver, 0xd9d3c6, u0, u1, c, c + 0.3, w0, w1);
   for (const g of B1_GATES) k.span(M.ceil, 0xe9e8e2, g.u0, g.u1, c, c + 0.3, PASS.w1, B1.w0);
+  // Close each gate recess past the staffed window, with floor and ceiling around the window.
+  const endWall = (u: number) => {
+    k.span(M.wall, 0xf0efe8, u - 0.1, u + 0.1, y, c, PASS.w1, B1.w0);
+    k.span(M.granite, 0x4f5355, u - 0.13, u + 0.13, y, y + 0.32, PASS.w1, B1.w0);
+    k.span(M.steel, 0x9acd32, u - 0.115, u + 0.115, y + 2.45, y + 2.55, PASS.w1, B1.w0);
+  };
+  for (const g of B1_GATES) {
+    const side = g.id === "east" ? -1 : 1, win = side < 0 ? g.u0 - 1.6 : g.u1 + 1.6, end = win + side * 1.5;
+    const [a, b] = side < 0 ? [end, g.u0] : [g.u1, end];
+    k.span(M.granite, 0x9c9a94, a, b, y - 0.2, y + 0.002, PASS.w1, B1.w0);
+    k.span(M.ceil, 0xe9e8e2, a, b, c, c + 0.3, PASS.w1, B1.w0);
+    endWall(end);
+    // 5 mm clear of the gate line, so the skirting stays out of the gate aisle.
+    endWall((side < 0 ? g.u1 : g.u0) - side * 0.135);
+  }
   lightPanels(k, B1.u0, B1.u1, B1.w0, B1.w1, c, 5.4, 2.9, over); for (const [u0, u1, w0, w1] of free) lightPanels(k, u0, u1, w0 + 1, w1 - 1, c, 5, 3.8);
   // Shaft linings from the ceiling to the platform.
   for (const f of wells) {
     const u = ISLANDS[f.island]!.u, high = f.y1 > f.y0 ? f.w1 : f.w0;
     for (const x of [WELL[0], WELL[1]]) k.span(M.wall, 0xe6e5dd, u + x - (x < 0 ? 0.12 : 0), u + x + (x < 0 ? 0 : 0.12), c, Y.platform - 0.02, f.w0, f.w1);
     k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], y, Y.platform - 2.2, high - 0.06, high + 0.06);
+    { const side = f.y1 > f.y0 ? 1 : -1, a = high + side * 0.06, b = a + side * 0.03; k.span(M.granite, 0x4f5355, u + WELL[0], u + WELL[1], y, y + 0.32, Math.min(a, b), Math.max(a, b)); }
     const low = f.y1 > f.y0 ? f.w0 : f.w1; k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], c, 0.62, Math.min(low, low + Math.sign(high - low) * 0.1), Math.max(low, low + Math.sign(high - low) * 0.1));
     for (const x of [WELL[0], WELL[1]]) for (let q = 0; q < 6; q++) { const w = f.w0 + 1 + q * 2, t = (w - f.w0) / (f.w1 - f.w0), h = f.y0 + (f.y1 - f.y0) * t; k.box(M.wall, 0xdedcd3, u + x, (y + h) / 2, w, 0.14, Math.max(0.05, h - y), 2); }
     const s = ISLANDS[f.island]!, w = f.y1 > f.y0 ? f.w0 - 1.6 : f.w1 + 1.6;
