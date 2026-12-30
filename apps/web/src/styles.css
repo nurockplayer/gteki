@@ -258,7 +258,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="walk"][data-panel="open"]:has(.sheet.open) .cat-verbs { display: none; }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
-.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
+.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; pointer-events: none; }
 .app[data-mode="walk"] .hint:not([hidden]) { display: block; }
 
 /* ---- guide mascots (#132): placeholder art; transform/opacity animation only, off for reduced motion and the phone tier ---- */
@@ -647,6 +647,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .rail-ride-progress { height: 100%; width: 0; background: linear-gradient(90deg,#68dbd4,#dbfff7); transition: width .1s linear; }
 .rail-ride-action { display: block; width: 100%; min-height: 44px; }
 .rail-ride-action:disabled { opacity: .58; cursor: default; }
+.rail-ride-alight { width: 100%; min-height: 44px; margin-top: 8px; }
 @media (max-width: 620px) {
   .rail-launch { padding: 9px 12px; }
   .rail-ride::after { background: linear-gradient(180deg, #030a14d9, #030a1499 19%, transparent 35%, transparent 59%, #020811cc); }

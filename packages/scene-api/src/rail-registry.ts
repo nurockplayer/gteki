@@ -63,6 +63,8 @@ export function mountRailChunks(
     },
     railLoadingAt(position) {
       const pieces = [...loading].filter(([entry]) => nearby(entry, position)).map(([, piece]) => piece);
+      const inner = scene.railLoadingAt?.(position);
+      if (inner) pieces.unshift(inner);
       if (pieces.length) return Promise.all(pieces).then(() => {});
     },
     approach(position) {

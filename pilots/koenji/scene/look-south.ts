@@ -6,29 +6,17 @@ import type { Drawing } from "../gteki/scene.ts";
 
 const east = Math.PI / 2, iron = 0x2c3235, brass = 0xc99d57, porcelain = 0xefe8d7, glow = 0xffebbe;
 const timber = 0x714937, glass = 0x526474, berry = 0xa83456, teal = 0x24655f, stone = 0xa39483;
-const bricks = [0x995f51, 0x9e6456, 0xa86f5e, 0x925849, 0x9e6358];
-
 export function lookSouth({ floor, wall, put }: Pick<Drawing, "floor" | "wall" | "put">, b: Blocks, signs: Signs) {
   const box = b.box.bind(b), rod = b.rod.bind(b), random = rng(2718);
   const canvas = typeof document !== "undefined";
   // The visible K4 stone courses already extend through z=73. Their floor ends at z=61.1.
   floor(-26, 0, 86.55, 5, 50.9);
   for (const s of [-1, 1]) put("planter", -26 + s * 2.055, 0, 61.35, east);
-  // Pairs of warm brick pavers turn through a quarter turn every half-course.
-  for (let j = 0; j < 52; j++) {
-    const z = 73.3 + j * 0.6;
-    for (let i = 0; i < 6; i++) {
-      const x = -27.5 + i * 0.6, cross = (i + j) % 2;
-      for (const d of [-0.15, 0.15]) {
-        const color = bricks[Math.floor(random() * bricks.length)]!;
-        box(x + (cross ? d : 0), -0.055, z + (cross ? 0 : d), cross ? 0.3 : 0.6, 0.11, cross ? 0.6 : 0.3, color, "paving");
-      }
-    }
-    for (const s of [-1, 1]) {
-      box(-26 + s * 1.851, -0.055, z, 0.102, 0.11, 0.6, 0xd9c7a9, "stone");
-      box(-26 + s * 2.201, -0.055, z, 0.598, 0.11, 0.6, j % 3 ? stone : 0x978c7f, "paving");
-    }
-  }
+  // The street paving from the crossing to the arch (z 51.1..104.2) is drawn by
+  // lookJunction. Its old brick, edge-line and grey-paver boxes drew 12 random
+  // values per row (52 rows); keep those draws so the shopfront heights and the
+  // lane tree below stay as they were.
+  for (let k = 0; k < 52 * 12; k++) random();
 
   // The east side opens onto a short side lane between a confectioner and a bookseller.
   floor(-20.9, 0, 85.3, 5.2, 4.2);

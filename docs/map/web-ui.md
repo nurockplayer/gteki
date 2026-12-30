@@ -80,7 +80,7 @@ The Explorer home (2026-12-23 JST) defaults to Japanese. Use `?lang=en` for Engl
 - `apps/web/src/ui/identityCard.ts:54-111` — class StationIdentityView: station identity card and overview; `66-77` showCard(); `81-103` renderOverview().
 - `apps/web/src/ui/merchantCard.ts:19-26` — merchantPrecision() (point, area or search); `45-60` merchantCardModel(); `70-96` merchantCardEl().
 - `apps/web/src/ui/railTravel.ts` — hasRailRides(), railStationName(), platformRide(). `railRoutes.ts` lists every ride of a station (`railRides()`) and `ridePicker.ts` chooses one; both load on request, as do `feedback.ts` and `approxAreaDraw.ts`, to keep the first page load within 6 MB ([[station-tokyo-shibuya]]).
-- `apps/web/src/ui/railRideDemo.ts:13-313` — class RailRideDemo: the rail ride modal; `114-169` buildCabin(); `171-202` setStage(); `210-219` arrive(); `289-312` dispose().
+- `apps/web/src/ui/railRideDemo.ts` — RailRideDemo offers keyed intermediate stops when its optional seventh argument `canAlight(to, arrivalNode)` confirms availability. `onArrival(to, arrivalNode)` receives the selected stop or original endpoint. Shinjuku → Shibuya and South 14 → Tokyo share Yoyogi 2. Only `railRoutes.ts`’s `yoyogiReturnRide("platform-1")` returns to Shinjuku South 15 (2026-12-29 JST).
 - `apps/web/src/ui/labels.ts` — poiLabel(); createLabelSearch(), the station search that also knows those labels (#2570); nodeLabel().
 - `apps/web/src/ui/live.ts:25-36` — routeLiveMessage(); `39-41` searchLiveMessage(); `49-71` class LiveRegion, announce().
 - `apps/web/src/ui/mascot.ts:51-82` — mascotLine(); `141-224` class MascotSlot.

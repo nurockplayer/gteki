@@ -4,6 +4,7 @@
  * and where a player boards and steps off. Door positions come from the shared series table and nowhere else. */
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { doorMaterial, leaves, type Leaf } from "../../../stations/shared/rolling-stock/doors.ts";
+import { stopPose, type StopPhase } from "../../../stations/shared/rolling-stock/motion.ts";
 import { SERIES } from "../../../stations/shared/rolling-stock/series.ts";
 
 type Three = SceneContext["THREE"];
@@ -25,7 +26,7 @@ const CLEAR = 0.07;
 const CARS = 10, CAR = 20, BODY = 19.5, SIDE = 1.475, FLOOR = 1.13, DOOR = 1.3;
 
 export type RapidTrack = 3 | 4;
-export type RapidPhase = "away" | "approach" | "stopped" | "opening" | "open" | "closing" | "closed" | "leaving";
+export type RapidPhase = StopPhase;
 interface Rect { x: readonly [number, number]; z: readonly [number, number] }
 export interface StepOff { x: number; y: number; z: number; /** Unit direction away from the train. */ facing: { x: 0; z: -1 | 1 }; /** What stands in the way, if anything does. */ blocked: "stair" | null }
 export interface RapidDoor { track: RapidTrack; /** 0 to 39 from the west end of the platform. */ index: number; /** 0 to 9 from the west end. */ car: number; x: number; /** Platform edge. */ z: number; stepOff: StepOff }
@@ -58,9 +59,7 @@ export const RAPID_CYCLE = 90;
 const OPEN_AT = 23.5, TRAVEL = WORLD_END + CARS * CAR / 2;
 /** Where a train is `seconds` into its cycle: metres travelled past the stop, and door opening from 0 to 1. */
 function pose(seconds: number) {
-  const i = ENDS.findIndex(e => seconds < e[1]), [phase, end] = ENDS[i]!, start = i ? ENDS[i - 1]![1] : 0, p = (seconds - start) / (end - start);
-  const along = phase === "approach" ? -TRAVEL * (1 - p) ** 2 : phase === "leaving" ? TRAVEL * p ** 2 : 0;
-  return { phase, along, open: phase === "opening" ? p : phase === "open" ? 1 : phase === "closing" ? 1 - p : 0 };
+  return stopPose(ENDS, seconds, TRAVEL);
 }
 
 /** The same material, dissolving over the last metres of the viaduct so a train never hangs in the air past it. */

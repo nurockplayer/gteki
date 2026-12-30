@@ -46,7 +46,7 @@ const lookArms = [p("lookWest", -32.5, 0, 48.6), p("lookEast", -19.5, 0, 48.6)];
 // K8: down LOOK street to the rail at the corner of Shin-koenji Exit 2, with a
 // look into the side lane. The way back repeats every point.
 const lookStreet = [
-  palLook.at(-1)!, p("lookRecordFront", -26, 0, 67.1), p("lookGuide", -26, 0, 75.35), p("lookLaneMouth", -26, 0, 85.3),
+  palLook.at(-1)!, p("lookPubFront", -26, 0, 67.1), p("lookGuide", -26, 0, 75.35), p("lookLaneMouth", -26, 0, 85.3),
   p("lookLane", -20, 0, 85.3), p("lookLaneBack", -26, 0, 85.3), p("lookBooks", -26, 0, 92.4),
   p("lookArch", -26, 0, 102.58), p("lookCorner", -26, 0, 106.3), p("lookEnd", -26, 0, 110.75),
 ];
@@ -66,9 +66,16 @@ const palRecords = [
   p("recordSouthAisle", -8.5, 4, 40.7), p("recordTurn", -10.75, 4, 40.7), recordTop,
 ];
 const recordReturn = [...palRecords].reverse();
-export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
+// K7: under the short noren, along the counter and into the free place at the menu.
+const pubAisle = p("pubAisle", -20.6, 0, 67.1);
+const lookPub = [
+  lookStreet[1]!, p("pubDoor", -23.5, 0, 67.1), p("pubRoom", -21.5, 0, 67.1), pubAisle,
+  p("pubSouthSeats", -20.6, 0, 68.6), p("pubNorthSeats", -20.6, 0, 66.4), pubAisle,
+];
+const pubReturn = [...lookPub].reverse();
+export const paths = { passage, southPal, palVintage, palRecords, recordReturn, palLook, lookCafe, lookArms, lookStreet, lookReturn, lookPub, pubReturn, route, rapidRoute, transfer, localDeck: island("jb", 102, 7.5), rapidDeck: island("jc", 120, -7.5) };
 
-export const blocked = [
+export const blocked: { from: number[]; to: number[]; height?: number }[] = [
   { from: [-17.5, 0, 23.5], to: [-17.5, 0, 21.8] }, // PAL gate post
   { from: [-20, 0, 26], to: [-20, 0, 28] }, // shop window
   { from: [-27.1, 0, 30.9], to: [-29.7, 0, 30.9] }, // vintage shop door frame
@@ -89,6 +96,14 @@ export const blocked = [
   { from: [-11.8, 4, 40.55], to: [-13.1, 4, 40.55] },
   { from: [-10.75, 4, 38.75], to: [-9.55, 4, 38.75] }, // middle bins
   { from: [-8.5, 4, 38.75], to: [-6.75, 4, 38.75] }, // window bins
+  ...[65.8, 68.4].flatMap(z => [
+    { from: [-24.6, 0, z], to: [-22.9, 0, z] }, // pub: lattice window beside the opening, from the street and from inside
+    { from: [-22.2, 0, z], to: [-23.6, 0, z] },
+  ]),
+  { from: [-20.6, 0, 67.1], to: [-19.2, 0, 67.1] }, // pub counter
+  // Pub stools are 0.52 m high, so only the walker's lower body ray (0.5 m) stops on them, not the 0.62 m probe height.
+  ...[65.6, 66.4, 67.8, 68.6].map(z => ({ from: [-20.6, 0, z], to: [-19.94, 0, z], height: 0.5 })), // pub stools
+  ...[-1, 1].map(s => ({ from: [-20.6, 0, 67.1], to: [-20.6, 0, 67.1 + s * 2.9] })), // pub side walls
   ...[77.9, 99.7, 108.65].flatMap(z => [-1, 1].map(s => (
     { from: [-26, 0, z], to: [-26 + s * 3.2, 0, z] }))), // LOOK shopfronts and end railings
   ...[-1, 1].map(s => ({ from: [-20, 0, 85.3], to: [-20, 0, 85.3 + s * 2.6] })), // LOOK side lane
