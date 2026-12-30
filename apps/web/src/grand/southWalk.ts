@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { Instruction, PolylinePoint } from "@gteki/navigation";
 import { clock, dispose } from "./kit.ts";
 import { Nav } from "./nav.ts";
-import { EXPLORER_SOUTH, HALL, S, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
+import { EXPLORER_SOUTH, HALL, S, SOUTH_FRONT, HALF, SOUTH_TRACKS, STAIR, Y, southApproach, southDoors, southFlight, southTransfer, type SouthTrain } from "./plan.ts";
 import { loadShells, reflect } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildSouthHall, standSouthTrains } from "./station.ts";
 import { MOUTH_AT, buildSouthLink, ownLight, southLinkNav, southLinkRoute } from "../explorer/southLink.ts";
@@ -13,6 +13,13 @@ import { MOUTH_AT, buildSouthLink, ownLight, southLinkNav, southLinkRoute } from
 const F = EXPLORER_SOUTH.frame, B1 = EXPLORER_SOUTH.b1;
 /** Half the width a walker's centre keeps in the mouth. */
 const REACH = 0.95;
+
+/** Whether the walker stands at 2F near the south hall: the Explorer mounts the hall there to show it from the street. */
+export function southHallNear(x: number, y: number, z: number): boolean {
+  if (Math.abs(y - Y.south) > 3) return false;
+  const [u, w] = F.from(x, z);
+  return u > HALL.u0 - 30 && u < HALL.u1 + 30 && w > 100 && w < 200;
+}
 
 let bodies: Promise<boolean> | undefined, loaded = false;
 /** Fetch the E235 for platforms 14 and 15. False when its files cannot be loaded; the next approach tries again. */
@@ -26,8 +33,9 @@ export function southWalk(index: number, ja: boolean) {
   southApproach(nav, true, ESCALATOR_MPS, EXPLORER_SOUTH);
   nav.slab("south-hall", "south", F, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
   southTransfer(nav, ESCALATOR_MPS, EXPLORER_SOUTH, () => standing);
-  nav.line(F, HALL.u0, 152, HALL.u1, 152, Y.south, 11);
-  for (const [u,a,b] of [[8,119,137],[8,143,152],[42,119,152]] as const)
+  // The hall reaches the askew front in the building's wall, with half a metre of overlap onto the deck.
+  nav.floor({ id: "south-apron", zone: "south", poly: [F.to(HALL.u0, 152), F.to(HALL.u0, SOUTH_FRONT(HALL.u0) + .5), F.to(HALL.u1, SOUTH_FRONT(HALL.u1) + .5), F.to(HALL.u1, 152)], a: 0, b: 0, c: Y.south });
+  for (const [u,a,b] of [[HALL.u0,119,137],[HALL.u0,143,SOUTH_FRONT(HALL.u0)],[HALL.u1,119,SOUTH_FRONT(HALL.u1)]] as const)
     nav.line(F, u, a, u, b, Y.south, 11);
 
   function section(start: PolylinePoint, step: number) {
@@ -117,6 +125,12 @@ export function southWalk(index: number, ja: boolean) {
       const [u,w] = S.from(x,z);
       return Math.abs(y-B1) < .5 ? { side: u-MOUTH_AT.u, on: MOUTH_AT.w-w } : null;
     };
+    /** The hall front in the building's wall: metres on the street side of it, or null off the 2F floor. */
+    const fromStreet = (x: number, y: number, z: number) => {
+      if (Math.abs(y-Y.south) > .6) return null;
+      const [u,w] = F.from(x,z);
+      return { u, w, off: w-SOUTH_FRONT(u) };
+    };
     return {
       get inside() { return inside; },
       /** The passage's own walls bound the camera from the wall opening on. Before it the station's targets do. */
@@ -135,24 +149,28 @@ export function southWalk(index: number, ja: boolean) {
       },
       update(pos: THREE.Vector3, dt: number, guideInside: boolean | undefined, overview = false) {
         clock.value += dt;
-        const mouth = fromMouth(pos.x,pos.y,pos.z);
+        const mouth = fromMouth(pos.x,pos.y,pos.z), street = fromStreet(pos.x,pos.y,pos.z);
         if (guideInside !== undefined) inside = guideInside;
         else if (!inside && mouth && mouth.on > 0 && mouth.on < MOUTH_AT.opening + 1 && Math.abs(mouth.side) <= REACH) inside = true;
-        // The last public stretch looks straight into the passage from up to 30 m away.
-        group.visible = !overview && (inside || Boolean(mouth && Math.hypot(mouth.side, mouth.on) < 35));
-        hall.visible = inside;
+        else if (!inside && street && street.off <= .25 && street.off > -.3 && street.u > HALL.u0 + REACH && street.u < HALL.u1 - REACH) inside = true;
+        // The last public stretch looks straight into the passage from up to 30 m away; the hall shows from the deck.
+        const nearHall = Boolean(street && street.u > HALL.u0 - 30 && street.u < HALL.u1 + 30 && street.off > -1 && street.off < 40);
+        group.visible = !overview && (inside || nearHall || Boolean(mouth && Math.hypot(mouth.side, mouth.on) < 35));
+        hall.visible = inside || nearHall;
         // Below the 2F hall the platforms are out of view.
         if (group.visible) stand(inside && pos.y > 0);
         // The light would reach the station too, so it comes in over the first metres. The passage's own fill stands in
         // for it until then, at the same brightness (irradiance over pi).
-        const lit = !inside ? 0 : mouth ? THREE.MathUtils.smoothstep(mouth.on, 0, 5) : 1;
+        const lit = inside ? (mouth ? THREE.MathUtils.smoothstep(mouth.on, 0, 5) : 1) : nearHall ? 1 : 0;
         light.intensity = lit * 2;
-        light.visible = inside;
+        light.visible = lit > 0;
         own.fill.value = (1 - lit) * 2 / Math.PI;
-        walled = inside && !(mouth && mouth.on <= MOUTH_AT.opening);
-        // The public station stays rendered while the opening can still come into view. Its street and shops cross
-        // the approach further on.
-        return inside && S.from(pos.x,pos.z)[0] > MOUTH_AT.u + 12;
+        // In the open public hall the station's own camera bounds stand, as on the deck; the passage and paid area keep theirs.
+        const open = Boolean(street && street.u > HALL.u0 - .5 && street.u < HALL.u1 + .5 && street.w > HALL.w0 - 1);
+        walled = inside && !(mouth && mouth.on <= MOUTH_AT.opening) && !open;
+        // The public station stays rendered wherever the street can be seen from: the 2F hall and concourse, and the
+        // public B1 up to the passage. Below 2F past it the station is out of view.
+        return inside && (pos.y < 0 ? S.from(pos.x,pos.z)[0] > MOUTH_AT.u + 12 : pos.y < Y.south - 1.5);
       },
       move(pos: THREE.Vector3, dx: number, dz: number, dt: number) {
         if (!inside) return false;
@@ -160,6 +178,11 @@ export function southWalk(index: number, ja: boolean) {
         if (flow) { dx += flow[0]*dt; dz += flow[1]*dt; }
         const next = fromMouth(pos.x+dx,pos.y,pos.z+dz);
         if (next && next.on < -.2) {
+          inside = false;
+          return false;
+        }
+        const street = fromStreet(pos.x+dx,pos.y,pos.z+dz);
+        if (street && street.off > .35) {
           inside = false;
           return false;
         }

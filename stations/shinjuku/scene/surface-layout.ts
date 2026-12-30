@@ -256,7 +256,7 @@ export function surfaceCanopyWalls(layout: Layout, bundle: StationBundle): Canop
  * The JR south hall opens onto the Kōshū-kaidō deck through the front of the station building. Ends of the opening
  * as station x and y, then its floor and ceiling; Grand's HALL in apps/web/src/grand/plan.ts has the same hall.
  */
-const SOUTH_HALL = { building: "bldg_df40b0c1", a: { x: 100.3, y: 257.0 }, b: { x: 133.8, y: 263.7 }, zMin: 6.9, zMax: 11.2 };
+const SOUTH_HALL = { building: "bldg_df40b0c1", a: { x: 60.7, y: 249.2 }, b: { x: 94.3, y: 255.9 }, zMin: 6.9, zMax: 11.2 };
 
 /** Call once after buildLayout. It adds only obstacles, never walkable context. */
 export function surfaceWalls(layout: Layout, bundle: StationBundle, surface?: SurfaceData, previewNext = false): WallSeg[] {

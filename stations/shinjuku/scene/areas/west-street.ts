@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
 import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
-import { deckEdge, EXIT_W, EXITS, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
+import { deckEdge, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
@@ -62,9 +62,9 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
   };
   const parts = () => [
     { meshes: named(name => /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(name)), planes: around(RING) },
-    // The hall is behind the station building's front, which has no opening there.
+    // The live south hall stands in the station building: cut the building and its front away over it, floor to ceiling.
     { meshes: [...named(name => name.startsWith("surface-facade")), ...building()], planes: [
-      ...around(S.rect(HALL.u0, HALL.u1, PAID, HALL.w1 + 4)),
+      ...around(S.rect(HALL.u0 + EXPLORER_SOUTH.du, HALL.u1 + EXPLORER_SOUTH.du, PAID + EXPLORER_SOUTH.dw - 20, HALL.w1 + EXPLORER_SOUTH.dw + 4)),
       new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y.southCeil), new THREE.Plane(new THREE.Vector3(0, -1, 0), Y.south),
     ] },
   ];

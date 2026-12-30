@@ -119,6 +119,8 @@ const southPlace = (du: number, dw: number, b1: number): SouthPlace =>
 export const GRAND_SOUTH = southPlace(0, 0, Y.b1);
 /** jr-south-gate and odakyu-south-gate in stations/shinjuku/data/rail/positions.ts, from the E27 B1 floor. Illustrative. */
 export const EXPLORER_SOUTH = southPlace(-40, 9, -7.8);
+/** The hall's front in the Explorer's place: the station building's wall, askew across HALL.u0..HALL.u1 (HALL frame). */
+export const SOUTH_FRONT = (u: number) => 160.823 - 0.1227 * u;
 
 export function southApproach(nav: Nav, open = false, speed = 0.62, place = GRAND_SOUTH) {
   const S = place.frame;

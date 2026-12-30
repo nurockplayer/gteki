@@ -4,7 +4,7 @@ import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
-import { HALL, LOBBY, S } from "../../../apps/web/src/grand/plan.ts";
+import { EXPLORER_SOUTH, HALL, LOBBY, S } from "../../../apps/web/src/grand/plan.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
@@ -19,7 +19,8 @@ const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-
 /** The JR south hall passes through Lumine 2 at the height of these floors: they end 0.7 m short of its west side. */
 const southHallFloors = new Set(["2F", "3F"]);
 const besideSouthHall = (footprint: PlanPoint[]) => {
-  const over = ([x, z]: PlanPoint) => S.from(x, z)[0] - (HALL.u0 - 0.7);
+  // The hall stands over the west of Lumine 2's footprint: keep only the east side beyond the hall's east edge.
+  const over = ([x, z]: PlanPoint) => (EXPLORER_SOUTH.du + HALL.u1 + 0.7) - S.from(x, z)[0];
   return footprint.flatMap((a, i) => {
     const b = footprint[(i + 1) % footprint.length]!, from = over(a), to = over(b), t = from / (from - to);
     const kept: PlanPoint[] = from <= 0 ? [a] : [];

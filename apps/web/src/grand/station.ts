@@ -3,7 +3,7 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G, type SignOptions } from "./kit.ts";
-import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_FRONT, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, EXPLORER_SOUTH, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
 import { advert, platformScreens, standingYamanote } from "./trains.ts";
@@ -534,7 +534,8 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
         jr([{ tag:String(no), arrow:"→", ja:t.ja, en:t.en, color }]), Y.southCeil,
         { key:"back-"+no, draw:jr([{ tag:String(no), arrow:"←", ja:t.ja, en:t.en, color }]) });
     }
-    kit.in(du, 0, dw, 0, () => kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2));
+    // The Explorer's hall opens through the building's wall along the askew front; Grand keeps its straight front.
+    if (place !== EXPLORER_SOUTH) kit.in(du, 0, dw, 0, () => kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2));
   });
   const group = kit.build(false);
   const trains = new THREE.Group();
@@ -576,11 +577,15 @@ export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) 
 
 function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   const { du, dw } = place, hall = (fn: () => void) => k.in(du, 0, dw, 0, fn);
+  /** The Explorer's hall runs out to the askew front in the station building's wall; Grand's ends straight at 153. */
+  const live = place === EXPLORER_SOUTH, end = (u: number) => (live ? SOUTH_FRONT(u) : 153);
   hall(() => southApproach(k, open, place));
   const y = Y.south, c = Y.southCeil, U = { ...SOUTH, w1: SOUTH.w1 + dw, u1: open ? HALL.u1 : SOUTH.u1 };
   const blocked = (u: number, radius: number) => (open ? SOUTH_ISLANDS : [0, 1, 2, 3, 4]).some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2 + (open ? radius : 0));
   k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); hall(() => k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, SOUTH.w1, HALL.w1));
-  k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
+  k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1);
+  if (live) hall(() => { for (let u = HALL.u0; u < HALL.u1; u += 2) k.span(M.wood, 0xb48c62, u, u + 2, c, c + 0.3, SOUTH.w1, SOUTH_FRONT(u + 1)); });
+  else hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
   lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); hall(() => lightPanels(k, HALL.u0, HALL.u1, SOUTH.w1, 153, c, 6, 3.4));
   // Glazed north front over the tracks.
   for (let u = U.u0; u < U.u1; u += 2) { if (!open || !blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
@@ -590,16 +595,16 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   let at = g1; for (const i of open ? [] : [5, 6, 7]) { const u = ISLANDS[i]!.u; solid(at, u + WELL[0], U.w1); at = u + WELL[1]; } solid(at, U.u1, U.w1);
   for (const u of [U.u0, U.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, U.w0, U.w1);
   hall(() => {
-    for (const [u, start, end] of [[HALL.u0, HALL.w0, 137], [HALL.u0, 143, 153], [HALL.u1, HALL.w0, 153]] as const)
-      k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, start, end);
+    for (const [u, start, stop] of [[HALL.u0, HALL.w0, 137], [HALL.u0, 143, end(HALL.u0)], [HALL.u1, HALL.w0, end(HALL.u1)]] as const)
+      k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, start, stop);
   });
   // Five shops along the south wall, clear of the gates.
   const shops = [-36, -27, -18, -9, 0, 9, 18, 27, 36].filter(u => u + 4 <= g0 || u - 4 >= g1);
   for (let i = 0; i < 5; i++) shopfront(k, shops[i]!, y, U.w1 - 0.12, Math.PI, 8, 3.5, i + 4);
   for (let u = -36; u < U.u1; u += 14) k.box(M.panel, 0xd8d3c8, u, (y + c) / 2, 108, 0.9, c - y, 0.9);
   (open ? SOUTH_ISLANDS : ISLANDS.map((_, i) => i)).forEach(i => { const s = ISLANDS[i]!; hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c); });
-  // Façade on the deck.
-  hall(() => {
+  // Façade on the deck. The Explorer's front, askew in the building's wall, is framed by the west-street area.
+  if (!live) hall(() => {
   k.box(M.steel, 0x3b4348, 25, c + 0.9, 153, 35, 2.2, 0.8); k.sign(25, c + 0.95, 153.42, 22, 1.7, 0, "south-front", (g, w, h) => { g.fillStyle = "#2c3338"; g.fillRect(0, 0, w, h); text(g, "JR 新宿駅", 300, h * 0.5, h * 0.62, "#fff", { align: "center", weight: 800 }); text(g, "南口  South Exit", 720, h * 0.52, h * 0.42, "#ffd400", { align: "center", weight: 700 }); }, { density: 90, lit: 1.2 });
   for (const u of [8.5, 16.5, 25, 33.5, 41.5]) k.box(M.panel, 0xc9c5bb, u, (y + c) / 2, 152.6, 1, c - y, 1);
   });
