@@ -3,7 +3,7 @@
 /**
  * The inside of a Tokyo Metro Marunouchi Line 2000 series middle car for the return ride
  * (Shin-koenji M03 → Shinjuku M08). Proportions are typical 2000-series dimensions in metres,
- * not a survey of a vehicle. Nothing here carries a station name, an advert or a logo.
+ * not a survey of a vehicle. The route diagram is static and the poster artwork is fictional.
  *
  * Same frame as the commuter cabin in railRideScene.ts: y = 0 is the floor, the train heads
  * toward -z, the car is centred on z = 0, the inner wall faces are x = ±1.4 and the car runs
@@ -15,6 +15,7 @@
  * Two scenes share one camera, as railRideDemo does for the commuter car: draw `world`, clear
  * depth, then draw `cabin`.
  */
+import { People, POSE } from "../grand/people.ts";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -154,16 +155,18 @@ function grid(rows: number, cols: number, at: (row: number, col: number) => read
   return g;
 }
 
-// An aisle of red-brown vinyl with a darker strip along the walls, just clear of the benches.
-const FLOOR_X = [-1.4, -1.28, -1.06, -0.92, -0.68, -0.4, -0.15, 0, 0.15, 0.4, 0.68, 0.92, 1.06, 1.28, 1.4];
+// An aisle of rose vinyl with a darker strip along the walls, just clear of the benches.
+const FLOOR_X = [-1.4, -1.28, -1.06, -0.92, -0.68, -0.42, -0.26, -0.21, -0.16, 0, 0.16, 0.21, 0.26, 0.42, 0.68, 0.92, 1.06, 1.28, 1.4];
 const FLOOR_Z = Array.from({ length: 37 }, (_, i) => END - i * 0.5);
-const FLOOR_MAIN = new THREE.Color("#b0595a"), FLOOR_STRIP = new THREE.Color("#6b4644");
+const FLOOR_MAIN = new THREE.Color("#b45767"), FLOOR_STRIP = new THREE.Color("#6b4644");
 function floorGrid(): THREE.BufferGeometry {
   return grid(FLOOR_X.length, FLOOR_Z.length, (row, col) => {
     const x = FLOOR_X[row]!, z = FLOOR_Z[col]!, ax = Math.abs(x);
     const base = ax >= 0.92 ? FLOOR_STRIP : FLOOR_MAIN;
+    // Soft lengthwise highlights from the twin ceiling lights.
+    const light = Math.exp(-(((ax - 0.21) / 0.075) ** 2)) * (0.055 + 0.025 * Math.cos(z * 2));
     const k = 1 - 0.2 * smooth((ax - 0.7) / 0.7);
-    return [x, 0, z, x / 0.5, z / 0.5, base.r * k, base.g * k, base.b * k];
+    return [x, 0, z, x / 0.5, z / 0.5, base.r * k + light, base.g * k + light, base.b * k + light];
   });
 }
 
@@ -212,6 +215,95 @@ const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.
 
 interface Parts { paint: Batch; steel: Batch; matte: Batch; seat: Batch; floor: Batch; glow: Batch }
 
+// One sheet for the two LCDs, wood and posters. The lamps sample the white lower margin.
+function artwork(): THREE.CanvasTexture | null {
+  if (typeof document === "undefined") return null;
+  const sheet = document.createElement("canvas");
+  sheet.width = sheet.height = 1024;
+  const ctx = sheet.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, 1024, 1024);
+  const circle = (x: number, y: number, r: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, 2 * Math.PI);
+    ctx.fill();
+  };
+  ctx.textAlign = "center";
+  const stations = ["新高円寺", "東高円寺", "新中野", "中野坂上", "西新宿", "新宿"];
+  for (let i = 0; i < 2; i++) {
+    const x = i * 512;
+    ctx.fillStyle = "#edf6ff";
+    ctx.fillRect(x, 0, 512, 224);
+    ctx.fillStyle = "#192a42";
+    ctx.font = "bold 39px sans-serif";
+    ctx.fillText(i ? "新宿  Shinjuku  →" : "丸ノ内線   M03 – M08", x + 256, 54);
+    ctx.fillStyle = "#e32138";
+    ctx.fillRect(x, 87, 512, 20);
+    for (let j = 0; j < 3; j++) {
+      const cx = x + 86 + j * 170, n = 3 * i + j;
+      circle(cx, 97, 26, "#e32138");
+      circle(cx, 97, 20, "#fff");
+      ctx.fillStyle = "#132139";
+      ctx.font = "bold 22px sans-serif";
+      ctx.fillText("0" + (n + 3), cx, 105);
+      ctx.font = "bold 33px sans-serif";
+      ctx.fillText(stations[n]!, cx, 175);
+    }
+  }
+
+  // Vertical walnut grain and a curved field of silver dots fading into it.
+  for (let x = 0; x < 384; x++) {
+    const v = Math.floor(48 + 19 * hash(x, 3) + 6 * Math.sin(x / 6));
+    ctx.strokeStyle = `rgb(${v},${v - 12},${v - 18})`;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, 240);
+    ctx.bezierCurveTo(x - 8, 490, x + 10, 610, x, 900);
+    ctx.stroke();
+  }
+  for (let row = 0; row < 33; row++) for (let col = 0; col < 22; col++) {
+    const x = 10 + col * 17 + row % 2 * 8, y = 260 + row * 17;
+    const fade = clamp01((x - 90) / 210 + (390 - y) / 370);
+    if (fade > 0) circle(x, y, 8 * fade, "#e2e4e4");
+  }
+
+  // Three original landscape prints with a common type treatment.
+  ["海辺の休日", "山の音楽祭", "星空散歩"].forEach((title, i) => {
+    const y = 240 + i * 224;
+    ctx.fillStyle = ["#8be2ee", "#ffbc84", "#393e82"][i]!;
+    ctx.fillRect(400, y, 624, 208);
+    circle(913, y + 76, 53, "#fff1bb");
+    for (let j = 0; j < 3; j++) {
+      ctx.fillStyle = ["#5676ac", "#226989", "#123c58"][j]!;
+      ctx.beginPath();
+      ctx.moveTo(400, y + 208);
+      for (let x = 400; x <= 1024; x += 4)
+        ctx.lineTo(x, y + 135 + 22 * j + (i === 1 ? 38 : 15) * Math.sin(x / 54 + j * 2));
+      ctx.lineTo(1024, y + 208);
+      ctx.fill();
+    }
+    ctx.fillStyle = i === 2 ? "#fff" : "#142c4b";
+    ctx.font = "bold 76px sans-serif";
+    ctx.fillText(title, 640, y + 98);
+  });
+  const map = new THREE.CanvasTexture(sheet);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 8;
+  return map;
+}
+
+function printFace(p: Parts, x: number, y: number, z: number, w: number, h: number, angle: number, tile: number) {
+  const face = new THREE.PlaneGeometry(w, h).rotateY(angle);
+  const uv = face.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) {
+    const u = uv.getX(i), v = 1 - uv.getY(i);
+    uv.setXY(i, (tile < 2 ? tile * 512 + 4 + u * 504 : 404 + u * 616) / 1024,
+      1 - (tile < 2 ? 4 + v * 216 : 244 + (tile - 2) * 224 + v * 200) / 1024);
+  }
+  p.glow.add(face, "#ffffff", x, y, z);
+}
+
 /** Seat-end divider: dark wood-tone panel whose lower and outer edge is one upward-curved silver frame, with a pale dotted part inside the curve. */
 function addDivider(p: Parts, side: number, z: number, low: boolean): void {
   const seg = low ? 4 : 8;
@@ -236,24 +328,14 @@ function addDivider(p: Parts, side: number, z: number, low: boolean): void {
   frame.quadraticCurveTo(0.28, 0.90, 0, 0.9);
   frame.closePath();
 
-  // Pale perforated inlay tucked inside the curve on the aisle side of the dark panel.
-  const inlay = new THREE.Shape();
-  inlay.moveTo(0.25, 0.46);
-  inlay.lineTo(0.49, 0.46);
-  inlay.lineTo(0.49, 1.035);
-  inlay.quadraticCurveTo(0.37, 0.95, 0.25, 0.77);
-  inlay.closePath();
-
-  p.matte.add(acrossPanel(side, z, panel, 0.04, seg), "#3a312c");
-  p.paint.add(acrossPanel(side, z, inlay, 0.046, seg), "#c9d0ce");
-  p.steel.add(acrossPanel(side, z, frame, 0.055, seg), "#dfe2e1");
-  // Dot matrix on the inlay, clear of the curved upper edge.
-  const mapX = (u: number) => (side > 0 ? WALL - u : -WALL + u);
-  for (let row = 0; row < 6; row++) for (let col = 0; col < 4; col++) {
-    const u = 0.3 + col * 0.058, y = 0.52 + row * 0.08;
-    if (y + 0.02 > 0.77 + (u - 0.25) * 1.1) continue;
-    p.matte.box("#7c8482", 0.02, 0.02, 0.008, mapX(u), y, z);
+  const wood = acrossPanel(side, z, panel, 0.04, seg);
+  const pos = wood.getAttribute("position"), uv = wood.getAttribute("uv");
+  for (let i = 0; i < pos.count; i++) {
+    const across = WALL - side * pos.getX(i);
+    uv.setXY(i, (16 + 700 * across) / 1024, 1 - (260 + (1.05 - pos.getY(i)) * 760) / 1024);
   }
+  p.glow.add(wood, "#ffffff");
+  p.steel.add(acrossPanel(side, z, frame, 0.055, seg), "#dfe2e1");
 }
 
 /** A black ring strap: webbing off the bar, a moulded sleeve and a round ring hanging below it. */
@@ -269,7 +351,7 @@ function addDoorLeaf(batch: Batch, side: number, centre: number, dir: number, lo
   const leaf: Rect = { z0, z1: z0 + DOOR_HALF, y0: 0.01, y1: DOOR_TOP, r: 0.004 };
   const pane: Rect = { z0: z0 + 0.15, z1: z0 + DOOR_HALF - 0.15, y0: 0.8, y1: 1.66, r: 0.13 };
   const seg = low ? 4 : 7;
-  batch.add(wallPanel(side, leaf.z0, leaf.z1, leaf.y0, leaf.y1, [{ kind: "rect", ...pane }], 0.02, 0.03, seg), "#ebe5df");
+  batch.add(wallPanel(side, leaf.z0, leaf.z1, leaf.y0, leaf.y1, [{ kind: "rect", ...pane }], 0.02, 0.03, seg), "#f3e2e2");
   const gasket = grow(pane, 0.024);
   batch.add(wallPanel(side, gasket.z0, gasket.z1, gasket.y0, gasket.y1, [{ kind: "rect", ...pane }], 0.012, 0.014, seg), "#1e2022");
   // Black seals: the meeting edge and the outer edge of each leaf.
@@ -286,7 +368,7 @@ function addSide(p: Parts, side: number, low: boolean): void {
     const openings: Opening[] = isBench
       ? bay.wins.map(w => ({ kind: "rect" as const, ...w }))
       : [{ kind: "circle" as const, z: bay.round!, y: ROUND_Y, r: ROUND_R }];
-    p.paint.add(wallPanel(side, bay.z0, bay.z1, 0, WALL_TOP, openings, 0, WALL_THICK, isBench ? seg : roundSeg), "#f1eae3");
+    p.paint.add(wallPanel(side, bay.z0, bay.z1, 0, WALL_TOP, openings, 0, WALL_THICK, isBench ? seg : roundSeg), "#f9e6e6");
 
     // Window frames: rounded light rim round each opening, and the round end window in a silver ring.
     for (const win of bay.wins) {
@@ -320,9 +402,17 @@ function addSide(p: Parts, side: number, low: boolean): void {
 
       // Small luggage rack and its front rail over the bench.
       const rack = 4.1;
-      p.paint.soft("#e3ded7", 0.3, 0.025, rack, at(0.175), 1.93, mid, 0.008);
-      p.steel.add(tube([at(0.325), 1.93, mid - rack / 2], [at(0.325), 1.93, mid + rack / 2], 0.011, low), "#d5d8d7");
-      for (const dz of [-1.5, 0, 1.5]) p.steel.box("#c9cccb", 0.3, 0.016, 0.02, at(0.17), 1.955, mid + dz);
+      for (const win of bay.wins) {
+        printFace(p, at(0.015), 2.04, (win.z0 + win.z1) / 2, 1.14, 0.28, -side * Math.PI / 2, win.z0 < mid ? 2 : 3);
+      }
+      for (let i = 1; i <= 7; i++) {
+        const x = at(i * 0.058);
+        p.steel.add(tube([x, 1.865, mid - rack / 2], [x, 1.865, mid + rack / 2], i === 7 ? 0.016 : 0.008, low), "#e1e4e5");
+      }
+      for (const dz of [-2, -1, 0, 1, 2]) {
+        p.steel.box("#c9cccb", 0.42, 0.024, 0.028, at(0.21), 1.845, mid + dz);
+        p.steel.add(tube([at(0.41), 1.85, mid + dz], [at(0), 2.14, mid + dz], 0.012, low), "#d5d8d7");
+      }
 
       for (let i = 0; i < 12; i++) addStrap(p, side, mid + (i - 5.5) * 0.36, low);
     }
@@ -335,22 +425,20 @@ function addSide(p: Parts, side: number, low: boolean): void {
 
   for (const c of MARUNOUCHI_DOORS) {
     // Lintel over the doorway, 0.9 m of solid wall where each leaf parks; yellow jamb strips and sill line.
-    p.paint.add(wallPanel(side, c - DOOR_HALF, c + DOOR_HALF, DOOR_TOP, WALL_TOP, [], 0, WALL_THICK, 2), "#f1eae3");
+    p.paint.add(wallPanel(side, c - DOOR_HALF, c + DOOR_HALF, DOOR_TOP, WALL_TOP, [], 0, WALL_THICK, 2), "#f9e6e6");
     for (const dir of [-1, 1]) p.paint.box("#e5c235", 0.01, 1.3, 0.07, at(-0.004), 1.0, c + dir * (DOOR_HALF + 0.045));
     p.floor.box("#3f4143", 0.14 + WALL_THICK, 0.005, MARUNOUCHI_DOOR_CLEAR, at(0.07 - WALL_THICK / 2), 0.0025, c);
     p.paint.box("#e5c235", 0.045, 0.006, MARUNOUCHI_DOOR_CLEAR - 0.04, at(0.055), 0.007, c);
 
-    // Wide black-framed display above the door: dark screen with one plain line-colour stripe, no text or logo.
-    p.matte.soft("#16181a", 0.05, 0.36, 1.18, at(0.01), 2.03, c, 0.012);
-    p.matte.box("#0e1113", 0.008, 0.3, 1.08, at(0.038), 2.03, c);
-    p.matte.box("#e01c2b", 0.004, 0.024, 0.98, at(0.043), 2.03, c);
+    p.matte.box("#292b32", 0.028, 0.284, 1.18, at(0.014), 2.025, c);
+    for (const i of [0, 1]) printFace(p, at(0.03), 2.025, c + side * (i - 0.5) * 0.58, 0.56, 0.25, -side * Math.PI / 2, i);
   }
 }
 
 function addEndWall(p: Parts, end: number, low: boolean): void {
   const zc = end * (END + 0.04);
   const inward = (d: number) => end * (END - d);
-  p.paint.box("#f1eae3", 2 * WALL, CEILING, 0.08, 0, CEILING / 2, zc);
+  p.paint.box("#f9e6e6", 2 * WALL, CEILING, 0.08, 0, CEILING / 2, zc);
   // Glazed gangway door with its silver frame; the glass is a dark panel, not a see-through hole.
   p.steel.box("#c8cbcb", 0.09, 2.06, 0.06, -0.5, 1.03, inward(0.03));
   p.steel.box("#c8cbcb", 0.09, 2.06, 0.06, 0.5, 1.03, inward(0.03));
@@ -398,16 +486,23 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
   p.paint.soft("#eeebe4", 0.74, 0.075, 2 * END - 0.5, 0, 2.33, 0, 0.03);
   for (const x of [-0.52, 0.52]) {
     p.steel.box("#cdd1d0", 0.19, 0.02, 2 * END - 0.6, x, 2.343, 0);
-    p.glow.box("#fff8ec", 0.15, 0.014, 2 * END - 0.7, x, 2.328, 0);
+    const lamp = new THREE.BoxGeometry(0.15, 0.014, 2 * END - 0.7);
+    const uv = lamp.getAttribute("uv");
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.04);
+    p.glow.add(lamp, "#fff8ec", x, 2.328, 0);
+  }
+  for (const z of [-6, -3, 0, 3, 6]) {
+    p.steel.box("#aeb4b7", 0.94, 0.035, 0.04, 0, 2.28, z);
+    for (const dir of [-1, 1]) printFace(p, 0, 2.115, z + dir * 0.002, 0.9, 0.3, dir > 0 ? 0 : Math.PI, z === 0 ? 4 : z < 0 ? 2 : 3);
   }
 
   const standard = (o: THREE.MeshStandardMaterialParameters) => new THREE.MeshStandardMaterial({ vertexColors: true, ...o });
   const paint = standard({ roughness: 0.42, metalness: 0.02 });
   const steel = standard({ roughness: 0.3, metalness: 0.3 });
   const matte = standard({ roughness: 0.86 });
-  const floorMat = standard({ map: speckle, roughness: 0.3 });
+  const floorMat = new THREE.MeshBasicMaterial({ map: speckle, vertexColors: true, toneMapped: false });
   const seatMat = standard({ map: weave, roughness: 0.94 });
-  const lamps = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  const lamps = new THREE.MeshBasicMaterial({ map: artwork(), vertexColors: true, toneMapped: false });
 
   const add = (g: THREE.BufferGeometry, m: THREE.Material, name: string) => {
     const mesh = new THREE.Mesh(g, m);
@@ -449,7 +544,21 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
     for (const leaf of leaves.get(side) ?? []) leaf.mesh.position.z = leaf.dir * DOOR_HALF * t;
   };
 
+  // Grand's existing commuter GLBs load asynchronously, possibly after the ride ends.
+  const people = typeof document === "undefined" ? null : new People([
+    { x: -1.14, z: 1.8 }, { x: 1.14, z: -1.8 }, { x: -1.14, z: -3.6 },
+    { x: 1.14, z: 4.2 }, { x: -1.14, z: -2.4 }, { x: 1.14, z: -4.8 },
+  ].map(({ x, z }) => ({ x, y: 0, z, ry: -Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
+  if (people) cabin.add(people.group);
+
   const dispose = (): void => {
+    if (people) {
+      cabin.remove(people.group);
+      void people.ready.then(() => {
+        (people.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose();
+        people.dispose();
+      });
+    }
     const held = new Set<{ dispose(): void }>();
     cabin.traverse((o) => {
       const mesh = o as THREE.Mesh;
