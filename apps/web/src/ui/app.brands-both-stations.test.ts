@@ -545,18 +545,61 @@ describe("public brand search across stations", () => {
       expect(a.ui.sheet.textContent).toContain(INSIDE_JA);
     });
 
-    it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
-      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+    it("continues at the B1 gates through the south walk in place, keeping the illustrative notice", async () => {
+      const a = swapped() as Planner & {
+        onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+        renderHud(): void;
+        s: { profile: { stepFree: boolean; unpaidOnly: boolean } };
+      };
+      const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
+        Object.assign(a.explorer as object, { currentMode: "guide" });
+        return { line: line.slice(), from };
+      });
+      const mountSouthWalk = vi.fn();
+      Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), catScreenBox: () => null, mountSouthWalk });
       a.setDestination(poi("poi:jreast-gate:7"));
       card(a)!.querySelector("button")!.click();
-      Object.assign(a.explorer as object, { startGuide: () => Object.assign(a.explorer as object, { currentMode: "guide" }), setArrivalBeacon: vi.fn() });
+      expect(a.s.destination?.id).toBe("poi:gate:1");
       a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      expect(startGuide).toHaveBeenCalledOnce();
       const announce = vi.spyOn(a.ui.live, "announce");
       a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
-      const link = document.querySelector<HTMLAnchorElement>(".hud-line a[href*='south-hall']");
-      expect(link?.getAttribute("href")).toBe("./grand.html?at=south-hall");
-      expect(link?.textContent).toContain("2F");
+      const gateLine = startGuide.mock.results[0]!.value.line as PolylinePoint[];
+      const fromGate = polylineLengthM(gateLine);
+      const continueButton = () => document.querySelector<HTMLButtonElement>(".hud-line button.south-continue");
+      expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+      expect(document.querySelectorAll(".hud-line button")).toHaveLength(1);
+      expect(continueButton()).not.toBeNull();
       expect(announce).toHaveBeenCalledWith(expect.stringMatching(/小田急.*南改札.*改札外/));
+      for (const filter of ["stepFree", "unpaidOnly"] as const) {
+        a.s.profile[filter] = true;
+        a.renderHud();
+        expect(continueButton()).toBeNull();
+        expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+        expect(document.querySelector(".hud-line")?.textContent).toContain("小田急");
+        a.s.profile[filter] = false;
+        a.renderHud();
+      }
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/B1改札までです。ここから先はイメージで、現地の道案内には使えません。/);
+      a.s.lang = "en";
+      a.renderHud();
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/Guidance ends at the B1 gates\. The walk beyond is illustrative and cannot be used for navigation\./);
+      a.s.lang = "ja";
+      a.renderHud();
+      const path = new URL(location.href).pathname;
+      continueButton()!.click();
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(2));
+      const south = startGuide.mock.results[1]!.value;
+      expect(south.from).toBe(fromGate);
+      expect(south.from).toBeGreaterThan(0);
+      expect(mountSouthWalk).toHaveBeenCalledOnce();
+      expect(a.s.destination?.id).toBe("poi:jreast-gate:7");
+      expect(new URL(location.href).pathname).toBe(path);
+      expect(location.href).not.toContain("grand.html");
+      expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+      a.onGuideProgress({ s: polylineLengthM(south.line), stepIndex: -1, done: true });
+      expect(document.querySelector('[data-south-track="14"]')).not.toBeNull();
+      expect(document.querySelector('[data-south-track="15"]')).not.toBeNull();
     });
 
     it("starts the guide and announces the visible onward notice at the gate", () => {
