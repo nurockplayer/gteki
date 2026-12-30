@@ -1033,6 +1033,8 @@ buildCity	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
 flat	function	apps/web/src/grand/city.ts
+groundGeometry	function	apps/web/src/grand/city.ts
+groundHoles	function	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
 outward	const	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
