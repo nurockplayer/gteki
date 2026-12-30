@@ -548,7 +548,7 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
   const people = typeof document === "undefined" ? null : new People([
     { x: -1.14, z: 1.8 }, { x: 1.14, z: -1.8 }, { x: -1.14, z: -3.6 },
     { x: 1.14, z: 4.2 }, { x: -1.14, z: -2.4 }, { x: 1.14, z: -4.8 },
-  ].map(({ x, z }) => ({ x, y: 0, z, ry: -Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
+  ].map(({ x, z }) => ({ x, y: 0, z, ry: Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
   if (people) cabin.add(people.group);
 
   const dispose = (): void => {
