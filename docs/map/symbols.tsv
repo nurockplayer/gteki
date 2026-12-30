@@ -1720,6 +1720,20 @@ platformX	const	apps/web/src/yamanote/service.ts
 queueDepth	const	apps/web/src/yamanote/service.ts
 edogawabashi	function	apps/web/src/yamanote/yurakuchoSquares.ts
 gokokuji	function	apps/web/src/yamanote/yurakuchoSquares.ts
+Street parking	asset	assets/library/city-bicycle/full/manifest.json
+city bicycle	asset	assets/library/city-bicycle/full/manifest.json
+mamachari	asset	assets/library/city-bicycle/full/manifest.json
+parked bicycle	asset	assets/library/city-bicycle/full/manifest.json
+ママチャリ	asset	assets/library/city-bicycle/full/manifest.json
+自転車	asset	assets/library/city-bicycle/full/manifest.json
+駐輪	asset	assets/library/city-bicycle/full/manifest.json
+Street parking	asset	assets/library/city-bicycle/mobile/manifest.json
+city bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
+mamachari	asset	assets/library/city-bicycle/mobile/manifest.json
+parked bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
+ママチャリ	asset	assets/library/city-bicycle/mobile/manifest.json
+自転車	asset	assets/library/city-bicycle/mobile/manifest.json
+駐輪	asset	assets/library/city-bicycle/mobile/manifest.json
 Fare control	asset	assets/library/rally/full/manifest.json
 coin inlet	asset	assets/library/rally/full/manifest.json
 ticket machine	asset	assets/library/rally/full/manifest.json
@@ -2928,6 +2942,9 @@ pane	const	stations/shared/rolling-stock/doors.ts
 山手線 JY (Grand Shinjuku)	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
 電車	asset	stations/shared/rolling-stock/doors.ts
+StopEnds	type	stations/shared/rolling-stock/motion.ts
+StopPhase	type	stations/shared/rolling-stock/motion.ts
+stopPose	function	stations/shared/rolling-stock/motion.ts
 E233	asset	stations/shared/rolling-stock/series.ts
 E235	asset	stations/shared/rolling-stock/series.ts
 Rolling stock	asset	stations/shared/rolling-stock/series.ts
@@ -3753,6 +3770,13 @@ Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
 ticket machine	asset	tools/blender/gteki_assets/families/props.py
 券売機	asset	tools/blender/gteki_assets/families/props.py
+Street parking	asset	tools/blender/sculta/city-bicycle/build.py
+city bicycle	asset	tools/blender/sculta/city-bicycle/build.py
+mamachari	asset	tools/blender/sculta/city-bicycle/build.py
+parked bicycle	asset	tools/blender/sculta/city-bicycle/build.py
+ママチャリ	asset	tools/blender/sculta/city-bicycle/build.py
+自転車	asset	tools/blender/sculta/city-bicycle/build.py
+駐輪	asset	tools/blender/sculta/city-bicycle/build.py
 Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
