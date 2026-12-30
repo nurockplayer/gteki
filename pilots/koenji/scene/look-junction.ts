@@ -3,7 +3,7 @@
 // K4: the arcade roof ends at z = 45.5. An illustrative, compressed open-air
 // crossing follows, then the uncovered street with an original corner café.
 // Nothing here is surveyed. look-south.ts carries the street on from z = 61.1.
-import { rng, text, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
+import { neutral, rng, text, tree, type Blocks, type Signs } from "../../../stations/shared/plateau-city/parts.ts";
 import { lookIzakaya } from "./look-izakaya.ts";
 import { lookSouth } from "./look-south.ts";
 import type { Drawing } from "../gteki/scene.ts";
@@ -12,7 +12,61 @@ const east = Math.PI / 2, white = 0xf5f3e9, steel = 0x899599, red = 0xc92135;
 const dark = 0x38322f, wood = 0x6b4a33, plaster = 0xe9dfcd, oak = 0xb98550, green = 0x2f5a4a, warm = 0xffd392;
 type Bay = (x: number, z: number, yaw: number, w: number, index: number, label: string, tone: number, blade?: boolean) => void;
 
-export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Signs, bay: Bay) {
+type GroundKind = "crossing" | "street";
+// Procedural paving in world XZ: light grey-beige blocks across the crossing,
+// dark red 10 x 20 cm brick with white edge lines and small grey blocks down the
+// street. Joints and per-brick variation fade to the average colour once a pixel
+// covers several bricks, so distance and the phone tier stay calm.
+const PAVE_GLSL = `
+  float h1(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+  float n1(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+1.),f.x),f.y);}
+  float ln(float x,float w){float d=abs(fract(x)-.5);float a=fwidth(x);return 1.-smoothstep(w*.5,w*.5+a,.5-d);}
+  vec3 brickRed(vec2 p, vec2 b) {
+    float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
+    float j=mix(max(ln(b.x,.04),ln(b.y,.08)),.06,far);
+    vec3 r=mix(vec3(.287,.098,.067),vec3(.392,.159,.112),mix(h1(floor(b)+3.1),.5,far));
+    r*=.92+.14*n1(p*1.7);
+    return mix(r,vec3(.086,.091,.095),j*.8);
+  }
+  vec3 paleBlocks(vec2 p, vec2 b) {
+    float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
+    float j=mix(max(ln(b.x,.02),ln(b.y,.04)),.04,far);
+    vec3 s=mix(vec3(.49,.45,.387),vec3(.578,.533,.456),mix(h1(floor(b)+7.3),.5,far));
+    s*=.94+.10*n1(p*1.1);
+    return mix(s,vec3(.15,.14,.125),j*.72);
+  }`;
+const PAVE_CROSSING = `
+  vec2 p=vGroundP.xz;
+  vec2 b=vec2(p.x/.3,p.y/.15); b.x+=.5*mod(floor(b.y),2.);
+  vec3 pc=paleBlocks(p,b);
+  if(p.x<-33.5||p.x>-18.5){
+    float az=abs(p.y-48.6);
+    if(az>1.02&&az<1.22){
+      vec2 e=vec2(p.x/.2,(p.y-48.6+1.22)/.1); e.x+=.5*mod(floor(e.y),2.);
+      pc=brickRed(p,e);
+    }else if(az>=1.22){
+      pc=mix(vec3(.075,.058,.042),vec3(.05,.048,.032),n1(p*2.6));
+    }
+  }
+  diffuseColor.rgb=pc;`;
+const PAVE_STREET = `
+  vec2 p=vGroundP.xz; float dx=p.x+26., ax=abs(dx); vec3 sc;
+  if(ax<1.8){
+    vec2 b=vec2((dx+1.8)/.2,p.y/.1); b.x+=.5*mod(floor(b.y),2.);
+    sc=brickRed(p,b);
+  }else if(ax<1.9){
+    float seg=p.y/.6, far=smoothstep(.35,1.15,fwidth(seg));
+    sc=mix(vec3(.694,.570,.397),vec3(.086,.091,.095),mix(ln(seg,.016),.01,far)*.7);
+  }else{
+    vec2 b=vec2((ax-1.9)/.1,p.y/.2); b.y+=.5*mod(floor(b.x),2.);
+    float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
+    float j=mix(max(ln(b.x,.08),ln(b.y,.04)),.055,far);
+    vec3 g=mix(vec3(.309,.262,.212),vec3(.366,.296,.227),mix(h1(floor(b)+11.7+step(dx,0.)*5.),.5,far));
+    sc=mix(g,vec3(.086,.091,.095),j*.75);
+  }
+  diffuseColor.rgb=sc;`;
+
+export function lookJunction({ floor, wall, put, T, root }: Drawing, b: Blocks, signs: Signs, bay: Bay) {
   const box = b.box.bind(b), random = rng(2714), canvas = typeof document !== "undefined";
 
   // South mouth of the arcade: portal posts close the cut shopfront ends, and
@@ -29,20 +83,38 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
     text(g, "PAL 商店街", w / 2, h * 0.53, h * 0.84, "#c31526", "center", w * 0.95, 900);
   });
 
-  // Ground: a dark granite band under the last truss, asphalt for the cross
-  // street, then grey-beige pavers with a brick centre course going south.
+  function ground(x0: number, x1: number, z0: number, z1: number, kind: GroundKind) {
+    const geo = new T.PlaneGeometry(x1 - x0, z1 - z0);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new T.MeshStandardMaterial({ roughness: 1 });
+    mat.onBeforeCompile = (shader) => {
+      shader.vertexShader = "varying vec3 vGroundP;\n" + shader.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n vGroundP=(modelMatrix*vec4(transformed,1.)).xyz;");
+      shader.fragmentShader = "varying vec3 vGroundP;\n" + PAVE_GLSL + "\n" + shader.fragmentShader.replace("#include <color_fragment>",
+        `#include <color_fragment>\n${kind === "crossing" ? PAVE_CROSSING : PAVE_STREET}`);
+    };
+    mat.customProgramCacheKey = () => "koenji-pave-" + kind;
+    neutral(mat);
+    const mesh = new T.Mesh(geo, mat);
+    mesh.name = "paving " + kind;
+    mesh.position.set((x0 + x1) / 2, 0, (z0 + z1) / 2);
+    mesh.receiveShadow = true;
+    mesh.userData.gteki_shadow = "none";
+    root.add(mesh);
+  }
+  // Ground: a dark granite band under the last truss, light grey-beige block
+  // paving across the crossing and both greenway mouths, then red brick going
+  // south (the sample reaches z 61.3, where the old grey-beige pavers resume).
   floor(-26, 0, 48.3, 15, 5.6);
   floor(-26, 0, 56.1, 5, 10);
   box(-26, -0.06, 45.8, 6, 0.12, 0.6, 0x6f5b52, "stone");
-  box(-26, -0.09, 48.6, 27.4, 0.16, 5, 0x2f3134, "paint");
-  for (const z of [46.25, 50.95]) for (const x of [-34.6, -17.4])
-    box(x, -0.005, z, 10.2, 0.01, 0.12, 0xeee9dc, "stone");
-  b.rod(-24.9, -0.004, 49.4, 0.3, 0.012, 0x232527, "paint");
+  ground(-39.7, -12.3, 46.1, 51.1, "crossing");
+  ground(-28.5, -23.5, 51.1, 61.3, "street");
   for (let j = 0; j < 73; j++) for (let i = 0; i < 10 + j % 2; i++) {
     const start = Math.max(0, i * 0.5 - (j % 2) * 0.25), end = Math.min(5, (i + 1) * 0.5 - (j % 2) * 0.25);
     const x = -28.5 + (start + end) / 2;
     const shade = Math.abs(x + 26) < 0.3 ? 0x9b6f5c : random() < 0.5 ? 0xbab3a7 : 0xc8c1b4;
-    box(x, -0.06, 51.25 + j * 0.3, end - start, 0.12, 0.3, shade, "paving");
+    if (j >= 34) box(x, -0.06, 51.25 + j * 0.3, end - start, 0.12, 0.3, shade, "paving");
   }
 
   // Flank walls behind the thin arcade fronts, with lit upper windows.
@@ -71,10 +143,29 @@ export function lookJunction({ floor, wall, put }: Drawing, b: Blocks, signs: Si
   display(-31, 51.1, -1, 2.6, [0x8fb1b8, 0xd7b58b, 0xb16e6a]);
   sideWall(-16.5, -12.3, 51.1, -1, 0xa59480);
 
-  // The side streets are not open yet: planters close them.
-  for (let k = 0; k < 4; k++) {
-    for (const x of [-33.75, -18.25]) put("planter", x, 0, 46.725 + k * 1.25, east);
+  // The greenway mouths stay closed at the old stopping line, now by short
+  // stone bollards; behind them a narrow path runs between shrubs to bushes
+  // and trees that hide the wall at its end.
+  const plant = rng(2731), leaves = [0x587b3f, 0x6a8c48, 0x4d6e3a, 0x7a9650];
+  const leaf = (x: number, y: number, z: number, w: number, h: number, d: number) =>
+    b.ball(x, y, z, w, h, d, leaves[Math.floor(plant() * leaves.length)]!, "leaf");
+  function mouth(x0: number, side: number) {
+    for (const z of [46.75, 47.9, 49.3, 50.45]) {
+      b.rod(x0, 0.26, z, 0.15, 0.52, 0x8f8a80, "stone");
+      b.rod(x0, 0.54, z, 0.12, 0.06, 0x7a766d, "stone");
+    }
+    for (const z of [46.42, 50.78]) put("planter", x0 + side * 1.0, 0, z, 0);
+    for (let s = 0.55; s < 5.1; s += 0.85) for (const z of [47.08, 50.12])
+      leaf(x0 + side * s, 0.42 + plant() * 0.14, z + (plant() - 0.5) * 0.2, 0.95 + plant() * 0.35, 0.8 + plant() * 0.35, 1.0);
+    for (let s = 1.5; s < 5.3; s += 0.95) for (const z of [46.9, 50.3])
+      leaf(x0 + side * s, 1.05 + plant() * 0.3, z, 1.5 + plant() * 0.45, 1.7 + plant() * 0.5, 1.5);
+    for (let k = 0; k < 4; k++)
+      leaf(x0 + side * (5.35 + (k % 2) * 0.3), 1.05 + (k % 2) * 0.25, 46.85 + k * 1.2, 1.95, 1.9 + (k % 2) * 0.4, 1.95);
+    tree(b, x0 + side * 5.15, 0, 47.5, plant);
+    tree(b, x0 + side * 5.45, 0, 49.8, plant);
   }
+  mouth(-33.5, -1);
+  mouth(-18.5, 1);
   for (const x of [-33.5, -18.5]) wall(x, 0.6, 48.6, 0.5, 1.2, 5);
 
   // Uncovered shops. The street is a metre narrower than the arcade.
