@@ -145,13 +145,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const roles = sceneFromGlbRoles(root);
   // The stainless sides need an environment to reflect, on both tiers: the Explorer lights the scene with a
   // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
-  let envTarget: InstanceType<typeof T.WebGLRenderTarget> | undefined, disposed = false;
+  let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
   async function reflectEnv() {
     if (!ctx.renderer) return undefined;
-    const { RoomEnvironment } = await import("three/examples/jsm/environments/RoomEnvironment.js");
-    const pmrem = new T.PMREMGenerator(ctx.renderer), room = new RoomEnvironment();
-    envTarget = pmrem.fromScene(room, 0.04);
-    pmrem.dispose(); room.dispose();
+    const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
+    envTarget = roomEnvironment(T, ctx.renderer);
     return envTarget.texture;
   }
   const shown: Record<number, number> = { 3: -1, 4: -1 };

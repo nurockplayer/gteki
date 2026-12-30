@@ -7,12 +7,12 @@
  * doorway, which hides them behind its front face. The full 2 m doorway clears. The station drives set() from the
  * rapid line's clock, so each track's doors move with its train's; they start closed.
  */
-import type * as THREE from "three";
-import { WALKER_BODY } from "../../../packages/scene-api/src/index.ts";
+import { WALKER_BODY, type SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { neutral } from "../../../stations/shared/plateau-city/parts.ts";
 import { rapidDoors, type RapidTrack } from "./rapid-line.ts";
 
-type Three = typeof THREE;
+type Three = SceneContext["THREE"];
+type Mesh = InstanceType<Three["Mesh"]>;
 type Finish = "paint" | "metal";
 
 /** Opening at which the step back ends; the slide starts there. */
@@ -26,18 +26,18 @@ const EDGE = 0.003;
 const INSET = 0.15, DEPTH = 0.2;
 const JAMB = 1.55, END = 120, TONE = 0xec6019;
 
-type Stage = { T: Three; volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number): THREE.Mesh };
+type Stage = { T: Three; volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number): Mesh };
 type Row = { track: RapidTrack; baseX: number; baseZ: number; dx: number; dzBack: number };
-type Cell = { mesh: THREE.Mesh; track: RapidTrack; doorX: number; side: number; dir: number };
+type Cell = { mesh: Mesh; track: RapidTrack; doorX: number; side: number; dir: number };
 
 export type RapidGates = {
-  readonly group: THREE.Group;
-  readonly colliders: THREE.Mesh[];
+  readonly group: InstanceType<Three["Group"]>;
+  readonly colliders: Mesh[];
   /** Open or close one platform side. `open` runs 0 (shut) to 1 (2 m clear at every doorway on that side). */
   set(track: RapidTrack, open: number): void;
   /** The opening currently set on this track, 0 (shut) to 1. */
   opened(track: RapidTrack): number;
-  carryWalker(position: THREE.Vector3): boolean;
+  carryWalker(position: InstanceType<Three["Vector3"]>): boolean;
   /** Give back the leaf meshes, their geometry and materials, and the colliders. Idempotent. */
   dispose(): void;
 };
@@ -72,8 +72,8 @@ export function rapidGates(stage: Stage): RapidGates {
     }
   }
 
-  const geometries: THREE.BufferGeometry[] = [], materials: THREE.Material[] = [];
-  const meshes: { mesh: THREE.InstancedMesh; rows: Row[] }[] = [];
+  const geometries: InstanceType<Three["BufferGeometry"]>[] = [], materials: InstanceType<Three["Material"]>[] = [];
+  const meshes: { mesh: InstanceType<Three["InstancedMesh"]>; rows: Row[] }[] = [];
   for (const finish of ["paint", "metal"] as const) {
     const list = buckets[finish];
     const geometry = new T.BoxGeometry(), material = finish === "metal"
@@ -92,7 +92,7 @@ export function rapidGates(stage: Stage): RapidGates {
     meshes.push({ mesh, rows: list.map(p => p.row) });
   }
 
-  const colliders: THREE.Mesh[] = [], cells: Cell[] = [];
+  const colliders: Mesh[] = [], cells: Cell[] = [];
   for (const track of [3, 4] as const) {
     const e = track === 3 ? 1 : -1, dir = -e, doors = rapidDoors.filter(d => d.track === track);
     const edge = doors[0]!.z, zc = edge + dir * INSET;
@@ -145,7 +145,7 @@ export function rapidGates(stage: Stage): RapidGates {
 
   // A leaf can slide across a stationary walker before the next movement sweep.
   // Clear the body onto the deck while leaving normal walking input active.
-  function carryWalker(p: THREE.Vector3) {
+  function carryWalker(p: InstanceType<Three["Vector3"]>) {
     const radius = WALKER_BODY.radiusM;
     for (const d of rapidDoors) {
       const gap = halfGap[d.track], x = Math.abs(p.x - d.x);
