@@ -1,7 +1,7 @@
 {
   "files": [
-    { "file": "apps/web/public/trains/e235-lead.glb", "sha256": "4914cc0f8b3f6f489f8f034abcad4cab7972da210e0e3ba8eed04353e5f5021e", "bytes": 162748, "triangles": 5433, "materials": 19 },
-    { "file": "apps/web/public/trains/e235-mid.glb", "sha256": "d568e5ff7131f603a7604f48c5ec6032b09742f18ab20d044fe0c27452ab0831", "bytes": 125024, "triangles": 4413, "materials": 12 }
+    { "file": "apps/web/public/trains/e235-lead.glb", "sha256": "4ccfbb375e8f869ec302fff1e67e4136f8654568b7272f558e49ca8bf9a10514", "bytes": 162752, "triangles": 5433, "materials": 19 },
+    { "file": "apps/web/public/trains/e235-mid.glb", "sha256": "8e04c8aa31498afbc7b47b213699623586e2fc0334a553c130fc749d7d148192", "bytes": 125028, "triangles": 4413, "materials": 12 }
   ],
   "subject": "JR East E235 series (0 subseries, Yamanote Line) commuter car: lead car with the roof of car 11 and middle car with one pantograph, outer shell only",
   "license_spdx": "CC-BY-4.0",

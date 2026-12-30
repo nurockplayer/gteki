@@ -108,20 +108,21 @@ const PAVE_SOUTH = (high: boolean) => `
     }
   }`;
 
-type SouthFace = readonly [number, number, number, number, string, number, number, string, string, string, number];
-const SOUTH_ROW: readonly SouthFace[] = [
-  // x0, x1, storeys, tone, finish, trim, awning, vertical name, sign ground, sign ink, sign on
-  [-58.0, -52.6, 7, 0xd8c9ad, "paint", 0x4b4f55, 0xb0282f, "かえで", "#f3ead2", "#3b2e22", 1],
-  [-52.6, -46.8, 5, 0xc2b6a3, "wallTiles", 0x6b4a33, 0x2e6a48, "つばき", "#1f5a3a", "#fff6dc", 1],
-  [-46.8, -41.2, 9, 0xd6cbb8, "paint", 0x3d4a55, 0x2e6a48, "わかな", "#b3362f", "#fff3d6", 1],
-  [-41.2, -36.0, 6, 0xc7a88f, "wallTiles", 0x55585c, 0xb0282f, "ひばり", "#f0e4c6", "#2c3f52", 1],
-  [-36.0, -29.4, 8, 0xcfc4b0, "paint", 0x5a5f63, 0x2e6a48, "やまね", "#f3ead2", "#3b2e22", 1],
-  [-29.4, -23.6, 5, 0xe0cfae, "wallTiles", 0x7a3b2c, 0xb0282f, "こもれび", "#f6ecd4", "#5a2a1e", 1],
-  [-23.6, -17.9, 9, 0xbfc3c4, "paint", 0x3d4a55, 0x2e6a48, "あおば", "#1f5a3a", "#fff6dc", 1],
-  [-17.9, -12.2, 6, 0xbd8f74, "wallTiles", 0x4a3a2e, 0xb0282f, "すみれ", "#b3362f", "#fff3d6", 1],
-  [-12.2, -6.4, 7, 0xd9cbb0, "paint", 0x6b4a33, 0x2e6a48, "丸十パン", "#f0e4c6", "#2c3f52", 1],
-  [-6.4, 0.0, 5, 0xc9c0b4, "wallTiles", 0x55585c, 0xb0282f, "みどり", "#f4f1e6", "#1f4a38", 0],
-  [0.0, 4.0, 8, 0xd3c6ae, "wallTiles", 0x4a3a2e, 0x2e6a48, "あさひ", "#1f5a3a", "#fff6dc", 1],
+type SouthFace = readonly [number, number, number, number, string, number, number, string, string, string, number, number, number, number, number];
+export const SOUTH_ROW: readonly SouthFace[] = [
+  // x0, x1, storeys, tone, finish, trim, awning, vertical name, sign ground, sign ink, sign on,
+  // awning on (0 = bare fascia), fascia height, door offset from centre (× width), shutter down
+  [-58.0, -52.6, 7, 0xd8c9ad, "paint", 0x4b4f55, 0xb0282f, "くぬぎ", "#f3ead2", "#3b2e22", 1, 1, 3.62, 0.24, 0],
+  [-52.6, -46.8, 5, 0xc2b6a3, "wallTiles", 0x6b4a33, 0x2e6a48, "つばき", "#1f5a3a", "#fff6dc", 1, 1, 3.36, -0.27, 0],
+  [-46.8, -41.2, 9, 0xd6cbb8, "paint", 0x3d4a55, 0x2e6a48, "わかな", "#b3362f", "#fff3d6", 1, 0, 3.96, 0.1, 0],
+  [-41.2, -36.0, 6, 0xc7a88f, "wallTiles", 0x55585c, 0xb0282f, "ひばり", "#f0e4c6", "#2c3f52", 1, 1, 3.96, 0.3, 0],
+  [-36.0, -29.4, 8, 0xcfc4b0, "paint", 0x5a5f63, 0x2e6a48, "やまね", "#f3ead2", "#3b2e22", 1, 1, 3.36, -0.22, 0],
+  [-29.4, -23.6, 5, 0xe0cfae, "wallTiles", 0x7a3b2c, 0xb0282f, "こもれび", "#f6ecd4", "#5a2a1e", 1, 0, 3.62, 0.14, 1],
+  [-23.6, -17.9, 9, 0xbfc3c4, "paint", 0x3d4a55, 0x2e6a48, "あおば", "#1f5a3a", "#fff6dc", 1, 1, 3.62, 0.31, 0],
+  [-17.9, -12.2, 6, 0xbd8f74, "wallTiles", 0x4a3a2e, 0xb0282f, "すみれ", "#b3362f", "#fff3d6", 1, 1, 3.36, -0.3, 0],
+  [-12.2, -6.4, 7, 0xd9cbb0, "paint", 0x6b4a33, 0x2e6a48, "ひだまり堂", "#f0e4c6", "#2c3f52", 1, 0, 3.96, 0.2, 1],
+  [-6.4, 0.0, 5, 0xc9c0b4, "wallTiles", 0x55585c, 0xb0282f, "かざぐるま", "#f4f1e6", "#1f4a38", 0, 1, 3.62, -0.18, 0],
+  [0.0, 4.0, 8, 0xd3c6ae, "wallTiles", 0x4a3a2e, 0x2e6a48, "しおかぜ", "#1f5a3a", "#fff6dc", 1, 0, 3.36, 0.25, 0],
 ];
 export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, "floor" | "wall" | "put" | "T" | "root" | "quality">, b: Blocks, signs: Signs) {
   const box = b.box.bind(b), rod = b.rod.bind(b), random = rng(2718), rnew = rng(2731);
@@ -305,12 +306,137 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
     const x = -26 + 2.414 * s;
     wall(x, 0.56, 108.1, 0.172, 1.12, 7.8);
     for (let i = 0; i < 3; i++) put("rail", x, 0, 112 - i * 2.6, 0, 1, 2.6 / 3);
-    tree(b, -26 + 3.56 * s, -0.025, 107.71, random);
     // Ordinary tubular rail where the planters stood; the collider is unchanged.
     put("rail", -26 + s * 1.95 - 0.6, 0, 111.695, -east, 1, 0.4);
     wall(-26 + s * 1.95, 0.317, 111.695, 1.2, 0.634, 0.61);
   }
   put("light", -28.035, 0, 105.07, east);
+  put("light", -23.965, 0, 105.07, -east);
+  // The two corner fronts on the mouth walls nearest the fence. They stand just
+  // outside the side railings, at most 0.50 m deep, so the walkway and every
+  // collider (but the new lamp pole, outside the walkway) stay as they were.
+  {
+    const w = 6.0, zc = 107.8, h = 4.3, trim = 0x5b3a2e, awn = 0xb0483a;
+    b.at(-23.48, 0, zc, -east, () => {
+      box(0, h / 2, -0.2, w, h, 0.4, 0xd6c7ad, "wallTiles");
+      box(0, h + 0.05, -0.2, w + 0.06, 0.1, 0.46, 0x8a867c);
+      box(0, 1.45, 0.04, w - 0.44, 2.9, 0.08, 0x1d1f21);
+      // Half-closed shutter: lit glazing below, slats down to the rail.
+      box(-0.6, 0.72, 0.09, 3.6, 1.3, 0.05, 0xe9d6a8, "lit");
+      if (canvas) {
+        signs.add("koharu-shelves", 3.6, 1.3, -0.6, 0.72, 0.118, 0, 200, (g, W, H) => {
+          g.scale(W / 720, H / 260);
+          const light = g.createLinearGradient(0, 0, 0, 130);
+          light.addColorStop(0, "#59311f"); light.addColorStop(1, "#ffda87");
+          for (let row = 0; row < 2; row++) {
+            g.fillStyle = light; g.fillRect(0, 0, 720, 130);
+            g.fillStyle = "#542e21"; g.fillRect(0, 114, 720, 16);
+            g.fillStyle = "#bf7642"; g.fillRect(0, 114, 720, 4);
+            for (let i = 0; i < 18; i++) {
+              const group = Math.floor(i / 3) + row, h = [92, 76, 101, 85][group % 4]!;
+              g.save(); g.translate(20 + i * 40, 114);
+              g.fillStyle = ["#295044", "#a3401e", "#553122", "#647030"][group % 4]!;
+              g.beginPath(); g.roundRect(-15, 24 - h, 30, h - 24, [12, 12, 3, 3]); g.fill();
+              g.fillRect(-6, -h, 12, 28);
+              g.fillStyle = group % 2 ? "#ffe399" : "#fff4da";
+              g.fillRect(-8, -h, 16, 6); g.fillRect(-15, -44, 30, 32);
+              g.fillStyle = group % 2 ? "#457335" : "#ce4420";
+              g.beginPath(); g.arc(0, -29, 10, 0, Math.PI * 2); g.fill();
+              g.fillStyle = "#ffffff55"; g.fillRect(-11, 30 - h, 3, h - 36);
+              g.restore();
+            }
+            g.translate(0, 130);
+          }
+          g.translate(0, -260);
+          for (const x of [200, 465]) {
+            g.save(); g.translate(x, 116); g.rotate(x === 200 ? -0.065 : 0.045);
+            g.fillStyle = "#fff2ba"; g.fillRect(-60, -24, 120, 48);
+            g.fillStyle = "#ae3023"; g.font = 'bold italic 36px "HanziPen SC", cursive';
+            g.textAlign = "center"; g.fillText(x === 200 ? "¥180" : "¥250", 0, 12);
+            g.restore();
+          }
+        });
+        signs.add("koharu-board", 1.05, 0.39, 0, 1.75, 0.14, 0, 300, (g, W, H) => {
+          g.fillStyle = "#963a25"; g.fillRect(0, 0, W, H);
+          text(g, "こはる商店", W / 2, H * 0.36, H * 0.54, "#fff6dc", "center", W * 0.94);
+          text(g, "地 サ イ ダ ー", W / 2, H * 0.8, H * 0.29, "#ffe597", "center");
+        });
+      }
+      box(-0.6, 0.72, 0.115, 0.05, 1.3, 0.04, iron, "metal");
+      for (let j = 0; j < 10; j++) box(-0.6, 1.56 + j * 0.125, 0.09, 3.64, 0.018, 0.042, 0xc9c4b6, "metal");
+      box(-0.6, 1.51, 0.095, 3.8, 0.1, 0.045, iron);
+      for (const [jx, jw] of [[-2.5, 0.16], [1.35, 0.26], [2.65, 0.24]] as const) box(jx, 1.45, 0.07, jw, 2.9, 0.14, trim);
+      box(2.05, 1.1, 0.09, 0.96, 2.16, 0.05, 0x1f2224);
+      box(2.05, 1.5, 0.118, 0.6, 1.0, 0.03, glass);
+      box(1.68, 1.1, 0.125, 0.04, 0.22, 0.03, brass, "metal");
+      box(0, 3.48, 0.1, w - 0.2, 0.62, 0.2, trim);
+      if (canvas) signs.add("look-mouth-east", w - 0.5, 0.52, 0, 3.48, 0.202, 0, 126, (g, W, H) => {
+        g.fillStyle = "#f0e4c6"; g.fillRect(0, 0, W, H);
+        g.strokeStyle = "#5b3a2e"; g.lineWidth = Math.max(2, W * 0.006); g.strokeRect(W * 0.012, H * 0.08, W * 0.976, H * 0.84);
+        text(g, "こはる商店", W / 2, H * 0.52, H * 0.58, "#5b3a2e", "center", W * 0.9, 800);
+      });
+      box(0.25, 2.86, 0.27, 5.1, 0.06, 0.46, awn, "paint", 0.35);
+      box(0.25, 2.74, 0.48, 5.1, 0.2, 0.03, awn);
+      box(0.25, 2.80, 0.29, 4.5, 0.04, 0.08, glow, "lit");
+    });
+  }
+  {
+    const w = 6.0, zc = 107.8, h = 4.3, trim = 0x274866, blue = 0x2f6fa8;
+    b.at(-28.55, 0, zc, east, () => {
+      box(0, h / 2, -0.2, w, h, 0.4, 0xd8c8ab, "wallTiles");
+      box(0, h + 0.05, -0.2, w + 0.06, 0.1, 0.46, 0x8a867c);
+      for (const s of [-1, 1]) box(s * (w / 2 - 0.14), 1.5, 0.05, 0.28, 3.0, 0.1, trim);
+      // Door and a small lit window under the blue awning.
+      box(-1.7, 1.12, 0.055, 1.16, 2.28, 0.07, 0x2c2b29);
+      box(-1.7, 1.08, 0.09, 0.92, 2.16, 0.05, timber);
+      box(-1.7, 1.52, 0.118, 0.6, 0.9, 0.03, glass);
+      box(-1.18, 1.05, 0.125, 0.05, 0.24, 0.03, brass, "metal");
+      box(0.9, 1.75, 0.06, 1.8, 1.3, 0.07, 0x2c2b29);
+      box(0.9, 1.75, 0.1, 1.6, 1.1, 0.05, 0xffe6b5, "lit");
+      if (canvas) {
+        signs.add("tsukikage-counter", 1.6, 1.1, 0.9, 1.75, 0.13, 0, 200, (g, W, H) => {
+          g.scale(W / 320, H / 220);
+          const light = g.createLinearGradient(0, 0, 0, 220);
+          light.addColorStop(0, "#613a2b"); light.addColorStop(0.72, "#ffcb79"); light.addColorStop(1, "#9b552f");
+          g.fillStyle = light; g.fillRect(0, 0, 320, 220);
+          for (const x of [79, 241]) {
+            g.fillStyle = "#332827"; g.fillRect(x - 2, 0, 4, 36);
+            g.beginPath(); g.arc(x, 66, 36, Math.PI, 2 * Math.PI); g.fill();
+            g.fillStyle = "#fff2b8"; g.beginPath(); g.ellipse(x, 66, 35, 7, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = "#573224"; g.beginPath(); g.ellipse(x, 187, 63, 9, 0, 0, Math.PI * 2); g.fill();
+            text(g, "☕︎", x, 145, 112, "#442d25", "center", 130);
+          }
+          g.fillStyle = "#532c21"; g.fillRect(0, 199, 320, 21);
+        });
+        signs.add("tsukikage-board", 0.84, 0.41, -0.14, 1.97, 0.14, 0, 320, (g, W, H) => {
+          g.fillStyle = "#183650"; g.fillRect(0, 0, W, H);
+          text(g, "喫　茶", W / 2, H * 0.23, H * 0.29, "#ffd681", "center");
+          text(g, "つきかげ", W / 2, H * 0.66, H * 0.49, "#fff3d4", "center", W * 0.93);
+        });
+        for (const [i, item] of ["珈琲", "トースト"].entries()) {
+          signs.add("tsukikage-" + item, 0.43, 0.59, -0.795 + i * 0.49, 1.4, 0.008, 0, 240, (g, W, H) => {
+            g.fillStyle = i ? "#b74b2f" : "#fff0ca"; g.fillRect(0, 0, W, H);
+            const ink = i ? "#fff3cb" : "#63321f";
+            text(g, item, W / 2, H * 0.2, H * 0.22, ink, "center", W * 0.9);
+            text(g, i ? "厚切り" : "深煎り", W / 2, H * 0.48, H * 0.16, ink, "center");
+            text(g, i ? "¥350" : "¥450", W / 2, H * 0.78, H * 0.22, ink, "center");
+          });
+        }
+      }
+      box(0.9, 1.75, 0.128, 0.05, 1.1, 0.05, iron, "metal");
+      box(0.9, 1.06, 0.11, 1.9, 0.07, 0.14, trim);
+      box(0, 3.48, 0.1, w - 0.2, 0.62, 0.2, trim);
+      if (canvas) signs.add("look-mouth-west", w - 0.5, 0.52, 0, 3.48, 0.202, 0, 126, (g, W, H) => {
+        g.fillStyle = "#274866"; g.fillRect(0, 0, W, H);
+        g.strokeStyle = "#f3ead2"; g.lineWidth = Math.max(2, W * 0.006); g.strokeRect(W * 0.012, H * 0.08, W * 0.976, H * 0.84);
+        text(g, "つきかげ", W / 2, H * 0.52, H * 0.58, "#f3ead2", "center", W * 0.9, 800);
+      });
+      // Local x runs toward -Z here, so the awning stops at z 105.6, clear of the lamp.
+      box(-0.3, 2.86, 0.27, 5.0, 0.06, 0.46, blue, "paint", 0.35);
+      box(-0.3, 2.74, 0.48, 5.0, 0.2, 0.03, blue);
+      box(-0.3, 2.80, 0.29, 4.4, 0.04, 0.08, glow, "lit");
+    });
+  }
   // Temporary central rail only. Remove at handover to the M03 world change.
   put("rail", -27.35, 0, 112, -east, 1, 0.9);
   // The notice hangs on that rail and goes away with it.
@@ -363,26 +489,38 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       rod(x + ux * len / 2, y0 + uy * len / 2, z + uz * len / 2, 0.032 + 0.012 * rnew(), len, bark, "paint", Math.atan2(uz, uy), -Math.asin(ux));
     }
   }
-  // Far side of the road: six different fronts, 5 to 9 storeys, shops at street
-  // level with red and green awnings and invented vertical signs.
+  // Far side of the road: eleven different fronts, 5 to 9 storeys, shops at
+  // street level. Awnings are missing on four fronts, the fascias sit at three
+  // heights, doors are in different places, two shutters are down, and the
+  // vertical signs carry invented names only.
   {
     const F = 137.5, deep = 12;
-    for (const [i, [x0, x1, storeys, tone, finish, trim, awn, name, sBg, sInk, onSign]] of SOUTH_ROW.entries()) {
+    for (const [i, [x0, x1, storeys, tone, finish, trim, awn, name, sBg, sInk, onSign, awnOn, bandY, door, shutter]] of SOUTH_ROW.entries()) {
       const w = x1 - x0, cx = (x0 + x1) / 2, h = 3.7 + (storeys - 1) * 3.05;
       box(cx, h / 2, F + deep / 2, w - 0.08, h, deep, tone, finish as "paint" | "wallTiles");
       box(cx, h + 0.06, F + deep / 2 + 0.1, w - 0.12, 0.12, deep - 0.6, 0x8a867c);
       box(cx, h + 0.32, F - 0.06, w, 0.64, 0.5, trim);
       if (i % 2) box(cx + (i % 4 < 2 ? -1 : 1) * w * 0.2, h + 1.25, F + 4.6, 2.2, 1.8, 2.6, 0xbdb6a8);
-      // Street-level shop: recessed dark frame, lit interior, door, mullions,
-      // fascia and a sloping awning with a hanging valance.
-      box(cx, 1.85, F - 0.05, w - 0.5, 3.3, 0.2, 0x2c2b29);
-      box(cx, 1.62, F - 0.16, w - 0.9, 2.15, 0.06, i % 3 === 1 ? 0xd9e4e6 : 0xffdfa2, "lit");
-      box(cx + w * 0.29, 1.15, F - 0.175, 0.95, 2.3, 0.06, 0x1f2224);
-      for (const u of [-0.2, 0.02]) box(cx + u * (w - 1), 1.62, F - 0.17, 0.07, 2.15, 0.09, 0x2c2b29, "metal");
+      // Street-level shop: recessed dark frame up to the fascia, lit interior or
+      // a closed shutter, door, mullions, plinth; fascia, awning and door place
+      // differ by front.
+      const frameH = bandY - 0.45;
+      box(cx, 0.2 + frameH / 2, F - 0.05, w - 0.5, frameH, 0.2, 0x2c2b29);
+      if (shutter) {
+        box(cx, 1.62, F - 0.16, w - 0.9, 2.15, 0.06, 0x8f8c82, "metal");
+        for (let j = 0; j < 17; j++) box(cx, 0.6 + j * 0.125, F - 0.2, w - 0.95, 0.018, 0.042, 0xc9c4b6, "metal");
+        box(cx, 0.56, F - 0.19, w - 0.95, 0.1, 0.05, 0x2c2b29, "metal");
+      } else {
+        box(cx, 1.62, F - 0.16, w - 0.9, 2.15, 0.06, i % 3 === 1 ? 0xd9e4e6 : 0xffdfa2, "lit");
+        box(cx + w * door, 1.15, F - 0.175, 0.95, 2.3, 0.06, 0x1f2224);
+        for (const u of [-0.2, 0.02]) box(cx + u * (w - 1), 1.62, F - 0.17, 0.07, 2.15, 0.09, 0x2c2b29, "metal");
+      }
       box(cx, 0.22, F - 0.14, w - 0.5, 0.44, 0.28, 0x55524d, "stone");
-      box(cx, 3.62, F - 0.06, w - 0.4, 0.55, 0.18, trim);
-      box(cx, 2.98, F - 0.62, w - 0.9, 0.09, 1.12, awn, "paint", -0.3);
-      box(cx, 2.80, F - 1.16, w - 0.9, 0.30, 0.05, awn);
+      box(cx, bandY, F - 0.06, w - 0.4, 0.55, 0.18, trim);
+      if (awnOn) {
+        box(cx, bandY - 0.64, F - 0.62, w - 0.9, 0.09, 1.12, awn, "paint", -0.3);
+        box(cx, bandY - 0.82, F - 1.16, w - 0.9, 0.30, 0.05, awn);
+      }
       // Upper storeys: regular windows, a few lit, balconies on every other
       // floor of the even fronts.
       const n = Math.max(2, Math.round((w - 1.6) / 1.8)), sp = (w - 1.6) / n;

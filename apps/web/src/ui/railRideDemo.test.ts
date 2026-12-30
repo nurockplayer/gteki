@@ -217,6 +217,34 @@ it.each([shibuya, tokyo])("can request Yoyogi before boarding or on the way to $
   } finally { ride.dispose(); }
 });
 
+it("offers retry at the chosen stop after a missing file, and still lets the rider exit", async () => {
+  const ride = board(tokyo, "ja", () => true);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    ride.arrive.mockRejectedValueOnce(new Error("404 yoyogi/graph")).mockResolvedValueOnce(false);
+    ride.action.click();
+    ride.tick(9000);
+    ride.tick(10000);
+    ride.choice()!.click();
+    await Promise.resolve();
+    expect(ride.host.querySelector(".rail-ride-stage")!.textContent).toBe("到着駅を開けませんでした");
+    expect(ride.action.textContent).toMatch(/再試行|もう一度/);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]!.join(" ")).toMatch(/onArrival.*404 yoyogi\/graph/);
+    ride.action.click();
+    await Promise.resolve();
+    expect(ride.stage()).toBe("error");
+    expect(ride.host.querySelector(".rail-ride-stage")!.textContent).toBe("到着駅を開けませんでした");
+    ride.action.click();
+    await Promise.resolve();
+    expect(ride.stage()).toBe("arrived");
+    expect(ride.host.textContent).toContain("代々木 に到着しました");
+    expect(ride.host.textContent).toContain("2番線");
+    ride.host.querySelector<HTMLButtonElement>(".rail-ride-cancel")!.click();
+    expect(ride.host.querySelector(".rail-ride")).toBeNull();
+  } finally { ride.dispose(); }
+});
+
 it("cancels a requested stop and ignores a queued frame after disposal", () => {
   const ride = board(shibuya, "en", () => true);
   try {

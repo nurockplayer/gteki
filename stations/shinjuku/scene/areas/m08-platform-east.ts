@@ -48,6 +48,11 @@ export function addEastHall(nav: Nav, walkerZ: () => number) {
     line(end, z, half, z);
   }
   // A shutter behind the crossing walker closes as their centre passes the reader.
-  for (const { left, right, z, dir } of LANES)
-    nav.line(EAST, left, z, right, z, B1, B1 + 1, () => (walkerZ() - EAST.z - z) * dir > 0);
+  const shutters = new Set<() => boolean>();
+  for (const { left, right, z, dir } of LANES) {
+    const closed = () => (walkerZ() - EAST.z - z) * dir > 0;
+    shutters.add(closed);
+    nav.line(EAST, left, z, right, z, B1, B1 + 1, closed);
+  }
+  return shutters;
 }

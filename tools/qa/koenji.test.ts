@@ -11,7 +11,7 @@ import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
 import { BODY_HEIGHTS } from "../../apps/web/src/explorer/bodyCollision.ts";
-import { cutSouthShells } from "../../pilots/koenji/scene/look-south.ts";
+import { cutSouthShells, SOUTH_ROW } from "../../pilots/koenji/scene/look-south.ts";
 
 it("keeps both islands and the public passage illustrative", () => {
   const parsed = parseStationFiles(manifest, graph, places);
@@ -181,6 +181,87 @@ it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", a
   colGeo.dispose();
   colMat.dispose();
 });
+
+it("breaks the repeated south row and keeps the LOOK mouth walkway clear", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => null }) });
+  try {
+    const scene = await buildScene({ THREE, quality: "high" } as Parameters<typeof buildScene>[0]);
+    const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+    type Inst = { name: string; x: number; y: number; z: number; sx: number; sy: number; sz: number; rx: number };
+    const inst: Inst[] = [];
+    const corridor = new THREE.Box3(new THREE.Vector3(-27.4, 0.05, 104), new THREE.Vector3(-24.6, 2.5, 110.8));
+    const inWalkway: string[] = [];
+    scene.root.traverse((o: any) => {
+      if (!o.isInstancedMesh) return;
+      o.geometry.computeBoundingBox();
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        m.decompose(p, q, s);
+        inst.push({ name: o.name, x: p.x, y: p.y, z: p.z, sx: s.x, sy: s.y, sz: s.z, rx: Math.atan2(m.elements[6], m.elements[5]) });
+        if (o.geometry.boundingBox.clone().applyMatrix4(m).intersectsBox(corridor))
+          inWalkway.push(`${o.name} at ${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)}`);
+      }
+    });
+    // Nothing visible stands in the walkway from the end of LOOK street to the notice.
+    expect(inWalkway).toEqual([]);
+    // Far row: about a third of the fronts have no awning, fascias sit at three
+    // heights, one or two shutters are down and no two doors share a place.
+    const row = inst.filter(o => o.name.includes("box:") && o.z > 135 && o.z < 139.5);
+    const awnings = row.filter(o => Math.abs(o.rx + 0.3) < 0.02 && o.z > 136 && o.z < 137.2 && o.sx > 3);
+    expect(awnings.length, "fronts with an awning").toBeGreaterThanOrEqual(6);
+    expect(awnings.length, "fronts with an awning").toBeLessThanOrEqual(8);
+    const bands = row.filter(o => Math.abs(o.z - 137.44) < 0.02 && Math.abs(o.sy - 0.55) < 0.03 && Math.abs(o.sz - 0.18) < 0.03 && Math.abs(o.rx) < 0.01);
+    expect(bands.length, "sign bands").toBe(11);
+    expect(new Set(bands.map(o => o.y.toFixed(2))).size, "sign band heights").toBeGreaterThanOrEqual(3);
+    const slats = row.filter(o => o.name.endsWith("box:metal") && Math.abs(o.sy - 0.018) < 0.004 && Math.abs(o.sz - 0.042) < 0.01 && o.sx > 3);
+    expect(slats.length % 17, "shutter slats").toBe(0);
+    expect(slats.length / 17, "shutters down").toBeGreaterThanOrEqual(1);
+    expect(slats.length / 17, "shutters down").toBeLessThanOrEqual(2);
+    const walls = inst.filter(o => o.name.includes("box:") && o.z > 143 && o.z < 144 && o.sy > 10);
+    expect(walls.length, "front walls").toBe(11);
+    const doors = row.filter(o => Math.abs(o.z - 137.325) < 0.01 && Math.abs(o.sx - 0.95) < 0.02 && Math.abs(o.sy - 2.3) < 0.03);
+    expect(doors.length, "doors").toBe(11 - slats.length / 17);
+    const places = doors.map(d => {
+      const near = walls.reduce((a, b) => Math.abs(b.x - d.x) < Math.abs(a.x - d.x) ? b : a);
+      return ((d.x - near.x) / (near.sx + 0.04)).toFixed(2);
+    });
+    expect(new Set(places).size, "door places " + places.join(" ")).toBeGreaterThanOrEqual(5);
+    const names = SOUTH_ROW.map(r => r[7]), old = ["かえで", "つばき", "わかな", "ひばり", "やまね", "こもれび", "あおば", "すみれ", "丸十パン", "みどり", "あさひ"];
+    expect(new Set(names).size).toBe(names.length);
+    expect(names).not.toContain("丸十パン");
+    expect(names.filter(n => !old.includes(n)).length, "new shop names " + names.join(" ")).toBeGreaterThanOrEqual(3);
+    // The two mouth shopfronts stand behind the side railings, no deeper than 0.52 m.
+    const mouth = (x0: number, x1: number) => inst.filter(o => o.name.includes("box:") && o.z > 104.8 && o.z < 110.8 && o.x > x0 && o.x < x1);
+    const mouthE = mouth(-24.2, -23.0), mouthW = mouth(-29.2, -28.0);
+    expect(mouthE.length, "east mouth shopfront").toBeGreaterThanOrEqual(10);
+    expect(mouthW.length, "west mouth shopfront").toBeGreaterThanOrEqual(8);
+    expect(Math.min(...mouthE.map(o => o.x - o.sz / 2)), "east depth").toBeGreaterThanOrEqual(-24.02);
+    expect(Math.max(...mouthW.map(o => o.x + o.sz / 2)), "west depth").toBeLessThanOrEqual(-28.04);
+    // Colliders: fence, rails and both lamps keep their bounds; nothing blocks the walkway.
+    const cboxes: any[] = scene.colliders.map((o: any) => new THREE.Box3().setFromObject(o));
+    const solid = (x: number, y: number, z: number) => cboxes.some((b: any) => b.min.x - 0.01 <= x && b.max.x + 0.01 >= x && b.min.y - 0.01 <= y && b.max.y + 0.01 >= y && b.min.z - 0.01 <= z && b.max.z + 0.01 >= z);
+    expect(solid(-23.586, 0.56, 108), "east fence").toBe(true);
+    expect(solid(-28.414, 0.56, 108), "west fence").toBe(true);
+    expect(solid(-23.586, 1.3, 108), "fence top").toBe(false);
+    expect(solid(-27.95, 0.3, 111.7), "west bollard rail").toBe(true);
+    expect(solid(-24.05, 0.3, 111.7), "east bollard rail").toBe(true);
+    expect(solid(-26, 0.5, 112), "central rail").toBe(true);
+    expect(solid(-23.965, 0.5, 105.07), "east lamp pole").toBe(true);
+    expect(solid(-28.035, 0.5, 105.07), "west lamp pole").toBe(true);
+    expect(cboxes.filter(b => b.intersectsBox(corridor)).length, "colliders in the walkway").toBe(0);
+    // Where the player is stopped from the end of the street has not moved.
+    const stop = (dir: [number, number, number]) => {
+      const r = new THREE.Raycaster(new THREE.Vector3(-26, 0.6, 108.5), new THREE.Vector3(...dir).normalize(), 0, 12);
+      return r.intersectObjects(scene.colliders)[0]?.point;
+    };
+    expect(stop([1, 0, 0])?.x, "east stop").toBeCloseTo(-23.672, 2);
+    expect(stop([-1, 0, 0])?.x, "west stop").toBeCloseTo(-28.328, 2);
+    expect(stop([0, 0, 1])?.z, "south stop").toBeCloseTo(111.96, 2);
+    scene.dispose?.();
+  } finally { vi.unstubAllGlobals(); }
+}, 60_000);
 
 it("cutSouthShells skips the cut when the city backplate triangle counts differ", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
