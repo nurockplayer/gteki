@@ -306,7 +306,6 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
     const x = -26 + 2.414 * s;
     wall(x, 0.56, 108.1, 0.172, 1.12, 7.8);
     for (let i = 0; i < 3; i++) put("rail", x, 0, 112 - i * 2.6, 0, 1, 2.6 / 3);
-    tree(b, -26 + 3.56 * s, -0.025, 107.71, random);
     // Ordinary tubular rail where the planters stood; the collider is unchanged.
     put("rail", -26 + s * 1.95 - 0.6, 0, 111.695, -east, 1, 0.4);
     wall(-26 + s * 1.95, 0.317, 111.695, 1.2, 0.634, 0.61);
@@ -324,6 +323,45 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       box(0, 1.45, 0.04, w - 0.44, 2.9, 0.08, 0x1d1f21);
       // Half-closed shutter: lit glazing below, slats down to the rail.
       box(-0.6, 0.72, 0.09, 3.6, 1.3, 0.05, 0xe9d6a8, "lit");
+      if (canvas) {
+        signs.add("koharu-shelves", 3.6, 1.3, -0.6, 0.72, 0.118, 0, 200, (g, W, H) => {
+          g.scale(W / 720, H / 260);
+          const light = g.createLinearGradient(0, 0, 0, 130);
+          light.addColorStop(0, "#59311f"); light.addColorStop(1, "#ffda87");
+          for (let row = 0; row < 2; row++) {
+            g.fillStyle = light; g.fillRect(0, 0, 720, 130);
+            g.fillStyle = "#542e21"; g.fillRect(0, 114, 720, 16);
+            g.fillStyle = "#bf7642"; g.fillRect(0, 114, 720, 4);
+            for (let i = 0; i < 18; i++) {
+              const group = Math.floor(i / 3) + row, h = [92, 76, 101, 85][group % 4]!;
+              g.save(); g.translate(20 + i * 40, 114);
+              g.fillStyle = ["#295044", "#a3401e", "#553122", "#647030"][group % 4]!;
+              g.beginPath(); g.roundRect(-15, 24 - h, 30, h - 24, [12, 12, 3, 3]); g.fill();
+              g.fillRect(-6, -h, 12, 28);
+              g.fillStyle = group % 2 ? "#ffe399" : "#fff4da";
+              g.fillRect(-8, -h, 16, 6); g.fillRect(-15, -44, 30, 32);
+              g.fillStyle = group % 2 ? "#457335" : "#ce4420";
+              g.beginPath(); g.arc(0, -29, 10, 0, Math.PI * 2); g.fill();
+              g.fillStyle = "#ffffff55"; g.fillRect(-11, 30 - h, 3, h - 36);
+              g.restore();
+            }
+            g.translate(0, 130);
+          }
+          g.translate(0, -260);
+          for (const x of [200, 496]) {
+            g.save(); g.translate(x, 116); g.rotate(x === 200 ? -0.065 : 0.045);
+            g.fillStyle = "#fff2ba"; g.fillRect(-60, -24, 120, 48);
+            g.fillStyle = "#ae3023"; g.font = 'bold italic 36px "HanziPen SC", cursive';
+            g.textAlign = "center"; g.fillText(x === 200 ? "¥180" : "¥250", 0, 12);
+            g.restore();
+          }
+        });
+        signs.add("koharu-board", 1.46, 0.43, -0.15, 1.75, 0.14, 0, 220, (g, W, H) => {
+          g.fillStyle = "#963a25"; g.fillRect(0, 0, W, H);
+          text(g, "こはる商店", W / 2, H * 0.36, H * 0.54, "#fff6dc", "center", W * 0.94);
+          text(g, "地 サ イ ダ ー", W / 2, H * 0.8, H * 0.29, "#ffe597", "center");
+        });
+      }
       box(-0.6, 0.72, 0.115, 0.05, 1.3, 0.04, iron, "metal");
       for (let j = 0; j < 10; j++) box(-0.6, 1.56 + j * 0.125, 0.09, 3.64, 0.018, 0.042, 0xc9c4b6, "metal");
       box(-0.6, 1.51, 0.095, 3.8, 0.1, 0.045, iron);
@@ -355,6 +393,36 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       box(-1.18, 1.05, 0.125, 0.05, 0.24, 0.03, brass, "metal");
       box(0.9, 1.75, 0.06, 1.8, 1.3, 0.07, 0x2c2b29);
       box(0.9, 1.75, 0.1, 1.6, 1.1, 0.05, 0xffe6b5, "lit");
+      if (canvas) {
+        signs.add("tsukikage-counter", 1.6, 1.1, 0.9, 1.75, 0.13, 0, 200, (g, W, H) => {
+          g.scale(W / 320, H / 220);
+          const light = g.createLinearGradient(0, 0, 0, 220);
+          light.addColorStop(0, "#613a2b"); light.addColorStop(0.72, "#ffcb79"); light.addColorStop(1, "#9b552f");
+          g.fillStyle = light; g.fillRect(0, 0, 320, 220);
+          for (const x of [79, 241]) {
+            g.fillStyle = "#332827"; g.fillRect(x - 2, 0, 4, 36);
+            g.beginPath(); g.arc(x, 66, 36, Math.PI, 2 * Math.PI); g.fill();
+            g.fillStyle = "#fff2b8"; g.beginPath(); g.ellipse(x, 66, 35, 7, 0, 0, Math.PI * 2); g.fill();
+            g.fillStyle = "#573224"; g.beginPath(); g.ellipse(x, 187, 63, 9, 0, 0, Math.PI * 2); g.fill();
+            text(g, "☕︎", x, 145, 112, "#442d25", "center", 130);
+          }
+          g.fillStyle = "#532c21"; g.fillRect(0, 199, 320, 21);
+        });
+        signs.add("tsukikage-board", 0.96, 0.44, -0.55, 1.97, 0.008, 0, 240, (g, W, H) => {
+          g.fillStyle = "#183650"; g.fillRect(0, 0, W, H);
+          text(g, "喫　茶", W / 2, H * 0.23, H * 0.29, "#ffd681", "center");
+          text(g, "つきかげ", W / 2, H * 0.66, H * 0.49, "#fff3d4", "center", W * 0.93);
+        });
+        for (const [i, item] of ["珈琲", "トースト"].entries()) {
+          signs.add("tsukikage-" + item, 0.43, 0.59, -0.795 + i * 0.49, 1.4, 0.008, 0, 240, (g, W, H) => {
+            g.fillStyle = i ? "#b74b2f" : "#fff0ca"; g.fillRect(0, 0, W, H);
+            const ink = i ? "#fff3cb" : "#63321f";
+            text(g, item, W / 2, H * 0.2, H * 0.22, ink, "center", W * 0.9);
+            text(g, i ? "厚切り" : "深煎り", W / 2, H * 0.48, H * 0.16, ink, "center");
+            text(g, i ? "¥350" : "¥450", W / 2, H * 0.78, H * 0.22, ink, "center");
+          });
+        }
+      }
       box(0.9, 1.75, 0.128, 0.05, 1.1, 0.05, iron, "metal");
       box(0.9, 1.06, 0.11, 1.9, 0.07, 0.14, trim);
       box(0, 3.48, 0.1, w - 0.2, 0.62, 0.2, trim);
