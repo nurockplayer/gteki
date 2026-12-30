@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import type { RailAlight, RailDemoLink, RailStationKey } from "./railTravel.ts";
+import type { RailAlight, RailBoarding, RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
 import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
@@ -54,10 +54,12 @@ export class RailRideDemo {
     private readonly host: HTMLElement,
     private readonly link: RailDemoLink,
     private readonly lang: "ja" | "en",
-    private readonly onArrival: (to: RailStationKey, arrivalNode: string | undefined) => Promise<boolean>,
+    private readonly onArrival: (to: RailStationKey, arrivalNode: string | undefined, boarded?: RailBoarding) => Promise<boolean>,
     private readonly onClose: () => void,
     low = false,
     private readonly canAlight?: (to: RailStationKey, arrivalNode: string) => boolean,
+    /** The door the ride started from, carried to the arrival step for placing the rider. */
+    private readonly boarded?: RailBoarding,
   ) {
     this.ride = buildRailRideScene(link, low);
     const ja = lang === "ja";
@@ -175,7 +177,9 @@ export class RailRideDemo {
       ? ja ? "池袋駅の7・8番線ホームから歩けます（イメージ）。" : "Explore from the shared platform for tracks 7 and 8 (illustrative)."
       : destination.arrivalNode === "platform-4"
         ? ja ? "東京駅の4番線から歩けます（イメージ）。" : "Explore from Tokyo Station platform 4 (illustrative)."
-        : EXITS[destination.to][this.lang];
+        : destination.arrivalNode === "platform-8"
+          ? ja ? "新宿駅の8番線から歩けます（イメージ）。" : "Explore from Shinjuku Station platform 8 (illustrative)."
+          : EXITS[destination.to][this.lang];
     const copy: Record<Stage, [string, string, string]> = {
       boarding: ja
         ? ["まもなく発車します", this.link.platformJa + "｜乗車して出発", "乗車する"]
@@ -224,7 +228,9 @@ export class RailRideDemo {
     this.setStage("loading");
     try {
       const destination = stop ?? this.link;
-      const ok = await this.onArrival(destination.to, destination.arrivalNode);
+      const ok = this.boarded
+        ? await this.onArrival(destination.to, destination.arrivalNode, this.boarded)
+        : await this.onArrival(destination.to, destination.arrivalNode);
       if (!this.closed) this.setStage(ok ? "arrived" : "error");
     } catch (error) {
       if (this.closed) return;

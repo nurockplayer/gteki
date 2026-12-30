@@ -45,7 +45,7 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, printedFloor
 import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { hasRailRides, platformRide, type RailDemoLink } from "./railTravel.ts";
+import { hasRailRides, platformRide, type RailBoarding, type RailDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
@@ -95,6 +95,28 @@ const BOARDINGS: Partial<Record<string, Record<number, BoardOffer>>> = {
 };
 const boardsAt = (key: string | undefined): boolean => key !== undefined && Object.hasOwn(BOARDINGS, key);
 const boardOffer = (key: string | undefined, track: number): BoardOffer | undefined => key === undefined ? undefined : BOARDINGS[key]?.[track];
+
+/**
+ * The platform floor beside the door the rider boarded, on Shinjuku platform 8 (Chuo Rapid E233).
+ * Koenji and Shinjuku number the same 40 doors west to east, so the door index maps onto the plan's
+ * door positions. No train stands at platform 8 yet and only the South platform segment is modelled:
+ * a door outside it lands beside the nearest modelled platform door.
+ */
+function southPlatformPlace(plan: typeof import("../grand/plan.ts"), boarded: RailBoarding | undefined) {
+  if (!boarded || !Number.isInteger(boarded.door)) return null;
+  const t = plan.trackNo(8);
+  const doors = plan.carCentres(t).flatMap((c, i, all) =>
+    plan.doorOffsets(t.line, plan.carEnd(i, all.length)).map(d => c + d));
+  const mapped = doors[boarded.door];
+  if (mapped === undefined) return null;
+  const flight = plan.southFlight(8);
+  const w = flight.doors.includes(mapped) ? mapped
+    : flight.doors.reduce((a, b) => Math.abs(b - mapped) < Math.abs(a - mapped) ? b : a);
+  const across = flight.island.u + flight.t.side * 2.6;
+  const stair = flight.island.u + (plan.STAIR[0] + plan.STAIR[1]) / 2;
+  const at = (u: number, at: number) => { const [x, z] = plan.S.to(u, at); return { x, y: -z, z: plan.Y.platform }; };
+  return { door: at(across, w), aisle: at(stair, w) };
+}
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -2532,15 +2554,10 @@ export class App {
       let link = walk ? platformRide(face ?? "") : chosen;
       const prompt = this.boardPrompt;
       const stop = this.s.entry?.key;
-      if (stop === "koenji") {
-        // The ride from Koenji to Shinjuku is the next step (#2527): a valid press keeps the walker in place.
-        if (!prompt || this.updateBoard() !== prompt) return;
-        this.boarded = prompt;
-        return;
-      }
-      const yoyogi = stop === "yoyogi";
-      if (yoyogi && (!prompt || this.updateBoard() !== prompt)) return;
-      if (yoyogi || track) {
+      const yoyogi = stop === "yoyogi", koenji = stop === "koenji";
+      if ((yoyogi || koenji) && (!prompt || this.updateBoard() !== prompt)) return;
+      if (koenji && prompt) this.boarded = prompt;
+      if (yoyogi || koenji || track) {
         const routes = await this.railRoutes();
         if (generation !== this.openGeneration) return;
         if (!routes) return this.trainLoadError();
@@ -2548,7 +2565,8 @@ export class App {
           link = routes.southPlatformRide(track);
           if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
         } else if (prompt && this.updateBoard() === prompt) {
-          link = prompt.track === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
+          link = koenji ? routes.chuoKoenjiRide("koenji", "shinjuku", String(prompt.track), "platform-8")
+            : prompt.track === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
         } else return;
       }
       if (!link || !this.s.entries.some(e => e.key === link.to)) return;
@@ -2559,14 +2577,14 @@ export class App {
       if (!demo) return this.trainLoadError();
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
-      if (link.from === "yoyogi" && (!prompt || this.updateBoard() !== prompt)) return;
+      if ((link.from === "yoyogi" || link.from === "koenji") && (!prompt || this.updateBoard() !== prompt)) return;
       this.closeLevels({ focus: false, reframe: false });
       let landing: Explorer["yoyogi"] = null;
       const { entry: departure, loaded: boarded, origin, destination: goal } = this.s;
       const pose = this.explorer.getPose();
       const ride: RailRideDemo = new demo.RailRideDemo(
         this.root, link, this.s.lang,
-        async (to, arrivalNode) => {
+        async (to, arrivalNode, boardedDoor) => {
           // A retry owns the same ride, but opening a station advances openGeneration.
           // A normal station selection disposes the ride and must win over either load.
           if (this.railRide !== ride) return false;
@@ -2598,7 +2616,7 @@ export class App {
           };
           const destination = this.s.entries.find(e => e.key === to);
           if (!destination) return failed("station missing");
-          if (link.from === "yoyogi" && (to !== link.to || arrivalNode !== link.arrivalNode)) return failed("wrong endpoint");
+          if ((link.from === "yoyogi" || link.from === "koenji") && (to !== link.to || arrivalNode !== link.arrivalNode)) return failed("wrong endpoint");
           if (to === "yoyogi" && arrivalNode !== "platform-2") return failed("wrong platform");
           try {
             // Keep the departure walk intact until the station data and scene module are available.
@@ -2624,6 +2642,21 @@ export class App {
               this.southThrough = southWalk(1, this.s.lang === "ja");
               this.onPreview = true;
               if (!this.explorer.walkFromSouthTrain(this.southThrough)) return failed("returned false");
+              this.panelFold.fold();
+              return true;
+            }
+            if (link.from === "koenji" && to === "shinjuku") {
+              if (!this.crossing) return failed("south crossing missing");
+              step = "southPlatform import";
+              const [plan, { southWalk }] = await Promise.all([import("../grand/plan.ts"), import("../grand/southWalk.ts")]);
+              if (this.railRide !== ride) return false;
+              step = "southPlatformPlace";
+              const place = southPlatformPlace(plan, boardedDoor ?? prompt);
+              if (!place) return failed("platform door missing");
+              step = "walkFromSouthFloor";
+              this.southThrough = southWalk(1, this.s.lang === "ja");
+              this.onPreview = true;
+              if (!this.explorer.walkFromSouthFloor(this.southThrough, place.door, place.aisle)) return failed("returned false");
               this.panelFold.fold();
               return true;
             }
@@ -2661,6 +2694,7 @@ export class App {
         },
         this.explorer.qualityLevel === "low",
         (to, node) => to === "yoyogi" && node === "platform-2" && this.s.entries.some(e => e.key === to),
+        prompt ?? undefined,
       );
       this.railRide = ride;
       if (boardsAt(link.from)) this.updateBoard();

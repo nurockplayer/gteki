@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
 import { RailRideDemo } from "./railRideDemo.ts";
-import { railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
+import { chuoKoenjiRide, railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
+import type { RailBoarding } from "./railTravel.ts";
 
 // Drive the real modal, including its animation callback, without a GPU.
 vi.mock("three", async (load) => ({
@@ -107,14 +108,14 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
 
 const shibuya = railRides("shinjuku").find(r => r.to === "shibuya")!;
 const tokyo = southPlatformRide(14);
-function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean) {
+function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean, boarded?: RailBoarding) {
   let now = 1000, frame: FrameRequestCallback;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   const host = document.createElement("main");
   document.body.append(host);
   const arrive = vi.fn(async () => true), close = vi.fn();
-  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available);
+  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available, boarded);
   return {
     host, arrive, close, tick: (ms: number) => { now = 1000 + ms; frame(now); },
     stage: () => host.querySelector<HTMLElement>(".rail-ride")!.dataset.stage,
@@ -315,6 +316,34 @@ it("keeps the original trip for unavailable, unconnected and opposite-track stop
       expect(ride.arrive).toHaveBeenCalledExactlyOnceWith(link.to, link.arrivalNode);
     } finally { ride.dispose(); }
   }
+});
+
+it.each(["en", "ja"] as const)("rides from Koenji through Nakano to Shinjuku platform 8 without ending at Nakano (%s)", async lang => {
+  const link = chuoKoenjiRide("koenji", "shinjuku", "4", "platform-8");
+  const boarded: RailBoarding = { track: 4, door: 32, car: 8, service: "stop-1" };
+  const ride = board(link, lang, () => false, boarded);
+  try {
+    ride.action.click();
+    let atNakano = "";
+    for (let ms = 1000; ms <= 31000; ms += 1000) {
+      ride.tick(ms);
+      const title = ride.host.querySelector(".rail-ride-stage")!.textContent!;
+      if (ms === 10000) atNakano = title;
+      if (ms === 10000) {
+        expect(ride.choice(), "no getting off at Nakano").toBeNull();
+        expect(ride.arrive).not.toHaveBeenCalled();
+      }
+    }
+    expect(atNakano).toBe(lang === "ja" ? "中野 に停車中" : "At Nakano");
+    expect(ride.arrive).toHaveBeenCalledOnce();
+    expect(ride.arrive.mock.calls[0]!.slice(0, 2)).toEqual(["shinjuku", "platform-8"]);
+    expect(ride.arrive.mock.calls[0]![2]).toEqual(boarded);
+    await Promise.resolve();
+    expect(ride.host.querySelector(".rail-ride-stage")!.textContent).toContain(lang === "ja" ? "新宿" : "Shinjuku");
+    const message = ride.host.querySelector(".rail-ride-message")!.textContent!;
+    expect(message).toContain(lang === "ja" ? "8番線" : "platform 8");
+    expect(message).not.toMatch(/14|15|大江戸|Oedo/);
+  } finally { ride.dispose(); }
 });
 
 it("returns to Shinjuku South track 15 without directing the player to Oedo", async () => {

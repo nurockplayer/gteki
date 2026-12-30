@@ -13,8 +13,20 @@ import { rapidDoors, type RapidDoor } from "../../../../pilots/koenji/scene/rapi
 import { Explorer } from "../explorer/explorer.ts";
 import type { StationEntry } from "../registry.ts";
 import { App } from "./app.ts";
+import type { RailRideDemo } from "./railRideDemo.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
+// Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
+vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
+vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
+// Keep the real south walk but skip fetching the train shells in jsdom.
+vi.mock("../grand/southWalk.ts", async original => ({ ...await original<object>(), southBodies: async () => true }));
+type Ride = ConstructorParameters<typeof RailRideDemo>;
+const rides: Ride[] = [];
+vi.mock("./railRideDemo.ts", () => ({ RailRideDemo: class {
+  constructor(...args: Ride) { rides.push(args); }
+  dispose() {}
+} }));
 
 const kj = parseStationFiles(kjStation, kjGraph, kjPois).bundle!;
 const sj = parseStationFiles(sjStation, sjGraph, sjPois, sjTenants).bundle!;
@@ -23,10 +35,10 @@ function entry(key: string, bundle: StationBundle): StationEntry {
     load: vi.fn(async () => ({ key, bundle, issues: [], scene: null,
       sceneImportError: null, assetUrls: new Map() })) };
 }
-type Boarding = { track: number; door: number; service: string };
+type Boarding = { track: number; door: number; car: number; service: string };
 type Shell = {
   s: { entries: StationEntry[]; entry: StationEntry; lang: string };
-  stationReady: boolean; explorer: Explorer;
+  stationReady: boolean; explorer: Explorer; railRide: unknown; southThrough: unknown;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   onWalkPosition(x: number, y: number, z: number): void;
   boardPrompt: Boarding | null; boarded: Boarding | null; dispose(): void;
@@ -49,11 +61,11 @@ function mount() {
     if (!train.ready || train.phase !== "open" || Math.abs(z - 8) > 1) return null;
     const door = rapidDoors.find(d => d.track === train.track && Math.abs(d.x - x) <= 0.65 &&
       Math.abs(-y - (d.z + d.stepOff.facing.z * 0.6)) <= 0.5);
-    return door ? { track: door.track, door: door.index, service: train.service } : null;
+    return door ? { track: door.track, door: door.index, car: door.car, service: train.service } : null;
   };
   const built = { root: world, boardingAt };
   const ex = Object.assign(Object.create(Explorer.prototype), {
-    station: {}, previewNext: true, catAvatar: true, camera: { aspect: .5 }, mode: "overview", tier: "run",
+    station: {}, previewNext: true, catAvatar: true, camera: { aspect: .5 }, mode: "overview", tier: "run", bodyYaw: 0,
     pos, lastAvatarPos: pos.clone(), scene, world, cameraTargets: stationCamera, colliders: [], walls: [],
     groundAt: (_x: number, y: number) => y - 1.5, endLiftRide() {}, clearRouteInk() {},
     setOpeningShot: vi.fn(), setMode(mode: string) { this.mode = mode; a.renderHud(); },
@@ -85,6 +97,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
 });
 afterEach(() => {
+  rides.length = 0;
   vi.clearAllTimers();
   vi.useRealTimers();
   vi.unstubAllGlobals();
@@ -127,13 +140,15 @@ it("removes the offer on stepping back or closing, ignores a late press and reco
   train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
   const door = doors[4], btn = stand(door), pose = ex.pos.clone();
   expect(btn.hidden).toBe(false);
-  // A valid press records which track, door and service were boarded and leaves the walker where they stand.
+  // A valid press records which track, door, car and service were boarded and starts the ride.
   btn.click();
   await vi.dynamicImportSettled();
-  expect(a.boarded).toEqual({ track: 4, door: door.index, service: "stop-1" });
+  expect(a.boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
+  expect(rides).toHaveLength(1);
   expect(ex.pos.toArray()).toEqual(pose.toArray());
   expect(ex.currentMode).toBe("walk");
   expect(root.querySelector(".toast.show")).toBeNull();
+  rides[0]![4](); // close the ride
   // Controls still work.
   ex.setMode("overview");
   expect(btn.hidden).toBe(true);
@@ -149,7 +164,8 @@ it("removes the offer on stepping back or closing, ignores a late press and reco
   expect(btn.hidden).toBe(true);
   btn.click();
   await vi.dynamicImportSettled();
-  expect(a.boarded).toEqual({ track: 4, door: door.index, service: "stop-1" });
+  expect(a.boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
+  expect(rides).toHaveLength(1);
   expect(ex.pos.toArray()).toEqual(pose.toArray());
   expect(ex.currentMode).toBe("walk");
   expect(root.querySelector(".toast.show")).toBeNull();
@@ -157,5 +173,124 @@ it("removes the offer on stepping back or closing, ignores a late press and reco
   train.phase = "open"; train.service = "stop-2";
   ex.events.onWalkPosition(door.x, -z, 8);
   expect(btn.hidden).toBe(false);
-  expect(a.boardPrompt).toEqual({ track: 4, door: door.index, service: "stop-2" });
+  expect(a.boardPrompt).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-2" });
+});
+
+it("starts one Chuo Rapid ride through Nakano from an open platform 4 door, carrying the car and door", async () => {
+  const { a, root, train, stop, stand } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!; // car 8, on the modelled South platform
+  const btn = stand(door);
+  const pose = a.explorer.pos.clone();
+  expect(btn.hidden).toBe(false);
+  btn.click();
+  btn.click(); // a double press starts one ride
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [host, link, lang, , , , , boarded] = rides[0]!;
+  expect(host).toBe(root);
+  expect(link).toMatchObject({ from: "koenji", to: "shinjuku", lineId: "jr-chuo-rapid", arrivalNode: "platform-8" });
+  expect(link!.via?.map(s => [s.ja, s.en])).toEqual([["中野", "Nakano"]]);
+  expect(link!.via?.some(s => s.alight)).toBeFalsy();
+  expect(lang).toBe("en");
+  expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
+  expect(btn.hidden).toBe(true);
+  expect(a.explorer.pos.toArray()).toEqual(pose.toArray());
+});
+
+it("starts no ride for a press once the doors start closing, or a press raced by closing", async () => {
+  const { a, train, stop, doors, stand } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = doors[4];
+  train.phase = "closing";
+  const btn = stand(door);
+  expect(btn.hidden).toBe(true);
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(a.boarded).toBeNull();
+  train.phase = "open";
+  expect(stand(door).hidden).toBe(false);
+  btn.click();
+  train.phase = "closing";
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(a.railRide).toBeNull();
+  expect(a.railRideLoading).toBe(false);
+});
+
+it("lands on Shinjuku platform 8 beside the boarded door, on its walkable floor with camera and controls", async () => {
+  const { a, ex, train, stop, stand } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!; // car 8 door on platform 8's floor
+  const btn = stand(door);
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, link, , arrive, , , , boarded] = rides[0]!;
+  expect(link!.to).toBe("shinjuku");
+  expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-1" });
+  expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+  expect(a.s.entry.key).toBe("shinjuku");
+  const plan = await import("../grand/plan.ts");
+  const t8 = plan.trackNo(8), flight = plan.southFlight(8);
+  const fullDoors = plan.carCentres(t8).flatMap((c, i, all) =>
+    plan.doorOffsets(t8.line, plan.carEnd(i, all.length)).map(d => c + d));
+  const w = fullDoors[door.index]!;
+  expect(flight.doors).toContain(w);
+  const [x, z] = plan.S.to(flight.island.u + flight.t.side * 2.6, w);
+  expect(ex.pos.x).toBeCloseTo(x);
+  expect(ex.pos.z).toBeCloseTo(z);
+  expect(ex.pos.y).toBeCloseTo(plan.Y.platform);
+  const leg = ex.southWalk.leg;
+  expect(leg.inside).toBe(true);
+  expect(leg.group.visible).toBe(true);
+  expect(leg.walled).toBe(true);
+  expect(ex.world.visible).toBe(false);
+  expect(ex.cameraTargets).toBe(leg.camera);
+  expect(ex.currentMode).toBe("walk");
+  // Controls work on the platform floor.
+  const before = ex.pos.clone();
+  expect(leg.move(ex.pos, 0.1, 0, 1 / 60)).toBe(true);
+  expect(ex.pos.distanceTo(before)).toBeGreaterThan(0.09);
+});
+
+it.each(["station file", "platform floor"] as const)("returns to Koenji platform 4 when Shinjuku fails (%s), keeps walking and boards the next open train", async failure => {
+  const { a, ex, train, stop, stand } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
+  const btn = stand(door);
+  const pose = ex.getPose();
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, , , arrive, close, , , boarded] = rides[0]!;
+  const home = a.s.entries[0]!; // Shinjuku
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    if (failure === "station file") vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
+    else vi.spyOn(ex, "walkFromSouthFloor").mockReturnValueOnce(false);
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(false);
+    expect(a.s.entry).toBe(stop);
+    expect(a.stationReady).toBe(true);
+    expect(ex.getPose()).toEqual(pose);
+    expect(ex.currentMode).toBe("walk");
+    expect(a.s.entry.key).toBe("koenji");
+    expect(warn).toHaveBeenCalled();
+    close();
+    expect(a.railRide).toBeNull();
+    expect(ex.currentMode).toBe("walk");
+    // The walker is still at the platform 4 door and the next open train can be boarded.
+    train.service = "stop-2";
+    const next = stand(door);
+    expect(next.hidden).toBe(false);
+    next.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(2);
+    expect(rides[1]![7]).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-2" });
+  } finally { warn.mockRestore(); }
 });

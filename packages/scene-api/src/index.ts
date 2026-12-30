@@ -160,6 +160,8 @@ export interface StationBoarding {
   track: number;
   /** Door identifier on that track, as the scene numbers its doors. */
   door: number;
+  /** Car on that track that holds the door, where the scene numbers its cars. */
+  car?: number;
   /** Changes for every train stop; the next train has another. */
   service: string | symbol;
 }

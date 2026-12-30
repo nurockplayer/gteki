@@ -112,13 +112,13 @@ it("exposes boarding on the scene by track, door and service only at an open doo
   await line.load(fail);
   station.update(0, 75);
   const first = boardingAt(at(door4));
-  expect(first).toEqual({ track: 4, door: door4.index, service: line.trains.find((t: any) => t.track === 4).service });
+  expect(first).toEqual({ track: 4, door: door4.index, car: door4.car, service: line.trains.find((t: any) => t.track === 4).service });
   expect(boardingAt(at(door4, 0.6, 1.5)), "beside a door").toBeNull();
   expect(boardingAt(at(door4, 2)), "steps back from the edge").toBeNull();
   expect(boardingAt(at(door3)), "on platform 3 while track 3 is leaving").toBeNull();
   station.update(0, 30); // track 3 open, track 4 away
   expect(boardingAt(at(door4)), "at platform 4 while track 3 is open").toBeNull();
-  expect(boardingAt(at(door3))).toEqual({ track: 3, door: door3.index, service: line.trains.find((t: any) => t.track === 3).service });
+  expect(boardingAt(at(door3))).toEqual({ track: 3, door: door3.index, car: door3.car, service: line.trains.find((t: any) => t.track === 3).service });
   for (const s of [67, 4, 6, 49]) {
     station.update(0, s); // track 4 opening, closing, closed, approach
     const phase = line.trains.find((t: any) => t.track === 4).phase;

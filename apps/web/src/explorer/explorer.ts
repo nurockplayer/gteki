@@ -3491,6 +3491,20 @@ export class Explorer {
     return this.southBoardingTrack === 15;
   }
 
+  /** Step off at a door on a South walk platform floor (`{ x, y: north, z: height }`), looking in along the aisle. */
+  walkFromSouthFloor(
+    walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>,
+    door: { x: number; y: number; z: number },
+    aisle: { x: number; y: number; z: number },
+  ): boolean {
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated platforms, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return leg.inside;
+  }
+
   // A restart or seek can hand control to the walker before the next animation frame.
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
 

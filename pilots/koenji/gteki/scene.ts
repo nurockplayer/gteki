@@ -163,7 +163,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     /** The fully open door a walker can board through, in station ENU, from the rapid line's own door state. */
     boardingAt(p: { x: number; y: number; z: number }) {
       const hit = line.boardingAt({ x: p.x, y: p.z, z: -p.y });
-      return hit && { track: hit.track, door: hit.door.index, service: hit.service };
+      return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
     },
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
