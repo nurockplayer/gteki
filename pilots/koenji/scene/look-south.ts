@@ -639,8 +639,8 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
     }
   }
   // Wall feet along the street edges, the mouth fronts and their counters.
-  rect(-23.5, -23.28, 51.1, 83.2, 0.30, 0.03);
-  rect(-23.5, -23.28, 87.4, 104.2, 0.30, 0.03);
+  rect(-23.72, -23.5, 51.1, 83.2, 0.03, 0.30);
+  rect(-23.72, -23.5, 87.4, 104.2, 0.03, 0.30);
   rect(-28.4, -28.18, 104.8, 110.8, 0.30, 0.03);
   rect(-23.82, -23.6, 104.8, 110.8, 0.03, 0.30);
   rect(-28.4, -28.18, 106.1, 107.7, 0.30, 0.03);

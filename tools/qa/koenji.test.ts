@@ -359,6 +359,10 @@ it.each(["high", "low"] as const)("casts west shop shade east and north along th
   expect(alphaAt(pin.x, pin.z), "shade along the sun vector").toBeGreaterThan(0.08);
   expect(alphaAt(x + 0.2 * east * h, zMid - north * 0.2 * east * h), "shade reaches the wall foot").toBeGreaterThan(0.08);
   expect(alphaAt(x + far, zMid - north * far), "shade ends at the height's length").toBeLessThan(0.04);
+  // The east shops stand at x = -23.5; their foot shade lies on the street in front of them.
+  for (const z of [52, 60, 70, 80, 90, 100]) {
+    expect(alphaAt(-23.52, z), `east wall foot shade at z ${z}`).toBeGreaterThan(0.2);
+  }
   const allowed = (px: number, pz: number) =>
     (px >= -28.51 && px <= -23.49 && pz >= 51.09 && pz <= 104.21) ||
     (px >= -23.51 && px <= -13.69 && pz >= 83.19 && pz <= 87.41) ||
