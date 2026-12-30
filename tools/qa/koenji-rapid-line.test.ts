@@ -509,10 +509,39 @@ it("gives back the rapid gates' geometry, materials and colliders when the stati
 
 // ---- H6: the rapid line on the station clock and its platform doors.
 
-it("opens and shuts each track's platform doors with its train doors over one full cycle", () => {
+it("keeps both tracks' platform doors shut over a full cycle until the trains have loaded", async () => {
+  const station = await buildScene({ THREE: T, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const line = station.root.userData.rapidLine, g = gates(station);
+  expect(line, "rapid line on the scene root").toBeTruthy();
+  expect(g).toBeTruthy();
+  expect(line.group.children.length, "no train in the scene before loading").toBe(0);
+  for (let s = 0; s <= RAPID_CYCLE; s += 0.25) {
+    station.update(0, s);
+    for (const track of [3, 4] as const) expect(g.opened(track), `track ${track} platform doors at ${s} s`).toBe(0);
+  }
+  station.dispose();
+});
+
+it("takes the train's opening on the next update when loading ends mid open phase", async () => {
+  const station = await buildScene({ THREE: T, quality: "low" } as Parameters<typeof buildScene>[0]);
+  const line = station.root.userData.rapidLine, g = gates(station), train = line.trains.find((t: any) => t.track === 3);
+  expect(line).toBeTruthy();
+  expect(g).toBeTruthy();
+  station.update(0, 30);
+  expect(train.open, "track 3 in its open phase").toBe(1);
+  expect(g.opened(3), "track 3 platform doors before loading").toBe(0);
+  await line.load(fail);
+  station.update(0, 30);
+  expect(g.opened(3), "platform doors on loading at the same clock time").toBe(train.open);
+  expect(g.opened(3)).toBe(1);
+  station.dispose();
+});
+
+it("opens and shuts each track's platform doors with its train doors over one full cycle", async () => {
   const station = scene, line = station.root.userData.rapidLine, g = gates(station);
   expect(line, "rapid line on the scene root").toBeTruthy();
   expect(g).toBeTruthy();
+  await line.load(car);
   for (const t of line.trains) {
     let open = 0, shut = 0;
     for (let s = 0; s <= RAPID_CYCLE; s += 0.25) {

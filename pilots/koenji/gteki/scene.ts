@@ -170,7 +170,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     update(dt, _time, camera) {
       staff.update(dt);
       line.update(_time);
-      for (const t of line.trains) if (shown[t.track] !== t.open) { shown[t.track] = t.open; gates.set(t.track, t.open); }
+      // Platform doors stay shut until the trains are in the scene, then take their opening on this update.
+      for (const t of line.trains) {
+        const open = line.ready ? t.open : 0;
+        if (shown[t.track] !== open) { shown[t.track] = open; gates.set(t.track, open); }
+      }
       if (!camera) return;
       const { x, y, z } = camera.position;
       stage.relief(x, y, z);

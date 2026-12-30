@@ -182,6 +182,8 @@ export function rapidLine(T: Three) {
   return {
     /** Empty until `load()` resolves. Set `visible` to hide both trains. */
     group,
+    /** True once both trains (bodies or the simple fallback) are in the scene. */
+    get ready() { return ready; },
     doors: rapidDoors,
     trains: trains as readonly RapidTrain[],
     /** Fetches the bodies once. `env` is what the stainless sides reflect. "simple" when they did not load: a plain
