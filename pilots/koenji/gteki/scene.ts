@@ -143,6 +143,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   cutSouthShells(T, city.root);
   return {
     root, ...roles, catStairAt,
+    carryWalker: root.userData.rapidGates.carryWalker,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
     update(dt, _time, camera) {

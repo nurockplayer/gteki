@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { readFileSync } from "node:fs";
 import { beforeAll, expect, it, vi } from "vitest";
+import { bodyBlock, hitNormal } from "../../apps/web/src/explorer/bodyCollision.ts";
+import { WALKER_BODY } from "../../packages/scene-api/src/index.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
 import { RAPID_CYCLE, rapidDoors, rapidLine, stepOff } from "../../pilots/koenji/scene/rapid-line.ts";
 import { SERIES } from "../../stations/shared/rolling-stock/series.ts";
@@ -278,6 +280,35 @@ it.each(tiers)("keeps the walk beside the stair opening and at the platform ends
 const RAPID = [[3, -3, 1], [4, -12, -1]] as const;
 type Station = any;
 const gates = (station: Station): any => station.root.userData.rapidGates;
+
+it("lets a walker at the lip retreat after closure without crossing a shut gate from either side", () => {
+  const g = gates(scene), ray = new T.Raycaster();
+  const blocked = (from: any, dz: number) => bodyBlock(from, from.clone().setZ(from.z + dz), (origin, dir, far) => {
+    ray.set(origin, dir);
+    ray.far = far;
+    const hit = ray.intersectObjects(g.colliders)[0];
+    return hit ? { distance: hit.distance, normal: hitNormal(hit, dir) } : null;
+  }, WALKER_BODY.radiusM);
+  for (const [track, edge, out] of RAPID) {
+    const x = rapidDoors.find(d => d.track === track && d.index === 34)!.x;
+    for (const gap of [0.0158, 0.0521]) {
+      const p = new T.Vector3(x, 8, edge - out * gap);
+      g.set(track, 1);
+      scene.carryWalker?.(p, 1 / 60);
+      expect(p.z).toBe(edge - out * gap);
+      expect(blocked(p, -out * 0.04)).toBeNull();
+      g.set(track, 0);
+      scene.carryWalker?.(p, 1 / 60);
+      expect(blocked(p, -out * 0.04)).toBeNull();
+      expect(out * (edge - p.z)).toBeGreaterThanOrEqual(0.25 + WALKER_BODY.radiusM);
+      expect(blocked(p, out * 0.04)).not.toBeNull();
+      const outside = new T.Vector3(x, 8, edge + out * 0.4);
+      scene.carryWalker?.(outside, 1 / 60);
+      expect(outside.z).toBe(edge + out * 0.4);
+      expect(blocked(outside, -out * 0.2)).not.toBeNull();
+    }
+  }
+});
 
 /** World boxes of the movable leaf instances, read from the built instanced meshes. */
 function leafBoxes(station: Station) {

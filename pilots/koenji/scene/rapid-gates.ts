@@ -8,6 +8,7 @@
  * is tied to it: the doors are built closed and stay closed.
  */
 import type * as THREE from "three";
+import { WALKER_BODY } from "../../../packages/scene-api/src/index.ts";
 import { neutral } from "../../../stations/shared/plateau-city/parts.ts";
 import { rapidDoors, type RapidTrack } from "./rapid-line.ts";
 
@@ -22,6 +23,7 @@ const BACK = 0.10;
 const INNER = 0.997, OUTER = 0.55;
 /** Half-width of the clear gap between the closed leaf posts. */
 const EDGE = 0.003;
+const INSET = 0.15, DEPTH = 0.2;
 const JAMB = 1.55, END = 120, TONE = 0xec6019;
 
 type Stage = { T: Three; volume(role: string, x: number, y: number, z: number, w: number, h: number, d: number): THREE.Mesh };
@@ -33,6 +35,7 @@ export type RapidGates = {
   readonly colliders: THREE.Mesh[];
   /** Open or close one platform side. `open` runs 0 (shut) to 1 (2 m clear at every doorway on that side). */
   set(track: RapidTrack, open: number): void;
+  carryWalker(position: THREE.Vector3): boolean;
   /** Give back the leaf meshes, their geometry and materials, and the colliders. Idempotent. */
   dispose(): void;
 };
@@ -90,22 +93,23 @@ export function rapidGates(stage: Stage): RapidGates {
   const colliders: THREE.Mesh[] = [], cells: Cell[] = [];
   for (const track of [3, 4] as const) {
     const e = track === 3 ? 1 : -1, dir = -e, doors = rapidDoors.filter(d => d.track === track);
-    const edge = doors[0]!.z, zc = edge + dir * 0.15;
+    const edge = doors[0]!.z, zc = edge + dir * INSET;
     // The old continuous edge wall, cut at every doorway to leave only the part beside it.
     const cuts = [-END, ...doors.flatMap(d => [d.x - 1, d.x + 1]).sort((a, b) => a - b), END];
     for (let i = 0; i < cuts.length; i += 2) {
       const from = cuts[i]!, to = cuts[i + 1]!;
       if (to - from < 1e-6) continue;
-      colliders.push(volume("collider", (from + to) / 2, 8.65, zc, to - from, 1.3, 0.2));
+      colliders.push(volume("collider", (from + to) / 2, 8.65, zc, to - from, 1.3, DEPTH));
     }
     // One collider per leaf side, covering from its post to the jamb; it shrinks as the leaf slides away.
     for (const d of doors) for (const side of [-1, 1]) {
-      const mesh = volume("collider", d.x + dir * side * 0.5, 8.65, zc, 1, 1.3, 0.2);
+      const mesh = volume("collider", d.x + dir * side * 0.5, 8.65, zc, 1, 1.3, DEPTH);
       colliders.push(mesh);
       cells.push({ mesh, track, doorX: d.x, side, dir });
     }
   }
 
+  const halfGap = { 3: 0, 4: 0 };
   function set(track: RapidTrack, open: number) {
     const t = Math.max(0, Math.min(1, open));
     const back = Math.min(1, t / STEP), slide = t > STEP ? (t - STEP) / (1 - STEP) : 0;
@@ -121,6 +125,7 @@ export function rapidGates(stage: Stage): RapidGates {
       mesh.instanceMatrix.needsUpdate = true;
     }
     const free = t <= 0 ? 0 : Math.min(1, EDGE + INNER * slide);
+    halfGap[track] = free;
     for (const { mesh, track: t0, doorX, side, dir } of cells) {
       if (t0 !== track) continue;
       if (free < 1) {
@@ -133,6 +138,23 @@ export function rapidGates(stage: Stage): RapidGates {
       }
       mesh.updateMatrixWorld();
     }
+  }
+
+  // A leaf can slide across a stationary walker before the next movement sweep.
+  // Clear the body onto the deck while leaving normal walking input active.
+  function carryWalker(p: THREE.Vector3) {
+    const radius = WALKER_BODY.radiusM;
+    for (const d of rapidDoors) {
+      const gap = halfGap[d.track], x = Math.abs(p.x - d.x);
+      if (gap === 1 || x > 1 || Math.abs(p.y - d.stepOff.y) > 0.01) continue;
+      const inward = d.stepOff.facing.z, depth = (p.z - d.z) * inward;
+      if (depth < -0.005) continue; // The walkable slab extends 5 mm beyond the edge.
+      const dx = Math.max(0, gap - x), dz = Math.max(0, Math.abs(depth - INSET) - DEPTH / 2);
+      if (dx * dx + dz * dz >= radius * radius) continue;
+      p.z = d.z + inward * (INSET + DEPTH / 2 + radius + 1e-4);
+      break;
+    }
+    return false;
   }
 
   // Bound every state for culling and raycast culls: the open pose is the farthest each leaf reaches.
@@ -150,5 +172,5 @@ export function rapidGates(stage: Stage): RapidGates {
     meshes.length = 0; geometries.length = 0; materials.length = 0;
   }
 
-  return { group, colliders, set, dispose };
+  return { group, colliders, set, carryWalker, dispose };
 }
