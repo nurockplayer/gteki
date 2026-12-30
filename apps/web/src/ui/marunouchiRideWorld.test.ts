@@ -77,14 +77,16 @@ const doorOpenings = (leaves: Box[]): number[] => {
 };
 
 describe("Marunouchi ride world", () => {
-  it.each([false, true])("clears the passage and supports each step at every stop (low %s)", low => {
-    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
-    const car = buildMarunouchiRideCabin(low);
-    const gates = meshes(scene).filter(m => m.name.startsWith("marunouchi-platform-gates"));
-    const passage = [...meshes(car.cabin), ...meshes(scene).filter(isPlatform)];
-    const floor = [car.cabin.getObjectByName("floor")!, scene.getObjectByName("marunouchi-platform-trim")!];
-    try {
-      for (let stop = 0; stop <= 5; stop++) {
+  describe.each([false, true])("door passage (low %s)", low => {
+    it.each([0, 1, 2, 3, 4, 5])("clears the passage and supports each step at stop %i", stop => {
+      const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
+      const car = buildMarunouchiRideCabin(low);
+      const gates = meshes(scene).filter(m => m.name.startsWith("marunouchi-platform-gates"));
+      const passage = [...meshes(car.cabin), ...meshes(scene).filter(isPlatform)];
+      // Let Three reject meshes outside the ray before checking their triangles.
+      for (const mesh of passage) mesh.geometry.computeBoundingBox();
+      const floor = [car.cabin.getObjectByName("floor")!, scene.getObjectByName("marunouchi-platform-trim")!];
+      try {
         const side = stop === 5 ? 1 : -1;
         world.update(stop * RIDE_DISTANCE);
         world.setPlatformDoors(stop, 0);
@@ -128,8 +130,8 @@ describe("Marunouchi ride world", () => {
         expect.soft(maxGap, `stop ${stop} floor gap in cm`).toBeLessThanOrEqual(4);
         expect.soft(maxStep, `stop ${stop} step in m`).toBeLessThanOrEqual(0.03);
         expect.soft(leaks, `stop ${stop} closed gate leaks`).toBe(0);
-      }
-    } finally { car.dispose(); world.dispose(); }
+      } finally { car.dispose(); world.dispose(); }
+    });
   });
 
   it("puts a platform beside the car at every stop, doors on line, and only tunnel halfway between", () => {
