@@ -6,7 +6,7 @@ import { createRouter } from "../../packages/navigation/src/index.ts";
 import { graph, manifest, places } from "../../pilots/koenji/pipeline/data.ts";
 import { paths, blocked } from "../../pilots/koenji/scene/route.ts";
 import { buildScene } from "../../pilots/koenji/gteki/scene.ts";
-import { CameraCut } from "../../apps/web/src/explorer/cameraCut.ts";
+import { CameraCut, cameraCutMeshes } from "../../apps/web/src/explorer/cameraCut.ts";
 import { cuttableSigns } from "../../apps/web/src/explorer/raycast.ts";
 import { seeThroughMeshes } from "../../packages/scene-api/src/index.ts";
 import { slitCabinets } from "../../stations/shared/plateau-city/slit-gate.ts";
@@ -64,12 +64,17 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
       expect(ray.intersectObjects(scene.colliders).length, a.id + " → " + b.id).toBe(0);
     }
   }
-  for (const { from, to } of blocked) {
+  for (const { from, to, height } of blocked) {
     const start = new THREE.Vector3(...from), delta = new THREE.Vector3(...to).sub(start);
     ray.far = delta.length();
-    start.y += 0.62;
+    start.y += height ?? 0.62;
     ray.set(start, delta.normalize());
     expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
+  }
+  // Turning round in the pub, the follow camera backs onto the counter or a side wall.
+  for (const [what, z, dx, dz] of [["counter", 67.1, 1, 0], ["north wall", 66.4, 0, -1], ["south wall", 68.6, 0, 1]] as const) {
+    ray.set(new THREE.Vector3(-20.6, 0.62, z), new THREE.Vector3(dx, 0, dz));
+    expect(ray.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "pub " + what).toBe(true);
   }
   scene.dispose?.();
 // Builds the whole station: under a second alone, over the 5 s default on a loaded host.
@@ -83,7 +88,27 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
   try {
     const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
     const cut = new CameraCut();
-    cut.apply(scene.root, cuttableSigns(seeThroughMeshes(scene.root), [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? [])));
+    const solids = [scene.walkable, scene.colliders, scene.cameraBlockers].map(list => list ?? []);
+    const stools = cuttableSigns(cameraCutMeshes(scene.root), solids);
+    cut.apply(scene.root, [...cuttableSigns(seeThroughMeshes(scene.root), solids), ...stools]);
+    // The pub stools have their own materials and are cut; the street's shared rod meshes stay solid.
+    expect(stools).toHaveLength(2);
+    expect(stools.every(o => (o as any).isInstancedMesh && cut.cuts((o as any).material))).toBe(true);
+    // Stools cut only between camera and head; the cut sign materials keep the capsule.
+    expect(stools.every(o => String((o as any).material.customProgramCacheKey()).endsWith("|head-stop"))).toBe(true);
+    let signCut = 0;
+    scene.root.traverse((o: any) => {
+      if (o.isMesh && !o.isInstancedMesh && !Array.isArray(o.material) && cut.cuts(o.material)) {
+        signCut++;
+        expect(String(o.material.customProgramCacheKey()), o.name).not.toContain("head-stop");
+      }
+    });
+    expect(signCut).toBeGreaterThan(0);
+    let streetRod: any = null;
+    scene.root.traverse((o: any) => {
+      if (o.isInstancedMesh && o.name.includes("passage and squares") && o.name.endsWith("rod:metal")) streetRod ??= o;
+    });
+    expect(streetRod && cut.cuts(streetRod.material)).toBe(false);
     // The sign face centred here: does the camera cut fade it, and does the phone minimap yield to it (by mesh name)?
     const faces = (x: number, y: number, z: number) => {
       const found: { fades: boolean; minimapYields: boolean }[] = [];
@@ -99,9 +124,11 @@ it.each(["high", "low"] as const)("keeps the record bins readable and in view fr
     };
     expect(faces(-10.063, 4.653, 38.75), "label on the bins").toEqual([{ fades: false, minimapYields: true }]);
     expect(faces(-12.098, 6.39, 38.75), "sign over the stair head").toEqual([{ fades: true, minimapYields: true }]);
-    // Facing north in the window aisle, the follow camera backs onto this wall.
-    const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, 40.7), new THREE.Vector3(0, 0, 1), 0, 2);
-    expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle").toBe(true);
+    // From either end of the window aisle, the follow camera backs onto the wall there.
+    for (const [z, dir] of [[40.7, 1], [36.95, -1]] as const) {
+      const back = new THREE.Raycaster(new THREE.Vector3(-8.5, 4.62, z), new THREE.Vector3(0, 0, dir), 0, 2);
+      expect(back.intersectObjects(scene.colliders)[0]?.object.userData.gtekiCameraLevel, "wall behind the window aisle at z " + z).toBe(true);
+    }
     cut.clear();
     scene.dispose?.();
   } finally { vi.unstubAllGlobals(); }
