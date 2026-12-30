@@ -345,9 +345,10 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
   addPlatform(platformGeometry("glow"), platformGlowMat, "marunouchi-platform-glow");
   for (const key of ["tile", "trim", "gates", "glow"] as const) { left[key].dispose(); right[key].dispose(); }
 
-  // Sliding leaves: six per platform, one InstancedMesh so every platform's doors cost one draw call.
+  // Sliding leaves: two per opening, all ten openings of every platform in one InstancedMesh so
+  // every platform's doors cost one draw call; only the three beside the car move, at `openStop`.
   const leafGeometry = new Batch().box("#c21d23", 0.055, 1.02, GATE_LEAF_WIDTH, 0, 0, 0).merge();
-  const leaves = new THREE.InstancedMesh(leafGeometry, gateMat, (legs + 1) * GATE_LEAF_MODULES.length * 2);
+  const leaves = new THREE.InstancedMesh(leafGeometry, gateMat, (legs + 1) * GATE_COUNT * 2);
   leaves.name = "marunouchi-platform-gates";
   leaves.frustumCulled = false;
   stations.add(leaves);
@@ -358,8 +359,9 @@ export function buildMarunouchiRideWorld(scene: THREE.Scene, legs: number, low =
     for (let stop = 0; stop <= legs; stop++) {
       const side = stop === legs ? 1 : -1;
       const along = -stop * RIDE_DISTANCE;
-      const travel = stop === openStop ? GATE_TRAVEL * openAmount : 0;
-      for (const zc of GATE_LEAF_MODULES) {
+      for (let k = 0; k < GATE_COUNT; k++) {
+        const zc = GATE_FIRST + k * GATE_MODULE;
+        const travel = stop === openStop && GATE_LEAF_MODULES.includes(zc) ? GATE_TRAVEL * openAmount : 0;
         for (const dz of [-GATE_LEAF_HALF, GATE_LEAF_HALF]) {
           const z = along + zc + dz + Math.sign(dz) * travel;
           leaves.setMatrixAt(i++, matrix.makeTranslation(side * GATE_LEAF_X, PLATFORM_TOP + 0.68, z));

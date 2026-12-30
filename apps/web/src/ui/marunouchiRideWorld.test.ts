@@ -340,6 +340,39 @@ describe("Marunouchi ride world", () => {
     } finally { world.dispose(); }
   });
 
+  it("closes every other door opening of the platform at every stop, open or shut beside the car", () => {
+    const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, false);
+    try {
+      const gates = [scene.getObjectByName("marunouchi-platform-gates")!, scene.getObjectByName("marunouchi-platform-gates-fixed")!];
+      for (let stop = 0; stop <= 5; stop++) {
+        const side = stop === 5 ? 1 : -1;
+        world.update(stop * RIDE_DISTANCE);
+        for (let opened = -1; opened <= 5; opened++) {
+          world.setPlatformDoors(opened, opened < 0 ? 0 : 1);
+          scene.updateMatrixWorld(true);
+          for (let k = 0; k < 10; k++) {
+            const zc = -36 + k * 6;
+            const carDoor = opened === stop && [-6, 0, 6].includes(zc);
+            // Offsets within 0.22 m of the opening's middle; the exact centre is the 6 cm seam between closed leaves.
+            for (const step of [-4, -3, -2, -1, 1, 2, 3, 4]) {
+              const z = zc + step * 0.055;
+              const hits = cast(new THREE.Vector3(0.3, 0.63, z), new THREE.Vector3(side * 3, 0.63, z), gates);
+              const label = `stop ${stop} opened ${opened} opening ${zc} offset ${(step * 0.055).toFixed(3)}`;
+              if (carDoor) expect(hits.length, `${label} car door open`).toBe(0);
+              else {
+                expect(hits.length, `${label} shut`).toBeGreaterThan(0);
+                expect(hits[0]!.object.name, `${label} leaf`).toBe("marunouchi-platform-gates");
+                expect(hits[0]!.distance, `${label} at the door line`).toBeLessThan(2.6);
+                expect(hits[0]!.distance, `${label} at the door line`).toBeGreaterThan(1.3);
+              }
+            }
+          }
+        }
+        world.setPlatformDoors(stop, 0);
+      }
+    } finally { world.dispose(); }
+  });
+
   it("stays within the draw-call and triangle budget on both tiers", () => {
     for (const low of [false, true]) {
       const scene = new THREE.Scene(), world = buildMarunouchiRideWorld(scene, 5, low);
