@@ -232,6 +232,41 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       }
     });
   }
+  // LOOK's west edge, beside the shutter jamb. Reuse the street lamps' metal batch.
+  const px = -28.13, pz = 79.08, cable = 0x191b20;
+  wall(px, 1.21, pz, 0.32, 2.42, 0.32);
+  rod(px, 3.83, pz, 0.15, 7.66, 0x908b80);
+  rod(px, 0.18, pz, 0.164, 0.36, 0x635f59);
+  rod(px, 1.36, pz, 0.155, 1.92, porcelain);
+  rod(px, 1.13, pz, 0.157, 0.37, 0x306348);
+  for (const y of [0.4, 2.32, 3.37, 4.45, 5.22, 5.5, 6.07, 6.81, 7.28])
+    rod(px, y, pz, 0.163, 0.049, iron);
+  box(px + 0.42, 6.07, pz, 0.95, 0.09, 0.29, iron, "metal");
+  rod(px + 0.54, 6.47, pz, 0.268, 0.72, 0x747b7d);
+  for (const y of [6.15, 6.79]) rod(px + 0.54, y, pz, 0.289, 0.052, iron);
+  box(px + 0.61, 7.28, pz, 1.87, 0.083, 0.09, iron, "metal");
+
+  // Sag each run between the pole and a façade, with thinner drops across LOOK.
+  function span(x: number, y: number, endX: number, endY: number, endZ: number, sag: number, width: number) {
+    const dx = endX - x, dz = endZ - pz, run = Math.hypot(dx, dz) / 8;
+    let prev = y;
+    for (let i = 1; i <= 8; i++) {
+      const t = i / 8, mid = t - 1 / 16;
+      const next = y + (endY - y) * t - 4 * sag * t * (1 - t);
+      box(x + dx * mid, (prev + next) / 2, pz + dz * mid, width, width, Math.hypot(run, next - prev) + 0.01,
+        cable, "metal", Math.atan2(prev - next, run), Math.atan2(dx, dz));
+      prev = next;
+    }
+  }
+  for (const offset of [0.23, 0.81, 1.39]) {
+    rod(px + offset, 7.43, pz, 0.069, 0.24, porcelain);
+    for (const z of [69.8, 101.7]) span(px + offset, 7.54, -28.61, 5.44, z, 0.55, 0.034);
+  }
+  for (const y of [5.22, 5.5]) {
+    for (const z of [70.6, 98.6]) span(px + 0.14, y, -28.61, y - 0.3, z, 0.42, 0.055);
+    span(px + 0.14, y, -23.2, 4.91, y === 5.22 ? 72.6 : 89.5, 0.57, 0.037);
+  }
+
   // Offset pairs of square lanterns and hanging cloth carry the rhythm of the street.
   for (const [s, z] of [[-1, 71.7], [1, 79.5], [-1, 86.6], [1, 94.5]] as const) {
     const x = -26 + s * 2.112;
