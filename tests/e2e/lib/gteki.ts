@@ -435,10 +435,26 @@ export async function heldShot(page: Page, info: TestInfo, name: string): Promis
   return image;
 }
 
-/** A heldShot of a page that draws by itself: CI's software WebGL redraws the overview so slowly that page.screenshot times out (#2773). */
+/**
+ * A heldShot of a page that draws by itself: CI's software WebGL redraws the overview so slowly that page.screenshot
+ * times out (#2773). The app hides its compass and scale while frames are held; they stay in this picture, because the
+ * visitor sees them and the brightness checks measure the whole frame.
+ */
 export async function liveShot(page: Page, info: TestInfo, name: string): Promise<Buffer> {
-  await page.evaluate(() => (window as any).__gteki.holdFrames(true));
-  try { return await heldShot(page, info, name); } finally { await page.evaluate(() => (window as any).__gteki.holdFrames(false)); }
+  await page.evaluate(() => {
+    const compass = document.querySelector<HTMLElement>(".overview-compass");
+    const display = compass?.getClientRects().length ? getComputedStyle(compass).display : null;
+    (window as any).__gteki.holdFrames(true);
+    if (!compass || !display) return;
+    compass.style.setProperty("display", display, "important");
+    if (!compass.getClientRects().length) throw new Error("the overview compass left the held picture");
+  });
+  try { return await heldShot(page, info, name); } finally {
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>(".overview-compass")?.style.removeProperty("display");
+      (window as any).__gteki.holdFrames(false);
+    });
+  }
 }
 
 export async function overlayGrid(page: Page) {
