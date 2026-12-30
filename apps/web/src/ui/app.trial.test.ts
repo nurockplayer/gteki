@@ -47,7 +47,11 @@ async function open(search: string) {
   void app.start();
   await vi.waitFor(() => expect(app.s.entry).not.toBeNull());
   return { app, root, opened: () => app.s.entry!.key, note: () => root.querySelector(".trial-note")?.textContent ?? null,
-    menu: () => [...root.querySelectorAll<HTMLOptionElement>(".station-select option")].map(o => o.value) };
+    menu: () => [...root.querySelectorAll<HTMLOptionElement>(".station-select option")].map(o => o.value),
+    switchLinks: () => [...root.querySelectorAll<HTMLAnchorElement>(".station-switch a.station-switch-link")].map(a => ({
+      key: a.dataset.station, name: a.querySelector(".station-switch-name")?.textContent ?? null,
+      href: a.getAttribute("href"), current: a.getAttribute("aria-current"),
+    })) };
 }
 
 it.each(["shin-koenji", "koenji"])("opens only %s by exact link and keeps the notice on reload", async key => {
@@ -81,6 +85,51 @@ it.each(["", "?lang=en", "?station=shinjuku", "?station=Shin-Koenji", "?station=
   expect(stations[3]!.loadDirectory).not.toHaveBeenCalled();
   expect(stations[3]!.load).not.toHaveBeenCalled();
   expect(Object.values({ ...localStorage }).join()).not.toContain("koenji");
+});
+
+it.each([["ja", false], ["en", false], ["ja", true], ["en", true]] as const)(
+  "offers Koenji in the switch from Ikebukuro in %s (%s phone width) with its illustrative wording", async (lang, phone) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: phone && query.includes("max-width: 600px"), media: query, addEventListener() {}, removeEventListener() {} }));
+    const { switchLinks, opened, menu } = await open(lang === "ja" ? "?station=ikebukuro" : "?station=ikebukuro&lang=en");
+    expect(opened()).toBe("ikebukuro");
+    const links = switchLinks();
+    expect(links.map(l => l.key)).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya", "koenji"]);
+    const koenji = links.find(l => l.key === "koenji")!;
+    expect(koenji.name).toBe(lang === "ja" ? "高円寺（模式図）" : "Koenji · illustrative");
+    expect(koenji.href).toBe(`?station=koenji&lang=${lang}`);
+    expect(koenji.current).toBeNull();
+    expect(links.filter(l => l.current === "page").map(l => l.key)).toEqual(["ikebukuro"]);
+    expect(menu()).toEqual(["ikebukuro", "shinjuku"]);
+  });
+
+it("keeps the old walk and language on the Koenji switch link", async () => {
+  const { switchLinks } = await open("?station=ikebukuro&next=0&lang=en");
+  expect(switchLinks().find(l => l.key === "koenji")).toMatchObject({ name: "Koenji · illustrative", href: "?station=koenji&next=0&lang=en" });
+});
+
+it.each(["ja", "en"])("marks Koenji current in the switch from Koenji in %s and keeps the other stations", async lang => {
+  const { switchLinks, note } = await open(lang === "ja" ? "?station=koenji" : "?station=koenji&lang=en");
+  const links = switchLinks();
+  expect(links.map(l => l.key)).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya", "koenji"]);
+  expect(links.filter(l => l.current === "page").map(l => l.key)).toEqual(["koenji"]);
+  expect(links.find(l => l.key === "koenji")!.name).toBe(lang === "ja" ? "高円寺（模式図）" : "Koenji · illustrative");
+  expect(links.find(l => l.key === "ikebukuro")!.href).toBe(`?station=ikebukuro&jump=central&lang=${lang}`);
+  expect(links.find(l => l.key === "tokyo")!.href).toBe(`?station=tokyo&lang=${lang}`);
+  expect(note()).toMatch(lang === "ja" ? /試験公開.*案内/ : /Trial.*[Nn]ot/);
+});
+
+it("offers no Koenji switch link when the build has no Koenji entry", async () => {
+  stations = stations.filter(e => e.key !== "koenji");
+  vi.mocked(listStations).mockResolvedValue(stations);
+  const { switchLinks, opened } = await open("?station=ikebukuro");
+  expect(opened()).toBe("ikebukuro");
+  expect(switchLinks().map(l => l.key)).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya"]);
+});
+
+it("never offers Shin-koenji in the switch, even when it is open", async () => {
+  const { switchLinks, opened } = await open("?station=shin-koenji");
+  expect(opened()).toBe("shin-koenji");
+  expect(switchLinks().map(l => l.key)).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya", "koenji"]);
 });
 
 it.each(["shin-koenji", "koenji"])("drops the notice and menu entry when leaving %s", async key => {

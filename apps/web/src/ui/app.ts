@@ -74,7 +74,7 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
-import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
+import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, SWITCH_TRIAL_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
@@ -424,6 +424,8 @@ export class App {
   private coldOpen = false;
   /** Which landing this page opened on; Shinjuku owns the poster, Exit 1 street and guide. */
   private coldStation: LandingStation | null = null;
+  /** Whether the loaded station list carries Koenji's trial entry, so the switch can offer it. */
+  private hasKoenji = false;
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
   private exitGuide?: typeof Exit35Walk;
@@ -572,6 +574,7 @@ export class App {
     });
     this.exposeTestHooks();
     const stations = await listStations();
+    this.hasKoenji = stations.some((e) => e.key === "koenji");
     this.s.entries = stations.filter((e) => !e.trial);
     this.setBootStage("stations");
     this.renderStationSelect();
@@ -622,14 +625,6 @@ export class App {
     });
     // Each landing is a full page load: the same clean start as a fresh visit, and Back returns to the last one.
     const switcher = el("nav", "station-switch");
-    for (const key of SWITCH_STATIONS) {
-      const link = el("a", "station-switch-link");
-      link.dataset.station = key;
-      const line = el("span", "station-switch-line");
-      line.setAttribute("aria-hidden", "true");
-      link.append(line, el("span", "station-switch-name"));
-      switcher.append(link);
-    }
     const layer = el("a", "layer-preview");
     const knob = el("span", "layer-preview-state");
     knob.setAttribute("aria-hidden", "true");
@@ -1095,13 +1090,18 @@ export class App {
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
-    for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
-      const key = link.dataset.station as SwitchStation;
+    const keys: readonly SwitchStation[] = this.hasKoenji ? [...SWITCH_STATIONS, ...SWITCH_TRIAL_STATIONS] : SWITCH_STATIONS;
+    nav.replaceChildren(...keys.map((key) => {
+      const link = el("a", "station-switch-link");
+      link.dataset.station = key;
+      const line = el("span", "station-switch-line");
+      line.setAttribute("aria-hidden", "true");
+      link.append(line, el("span", "station-switch-name"));
       link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
       if (key === current) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    }
+      return link;
+    }));
     // The preview's JR and store floors are never verified: the control always says so, on and off.
     layer.hidden = !isLandingStation(current);
     if (isLandingStation(current)) layer.href = landingHref(current, this.s.lang, !preview, hash);
