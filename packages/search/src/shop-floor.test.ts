@@ -16,7 +16,7 @@ describe("exact directory brand with a shop floor", () => {
   const ikebukuro = stationSearch("ikebukuro");
   const shinjuku = stationSearch("shinjuku");
 
-  it.each(["ハンズ 10F", "ハンズ１０Ｆ"])("selects the printed row for %s", (query) => {
+  it.each(["ハンズ 10F", "ハンズ１０Ｆ", "東京駅 ハンズ 10F"])("selects the printed row for %s", (query) => {
     expect(tokyo(query)).toMatchObject([{
       poi: { id: "shop-tyo-daimaru-tokyo" },
       tenant: { id: "tenant-tyo-daimaru-tokyo-507", name: "ハンズ", floorLabel: "10F" },

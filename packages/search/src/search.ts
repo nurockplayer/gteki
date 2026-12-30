@@ -277,10 +277,11 @@ function betterText(current: BestText, score: number, matched: string, quality: 
 }
 
 // Split before folding punctuation and spaces. Only Japanese text can run into the floor.
-function shopFloorQuery(query: string, brands: Set<string>) {
+function shopFloorQuery(query: string, brands: Set<string>, prefixes: readonly string[]) {
   const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
   if (!suffix) return null;
-  const brand = searchKey(query.slice(0, suffix.index));
+  const key = searchKey(query.slice(0, suffix.index));
+  const brand = brands.has(key) ? key : stripStation(prefixes, key, [])?.normalized;
   if (!brand || !brands.has(brand)) return null;
   return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
@@ -377,7 +378,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
       if (!normalized) return [];
       const typed = query.trim();
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
-      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands);
+      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands, prefixes);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
         ? latinQuery.split(/[\s\p{P}]+/u).filter(Boolean) : [];
       const forms = [makeForm(shop?.brand ?? normalized, shop ? [] : tokens, 0)];
