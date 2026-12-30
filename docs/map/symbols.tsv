@@ -640,6 +640,7 @@ ExtractedInstance	interface	apps/web/src/explorer/liveScene.ts
 LiveScene	interface	apps/web/src/explorer/liveScene.ts
 LiveSceneOptions	interface	apps/web/src/explorer/liveScene.ts
 buildLiveScene	function	apps/web/src/explorer/liveScene.ts
+lookCrossing	function	apps/web/src/explorer/lookCrossing.ts
 LoadedAsset	interface	apps/web/src/explorer/manifestScene.ts
 disposeObject	function	apps/web/src/explorer/manifestScene.ts
 manifestScene	function	apps/web/src/explorer/manifestScene.ts
