@@ -289,6 +289,97 @@ it("cutSouthShells skips the cut when the city backplate triangle counts differ"
   expect(cut(4380, 1617)).toEqual([4380, 1617]);
 });
 
+it.each(["high", "low"] as const)("casts west shop shade east and north along the sun vector and keeps it out of footprints (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  const shade: any = scene.root.getObjectByName("look shade");
+  expect(shade, "shade mesh on " + quality).toBeTruthy();
+  const geo = shade.geometry, pos = geo.getAttribute("position"), col = geo.getAttribute("color");
+  expect(col?.itemSize, "vertex alpha").toBe(4);
+  shade.updateMatrixWorld(true);
+  const v = new THREE.Vector3(), w = new THREE.Vector3();
+  const tris: { x: number[]; z: number[]; a: number[] }[] = [];
+  const index = geo.index;
+  const count = index ? index.count : pos.count;
+  for (let i = 0; i < count; i += 3) {
+    const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+    const t = { x: [] as number[], z: [] as number[], a: [] as number[] };
+    for (const id of ids) {
+      v.fromBufferAttribute(pos, id).applyMatrix4(shade.matrixWorld);
+      t.x.push(v.x); t.z.push(v.z); t.a.push(col.getW(id));
+    }
+    tris.push(t);
+  }
+  // Shot from the player's side at the real one-sided mesh: a triangle facing down is never drawn.
+  const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+  const unseen = tris.filter((t, i) => {
+    const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+    if (Math.abs((z1 - z0) * (x2 - x0) - (x1 - x0) * (z2 - z0)) < 1e-9) return false;
+    ray.set(w.set((x0 + x1 + x2) / 3, 2, (z0 + z1 + z2) / 3), down);
+    return !ray.intersectObject(shade, false).some((h: any) => h.faceIndex === i);
+  });
+  expect(unseen.length, "shade triangles unseen from above").toBe(0);
+  const alphaAt = (x: number, z: number) => {
+    let best = 0;
+    for (const t of tris) {
+      const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+      const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+      if (Math.abs(den) < 1e-9) continue;
+      const l0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+      const l1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+      const l2 = 1 - l0 - l1;
+      if (l0 < -1e-4 || l1 < -1e-4 || l2 < -1e-4) continue;
+      best = Math.max(best, l0 * t.a[0]! + l1 * t.a[1]! + l2 * t.a[2]!);
+    }
+    return best;
+  };
+  // The west shop bay between z 69.1 and 73.3: its real roof front and height.
+  let wall: { x: number; h: number; z0: number; z1: number } | null = null;
+  const m = new THREE.Matrix4();
+  scene.root.traverse((o: any) => {
+    if (!o.isInstancedMesh || !o.name.includes("box:wallTiles")) return;
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m);
+      let x0 = Infinity, x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+        w.set(dx, dy, dz).applyMatrix4(m);
+        x0 = Math.min(x0, w.x); x1 = Math.max(x1, w.x); y1 = Math.max(y1, w.y);
+        z0 = Math.min(z0, w.z); z1 = Math.max(z1, w.z);
+      }
+      if (x1 > -29.0 && x1 < -28.4 && y1 > 5 && z0 > 68.9 && z1 < 73.5) wall = { x: x1, h: y1, z0, z1 };
+    }
+  });
+  expect(wall, "west shop wall").toBeTruthy();
+  const { x, h, z0, z1 } = wall!;
+  const zMid = (z0 + z1) / 2, east = 6 / 14, north = 10 / 6;
+  const near = 0.4 * east * h, far = east * h + 0.15;
+  const pin = { x: x + near, z: zMid - north * near };
+  expect(pin.x, "shade lies east of the wall").toBeGreaterThan(x);
+  expect(pin.z, "shade lies north of the wall").toBeLessThan(zMid);
+  expect(alphaAt(pin.x, pin.z), "shade along the sun vector").toBeGreaterThan(0.08);
+  expect(alphaAt(x + 0.2 * east * h, zMid - north * 0.2 * east * h), "shade reaches the wall foot").toBeGreaterThan(0.08);
+  expect(alphaAt(x + far, zMid - north * far), "shade ends at the height's length").toBeLessThan(0.04);
+  // The east shops stand at x = -23.5; their foot shade lies on the street in front of them.
+  for (const z of [52, 60, 70, 80, 90, 100]) {
+    expect(alphaAt(-23.52, z), `east wall foot shade at z ${z}`).toBeGreaterThan(0.2);
+  }
+  // A lamp banner hangs clear of the shops; shade straight under it would float on the sunny paving.
+  let floating = 0;
+  for (let px = -25; px <= -24; px += 0.05) for (let pz = 78.8; pz <= 80.2; pz += 0.05) floating = Math.max(floating, alphaAt(px, pz));
+  expect(floating, "shade floating under the lamp banner").toBeLessThan(0.02);
+  const allowed = (px: number, pz: number) =>
+    (px >= -28.51 && px <= -23.49 && pz >= 51.09 && pz <= 104.21) ||
+    (px >= -23.51 && px <= -13.69 && pz >= 83.19 && pz <= 87.41) ||
+    (px >= -28.41 && px <= -23.59 && pz >= 104.19 && pz <= 111.96) ||
+    (px >= -40.01 && px <= 20.01 && pz >= 111.94 && pz <= 137.46);
+  for (const t of tris) for (let k = 0; k < 3; k++) {
+    expect(t.z[k], "shade stays out of PAL").toBeGreaterThan(51.0);
+    expect(allowed(t.x[k]!, t.z[k]!), `shade outside footprints at ${t.x[k]!.toFixed(2)},${t.z[k]!.toFixed(2)}`).toBe(true);
+  }
+  scene.dispose?.();
+}, 60_000);
+
 it("gives the phone platform edge the desktop paving yellow and leaves coping and safety line alone", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
   const THREE = await import(/* @vite-ignore */ url.href);

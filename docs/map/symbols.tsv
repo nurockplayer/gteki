@@ -1110,10 +1110,13 @@ Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
+SOUTH_ISLANDS	const	apps/web/src/grand/plan.ts
+SOUTH_OPEN	const	apps/web/src/grand/plan.ts
 SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
 SOUTH_TRACKS	const	apps/web/src/grand/plan.ts
 STAIR	const	apps/web/src/grand/plan.ts
 SouthPlace	interface	apps/web/src/grand/plan.ts
+SouthTrack	type	apps/web/src/grand/plan.ts
 SouthTrain	type	apps/web/src/grand/plan.ts
 TRACK	const	apps/web/src/grand/plan.ts
 TRACKS	const	apps/web/src/grand/plan.ts
@@ -1132,6 +1135,8 @@ inCorridor	const	apps/web/src/grand/plan.ts
 isRedrawn	const	apps/web/src/grand/plan.ts
 nextStop	const	apps/web/src/grand/plan.ts
 places	function	apps/web/src/grand/plan.ts
+platformColumns	function	apps/web/src/grand/plan.ts
+platformStops	function	apps/web/src/grand/plan.ts
 seesB1	function	apps/web/src/grand/plan.ts
 southApproach	function	apps/web/src/grand/plan.ts
 southDoors	function	apps/web/src/grand/plan.ts

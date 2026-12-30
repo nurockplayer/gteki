@@ -44,36 +44,106 @@ export function matchingWalk(station: string, from: string | undefined, to: stri
 }
 
 const KEY = "gteki.walkBook.v1";
+const LISTS = ["completed", "stops", "pins"] as const;
+type ListKey = typeof LISTS[number];
+type WalkRecord = Record<string, unknown>;
+
+function readRecord(storage: Pick<Storage, "getItem">): WalkRecord | null {
+  try {
+    const data: unknown = JSON.parse(storage.getItem(KEY) ?? "{}");
+    if (typeof data !== "object" || data === null || Array.isArray(data)) return null;
+    for (const key of LISTS) {
+      if (Object.prototype.hasOwnProperty.call(data, key) && !Array.isArray((data as WalkRecord)[key])) return null;
+    }
+    return data as WalkRecord;
+  } catch { return null; }
+}
+
+function ids(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+}
 
 export class WalkBook {
   readonly completed = new Set<string>();
   private readonly stops = new Set<string>();
   private readonly pins = new Set<string>();
+  private readonly choices = new Map<string, { pinned: boolean; version: number }>();
+  private pinVersion = 0;
   sessionOnly = false;
 
   constructor(private readonly storage: Pick<Storage, "getItem" | "setItem"> | null) {
     this.sessionOnly = !storage;
-    try {
-      const data = JSON.parse(storage?.getItem(KEY) ?? "{}");
-      for (const [key, set] of [["completed", this.completed], ["stops", this.stops], ["pins", this.pins]] as const) {
-        if (Array.isArray(data[key])) for (const id of data[key]) if (typeof id === "string") set.add(id);
-      }
-    } catch { this.sessionOnly = true; }
+    if (!storage) return;
+    const data = readRecord(storage);
+    if (!data) { this.sessionOnly = true; return; }
+    for (const [key, set] of [["completed", this.completed], ["stops", this.stops], ["pins", this.pins]] as const) {
+      for (const id of ids(data[key])) set.add(id);
+    }
   }
 
-  private save() {
-    if (this.sessionOnly) return;
+  private update(apply: (state: Record<ListKey, Set<string>>, stored: Record<ListKey, Set<string>>) => boolean) {
+    if (this.sessionOnly || !this.storage) return;
+    const data = readRecord(this.storage);
+    if (!data) { this.sessionOnly = true; return; }
+    const stored: Record<ListKey, Set<string>> = {
+      completed: new Set(ids(data.completed)),
+      stops: new Set(ids(data.stops)),
+      pins: new Set(ids(data.pins)),
+    };
+    const state: Record<ListKey, Set<string>> = {
+      completed: new Set([...stored.completed, ...this.completed]),
+      stops: new Set([...stored.stops, ...this.stops]),
+      pins: new Set(stored.pins),
+    };
+    if (!apply(state, stored)) return;
+    data.completed = [...state.completed];
+    data.stops = [...state.stops];
+    data.pins = [...state.pins];
     try {
-      this.storage!.setItem(KEY, JSON.stringify({ completed: [...this.completed], stops: [...this.stops], pins: [...this.pins] }));
-    } catch { this.sessionOnly = true; }
+      this.storage.setItem(KEY, JSON.stringify(data));
+    } catch {
+      this.sessionOnly = true;
+      return;
+    }
+    this.sync(this.completed, state.completed);
+    this.sync(this.stops, state.stops);
+    this.sync(this.pins, state.pins);
+  }
+
+  private sync(target: Set<string>, source: Set<string>) {
+    target.clear();
+    for (const id of source) target.add(id);
+  }
+
+  private lock(task: () => void) {
+    const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
+    if (!locks || typeof locks.request !== "function") return;
+    try {
+      void locks.request(KEY, () => { task(); }).catch(() => {});
+    } catch { /* no lock */ }
   }
 
   arrive(station: string, from: string | undefined, to: string) {
     const walk = matchingWalk(station, from, to);
     if (this.visited(station, to) && (!walk || this.completed.has(walk.id))) return;
-    this.stops.add(`${station}/${to}`);
-    if (walk) this.completed.add(walk.id);
-    this.save();
+    const stop = `${station}/${to}`;
+    const walkId = walk?.id;
+    this.stops.add(stop);
+    if (walkId) this.completed.add(walkId);
+    this.update(state => {
+      state.stops.add(stop);
+      if (walkId) state.completed.add(walkId);
+      return true;
+    });
+    if (this.sessionOnly) return;
+    this.lock(() => {
+      this.update((state, stored) => {
+        if (stored.stops.has(stop) && (!walkId || stored.completed.has(walkId))) return false;
+        state.stops.add(stop);
+        if (walkId) state.completed.add(walkId);
+        return true;
+      });
+    });
   }
 
   visited(station: string, id: string) { return this.stops.has(`${station}/${id}`); }
@@ -81,7 +151,23 @@ export class WalkBook {
 
   pin(station: string, id: string) {
     const key = `${station}/${id}`;
-    if (!this.pins.delete(key)) this.pins.add(key);
-    this.save();
+    const pinned = !this.pins.has(key);
+    if (pinned) this.pins.add(key); else this.pins.delete(key);
+    const version = ++this.pinVersion;
+    this.choices.set(key, { pinned, version });
+    this.update(state => {
+      if (pinned) state.pins.add(key); else state.pins.delete(key);
+      return true;
+    });
+    if (this.sessionOnly) return;
+    this.lock(() => {
+      const choice = this.choices.get(key);
+      if (!choice || choice.version !== version) return;
+      this.update((state, stored) => {
+        if (stored.pins.has(key) === pinned) return false;
+        if (pinned) state.pins.add(key); else state.pins.delete(key);
+        return true;
+      });
+    });
   }
 }
