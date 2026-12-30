@@ -183,6 +183,36 @@ it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", a
   colMat.dispose();
 });
 
+it("parks a row beside the LOOK arch with a clear 3 m lane and solid bicycles on both tiers", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  for (const quality of ["high", "low"] as const) {
+    const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+    const lane = new THREE.Box3(new THREE.Vector3(-27.5, 0, 90), new THREE.Vector3(-24.5, 2, 112));
+    const row = [];
+    for (const mesh of scene.root.children as any[]) {
+      if (!mesh.isInstancedMesh || mesh.material.name !== "bike_parts") continue;
+      mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < mesh.count; i++) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(i, matrix);
+        const bounds = mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+        expect(bounds.intersectsBox(lane)).toBe(false);
+        const center = bounds.getCenter(new THREE.Vector3());
+        if (center.x < -26 && center.z > 92 && center.z < 102.58) row.push(center);
+      }
+    }
+    expect(row.length, quality).toBeGreaterThanOrEqual(5);
+    for (const bike of row) {
+      const ray = new THREE.Raycaster(new THREE.Vector3(-26, BODY_HEIGHTS[0], bike.z), new THREE.Vector3(-1, 0, 0));
+      const stop = ray.intersectObjects(scene.colliders)[0]!.point.x;
+      expect(stop).toBeGreaterThan(bike.x);
+      expect(stop).toBeLessThanOrEqual(-27.5);
+    }
+    scene.dispose?.();
+  }
+});
+
 it("breaks the repeated south row and keeps the LOOK mouth walkway clear", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
   const THREE = await import(/* @vite-ignore */ url.href);
