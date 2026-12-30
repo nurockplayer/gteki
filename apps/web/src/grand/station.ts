@@ -331,6 +331,7 @@ function basement(k: Kit, closed = false) {
     const u = ISLANDS[f.island]!.u, high = f.y1 > f.y0 ? f.w1 : f.w0;
     for (const x of [WELL[0], WELL[1]]) k.span(M.wall, 0xe6e5dd, u + x - (x < 0 ? 0.12 : 0), u + x + (x < 0 ? 0 : 0.12), c, Y.platform - 0.02, f.w0, f.w1);
     k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], y, Y.platform - 2.2, high - 0.06, high + 0.06);
+    { const side = f.y1 > f.y0 ? 1 : -1, a = high + side * 0.06, b = a + side * 0.03; k.span(M.granite, 0x4f5355, u + WELL[0], u + WELL[1], y, y + 0.32, Math.min(a, b), Math.max(a, b)); }
     const low = f.y1 > f.y0 ? f.w0 : f.w1; k.span(M.wall, 0xe6e5dd, u + WELL[0], u + WELL[1], c, 0.62, Math.min(low, low + Math.sign(high - low) * 0.1), Math.max(low, low + Math.sign(high - low) * 0.1));
     for (const x of [WELL[0], WELL[1]]) for (let q = 0; q < 6; q++) { const w = f.w0 + 1 + q * 2, t = (w - f.w0) / (f.w1 - f.w0), h = f.y0 + (f.y1 - f.y0) * t; k.box(M.wall, 0xdedcd3, u + x, (y + h) / 2, w, 0.14, Math.max(0.05, h - y), 2); }
     const s = ISLANDS[f.island]!, w = f.y1 > f.y0 ? f.w0 - 1.6 : f.w1 + 1.6;
@@ -662,7 +663,7 @@ function flights(k: Kit, i: number) {
 }
 
 const LEDS = [
-  { area: "b1", u: 53, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 }, { area: "b1", u: -12, y: Y.b1 + 2.6, w: B1.w0 + 0.8, W: 7, H: 0.7 },
+  { area: "b1", u: 40, y: Y.b1 + 2.6, w: B1.w0 + 0.2, W: 7, H: 0.7 }, { area: "b1", u: 0, y: Y.b1 + 2.6, w: B1.w0 + 0.2, W: 7, H: 0.7 },
   { area: "south", u: 25, y: Y.south + 3.2, w: 120.2, W: 9, H: 1.5 },
 ];
 const make = (name: string, fn: (k: Kit) => void) => { const k = new Kit(name, undefined, 60); k.in(S.x, 0, S.z, A, () => fn(k)); return k.build(); };

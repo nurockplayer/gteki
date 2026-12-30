@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
 import { createSearchIndex } from "@gteki/search";
-import { createRouter, DEFAULT_PROFILE, type PolylinePoint, type RouteResult } from "@gteki/navigation";
+import { createRouter, DEFAULT_PROFILE, routePolyline, type PolylinePoint, type RouteResult } from "@gteki/navigation";
 import { polylineLengthM } from "../explorer/guidePace.ts";
 import { stationCrossing } from "./stationCrossing.ts";
 import type { LoadedStation, StationEntry } from "../registry.ts";
@@ -545,18 +545,85 @@ describe("public brand search across stations", () => {
       expect(a.ui.sheet.textContent).toContain(INSIDE_JA);
     });
 
-    it("offers the separate south hall rehearsal at B1 without claiming a continuous JR walk", () => {
-      const a = swapped() as Planner & { onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void };
+    it("continues at the B1 gates through the south walk in place, keeping the illustrative notice", async () => {
+      const a = swapped() as Planner & {
+        onGuideProgress(p: { s: number; stepIndex: number; done: boolean }): void;
+        renderHud(): void;
+        s: {
+          profile: { stepFree: boolean; unpaidOnly: boolean };
+          route: RouteResult;
+          instructions: { stepIndexes: number[] }[];
+        };
+      };
+      const startGuide = vi.fn((line: PolylinePoint[], from: number) => {
+        Object.assign(a.explorer as object, { currentMode: "guide" });
+        return { line: line.slice(), from };
+      });
+      const mountSouthWalk = vi.fn();
+      Object.assign(a.explorer as object, { startGuide, guideTier: "run", setArrivalBeacon: vi.fn(), catScreenBox: () => null, mountSouthWalk });
       a.setDestination(poi("poi:jreast-gate:7"));
       card(a)!.querySelector("button")!.click();
-      Object.assign(a.explorer as object, { startGuide: () => Object.assign(a.explorer as object, { currentMode: "guide" }), setArrivalBeacon: vi.fn() });
+      expect(a.s.destination?.id).toBe("poi:gate:1");
       a.ui.sheet.querySelector<HTMLButtonElement>(".route .actions .primary")!.click();
+      expect(startGuide).toHaveBeenCalledOnce();
       const announce = vi.spyOn(a.ui.live, "announce");
       a.onGuideProgress({ s: 152, stepIndex: -1, done: true });
-      const link = document.querySelector<HTMLAnchorElement>(".hud-line a[href*='south-hall']");
-      expect(link?.getAttribute("href")).toBe("./grand.html?at=south-hall");
-      expect(link?.textContent).toContain("2F");
+      const gateLine = startGuide.mock.results[0]!.value.line as PolylinePoint[];
+      const fromGate = polylineLengthM(gateLine);
+      const continueButton = () => document.querySelector<HTMLButtonElement>(".hud-line button.south-continue");
+      expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+      expect(document.querySelectorAll(".hud-line button")).toHaveLength(1);
+      expect(continueButton()).not.toBeNull();
       expect(announce).toHaveBeenCalledWith(expect.stringMatching(/小田急.*南改札.*改札外/));
+      for (const filter of ["stepFree", "unpaidOnly"] as const) {
+        a.s.profile[filter] = true;
+        a.renderHud();
+        expect(continueButton()).toBeNull();
+        expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+        expect(document.querySelector(".hud-line")?.textContent).toContain("小田急");
+        a.s.profile[filter] = false;
+        a.renderHud();
+      }
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/B1改札までです。ここから先はイメージで、現地の道案内には使えません。/);
+      a.s.lang = "en";
+      a.renderHud();
+      expect(document.querySelector(".hud-line")?.textContent).toMatch(/Guidance ends at the B1 gates\. The walk beyond is illustrative and cannot be used for navigation\./);
+      a.s.lang = "ja";
+      a.renderHud();
+      const path = new URL(location.href).pathname;
+      const leg = a.s.route;
+      const legInstructions = a.s.instructions.length;
+      continueButton()!.click();
+      await waitFor(() => expect(startGuide).toHaveBeenCalledTimes(2));
+      const south = startGuide.mock.results[1]!.value;
+      expect(south.from).toBe(fromGate);
+      expect(south.from).toBeGreaterThan(0);
+      expect(mountSouthWalk).toHaveBeenCalledOnce();
+      expect(a.s.destination?.id).toBe("poi:jreast-gate:7");
+      expect(new URL(location.href).pathname).toBe(path);
+      expect(location.href).not.toContain("grand.html");
+      expect(document.querySelector('a[href*="grand.html"]')).toBeNull();
+      // The second leg starts with the whole first leg, then follows the graph from its own last node.
+      expect(south.line.slice(0, gateLine.length)).toEqual(gateLine);
+      const startNode = leg.nodeIds.at(-1)!;
+      expect(startNode).toBe("n:ada95f9dcb5a4adbae032ce241c8a105");
+      const link = createRouter(bundles.shinjuku).route([startNode], ["n:c01041e096fe4f6c8ed23520375ef2fd"], DEFAULT_PROFILE);
+      if (!link.ok) throw new Error(link.reason);
+      const expected = routePolyline(bundles.shinjuku, link, new Map());
+      const added = expected.slice(1).map(p => ({ ...p, stepIndex: p.stepIndex + leg.steps.length }));
+      expect(south.line.slice(gateLine.length, gateLine.length + added.length)).toEqual(added);
+      const next = south.line[gateLine.length] as PolylinePoint;
+      expect([next.x, next.y, next.z]).toEqual([expected[1]!.x, expected[1]!.y, expected[1]!.z]);
+      expect(next.stepIndex).toBe(leg.steps.length);
+      const { southWalk } = await import("../grand/southWalk.ts");
+      const walk = southWalk(leg.steps.length + link.steps.length, true);
+      expect(south.line.slice(-walk.points.length)).toEqual(walk.points);
+      const addedInstructions = a.s.instructions.slice(legInstructions - 1);
+      expect(addedInstructions.length).toBeGreaterThan(0);
+      expect(Math.min(...addedInstructions.flatMap((ins) => ins.stepIndexes))).toBe(leg.steps.length);
+      a.onGuideProgress({ s: polylineLengthM(south.line), stepIndex: -1, done: true });
+      expect(document.querySelector('[data-south-track="14"]')).not.toBeNull();
+      expect(document.querySelector('[data-south-track="15"]')).not.toBeNull();
     });
 
     it("starts the guide and announces the visible onward notice at the gate", () => {
