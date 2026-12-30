@@ -13,7 +13,7 @@ For the **Ikebukuro JR Central 2 ↔ Exit 35 pilot only**, start the [scene loop
 
 Search the project map by family or alias, e.g. `grep 山手線 docs/map/symbols.tsv`. The `asset` rows come from the source column below. Run `pnpm map:gen` after changing aliases or sources.
 
-Start with the [station inventory](station-inventory.md) for runtime references, Blender IDs, material samples and placement tiers. Track duplicate implementations in [#2524](https://github.com/nurockplayer/gteki/issues/2524).
+Start with the [station inventory](station-inventory.md) for runtime references, Blender IDs, material samples and placement tiers. For a requirement-to-source map with evidence labels and checked external candidates, see the [library inventory](library-inventory.md). Track duplicate implementations in [#2524](https://github.com/nurockplayer/gteki/issues/2524).
 
 Add a row for a missing family. Include category, searchable aliases, canonical source or candidate, variants, example locations, constraints and review evidence. Keep unverified candidates labeled.
 
