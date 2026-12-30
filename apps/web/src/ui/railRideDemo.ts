@@ -110,7 +110,8 @@ export class RailRideDemo {
     this.action.type = "button";
     this.action.addEventListener("click", () => {
       if (this.stage === "boarding" || this.stage === "stopped") this.beginRide();
-      else if (this.stage === "arrived" || this.stage === "error") this.dismiss();
+      else if (this.stage === "error") void this.arrive(this.requested);
+      else if (this.stage === "arrived") this.dismiss();
     });
     this.cancelButton.className = "ghost rail-ride-cancel";
     this.cancelButton.type = "button";
@@ -192,8 +193,8 @@ export class RailRideDemo {
         ? [to + " に到着しました", exit, "下車して探索"]
         : ["Arrived at " + to, exit, "Exit train"],
       error: ja
-        ? ["到着駅を開けませんでした", "通信やデータの状態をご確認ください。", "デモを終了"]
-        : ["Could not open destination", "Check the station data or connection.", "Close demo"],
+        ? ["到着駅を開けませんでした", "もう一度試すか、終了して駅に戻ってください。", "もう一度試す"]
+        : ["Could not open destination", "Try again or exit to return to the station.", "Retry arrival"],
     };
     const [title, message, button] = copy[stage];
     this.stageTitle.textContent = title;
@@ -218,15 +219,17 @@ export class RailRideDemo {
   }
 
   private async arrive(stop?: RailAlight): Promise<void> {
-    if (this.closed || (this.stage !== "moving" && this.stage !== "stopped")) return;
+    if (this.closed || (this.stage !== "moving" && this.stage !== "stopped" && this.stage !== "error")) return;
     this.requested = stop;
     this.setStage("loading");
     try {
       const destination = stop ?? this.link;
       const ok = await this.onArrival(destination.to, destination.arrivalNode);
       if (!this.closed) this.setStage(ok ? "arrived" : "error");
-    } catch {
-      if (!this.closed) this.setStage("error");
+    } catch (error) {
+      if (this.closed) return;
+      console.warn("[gteki] rail onArrival threw", error);
+      this.setStage("error");
     }
   }
 
