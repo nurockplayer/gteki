@@ -584,6 +584,152 @@ export function lookSouth({ floor, wall, put, T, root, quality }: Pick<Drawing, 
       }
     }
   }
+  buildLookShade(T, root, b);
+}
+
+// The sun in pilots/koenji/gteki/scene.ts stands at (-6, 14, 10): light comes from
+// the south-west, so a point at height h casts to (+6/14 h east, -10/14 h north).
+const SHADE_X = 6 / 14, SHADE_Z = -10 / 14;
+// Ground that may carry shade: LOOK street, the side lane and its tree strip, the
+// walkway past the arch, and the open south pavement and road short of the far row.
+const SHADE_GROUND: readonly [number, number, number, number][] = [
+  [-28.5, -23.5, 51.1, 104.2],
+  [-23.5, -13.7, 83.2, 87.4],
+  [-28.4, -23.6, 104.2, 111.95],
+  [-40, 20, 111.95, 137.45],
+];
+type ShadePoint = { x: number; z: number; a: number };
+function clipShade(poly: ShadePoint[], axis: "x" | "z", at: number, keep: 1 | -1): ShadePoint[] {
+  const out: ShadePoint[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+    const dp = (p[axis] - at) * keep, dq = (q[axis] - at) * keep;
+    if (dp >= 0) out.push(p);
+    if ((dp >= 0) !== (dq >= 0)) {
+      const t = dp / (dp - dq);
+      out.push({ x: p.x + t * (q.x - p.x), z: p.z + t * (q.z - p.z), a: p.a + t * (q.a - p.a) });
+    }
+  }
+  return out;
+}
+/**
+ * Fixed shade baked as one vertex-coloured overlay on the ground: the west shops'
+ * roofs cast east and north along the sun vector, overhangs and signs shade the
+ * ground beneath them, wall feet and counters get contact shade, and the real
+ * trees cast from their own leaves and branches. Same polygons on both tiers.
+ */
+function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Blocks) {
+  const pos: number[] = [], col: number[] = [];
+  const emit = (poly: ShadePoint[]) => {
+    for (const [x0, x1, z0, z1] of SHADE_GROUND) {
+      const p = clipShade(clipShade(clipShade(clipShade(poly, "x", x0, 1), "x", x1, -1), "z", z0, 1), "z", z1, -1);
+      if (p.length < 3) continue;
+      // One-sided material: every triangle must face up, whichever way round the caller listed its corners.
+      let turn = 0;
+      for (let i = 0; i < p.length; i++) { const u = p[i]!, w = p[(i + 1) % p.length]!; turn += u.z * w.x - u.x * w.z; }
+      if (turn < 0) p.reverse();
+      for (let i = 1; i + 1 < p.length; i++) for (const q of [p[0]!, p[i]!, p[i + 1]!]) {
+        pos.push(q.x, 0.02, q.z); col.push(0, 0, 0, q.a);
+      }
+    }
+  };
+  // Alpha a0 at x0, a1 at x1.
+  const rect = (x0: number, x1: number, z0: number, z1: number, a0: number, a1: number) =>
+    emit([{ x: x0, z: z0, a: a0 }, { x: x1, z: z0, a: a1 }, { x: x1, z: z1, a: a1 }, { x: x0, z: z1, a: a0 }]);
+  const v = new T.Vector3();
+  const bounds = (m: InstanceType<Three["Matrix4"]>) => {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
+      v.set(x, y, z).applyMatrix4(m);
+      x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+      y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+      z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+    }
+    return { x0, x1, y0, y1, z0, z1 };
+  };
+  const placed = b.placed();
+  for (const p of placed) {
+    if (p.shape !== "box") continue;
+    const r = bounds(p.m);
+    if (p.finish === "wallTiles" && r.z0 >= 51.1 && r.z1 <= 111 && r.y1 >= 4 && r.y1 <= 10 && r.z1 - r.z0 >= 0.8) {
+      // West shop front: its real roof line casts east and north along the sun.
+      if (r.x1 > -29.0 && r.x1 < -28.4) {
+        const x = r.x1, h = r.y1;
+        emit([
+          { x, z: r.z0, a: 0.34 }, { x, z: r.z1, a: 0.34 },
+          { x: x + SHADE_X * h, z: r.z1 + SHADE_Z * h, a: 0.34 },
+          { x: x + SHADE_X * h, z: r.z0 + SHADE_Z * h, a: 0.34 },
+        ]);
+        // Wall foot contact.
+        const foot = Math.max(x, -28.5);
+        rect(foot, foot + 0.22, r.z0, r.z1, 0.32, 0.04);
+      }
+    }
+    // Under awnings, signs and eaves: shade the ground directly beneath each overhead piece that meets a shop front.
+    // Lamp banners hang clear of the fronts; their shade would float on the paving.
+    if ((r.x0 < -28.3 || r.x1 > -23.7) && p.finish !== "lit" && p.finish !== "glass" && p.finish !== "leaf" &&
+        r.y0 >= 1.9 && r.y0 <= 3.8 && r.y1 - r.y0 <= 1.4 &&
+        r.z1 > 51.2 && r.z0 < 111.8 && r.x1 > -28.51 && r.x0 < -23.49 && r.x0 > -29.3 && r.x1 < -22.7) {
+      if ((r.x0 + r.x1) / 2 < -26) rect(r.x0, r.x1, r.z0, r.z1, 0.30, 0.10);
+      else rect(r.x0, r.x1, r.z0, r.z1, 0.10, 0.30);
+    }
+  }
+  // Wall feet along the street edges, the mouth fronts and their counters.
+  rect(-23.72, -23.5, 51.1, 83.2, 0.03, 0.30);
+  rect(-23.72, -23.5, 87.4, 104.2, 0.03, 0.30);
+  rect(-28.4, -28.18, 104.8, 110.8, 0.30, 0.03);
+  rect(-23.82, -23.6, 104.8, 110.8, 0.03, 0.30);
+  rect(-28.4, -28.18, 106.1, 107.7, 0.30, 0.03);
+  rect(-23.84, -23.6, 105.4, 109.0, 0.03, 0.30);
+  // Trees: the side-street tree's real leaves and trunk, and the winter trees' bare rods.
+  for (const p of placed) {
+    if (p.shape === "ball" && p.finish === "leaf") {
+      const r = bounds(p.m);
+      const cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2, cz = (r.z0 + r.z1) / 2;
+      if (cx < -22 || cx > -13 || cz < 80 || cz > 90 || cy < 1.5) continue;
+      const rx = (r.x1 - r.x0) / 2, ry = (r.y1 - r.y0) / 2, rz = (r.z1 - r.z0) / 2;
+      const gx = cx + SHADE_X * cy, gz = cz + SHADE_Z * cy;
+      const hl = Math.hypot(6, 10), ux = 6 / hl, uz = -10 / hl;
+      const su = Math.hypot(rx * ux, rz * uz) + ry * (hl / 14);
+      const sv = Math.hypot(rx * -uz, rz * ux);
+      const poly: ShadePoint[] = [];
+      for (let i = 0; i < 16; i++) {
+        const t = (i / 16) * Math.PI * 2, c = Math.cos(t), s = Math.sin(t);
+        poly.push({ x: gx + c * su * ux + s * sv * -uz, z: gz + c * su * uz + s * sv * ux, a: 0.17 });
+      }
+      emit(poly);
+    } else if (p.shape === "rod" && p.finish === "paint") {
+      const r = bounds(p.m), m = p.m.elements;
+      const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+      const green = cx > -22 && cx < -13 && cz > 80 && cz < 90 && r.y1 > 0.3;
+      const winter = cx > -30 && cx < -15 && cz > 115 && cz < 119.5 && r.y1 > 0.1;
+      if (!green && !winter) continue;
+      const c = { x: m[12]!, y: m[13]!, z: m[14]! };
+      const hy = { x: m[4]! * 0.5, y: m[5]! * 0.5, z: m[6]! * 0.5 };
+      const radius = Math.max(Math.hypot(m[0]!, m[1]!, m[2]!), Math.hypot(m[8]!, m[9]!, m[10]!)) * 0.5;
+      const a0 = { x: c.x - hy.x, y: c.y - hy.y, z: c.z - hy.z }, a1 = { x: c.x + hy.x, y: c.y + hy.y, z: c.z + hy.z };
+      const g0 = { x: a0.x + SHADE_X * a0.y, z: a0.z + SHADE_Z * a0.y };
+      const g1 = { x: a1.x + SHADE_X * a1.y, z: a1.z + SHADE_Z * a1.y };
+      const dx = g1.x - g0.x, dz = g1.z - g0.z, len = Math.hypot(dx, dz);
+      if (len < 1e-3) continue;
+      const w = radius * 1.6, px = (-dz / len) * w, pz = (dx / len) * w;
+      const a = winter && radius < 0.05 ? 0.34 : 0.30;
+      emit([
+        { x: g0.x - px, z: g0.z - pz, a }, { x: g0.x + px, z: g0.z + pz, a },
+        { x: g1.x + px, z: g1.z + pz, a }, { x: g1.x - px, z: g1.z - pz, a },
+      ]);
+    }
+  }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute("position", new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new T.Float32BufferAttribute(col, 4));
+  const mat = new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  mat.name = "look shade";
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = "look shade";
+  mesh.renderOrder = 1;
+  mesh.userData.gteki_shadow = "none";
+  root.add(mesh);
 }
 
 // Five LOD1 shells of the shared backplate stand on Ome-kaido where it crosses in
