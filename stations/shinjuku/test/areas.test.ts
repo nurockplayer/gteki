@@ -14,7 +14,8 @@ import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Kit, Signs, type Draw, type G } from "../../../apps/web/src/grand/kit.ts";
 import type { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { B1_GATES, buildNav, EXIT_W, EXITS, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { B1_GATES, buildNav, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
@@ -266,12 +267,35 @@ describe("the west side streets in the Explorer", () => {
   }, 240_000);
   afterAll(() => { scene.dispose(); vi.unstubAllGlobals(); });
 
-  it.each([["west-plaza", 243], ["south-meeting", 391]] as const)("walks from Exit 1 to %s and back", (id, metres) => {
-    const there = spots.get(id)!;
+  /** The Explorer's recorded hall and its live collision: floors, walls and the gates the walker meets there. */
+  const F = EXPLORER_SOUTH.frame;
+  const inHall = (u: number, w: number): Spot => { const [x, z] = F.to(u, w); return { x, y: Y.south, z }; };
+  let live: ReturnType<typeof southWalk>, hall: ReturnType<typeof southWalk>["nav"], hallGroup: THREE.Object3D;
+  beforeAll(() => {
+    live = southWalk(0, true);
+    hall = live.nav;
+    hallGroup = live.build().group;
+    hallGroup.visible = true;
+    hallGroup.updateMatrixWorld(true);
+  });
+
+  it("walks from Exit 1 to west-plaza and back", () => {
+    const there = spots.get("west-plaza")!, metres = 243;
     for (const [from, to] of [[exit1, there], [there, exit1]] as const) {
       const path = [...both.route(S, from, to)!, to]; // The planner stops up to two cells short.
       const length = path.slice(1).reduce((sum, q, i) => sum + Math.hypot(q.x - path[i]!.x, q.y - path[i]!.y, q.z - path[i]!.z), 0);
       expect(Math.abs(length / metres - 1)).toBeLessThanOrEqual(0.05);
+      const end = follow(path.slice(1), from);
+      expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
+      expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
+    }
+  }, 120_000);
+
+  it("walks from Exit 1 to the south hall's front on the deck and back", () => {
+    // On the deck before the askew front, inside the area's floor over the front.
+    const there = inHall(25, 160);
+    for (const [from, to] of [[exit1, there], [there, exit1]] as const) {
+      const path = [...both.route(S, from, to)!, to];
       const end = follow(path.slice(1), from);
       expect(Math.hypot(end.x - to.x, end.z - to.z)).toBeLessThanOrEqual(1.5);
       expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
@@ -287,41 +311,56 @@ describe("the west side streets in the Explorer", () => {
       ray.far = from.distanceTo(to);
       return ray.intersectObjects(meshes, true).length;
     };
-    const at = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); return new THREE.Vector3(x, y, z); };
-    // Nothing of the store stands in the hall: along it, across it and from floor to ceiling.
+    const at = (u: number, y: number, w: number) => { const [x, z] = F.to(u, w); return new THREE.Vector3(x, y, z); };
+    // Nothing of the store stands in the live hall, its gates or the paid concourse: along, across and ceiling to floor.
     const store = [lumine, ...colliders, ...floors];
     let inHall = 0;
     for (const y of [7.1, 8.2, 9.02, 10, 11.1]) {
-      for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) inHall += hits(store, at(u, y, PAID), at(u, y, HALL.w1));
-      for (let w = PAID + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(HALL.u0, y, w), at(HALL.u1, y, w));
+      for (let u = HALL.u0 + 0.1; u < HALL.u1 - 0.1; u += 1.5) inHall += hits(store, at(u, y, HALL.w0), at(u, y, SOUTH_FRONT(u) - 0.1));
+      for (let w = HALL.w0 + 0.1; w < 157; w += 1.5) inHall += hits(store, at(HALL.u0, y, w), at(HALL.u1, y, w));
+      for (let u = -1.5; u < 81.5; u += 1.5) inHall += hits(store, at(u, y, 77.5), at(u, y, 115.5));
+      for (let w = 77.5; w < 115.5; w += 1.5) inHall += hits(store, at(-1.5, y, w), at(81.5, y, w));
     }
-    for (let u = HALL.u0 + 0.1; u < HALL.u1; u += 1.5) for (let w = PAID + 0.1; w < HALL.w1; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
+    for (let u = HALL.u0 + 0.1; u < HALL.u1 - 0.1; u += 1.5) for (let w = HALL.w0 + 0.1; w < SOUTH_FRONT(u) - 0.1; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
+    for (let u = -1.5; u < 81.5; u += 1.5) for (let w = 77.5; w < 115.5; w += 1.5) inHall += hits(store, at(u, 7.01, w), at(u, 11.19, w));
     expect(inHall).toBe(0);
-    // A walker in the hall is not in the shop, whose front stays drawn. One beside the hall on 2F still is.
+    // A walker in the hall is not in the shop, whose front stays drawn. One in the wing left to 2F and 3F still is.
     expect(scene.insideIllustrativeInterior!(at(25, Y.south, 140))).toBe(false);
-    expect(scene.insideIllustrativeInterior!(new THREE.Vector3(80, 4.52, -290))).toBe(true);
-    // 2F and 3F end in a wall before the hall; 1F and 4F still reach over the whole plan.
+    expect(scene.insideIllustrativeInterior!(at(50, 4.52, 140))).toBe(true);
+    // 2F and 3F end in a wall before the hall and have no floor there; 1F and 4F still reach over the whole plan.
     for (const y of [4.52, 9.02]) {
-      expect(hits(colliders, new THREE.Vector3(92, y + 3.5, -290), new THREE.Vector3(105, y + 3.5, -290))).toBeGreaterThan(0);
-      expect(hits(floors, new THREE.Vector3(80, y + 0.5, -290), new THREE.Vector3(80, y - 0.5, -290))).toBeGreaterThan(0);
+      expect(hits(colliders, at(41, y + 3.5, 130), at(45, y + 3.5, 130))).toBeGreaterThan(0);
+      expect(hits(floors, at(30, y + 0.5, 138), at(30, y - 0.5, 138))).toBe(0);
+      expect(hits(floors, at(50, y + 0.5, 140), at(50, y - 0.5, 140))).toBeGreaterThan(0);
     }
-    for (const y of [0.02, 13.52]) expect(hits(floors, new THREE.Vector3(108, y + 0.5, -290), new THREE.Vector3(108, y - 0.5, -290))).toBeGreaterThan(0);
+    for (const y of [0.02, 13.52]) expect(hits(floors, at(30, y + 0.5, 138), at(30, y - 0.5, 138))).toBeGreaterThan(0);
     // The way in from the street.
     expect(hits(colliders, new THREE.Vector3(83.4, 1.2, -251.7), new THREE.Vector3(82.2, 1.2, -257.5))).toBe(0);
   });
 
-  const inHall = (u: number, w: number): Spot => { const [x, z] = S.to(u, w); return { x, y: Y.south, z }; };
-
   it("has a row of ticket gates across the south hall that lets a walker through its open lanes only", () => {
+    const walk = (from: Spot, to: Spot, steps = 200) => {
+      const p = { ...from };
+      for (let i = 0; i < steps; i++) {
+        const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz);
+        if (d < 0.08) break;
+        hall.move(p, dx / d * 0.08, dz / d * 0.08);
+      }
+      return F.from(p.x, p.z);
+    };
     for (const u of [16, 25, 31]) for (const [a, b] of [[123, 112], [112, 123]] as const) {
-      const end = follow([inHall(u, b)], inHall(u, a));
-      expect(Math.abs(S.from(end.x, end.z)[1] - b)).toBeLessThan(0.2);
+      const [uEnd, wEnd] = walk(inHall(u, a), inHall(u, b));
+      expect(Math.abs(uEnd - u), `lane ${u}`).toBeLessThan(0.1);
+      expect(Math.abs(wEnd - b), `lane ${u}`).toBeLessThan(0.2);
     }
-    // A shut lane, the rails on both sides, the column and the office.
-    for (const u of [14, 10, 34.4, 36.6, 40]) for (const from of [121, 114]) {
-      const start = inHall(u, from), p = new THREE.Vector3(start.x, start.y, start.z);
-      pushToward(p, inHall(u, 235 - from), false);
-      expect((S.from(p.x, p.z)[1] - 117.5) * Math.sign(from - 117.5), `u ${u} from w ${from}`).toBeGreaterThan(0.2);
+    // Machine centres and the bay's ends stop the walker from both sides of the gate line.
+    for (const u of [10.5, 14.5, 25.5, 39.5]) for (const from of [121, 114]) {
+      const [, w] = walk(inHall(u, from), inHall(u, 235 - from));
+      expect((w - 117.5) * Math.sign(from - 117.5), `u ${u} from w ${from}`).toBeGreaterThan(0.2);
+    }
+    for (const u of [9.5, 40.5]) for (const from of [121, 114]) {
+      const [, w] = walk(inHall(u, from), inHall(u, 235 - from));
+      expect((w - 119) * Math.sign(from - 119), `u ${u} from w ${from}`).toBeGreaterThan(0.2);
     }
     // What stops the walker is drawn: a machine beside every lane, from the side.
     for (let u = 13; u <= 33; u++) {
@@ -329,13 +368,15 @@ describe("the west side streets in the Explorer", () => {
       ray.set(new THREE.Vector3(a.x, Y.south + 0.5, a.z), new THREE.Vector3(b.x - a.x, 0, b.z - a.z).normalize());
       ray.near = 0;
       ray.far = 0.6;
-      expect(ray.intersectObject(drawing()!, true).length, `machine beside lane ${u}`).toBeGreaterThan(0);
+      expect(ray.intersectObject(hallGroup, true).length, `machine beside lane ${u}`).toBeGreaterThan(0);
     }
   });
 
   it("signs only what can be reached the way it points, or says that it is not open", () => {
     const rows = BOARDS.flatMap(b => [...b.front.map(row => ({ b, row, out: -1 })), ...b.back.map(row => ({ b, row, out: 1 }))]);
     expect(rows.length).toBeGreaterThan(4);
+    // The live hall's own front; the area's floor carries the walker across the askew wall onto the deck beyond.
+    const mouth = inHall(25, 157), deck = inHall(25, 161);
     for (const { b, row, out } of rows) {
       const name = `${row.en} at u ${b.u}, w ${b.w}`;
       if (!row.to) {
@@ -345,23 +386,32 @@ describe("the west side streets in the Explorer", () => {
         continue;
       }
       const from = inHall(b.u, b.w), to = typeof row.to === "string" ? spots.get(row.to)! : row.to;
-      const path = both.route(S, from, to)!;
-      expect(path, name).toBeTruthy();
+      const inside = hall.at(to.x, to.z, to.y) !== null;
+      let path: Spot[];
+      if (inside) path = hall.route(F, from, to) ?? [];
+      else {
+        const out = hall.route(F, from, mouth), rest = both.route(S, deck, to);
+        expect(out, name).toBeTruthy();
+        expect(rest, name).toBeTruthy();
+        path = [...out!, deck, ...rest!];
+      }
+      expect(path.length, name).toBeGreaterThan(0);
       const end = path.at(-1)!;
       expect(Math.hypot(end.x - to.x, end.z - to.z), name).toBeLessThanOrEqual(1.5);
-      expect(groundsBelow(to.x, to.y + 0.5, to.z, 1).some(y => Math.abs(y - to.y) < 0.05), name).toBe(true);
-      // Where the way leads 40 m on, seen by someone who faces the board.
+      if (inside) expect(hall.at(to.x, to.z, to.y)?.y, name).toBeCloseTo(to.y, 2);
+      else expect(groundsBelow(to.x, to.y + 0.5, to.z, 1).some(y => Math.abs(y - to.y) < 0.05), name).toBe(true);
+      // Where the way leads 40 m on, or as far as it goes, in the hall's frame, seen by someone who faces the board.
       let on = path[0]!, left = 40;
       for (const q of path.slice(1)) { const d = Math.hypot(q.x - on.x, q.z - on.z); on = q; if ((left -= d) <= 0) break; }
-      const [u, w] = S.from(on.x, on.z), ahead = (w - b.w) * out, right = (u - b.u) * -out;
+      const [u, w] = F.from(on.x, on.z), ahead = (w - b.w) * out, right = (u - b.u) * -out;
       expect(Math.abs(ahead) >= Math.abs(right) ? (ahead > 0 ? "↑" : "↓") : right > 0 ? "→" : "←", name).toBe(row.arrow);
     }
   });
 
   it("keeps the people in the south hall out of its walls, its gates and the way through", () => {
-    const people = crowd(), ground = chunks[0]! as unknown as StationScene;
+    const people = crowd();
     expect(people.length).toBeGreaterThan(9);
-    const ways = [[exit1, spots.get("south-meeting")!], [inHall(25, 123), inHall(25, 112)]].map(([a, b]) => both.route(S, a!, b!)!);
+    const ways = [both.route(S, exit1, inHall(25, 160))!, hall.route(F, inHall(25, 152), inHall(25, 100))!];
     const spotsOf = (p: (typeof people)[number]) => p.path ? Array.from({ length: Math.ceil(p.path.total / 0.25) }, (_, i) => {
       let left = i * 0.25;
       const { pts } = p.path!;
@@ -373,10 +423,10 @@ describe("the west side streets in the Explorer", () => {
       return pts[0]!;
     }) : [p];
     for (const person of people) for (const { x, y, z } of spotsOf(person)) {
-      const p = new THREE.Vector3(x, y, z), name = S.from(x, z).map(v => v.toFixed(1)).join();
-      expect(groundsBelow(x, y + 0.5, z, 1), name).toContainEqual(expect.closeTo(Y.south, 2));
-      ground.carryWalker!(p, 0, false);
-      expect(Math.hypot(p.x - x, p.z - z), name).toBeLessThan(0.02);
+      const name = `${F.from(x, z).map(v => v.toFixed(1)).join()}, y ${y.toFixed(1)}`;
+      expect(y, name).toBeCloseTo(Y.south, 2);
+      expect(hall.at(x, z, y)?.y, name).toBeCloseTo(Y.south, 2);
+      expect(hall.clear(x, z, Y.south), name).toBe(true);
       if (person.path) continue;
       for (const way of ways) for (let i = 1; i < way.length; i++) {
         const a = way[i - 1]!, b = way[i]!, dx = b.x - a.x, dz = b.z - a.z, t = THREE.MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
@@ -389,7 +439,7 @@ describe("the west side streets in the Explorer", () => {
     const oedo = ctx.bundle.pois.find(p => p.category === "platform" && p.names.some(n => /大江戸/.test(n.text)))!;
     labels.push(label(oedo.id, "poi-label", "selected", "occluded"));
     const hidden = () => labels[0]!.classes.has("under-hall");
-    const camera = new THREE.PerspectiveCamera(), look = (u: number, y: number, w: number) => { const [x, z] = S.to(u, w); camera.position.set(x, y, z); scene.update!(DT, 0, camera); };
+    const camera = new THREE.PerspectiveCamera(), look = (u: number, y: number, w: number) => { const [x, z] = F.to(u, w); camera.position.set(x, y, z); scene.update!(DT, 0, camera); };
     look(25, 9, 140);
     expect(hidden()).toBe(true);
     look(25, 2, 230);

@@ -31,10 +31,11 @@ export function southWalk(index: number, ja: boolean) {
   let standing: SouthTrain | null = null;
   southLinkNav(nav);
   southApproach(nav, true, ESCALATOR_MPS, EXPLORER_SOUTH);
-  nav.slab("south-hall", "south", F, HALL.u0, HALL.u1, HALL.w0, 152, Y.south);
+  // The hall floor overlaps the gate bay and the apron by 0.1 m, so the seam between them is a floor too.
+  nav.slab("south-hall", "south", F, HALL.u0, HALL.u1, HALL.w0 - .1, 152.1, Y.south);
   southTransfer(nav, ESCALATOR_MPS, EXPLORER_SOUTH, () => standing);
   // The hall reaches the askew front in the building's wall, with half a metre of overlap onto the deck.
-  nav.floor({ id: "south-apron", zone: "south", poly: [F.to(HALL.u0, 152), F.to(HALL.u0, SOUTH_FRONT(HALL.u0) + .5), F.to(HALL.u1, SOUTH_FRONT(HALL.u1) + .5), F.to(HALL.u1, 152)], a: 0, b: 0, c: Y.south });
+  nav.floor({ id: "south-apron", zone: "south", poly: [F.to(HALL.u0, 151.9), F.to(HALL.u0, SOUTH_FRONT(HALL.u0) + .5), F.to(HALL.u1, SOUTH_FRONT(HALL.u1) + .5), F.to(HALL.u1, 151.9)], a: 0, b: 0, c: Y.south });
   for (const [u,a,b] of [[HALL.u0,119,137],[HALL.u0,143,SOUTH_FRONT(HALL.u0)],[HALL.u1,119,SOUTH_FRONT(HALL.u1)]] as const)
     nav.line(F, u, a, u, b, Y.south, 11);
 
@@ -202,5 +203,5 @@ export function southWalk(index: number, ja: boolean) {
       },
     };
   }
-  return { points, instructions, platform, build };
+  return { points, instructions, platform, build, nav };
 }
