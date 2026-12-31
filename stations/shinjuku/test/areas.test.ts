@@ -585,6 +585,30 @@ describe("the west side streets in the Explorer", () => {
     expect(chunks).toHaveLength(mounted);
   }, 60_000);
 
+
+  it("leaves the deck parapet open across the hall front and keeps it beside the hall", () => {
+    drawing()!.updateWorldMatrix(true, true);
+    const rail: { u: number; w: number }[] = [];
+    drawing()!.traverse(o => {
+      if (!(o instanceof THREE.InstancedMesh)) return;
+      const m = new THREE.Matrix4(), p = new THREE.Vector3();
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        m.premultiply(o.matrixWorld);
+        p.setFromMatrixPosition(m);
+        if (p.y < Y.south + 0.45 || p.y > Y.south + 1.2) continue;
+        // The Explorer's deck edge: Kōshū-kaidō's north side along the station front, in the hall's frame.
+        const [uS, wS] = S.from(p.x, p.z), u = uS + 40, w = wS - 9;
+        if (w > 150 && w < 170 && u > HALL.u0 - 60 && u < HALL.u1 + 60) rail.push({ u, w });
+      }
+    });
+    // None of the parapet's posts or top bars stand in the hall mouth between its walls.
+    expect(rail.filter(({ u }) => u > HALL.u0 && u < HALL.u1).map(({ u, w }) => `u ${u.toFixed(1)} w ${w.toFixed(1)}`)).toEqual([]);
+    // Beside the hall both ways the parapet still stands where the deck has its real edge.
+    expect(rail.filter(({ u }) => u < HALL.u0 - 1.5).length, "west of the hall").toBeGreaterThan(0);
+    expect(rail.filter(({ u }) => u > HALL.u1 + 1.5).length, "east of the hall").toBeGreaterThan(0);
+  });
+
   it("adds nothing to the station's navigation", () => {
     expect(graph(ctx.bundle)).toEqual(before);
     expect(graph(bundle)).toEqual(before);
