@@ -4,6 +4,7 @@ import { inside, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { type Block, S, WORKS } from "../../../../apps/web/src/grand/plan.ts";
 import surface from "../../data/surface.json" with { type: "json" };
 import walks from "../../data/west-street-walks.json" with { type: "json" };
+import { stableHypot } from "../stable-hypot.ts";
 
 /**
  * Illustrative street dressing for the west side streets (#2527, first slice): kerbs along the road edges, a
@@ -32,7 +33,7 @@ const P = (r: readonly P2[]): Poly => [r.map(p => [p[0], p[1]] as [number, numbe
 const dist = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
   const dx = bx - ax, dz = bz - az, d = dx * dx + dz * dz;
   const t = d ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / d)) : 0;
-  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+  return stableHypot(px - ax - dx * t, pz - az - dz * t);
 };
 const ringDist = (x: number, z: number, ring: readonly P2[]) => inside(ring, x, z) ? 0 : Math.min(...ring.map((p, i) => dist(x, z, p[0], p[1], ring[(i + 1) % ring.length]![0], ring[(i + 1) % ring.length]![1])));
 
@@ -54,7 +55,7 @@ function roadField(paved: readonly P2[], holes: readonly (readonly P2[])[]) {
 
 /** Box on a horizontal segment: local z runs along the segment from `a` to `b`, local x across it. */
 function bar(kit: Kit, mat: ReturnType<typeof material>, color: number, a: P2, b: P2, w: number, h: number, y: number) {
-  const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz);
+  const dx = b[0] - a[0], dz = b[1] - a[1], len = stableHypot(dx, dz);
   kit.box(mat, color, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, w, h, len, Math.atan2(dx, dz));
 }
 
@@ -87,7 +88,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   };
   /** The parts of a segment that stay `WALK_CUT` clear of every walking route, trimmed off shared corners. */
   const cuts = (a: P2, b: P2): [P2, P2][] => {
-    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), trimA = 0.1 / L, piece = (s0: number, e0: number): [P2, P2] => [[a[0] + dx * s0, a[1] + dz * s0], [a[0] + dx * e0, a[1] + dz * e0]];
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = stableHypot(dx, dz), trimA = 0.1 / L, piece = (s0: number, e0: number): [P2, P2] => [[a[0] + dx * s0, a[1] + dz * s0], [a[0] + dx * e0, a[1] + dz * e0]];
     if (!segs.some(s => meets(a, b, s))) return (1 - 2 * trimA) * L >= 0.5 ? [piece(trimA, 1 - trimA)] : [];
     const n = Math.max(2, Math.ceil(L / 0.1)), out: [P2, P2][] = [];
     let start = -1;
@@ -110,7 +111,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   // its pavement side is clear.
   const kerbs: { a: P2; b: P2; pav: P2; len: number; u: P2 }[] = [];
   for (const e of edges) {
-    const dx = e.b[0] - e.a[0], dz = e.b[1] - e.a[1], len = Math.hypot(dx, dz);
+    const dx = e.b[0] - e.a[0], dz = e.b[1] - e.a[1], len = stableHypot(dx, dz);
     if (len < 0.8) continue;
     const ux = dx / len, uz = dz / len, nx = -uz, nz = ux, mx = (e.a[0] + e.b[0]) / 2, mz = (e.a[1] + e.b[1]) / 2;
     const s1 = roadOn(mx + nx * 0.3, mz + nz * 0.3), s2 = roadOn(mx - nx * 0.3, mz - nz * 0.3);
@@ -122,7 +123,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     }
     for (const off of [0.15, 0.5, 1.0]) { const x = mx + pav[0] * off, z = mz + pav[1] * off; if (!free(x, z) || roadOn(x, z)) { ok = false; break; } }
     if (!ok) continue;
-    for (const [a, b] of cuts(e.a, e.b)) kerbs.push({ a, b, pav, len: Math.hypot(b[0] - a[0], b[1] - a[1]), u: [ux, uz] });
+    for (const [a, b] of cuts(e.a, e.b)) kerbs.push({ a, b, pav, len: stableHypot(b[0] - a[0], b[1] - a[1]), u: [ux, uz] });
   }
   const kerbDist = (x: number, z: number) => Math.min(...kerbs.map(k => dist(x, z, k.a[0], k.a[1], k.b[0], k.b[1])));
 
@@ -151,7 +152,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     let best = Infinity;
     for (let i = 0; i + 1 < lane.length; i++) {
       const a = lane[i]!, b = lane[i + 1]!, d = dist(cx, cz, a[0], a[1], b[0], b[1]);
-      if (d < best) { best = d; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; along = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
+      if (d < best) { best = d; const l = stableHypot(b[0] - a[0], b[1] - a[1]) || 1; along = [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; }
     }
   }
   const across: P2 = [-along[1], along[0]];
@@ -203,7 +204,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   for (const k of kerbs) {
     if (k.len < RAIL_SHORTEST) continue;
     const mid: P2 = [(k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2];
-    if (Math.hypot(mid[0] - sc[0], mid[1] - sc[1]) > RAIL_REACH) continue;
+    if (stableHypot(mid[0] - sc[0], mid[1] - sc[1]) > RAIL_REACH) continue;
     const [au, aw] = S.from(k.a[0], k.a[1]), [bu, bw] = S.from(k.b[0], k.b[1]);
     if (Math.abs(bw - aw) / k.len < 0.85 || (au + bu) / 2 < -170 || (au + bu) / 2 > -115) continue;
     const row = (t: number, off: number): P2 => [k.a[0] + (k.b[0] - k.a[0]) * t + k.pav[0] * off, k.a[1] + (k.b[1] - k.a[1]) * t + k.pav[1] * off];
