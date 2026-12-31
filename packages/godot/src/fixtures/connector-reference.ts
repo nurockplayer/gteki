@@ -107,7 +107,7 @@ function box(parts: ConnectorPart[], material: ConnectorMaterial, f: THREE.Matri
 }
 
 /** Build stairs from the lower landing to the upper landing in renderer space. */
-export function buildStairs(from: THREE.Vector3, to: THREE.Vector3, widthM: number, tier: "high" | "low"): ConnectorPart[] {
+export function buildStairs(from: THREE.Vector3, to: THREE.Vector3, widthM: number, tier: "high" | "low", plumbRails = false): ConnectorPart[] {
   const f = frame(from, to), parts: ConnectorPart[] = [];
   const count = Math.max(1, Math.round(f.rise / 0.18)), rise = f.rise / count;
   const flightSteps = Math.max(1, Math.floor(3 / (rise || 0.18))), landing = 1.2;
@@ -136,9 +136,15 @@ export function buildStairs(from: THREE.Vector3, to: THREE.Vector3, widthM: numb
       stripTransform.multiply(new THREE.Matrix4().set(1, 0, 0, 0, n * rise / length, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1));
       parts.push(part(new THREE.BoxGeometry(length, stripHeight, 0.06), "nosing", stripTransform));
       const railGeo = new THREE.CylinderGeometry(0.026, 0.026, incline, 8);
-      const railTransform = flight.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96 * Math.cos(angle), 0)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
+      const anchor = f.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x + length / 2, start * rise + n * rise / 2, side * (widthM / 2 + 0.03)));
+      const railTransform = plumbRails
+        ? anchor.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96 * Math.cos(angle) ** 2, 0)).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2))
+        : flight.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96 * Math.cos(angle), 0)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
       parts.push(part(railGeo, "steel", railTransform));
-      if (tier === "high") for (let d = 0; d <= incline; d += 1.5) box(parts, "steel", flight, d - incline / 2, 0.85, 0, 0.03, 0.2, 0.03);
+      if (tier === "high") for (let d = 0; d <= incline; d += 1.5) {
+        if (plumbRails) box(parts, "steel", anchor, (d - incline / 2) * Math.cos(angle), (d - incline / 2) * Math.sin(angle) + 0.85, 0, 0.03, 0.2, 0.03);
+        else box(parts, "steel", flight, d - incline / 2, 0.85, 0, 0.03, 0.2, 0.03);
+      }
       box(parts, "light", flight, 0, 2.5, 0, incline, 0.02, 0.08);
     }
   }
@@ -811,7 +817,7 @@ export function buildConnectors(bundle: StationBundle, traversable: (edge: Edge)
       const plainApproach = (i - 1 < first || i - 1 >= last) && floorApproach(edge, from, to, floored(i - 1));
       let flightPath: THREE.Vector3[];
       if (Math.abs(to.y - from.y) > 1e-6 && !plainApproach) {
-        const flight = edge.mode === "stairs" ? buildStairs(flightFrom, flightTo, width, tier) : buildEscalator(from, to, tier);
+        const flight = edge.mode === "stairs" ? buildStairs(flightFrom, flightTo, width, tier, edge.id === "s40_j__x40") : buildEscalator(from, to, tier);
         edgeOmitted += flight[0]?.userData?.omittedLandings ?? 0;
         if (edge.mode === "stairs") {
           for (const p of flight) if (p.role === "walkable" && p.material === "tread") p.role = undefined;

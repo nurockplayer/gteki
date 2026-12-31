@@ -8,7 +8,6 @@ import { loadStairs } from "./stair-scan.ts";
  * These are defects: the change that fixes a stair deletes its line here, and nothing else in this file.
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
-  ["s40_j__x40", 0.25],
   ["n_e__ne_j", 0.18],
   ["ne_j__x26", 0.31],
   ["n_c__x22", 0.34],
@@ -16,6 +15,35 @@ const NEAR_RAILS: [connector: string, railM: number][] = [
   ["w_nw__x10", 0.38],
 ];
 const BODY_RADIUS_M = 0.3;
+
+/** Connector steel triangles (`#aab2b5`) owned by `edgeId` with every vertex inside the renderer box. */
+function edgeSteelTris(roots: THREE.Object3D[], edgeId: string, box: { x: [number, number]; y: [number, number]; z: [number, number] }): number {
+  let n = 0;
+  const v = new THREE.Vector3(), col = new THREE.Color();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute || !Array.isArray(m.userData?.edgeRanges)) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const color = m.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+    if (!pos || !color) return;
+    const index = m.geometry.index, count = index ? index.count : pos.count;
+    const ranges = m.userData.edgeRanges as { start: number; end: number; edgeId?: string; edgeIds?: string[] }[];
+    const owns = (vi: number) => ranges.some((r) => vi >= r.start && vi < r.end && (r.edgeId === edgeId || r.edgeIds?.includes(edgeId)));
+    for (let i = 0; i + 2 < count; i += 3) {
+      const vi = (k: number) => (index ? index.getX(i + k) : i + k);
+      if (!owns(vi(0))) continue;
+      col.fromBufferAttribute(color, vi(0));
+      if (col.getHexString() !== "aab2b5") continue;
+      let inside = true;
+      for (let k = 0; k < 3 && inside; k++) {
+        v.fromBufferAttribute(pos, vi(k)).applyMatrix4(m.matrixWorld);
+        inside = v.x >= box.x[0] && v.x <= box.x[1] && v.y >= box.y[0] && v.y <= box.y[1] && v.z >= box.z[0] && v.z <= box.z[1];
+      }
+      if (inside) n++;
+    }
+  });
+  return n;
+}
 
 /** Whether a drawn astra stone triangle at height `y` covers the renderer plan point (x, z). */
 function stoneCovers(roots: THREE.Object3D[], x: number, z: number, y: number): boolean {
@@ -59,6 +87,15 @@ describe("Ikebukuro", () => {
     for (const [x, z, across] of [[132.47, 129.77, 28.72], [132.6, 129.9, 28.76], [132.243, 129.947, 28.99], [132.573, 130.36, 29.19]] as const) {
       expect(stoneCovers(roots, x, z, 26.1), `stone at R (${x}, 26.1, ${z}), across ${across}`).toBe(true);
     }
+  }, 600_000);
+
+  it("draws no loose rail or post for s40_j__x40 beside the pillar at its foot, and keeps the rest of its rail", async () => {
+    const { roots } = await built;
+    // The foot end of the side rail and its first post stood 0.4 m behind the foot against the pillar, at
+    // R (132.57…132.67, 26.74…26.92, 129.80…129.92).
+    expect(edgeSteelTris(roots, "s40_j__x40", { x: [132.45, 132.8], y: [26.2, 27.2], z: [129.65, 130.1] })).toBe(0);
+    // Both side rails and their posts stay along the flight above the foot.
+    expect(edgeSteelTris(roots, "s40_j__x40", { x: [133.2, 137.2], y: [27.2, 29.6], z: [125.6, 130.6] })).toBeGreaterThan(60);
   }, 600_000);
 });
 
