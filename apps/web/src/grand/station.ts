@@ -90,9 +90,9 @@ export function vending(k: Kit, x: number, y: number, z: number, ry: number, i: 
     k.box(M.paint, c, 0, 0.96, 0, 1, 1.68, 0.7); k.box(M.dark, 0x1c2124, 0, 0.06, 0, 0.94, 0.12, 0.64); k.box(M.dark, 0x262d31, 0, 1.82, 0, 1, 0.04, 0.7);
     // Delivery slot on the left; coin, note and card panel on the right.
     k.box(M.paint, 0x8a9296, -0.14, 0.34, 0.354, 0.58, 0.26, 0.012); k.box(M.dark, 0x07090a, -0.14, 0.33, 0.36, 0.5, 0.17, 0.012); k.box(M.paint, 0x99a2a6, -0.14, 0.445, 0.366, 0.52, 0.035, 0.008);
-    k.box(M.paint, 0xaeb6ba, 0.31, 0.54, 0.354, 0.28, 0.62, 0.012);
-    k.box(M.dark, 0x14181b, 0.31, 0.75, 0.362, 0.035, 0.11, 0.01); k.box(M.dark, 0x14181b, 0.31, 0.64, 0.362, 0.15, 0.025, 0.01);
-    k.box(M.dark, 0x20262b, 0.31, 0.5, 0.362, 0.17, 0.1, 0.012); k.box(M.paint, 0x46c96b, 0.36, 0.53, 0.37, 0.035, 0.02, 0.008); k.box(M.dark, 0x14181b, 0.31, 0.34, 0.362, 0.13, 0.07, 0.01);
+    k.box(M.paint, 0xaeb6ba, 0.31, 0.495, 0.354, 0.28, 0.55, 0.012);
+    k.box(M.dark, 0x14181b, 0.31, 0.7, 0.362, 0.035, 0.1, 0.01); k.box(M.dark, 0x14181b, 0.31, 0.6, 0.362, 0.15, 0.025, 0.01);
+    k.box(M.dark, 0x20262b, 0.31, 0.47, 0.362, 0.17, 0.1, 0.012); k.box(M.paint, 0x46c96b, 0.36, 0.5, 0.37, 0.035, 0.02, 0.008); k.box(M.dark, 0x14181b, 0.31, 0.32, 0.362, 0.13, 0.07, 0.01);
     for (const s of [-1, 1]) {
       k.box(M.paint, 0x3f474c, s * 0.504, 0.98, 0, 0.012, 1.26, 0.5);
       for (let q = 0; q < 3; q++) k.box(M.dark, 0x15191c, s * 0.508, 0.3 + q * 0.055, 0, 0.012, 0.025, 0.34);
@@ -237,7 +237,7 @@ function platform(k: Kit, i: number, transfer = false) {
   // Kiosk, benches, machines, kept clear of the wells.
   for (const w of platformStops(i)) {
     const n = Math.round(w) + i;
-    if (n % 3 === 0) { vending(k, s.u, top, w - 0.55, -Math.PI / 2, n); vending(k, s.u, top, w + 0.55, -Math.PI / 2, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
+    if (n % 3 === 0) { vending(k, s.u - 0.38, top, w, -Math.PI / 2, n); vending(k, s.u + 0.38, top, w, Math.PI / 2, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
   }
   k.in(s.u, top, s.w0 + 40, 0, () => {
     k.box(M.paint, 0xf0efe8, 0, 1.3, 0, 2.3, 2.6, 4.2); k.box(M.steel, 0x3e474c, 0, 2.66, 0, 2.6, 0.14, 4.5);

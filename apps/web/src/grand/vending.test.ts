@@ -19,7 +19,7 @@ async function built(area: "platform-1" | "b1") {
 
 /** The lit product windows, located in the plan's (u, w) frame with their facing direction. */
 function productFaces(root: THREE.Object3D) {
-  const out: { u: number; w: number; y: number; nu: number; nw: number }[] = [];
+  const out: { u: number; w: number; y: number; bottom: number; nu: number; nw: number }[] = [];
   root.traverse(o => {
     if (!(o instanceof THREE.Mesh) || o.name !== "signs-lit") return;
     const pos = o.geometry.getAttribute("position"), nor = o.geometry.getAttribute("normal");
@@ -29,7 +29,7 @@ function productFaces(root: THREE.Object3D) {
       const c = v[0]!.clone().add(v[1]!).add(v[2]!).add(v[3]!).multiplyScalar(0.25);
       const [u, w] = S.from(c.x, c.z);
       const n = new THREE.Vector3().fromBufferAttribute(nor, i);
-      out.push({ u, w, y: c.y, nu: n.x * S.cos - n.z * S.sin, nw: n.x * S.sin + n.z * S.cos });
+      out.push({ u, w, y: c.y, bottom: Math.min(...v.map(p => p.y)), nu: n.x * S.cos - n.z * S.sin, nw: n.x * S.sin + n.z * S.cos });
     }
   });
   return out;
@@ -59,16 +59,17 @@ function paintBoxes(root: THREE.Object3D, paint: THREE.Material, dark: THREE.Mat
   return out;
 }
 
-it("points a lit product face toward the train doors at platform 14", async () => {
+it("points a lit product face toward each platform edge at the stop", async () => {
   const { group } = await built("platform-1");
   const island = ISLANDS[1]!, stop = 68;
   const faces = productFaces(group).filter(f => Math.abs(f.u - island.u) < 2 && Math.abs(f.w - stop) < 1.6 && Math.abs(f.y - (Y.platform + 1.28)) < 0.05);
-  expect(faces.length).toBeGreaterThan(0);
-  for (const f of faces) {
-    expect(f.nu, "product window faces the platform 14 edge").toBeLessThan(-0.9);
-    expect(Math.abs(f.nw), "product window is square to the platform edge").toBeLessThan(0.2);
-    expect(f.u, "product window sits on the track side of the cabinet").toBeLessThan(island.u);
-  }
+  const west = faces.filter(f => f.nu < -0.9), east = faces.filter(f => f.nu > 0.9);
+  expect(west.length, "a product window faces the platform 14 edge").toBeGreaterThan(0);
+  expect(east.length, "a product window faces the platform 13 edge").toBeGreaterThan(0);
+  for (const f of faces) expect(Math.abs(f.nw), "product window is square to the platform edge").toBeLessThan(0.2);
+  for (const f of west) expect(f.u, "track 14 window sits on the track 14 side of the cabinet").toBeLessThan(island.u);
+  for (const f of east) expect(f.u, "track 13 window sits on the track 13 side of the cabinet").toBeGreaterThan(island.u);
+  expect(west.length + east.length, "no product window faces along the platform").toBe(faces.length);
 });
 
 it("keeps the platform 14 machines inside the clear strip and out of the route and door landings", async () => {
@@ -108,4 +109,15 @@ it("turns the four lobby machines' product faces into the room and keeps their b
     b.u0 > -77 && b.u1 < -72 && b.w0 > LOBBY.w1 - 1.2 && b.y0 > Y.b1 - 0.1 && b.y1 < Y.b1 + 2.2);
   expect(boxes.length).toBeGreaterThan(3);
   for (const b of boxes) expect(b.w1, "cabinet stays off the wall face").toBeLessThan(LOBBY.w1 - 0.1);
+});
+it("keeps the coin and card panel below the lower edge of the product window", async () => {
+  const { group, FINISH } = await built("b1");
+  const faces = productFaces(group).filter(f => Math.abs(f.y - (Y.b1 + 1.28)) < 0.05 && f.u > -77 && f.u < -72 && Math.abs(f.w - (LOBBY.w1 - 0.5)) < 1.5);
+  expect(faces.length).toBe(4);
+  const windowBottom = Math.min(...faces.map(f => f.bottom));
+  // Front-facing details of the lobby row: thin in w and in front of the cabinet's front face (w = LOBBY.w1 - 0.85).
+  const details = paintBoxes(group, FINISH.paint, FINISH.dark).filter(b =>
+    b.u0 > -77 && b.u1 < -72 && b.w0 > LOBBY.w1 - 1.2 && b.w1 < LOBBY.w1 - 0.33 && b.w1 - b.w0 < 0.02 && b.y0 > Y.b1 - 0.1 && b.y1 < Y.b1 + 2.2);
+  expect(details.length).toBeGreaterThan(0);
+  for (const b of details) expect(b.y1, "front panel does not reach the product window").toBeLessThanOrEqual(windowBottom);
 });
