@@ -586,7 +586,8 @@ describe("the west side streets in the Explorer", () => {
   }, 60_000);
 
 
-  it("leaves the deck parapet open across the hall front and keeps it beside the hall", () => {
+  it("leaves the deck parapet open across the hall front and keeps it beside the hall", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
     drawing()!.updateWorldMatrix(true, true);
     const rail: { u: number; w: number }[] = [];
     drawing()!.traverse(o => {
