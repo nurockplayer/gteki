@@ -48,11 +48,10 @@ export function hall(kit: Kit): void {
   kit.in(F.x, 0, F.z, F.angle, () => {
     // Lights in the wedge beyond the live hall's own ceiling.
     for (let u = u0 + 3; u < u1; u += 6) for (let w = 153; w < front(u) - 1; w += 4) kit.box(light, 0xfff7ea, u, top - 0.02, w, 3.2, 0.03, 0.24);
-    for (const u of [u0, u1]) kit.span(panel, 0xe6e2d8, u - 0.1, u + 0.1, y, top, 153, front(u));
-    const middle = (u0 + u1) / 2, turn = Math.atan(SKEW), half = (u1 - u0) / 2 / Math.cos(turn);
+    const middle = (u0 + u1) / 2, turn = Math.atan(SKEW), half = (u1 - u0) / 2 / Math.cos(turn), lip = top - 0.15;
     kit.in(middle, 0, front(middle), turn, () => {
-      kit.span(panel, 0x55524d, -half - 0.6, half + 0.6, top, top + 0.7, -0.6, 0.25);
-      for (const x of [-half - 0.6, half]) kit.span(panel, 0x55524d, x, x + 0.6, y - 0.35, top, -0.6, 0.25);
+      kit.span(panel, 0x55524d, -half - 0.6, half + 0.6, lip, top + 0.7, -0.6, 0.25);
+      for (const x of [-half - 0.6, half]) kit.span(panel, 0x55524d, x, x + 0.6, y - 0.35, lip, -0.6, 0.25);
       kit.box(dark, 0x171c20, 0, top + 0.5, 0.33, 12.2, 1.2, 0.14);
       kit.sign(0, top + 0.5, 0.406, 12, 1.05, 0, "station-name", jr([{ ja: "新宿駅 南口", en: "Shinjuku Station · South Exit", tag: "JR", color: "#39883c" }]));
     });

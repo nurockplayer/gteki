@@ -942,6 +942,73 @@ describe("the west side streets in the Explorer", () => {
     expect(rail.filter(({ u }) => u > HALL.u1 + 1.5).length, "east of the hall").toBeGreaterThan(0);
   });
 
+  it("draws no gate-front surface in a plane the live hall already draws", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    drawing()!.updateWorldMatrix(true, true);
+    hallGroup.updateWorldMatrix(true, true);
+    interface Part { label: string; c: THREE.Vector3; a: THREE.Vector3[]; h: number[] }
+    /** World boxes of every kit instance standing at the gate front (centres in the hall frame). */
+    const parts = (root: THREE.Object3D, side: string) => {
+      const out: Part[] = [];
+      root.traverse(o => {
+        if (!(o instanceof THREE.InstancedMesh) || o.geometry.type !== "BoxGeometry") return;
+        const m = new THREE.Matrix4(), p = new THREE.Vector3(), s = new THREE.Vector3(), q = new THREE.Quaternion();
+        const color = new THREE.Color();
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m); m.premultiply(o.matrixWorld); m.decompose(p, q, s);
+          const a = [new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1)].map(v => v.applyQuaternion(q));
+          const h = [Math.abs(s.x) / 2, Math.abs(s.y) / 2, Math.abs(s.z) / 2];
+          const [cu, cw] = F.from(p.x, p.z);
+          // The hall front: its floor to the canopy, from the gates to the building wall.
+          if (p.y < Y.south - 0.5 || p.y > Y.southCeil + 1.3 || cu < HALL.u0 - 6 || cu > HALL.u1 + 6 || cw < 110 || cw > 163) continue;
+          if (o.instanceColor) color.setRGB(o.instanceColor.getX(i), o.instanceColor.getY(i), o.instanceColor.getZ(i));
+          out.push({ label: `${side} ${(o.material as THREE.Material).name} #${color.getHexString()} u${cu.toFixed(2)} w${cw.toFixed(2)} y${p.y.toFixed(2)}`, c: p.clone(), a, h });
+        }
+      });
+      return out;
+    };
+    interface Face { n: THREE.Vector3; p: THREE.Vector3; u: THREE.Vector3; v: THREE.Vector3; hu: number; hv: number }
+    const faces = (b: Part): Face[] => {
+      const out: Face[] = [];
+      for (let i = 0; i < 3; i++) for (const sign of [-1, 1]) {
+        const j = (i + 1) % 3, k = (i + 2) % 3;
+        out.push({ n: b.a[i]!.clone().multiplyScalar(sign), p: b.c.clone().addScaledVector(b.a[i]!, sign * b.h[i]!), u: b.a[j]!, v: b.a[k]!, hu: b.h[j]!, hv: b.h[k]! });
+      }
+      return out;
+    };
+    /** Area of the overlap of two coplanar rectangles, in the plane of `f`. */
+    const sharedArea = (f: Face, g: Face) => {
+      const rel = (p: THREE.Vector3) => new THREE.Vector2(p.clone().sub(f.p).dot(f.u), p.clone().sub(f.p).dot(f.v));
+      const c2 = rel(g.p), du = rel(f.p.clone().add(g.u)).multiplyScalar(g.hu), dv = rel(f.p.clone().add(g.v)).multiplyScalar(g.hv);
+      let poly: THREE.Vector2[] = [[-f.hu, -f.hv], [f.hu, -f.hv], [f.hu, f.hv], [-f.hu, f.hv]].map(([x, y]) => new THREE.Vector2(x!, y!));
+      const clip = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => c2.clone().addScaledVector(du, sx!).addScaledVector(dv, sy!));
+      const side = (a: THREE.Vector2, b: THREE.Vector2, q: THREE.Vector2) => (b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x);
+      const ccw = side(clip[0]!, clip[1]!, clip[2]!) > 0;
+      for (let i = 0; i < clip.length && poly.length; i++) {
+        const a = clip[i]!, b = clip[(i + 1) % clip.length]!;
+        const next: THREE.Vector2[] = [];
+        for (let k = 0; k < poly.length; k++) {
+          const p = poly[k]!, q = poly[(k + 1) % poly.length]!;
+          const ps = side(a, b, p) * (ccw ? 1 : -1), qs = side(a, b, q) * (ccw ? 1 : -1);
+          if (ps >= 0) next.push(p);
+          if ((ps > 0) !== (qs > 0)) { const t = ps / (ps - qs); next.push(p.clone().lerp(q, t)); }
+        }
+        poly = next;
+      }
+      let area = 0;
+      for (let i = 0; i < poly.length; i++) { const p = poly[i]!, q = poly[(i + 1) % poly.length]!; area += p.x * q.y - q.x * p.y; }
+      return Math.abs(area) / 2;
+    };
+    const area = parts(drawing()!, "area"), live = parts(hallGroup, "hall");
+    const clash: string[] = [];
+    for (const d of area) for (const l of live) for (const df of faces(d)) for (const lf of faces(l)) {
+      if (df.n.dot(lf.n) < 0.9999 || df.n.y > 0.5 || df.p.y < Y.south || Math.abs(df.n.dot(lf.p.clone().sub(df.p))) > 1e-3) continue;
+      const shared = sharedArea(df, lf);
+      if (shared > 0.02) clash.push(`${d.label}  //  ${l.label}  (${shared.toFixed(2)} m2)`);
+    }
+    expect(clash).toEqual([]);
+  }, 60_000);
+
   it("adds nothing to the station's navigation", () => {
     expect(graph(ctx.bundle)).toEqual(before);
     expect(graph(bundle)).toEqual(before);
