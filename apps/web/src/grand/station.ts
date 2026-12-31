@@ -456,7 +456,7 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
       });
     }
     if (!open) k.box(M.panel, 0xd8dad7, 0, b1 + 2, -87, 6, 4.5, 0.2);
-    for (const [z, y] of [[runs[0]!.b - 4, b1], [-57.5, 1.6], [-36, 8.65], [-24, 7], [5, 7]] as const) {
+    for (const [z, y] of [[runs[0]!.b - 4, b1], [-57.5, 1.6], [5, 7]] as const) {
       hang(k, 0, y + 3.05, z, 4.8, 0.68, 0, "transfer-west",
         jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }]), y + 4.2,
         { key: "transfer-east", draw: jr([{ ja: "JR線 南改札", en: "JR South Gate", tag: "JR", color: "#39883c", arrow: "↑" }]) });

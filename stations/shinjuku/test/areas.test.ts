@@ -282,10 +282,29 @@ describe("the west side streets in the Explorer", () => {
   const F = EXPLORER_SOUTH.frame;
   const inHall = (u: number, w: number): Spot => { const [x, z] = F.to(u, w); return { x, y: Y.south, z }; };
   let live: ReturnType<typeof southWalk>, hall: ReturnType<typeof southWalk>["nav"], hallGroup: THREE.Object3D;
+  interface BoardFace { key: string; matrix: THREE.Matrix4; rows: { arrow?: string; ja: string }[] }
+  const boards: BoardFace[] = [];
   beforeAll(() => {
     live = southWalk(0, true);
     hall = live.nav;
-    hallGroup = live.build().group;
+    const add = Signs.prototype.add;
+    Signs.prototype.add = function (m, w, h, key, draw, o) {
+      if (/^(transfer-|odakyu-|south-turn$)/.test(key)) {
+        const words: string[] = [];
+        draw(new Proxy({}, { get: (_t, call) => (s: string) => { if (call === "fillText") words.push(s); }, set: () => true }) as G, 1000, 1000 * h / w);
+        const rows: { arrow?: string; ja: string }[] = [];
+        let arrow: string | undefined;
+        for (const s of words) {
+          if (/^[←→↑↓]$/.test(s)) { arrow = s; continue; }
+          if (!/[\u3040-\u30ff\u4e00-\u9faf]/.test(s)) continue;
+          rows.push({ arrow, ja: s });
+          arrow = undefined;
+        }
+        boards.push({ key, matrix: m.clone(), rows });
+      }
+      return add.call(this, m, w, h, key, draw, o);
+    };
+    try { hallGroup = live.build().group; } finally { Signs.prototype.add = add; }
     hallGroup.visible = true;
     hallGroup.updateMatrixWorld(true);
   });
@@ -297,6 +316,98 @@ describe("the west side streets in the Explorer", () => {
     };
     expect(at(25, 168)).toBe("地上");
     expect(at(25, 140)).toBe("南口ホール");
+  });
+
+  /** The player's eye at (u, w) on the walk, looking in `dir` (+1 east, −1 west). */
+  const eyeAt = (u: number, w: number, dir: number): THREE.PerspectiveCamera => {
+    const run = EXPLORER_SOUTH.runs.find(r => u >= r.a && u <= r.b)!;
+    const floor = run.low + (run.high - run.low) * (u - run.a) / (run.b - run.a);
+    const camera = new THREE.PerspectiveCamera(60, 1280 / 720, 0.05, 400);
+    const [x, z] = F.to(u, w), [lx, lz] = F.to(u + dir * 10, w);
+    camera.position.set(x, floor + WALKER_BODY.eyeM, z);
+    camera.lookAt(lx, floor + WALKER_BODY.eyeM, lz);
+    camera.updateMatrixWorld(true);
+    camera.updateProjectionMatrix();
+    return camera;
+  };
+  /** The passage boards facing a player, with the rows they show and their boxes on a 1280x720 screen. */
+  const seen = (camera: THREE.PerspectiveCamera) => {
+    const out: { face: BoardFace; rows: { arrow?: string; ja: string }[]; box: [number, number, number, number] }[] = [];
+    for (const face of boards) {
+      const center = new THREE.Vector3().setFromMatrixPosition(face.matrix);
+      const normal = new THREE.Vector3(0, 0, 1).transformDirection(face.matrix);
+      if (normal.dot(camera.position.clone().sub(center)) <= 0) continue;
+      const corners = ([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]] as const).map(([x, y]) => new THREE.Vector3(x, y, 0).applyMatrix4(face.matrix));
+      if (corners.some(v => v.clone().applyMatrix4(camera.matrixWorldInverse).z > -0.05)) continue;
+      const ndc = corners.map(v => v.clone().project(camera));
+      const xs = ndc.map(p => (p.x + 1) * 640), ys = ndc.map(p => (1 - p.y) * 360);
+      const box: [number, number, number, number] = [Math.max(0, Math.min(...xs)), Math.max(0, Math.min(...ys)), Math.min(1280, Math.max(...xs)), Math.min(720, Math.max(...ys))];
+      if (box[2] <= box[0] || box[3] <= box[1]) continue;
+      out.push({ face, rows: face.rows, box });
+    }
+    return out;
+  };
+
+  it("shows each passage board by itself from the hall end to the Odakyu front, and still signs the choices both ways", () => {
+    for (const u of [8, 0, -6]) {
+      const views = seen(eyeAt(u, 140, -1));
+      for (let i = 0; i < views.length; i++) for (let j = i + 1; j < views.length; j++) {
+        const a = views[i]!, b = views[j]!;
+        const shared = a.rows.find(r => b.rows.some(s => s.ja === r.ja));
+        if (!shared) continue;
+        const ox = Math.min(a.box[2], b.box[2]) - Math.max(a.box[0], b.box[0]);
+        const oy = Math.min(a.box[3], b.box[3]) - Math.max(a.box[1], b.box[1]);
+        expect(ox > 0 && oy > 0, `${a.face.key} and ${b.face.key} both read ${shared.ja} at u ${u}: ${ox.toFixed(0)}x${oy.toFixed(0)} px`).toBe(false);
+      }
+    }
+    const has = (u: number, dir: number, ja: RegExp, arrow: string) =>
+      seen(eyeAt(u, 140, dir)).some(v => v.rows.some(r => ja.test(r.ja) && r.arrow === arrow));
+    // Walking west: straight on to Toei / Keio at the hall mouth and before the Odakyu opening, right to the Odakyu South Gate at the opening.
+    expect(has(8, -1, /都営線・京王新線/, "↑"), "Toei / Keio at the hall end").toBe(true);
+    expect(has(-6, -1, /都営線・京王新線/, "↑"), "Toei / Keio before the Odakyu front").toBe(true);
+    expect(has(-6, -1, /小田急線 南口改札/, "→"), "Odakyu South Gate before the opening").toBe(true);
+    // Walking east: left to the Odakyu South Gate, straight on to the JR South Gate from the top of the steps and past the opening.
+    expect(has(-27, 1, /小田急線 南口改札/, "←"), "Odakyu South Gate from the west").toBe(true);
+    expect(has(-27, 1, /JR.*南改札/, "↑"), "JR South Gate from the west").toBe(true);
+    expect(has(-6, 1, /JR.*南改札/, "↑"), "JR South Gate past the opening").toBe(true);
+  });
+
+  it("finishes the wall beside the Odakyu front with the passage's own brick, band and skirting at the same heights", () => {
+    const meshes: THREE.Mesh[] = [];
+    hallGroup.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const cast = (from: readonly [number, number, number], to: readonly [number, number, number]) => {
+      const [fx, fz] = F.to(from[0], from[2]), [tx, tz] = F.to(to[0], to[2]);
+      ray.set(new THREE.Vector3(fx, from[1], fz), new THREE.Vector3(tx - fx, to[1] - from[1], tz - fz).normalize());
+      ray.near = 0;
+      ray.far = 60;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      expect(hit, `wall at u ${from[0]} w ${from[2]} y ${from[1].toFixed(2)}`).toBeDefined();
+      const mesh = hit!.object as THREE.InstancedMesh;
+      const color = new THREE.Color().fromBufferAttribute(mesh.instanceColor!, hit!.instanceId!);
+      return "#" + color.getHexString();
+    };
+    // The passage's brick wall beside the Odakyu front, east of the opening.
+    const passage = (h: number) => cast([5, Y.south + h, 140], [5, Y.south + h, 136]);
+    expect(passage(0.17), "passage skirting").toBe("#565c5e");
+    expect(passage(1.18), "passage band").toBe("#287881");
+    expect(passage(0.6), "passage brick").toBe("#e3e4df");
+    // Across the opening: its back wall and both returns show the same brick, skirting and band at the same heights.
+    // [name, from u (or fixed u), from w (or fixed w), to u (returns) or to w (back wall)]
+    const surfaces: readonly [string, number, number, number][] = [
+      ["back wall west", -20, 130.8, 128.5],
+      ["back wall middle", -15, 130.8, 128.5],
+      ["back wall east", -10, 130.8, 128.5],
+      ["west return", -20.5, 133, -24],
+      ["east return", -8.5, 133, -5],
+    ];
+    for (const h of [0.1, 0.17, 0.25, 0.6, 1.1, 1.18, 1.26, 1.6, 2.5]) {
+      for (const [name, a, b, c] of surfaces) {
+        const along = name.includes("return");
+        const y = Y.south + h;
+        const hit = along ? cast([a, y, b], [c, y, b]) : cast([a, y, b], [a, y, c]);
+        expect(hit, `${name} at ${h} m`).toBe(passage(h));
+      }
+    }
   });
 
   it("walks from Exit 1 to west-plaza and back", () => {
