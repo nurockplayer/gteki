@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
 import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
-import { deckEdge, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
+import { deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import { cutRegions, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
@@ -92,14 +92,30 @@ function within(ring: readonly P2[]): THREE.Plane[] {
   return around(ring).map(plane => plane.negate());
 }
 
-/** The east ramp of the deck where it falls to the street: the Explorer's road and ground stay out from under its paving. */
+/** Height of the east ramp's deck plane at world x, z, from the deck's top and foot points. */
+function rampHeight(x: number, z: number): number {
+  const [ax, az, ay] = DECK[6]!, [bx, bz, by] = DECK[7]!;
+  const dx = bx - ax, dz = bz - az;
+  return ay + (by - ay) * ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+}
+/** Deck height up to which the east ramp's foot is cut from the Explorer's street: above it its paving stands over 0.05 m clear of the street below. */
+const RAMP_FOOT = 0.05;
+/**
+ * The foot of the east ramp where its paving falls onto the Explorer's street: only there do the Explorer's road and ground
+ * get cut away so they cannot show through the ramp. Under the raised part they stay, as the area's own stone has the
+ * deck's footprint cut out and the Explorer's street is the floor below it.
+ */
 function rampRegion(): CutRegion {
   const xs = RAMP.map(p => p[0]), zs = RAMP.map(p => p[1]);
   const planes = within(RAMP);
   return {
     key: RAMP, clip: null, accepts: () => true,
     bounds: new THREE.Box3(new THREE.Vector3(Math.min(...xs), -0.5, Math.min(...zs)), new THREE.Vector3(Math.max(...xs), 0.5, Math.max(...zs))).expandByScalar(0.1),
-    planes: [...planes.map(plane => (p: THREE.Vector3) => plane.distanceToPoint(p)), p => p.y + 0.4, p => 0.4 - p.y],
+    planes: [
+      ...planes.map(plane => (p: THREE.Vector3) => plane.distanceToPoint(p)),
+      p => RAMP_FOOT - rampHeight(p.x, p.z),
+      p => p.y + 0.4, p => 0.4 - p.y,
+    ],
   };
 }
 

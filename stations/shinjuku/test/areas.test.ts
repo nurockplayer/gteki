@@ -16,7 +16,7 @@ import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { B1_GATES, buildNav, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { B1_GATES, buildNav, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
 import { currentFloorId } from "../../../apps/web/src/ui/minimapGeometry.ts";
@@ -37,6 +37,12 @@ const BODY = -0.25;
 const spots = new Map(places(storeDoors(rollout.stores)).map(place => [place.id, place.at]));
 const nav = new Nav();
 const ray = new THREE.Raycaster();
+/** Height of the east ramp of the Kōshū-kaidō deck at world x, z, on the plane of its two end points. */
+function rampY(x: number, z: number): number {
+  const [ax, az, ay] = DECK[6]!, [bx, bz, by] = DECK[7]!;
+  const dx = bx - ax, dz = bz - az;
+  return ay + (by - ay) * ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+}
 let push = wallResolver([]);
 let targets: ReturnType<typeof replayTargets>, scene: StationScene, bundle: StationBundle, before: ReturnType<typeof graph>;
 
@@ -714,11 +720,78 @@ describe("the west side streets in the Explorer", () => {
       return ray.intersectObjects(groundMeshes, false);
     };
     // On the ramp between its high end at x 200 and its foot at x 300, and on the Explorer's road north of it.
-    expect(below(268, -284), "inside the ramp").toEqual([]);
+    // At x 268 the ramp is 2.2 m above the street, where the Explorer's road may lie below it, but never within 0.05 m of the ramp surface.
+    expect(below(268, -284).filter(h => h.point.y > rampY(268, -284) - 0.05), "inside the ramp").toEqual([]);
     expect(below(268, -236).length, "outside the ramp").toBeGreaterThan(0);
     // Unmounting gives the Explorer its road and ground back under the ramp.
     await visit(new THREE.Vector3(2000, 0, 2000));
     expect(below(268, -284).length, "restored road under the ramp").toBeGreaterThan(0);
+  }, 60_000);
+
+  it("keeps street floor under the raised deck west of the south hall and the Explorer's road out of the ramp foot", async () => {
+    const far = new THREE.Vector3(2000, 0, 2000);
+    const under = [[225, -262], [225, -268], [225, -275], [215, -275], [235, -275], [250, -265]] as const;
+    const raised = [268, -284] as const;
+    const foot = [[299.81, -293.94], [303.06, -283.95]] as const;
+    const places = [...under, raised, ...foot] as const;
+    // The Explorer's street meshes: the floor this area leaves to the Explorer or clips and cuts.
+    const ground = () => {
+      const meshes: THREE.Mesh[] = [];
+      for (const o of scene.root.getObjectByName("surface-render-only")?.children ?? [])
+        if (o instanceof THREE.Mesh && /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(o.name)) meshes.push(o);
+      return meshes;
+    };
+    // A hit the harness would draw: the mesh and material are shown and the material's clipping planes keep it.
+    const drawn = (h: THREE.Intersection) => {
+      const mesh = h.object as THREE.Mesh;
+      if (!mesh.visible) return false;
+      const mats = [mesh.material].flat() as THREE.Material[];
+      const m = Array.isArray(mesh.material) ? mats[h.face?.materialIndex ?? 0] ?? mats[0]! : mats[0]!;
+      if (m.visible === false) return false;
+      const planes = m.clippingPlanes;
+      if (!planes?.length) return true;
+      const d = planes.map(p => p.distanceToPoint(h.point));
+      return m.clipIntersection ? !d.every(v => v < 0) : !d.some(v => v < 0);
+    };
+    const below = (x: number, z: number, fromY: number, farY: number) => {
+      ray.set(new THREE.Vector3(x, fromY, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0;
+      ray.far = fromY - farY;
+      return ray.intersectObjects(ground(), false);
+    };
+    const asItWas = (x: number, z: number) => below(x, z, 12, -1).filter(drawn).filter(h => h.point.y < 0.5)
+      .map(h => `${h.object.name}@${h.point.y.toFixed(3)}`);
+    // Before the area takes over, record the Explorer's ground and road at every probe.
+    await visit(far);
+    scene.root.updateMatrixWorld(true);
+    const before = places.map(([x, z]) => asItWas(x, z));
+    expect(before.filter(h => h.length === 0), "Explorer ground before mounting").toEqual([]);
+
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    scene.root.updateMatrixWorld(true);
+    // 1. Under the raised deck a ray straight down from just below its surface reaches visible street floor.
+    for (const [x, z] of under) {
+      const floor = below(x, z, rampY(x, z) - 0.12, -1).filter(drawn).filter(h => h.point.y > -0.5 && h.point.y < 0.5);
+      expect(floor.map(h => `${h.object.name}@${h.point.y.toFixed(3)}`), `street floor under the deck at ${x},${z}`).not.toEqual([]);
+    }
+    // 2. At the raised ramp and at two points at its foot, no Explorer road or ground lies above the ramp surface or within 0.05 m below it.
+    const surface = (x: number, z: number) => {
+      ray.set(new THREE.Vector3(x, 11, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0;
+      ray.far = 12;
+      const hit = ray.intersectObject(drawing()!, true)[0];
+      expect(hit, `ramp surface at ${x},${z}`).toBeDefined();
+      return hit!.point.y;
+    };
+    for (const [x, z] of [raised, ...foot] as const) {
+      const paving = surface(x, z);
+      const near = below(x, z, 11, -1).filter(h => h.point.y > paving - 0.05);
+      expect(near.map(h => `${h.object.name}@${h.point.y.toFixed(3)}`), `Explorer road near the ramp surface at ${x},${z}`).toEqual([]);
+    }
+    // 3. Leaving the area gives the Explorer its road and ground back at every probe as it was.
+    await visit(far);
+    scene.root.updateMatrixWorld(true);
+    expect(places.map(([x, z]) => asItWas(x, z))).toEqual(before);
   }, 60_000);
 
   it("leaves the deck parapet open across the hall front and keeps it beside the hall", async () => {
