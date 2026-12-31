@@ -17,9 +17,32 @@ const NEAR_RAILS: [connector: string, railM: number][] = [
 ];
 const BODY_RADIUS_M = 0.3;
 
+/** Whether a drawn astra stone triangle at height `y` covers the renderer plan point (x, z). */
+function stoneCovers(roots: THREE.Object3D[], x: number, z: number, y: number): boolean {
+  let hit = false;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (hit || !m.isMesh || m.name !== "astra-ikb-stone" || !m.geometry?.getAttribute) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute, index = m.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < count && !hit; i += 3) {
+      a.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(m.matrixWorld);
+      b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1).applyMatrix4(m.matrixWorld);
+      c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m.matrixWorld);
+      if (Math.abs((a.y + b.y + c.y) / 3 - y) > 0.02) continue;
+      const side = (p: THREE.Vector3, q: THREE.Vector3) => (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
+      const d1 = side(a, b), d2 = side(b, c), d3 = side(c, a);
+      if ((d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6)) hit = true;
+    }
+  });
+  return hit;
+}
+
 describe("Ikebukuro", () => {
+  const built = loadStairs("ikebukuro");
   it("measures the rails of #2387 and lists those inside the body as obstructions", async () => {
-    const { roots, lines } = await loadStairs("ikebukuro");
+    const { roots, lines } = await built;
     const { rows, clearance } = scanStairs(roots, lines.filter((line) => NEAR_RAILS.some(([id]) => id === line.id)));
     for (const [id, railM] of NEAR_RAILS) {
       const measured = clearance.find((c) => c.connector === id)!.generatedRailM;
@@ -27,6 +50,14 @@ describe("Ikebukuro", () => {
       if (railM >= BODY_RADIUS_M) continue;
       const rails = rows.filter((r) => r.kind === "obstruction" && r.connector === id && r.mesh!.path.startsWith("connectors/"));
       expect.soft(rails.length, `${id} obstruction rows`).toBeGreaterThan(0);
+    }
+  }, 600_000);
+
+  it("lays the deep-hall stone over the landing at the foot of s40_j__x40, with no seam at the hall rect edge", async () => {
+    const { roots } = await built;
+    // Station floor at 26.1 m from across 28.3 m to the deep hall rect's edge at 29 m: the stone covers both sides.
+    for (const [x, z, across] of [[132.47, 129.77, 28.72], [132.6, 129.9, 28.76], [132.243, 129.947, 28.99], [132.573, 130.36, 29.19]] as const) {
+      expect(stoneCovers(roots, x, z, 26.1), `stone at R (${x}, 26.1, ${z}), across ${across}`).toBe(true);
     }
   }, 600_000);
 });

@@ -75,6 +75,9 @@ const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector
 const SOUTH = new THREE.Vector2(0, 1);
 /** The deep passage from Exit 41's stair foot to Exit 39 runs 35.5° off east. */
 const DEEP = new THREE.Vector2(Math.cos((35.5 * Math.PI) / 180), Math.sin((35.5 * Math.PI) / 180));
+/** The landing at the foot of Exit 40's stair (s40_j__x40): the stair foot cuts into the deep hall's rect, and the
+ * landing floor runs out past it to across ≈ 28.3, so the deep hall's stone also covers this landing. */
+export const X40_FOOT: HallRect = { axis: DEEP, along: [181, 188], across: [26.5, 29] };
 /** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows; with
  * `stationLamps` no cased luminaire fits under its ceiling, so the station's own fixtures stay. */
 export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2; stationLamps?: boolean };
@@ -787,10 +790,15 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   // Slice 7's halls: one stone overlay for all of them, fading on the edge of their union.
   const halls = B1_HALLS.map((h) => h.rect);
   const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
-  const hallStone = b1HallTriangles(floor, "floor").flat();
+  // The landing at Exit 40's stair foot, where the stair cuts into the deep hall rect: same stone, fading out over
+  // the stair foot on the union edge.
+  const stoneRects = [...halls, X40_FOOT];
+  const stoneFade = { glsl: unionFadeGLSL(stoneRects), uniforms: {} };
+  const footStone = hallTriangles(floor, X40_FOOT, (normal, y) => normal.y > 0.95 && y > 26.04 && y < 26.16);
+  const hallStone = [...b1HallTriangles(floor, "floor").flat(), ...footStone];
   if (hallStone.length) {
     // Desktop: the vaulted North Link lays its own terrazzo (astraIkebukuroVault.ts), so the stone hands over to it.
-    const material = stoneTint(cutVault ? cutVault(cut(hallsFade)) : cut(hallsFade), gain, null, null);
+    const material = stoneTint(cutVault ? cutVault(cut(stoneFade)) : cut(stoneFade), gain, null, null);
     owned.push(material);
     const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
