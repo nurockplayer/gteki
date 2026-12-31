@@ -402,6 +402,13 @@ export function mediaWall(): THREE.Mesh {
 
 /** An indoor rehearsal. Local +z runs east toward JR. */
 interface PassageRun { a: number; b: number; low: number; high: number }
+/** The passage's wall finish along local +z: white brick body behind the walkable face at `side * face`, with its dark skirting and straight teal band. */
+function passageWall(k: Kit, side: number, face: number, start: number, end: number, h: number, pitch = 0, height = 4.5) {
+  const mid = (start + end) / 2;
+  k.box(M.wall, 0xe3e4df, side * (face + 0.1), h + 2, mid, 0.2, height, end - start);
+  for (const [at, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
+    k.box(M.panel, color, side * (face - 0.015), h + at, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+}
 /** One run of the 6 m transfer passage in the current frame, along +z: floor (when level), tactile line, ceiling, tiled walls and lamps.
  * `rows`: tactile rows across the floor. `gaps`: openings in the wall on side −1 or 1. */
 export function passageRun(k: Kit, { a, b, low, high }: PassageRun,
@@ -418,9 +425,7 @@ export function passageRun(k: Kit, { a, b, low, high }: PassageRun,
   for (const side of [-1, 1]) {
     const wall = (start: number, end: number) => {
       const mid = (start + end) / 2, h = low + (high - low) * (mid - a) / (b - a);
-      k.box(M.wall, 0xe3e4df, side * 3.1, h + 2, mid, 0.2, 4.5 + Math.abs(high - low), end - start);
-      for (const [height, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
-        k.box(M.panel, color, side * 2.985, h + height, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+      passageWall(k, side, 3, start, end, h, pitch, 4.5 + Math.abs(high - low));
     };
     const gap = gaps[side];
     if (!gap) wall(a, b);
@@ -460,8 +465,10 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
   k.span(M.granite, 0xd1d0c7, -22, -7, 6.7, 7, 129, 137);
   k.span(M.ceil, 0xe5e4df, -22, -7, 11.15, 11.35, 129, 137);
   lightPanels(k, -22, -7, 129, 137, 11.15, 4, 3);
-  for (const u of [-22, -7]) k.box(M.panel, 0xcaced1, u, 9.1, 133, 0.2, 4.2, 8);
-  k.box(M.wall, 0xaebdc7, -14.5, 9.1, 129, 15, 4.2, 0.2);
+  // The Odakyu recess wears the passage's own brick, skirting and band, so the wall across the opening belongs to the passage.
+  k.in(-22, 0, 129.1, Math.PI / 2, () => passageWall(k, 1, 0, 0, 15, Y.south));
+  k.in(-21.9, 0, 129, 0, () => passageWall(k, -1, 0, 0, 8, Y.south));
+  k.in(-7.1, 0, 129, 0, () => passageWall(k, 1, 0, 0, 8, Y.south));
   gateMachines(k, -21, -11, 7, 132, 0x008aca);
   staffedWindow(k, -9.4, 7, 132);
   hang(k, -15.5, 9.8, 133.2, 9, 0.8, 0, "odakyu-south",
