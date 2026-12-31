@@ -50,19 +50,25 @@ const PAVE_CROSSING = `
   }
   diffuseColor.rgb=pc;`;
 const PAVE_STREET = `
-  vec2 p=vGroundP.xz; float dx=p.x+26., ax=abs(dx); vec3 sc;
+  vec2 p=vGroundP.xz; float dx=p.x+26., ax=abs(dx); vec3 sc; float paveRough=1.;
   if(ax<1.8){
     vec2 b=vec2((dx+1.8)/.2,p.y/.1); b.x+=.5*mod(floor(b.y),2.);
     sc=brickRed(p,b);
+    float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
+    float j=mix(max(ln(b.x,.05),ln(b.y,.09)),.06,far);
+    paveRough=mix(.90,.98,j);
   }else if(ax<1.9){
     float seg=p.y/.6, far=smoothstep(.35,1.15,fwidth(seg));
-    sc=mix(vec3(.694,.570,.397),vec3(.086,.091,.095),mix(ln(seg,.016),.01,far)*.7);
+    float j=mix(ln(seg,.016),.01,far);
+    sc=mix(vec3(.694,.570,.397),vec3(.086,.091,.095),j*.7);
+    paveRough=mix(.83,.98,j);
   }else{
     vec2 b=vec2((ax-1.9)/.1,p.y/.2); b.y+=.5*mod(floor(b.x),2.);
     float far=smoothstep(.35,1.15,max(fwidth(b.x),fwidth(b.y)));
     float j=mix(max(ln(b.x,.08),ln(b.y,.04)),.055,far);
     vec3 g=mix(vec3(.309,.262,.212),vec3(.366,.296,.227),mix(h1(floor(b)+11.7+step(dx,0.)*5.),.5,far));
     sc=mix(g,vec3(.086,.091,.095),j*.75);
+    paveRough=mix(.87,.98,j);
   }
   diffuseColor.rgb=sc;`;
 
@@ -90,8 +96,11 @@ export function lookJunction({ floor, wall, put, T, root, quality }: Drawing, b:
     mat.onBeforeCompile = (shader) => {
       shader.vertexShader = "varying vec3 vGroundP;\n" + shader.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\n vGroundP=(modelMatrix*vec4(transformed,1.)).xyz;");
+      const pave = kind === "crossing" ? PAVE_CROSSING : PAVE_STREET;
       shader.fragmentShader = "varying vec3 vGroundP;\nconst vec3 PAVE_BRICK = " + (high ? "vec3(.56,.58,.62)" : "vec3(.52,.52,.585)") + ";\n" + PAVE_GLSL + "\n" + shader.fragmentShader.replace("#include <color_fragment>",
-        `#include <color_fragment>\n${kind === "crossing" ? PAVE_CROSSING : PAVE_STREET}`);
+        `#include <color_fragment>\n${pave}`);
+      if (kind === "street") shader.fragmentShader = shader.fragmentShader.replace("#include <roughnessmap_fragment>",
+        "#include <roughnessmap_fragment>\n roughnessFactor=paveRough;");
     };
     mat.customProgramCacheKey = () => "koenji-pave-" + kind;
     neutral(mat);

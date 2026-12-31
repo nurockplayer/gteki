@@ -12,6 +12,11 @@ import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
 import { rapidLine } from "../scene/rapid-line.ts";
 
+const cityBicycle = {
+  high: new URL("../../../assets/library/city-bicycle/full/glb/gteki_city_bicycle.glb", import.meta.url),
+  low: new URL("../../../assets/library/city-bicycle/mobile/glb/gteki_city_bicycle.glb", import.meta.url),
+};
+
 const vintageRack = {
   high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
   low: new URL("../../../assets/library/vintage-rack/mobile/glb/gteki_vintage_rack.glb", import.meta.url),
@@ -99,9 +104,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const line = rapidLine(T);
   root.add(line.group);
   root.userData.rapidLine = line;
-  const [catStairAt, city, rack, sign, records, noren] = await Promise.all([
+  const [catStairAt, city, rack, sign, records, noren, bicycle] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
-    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]),
+    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]), catalogPart(cityBicycle[ctx.quality]),
   ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
@@ -130,6 +135,33 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   noren.position.set(-23.5, 0, 67.1);
   noren.rotation.y = -Math.PI / 2;
   root.add(noren);
+  // Left by customers beside different shops: one or two at a place, against
+  // the piers between fronts, and a pair on the corner outside the end rail.
+  const parked = [
+    [-24.03, 75.1, 184, 0x242529],
+    [-27.95, 82.6, 6, 0xb5362e],
+    [-24.02, 91.5, 355, 0xd1d5d6],
+    [-27.97, 97.1, 176, 0x243c60],
+    [-27.93, 99.05, 7, 0xc3c7c9],
+    [-23.51, 112.46, 86, 0xc3c7c9],
+    [-23.34, 113.17, 97, 0x243c60],
+  ] as const;
+  const transforms = parked.map(([x, z, degrees]) => {
+    const yaw = degrees * Math.PI / 180;
+    stage.wall(x, 0.52, z, 0.57, 1.04, 1.85).rotation.y = yaw;
+    return new T.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  });
+  bicycle.traverse(node => {
+    if (!(node instanceof T.Mesh)) return;
+    const batch = new T.InstancedMesh(node.geometry, node.material, parked.length);
+    batch.name = node.material.name;
+    transforms.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
+    if (batch.name === "bike_frame") {
+      node.material.color.set(0xffffff);
+      parked.forEach(([, , , color], i) => batch.setColorAt(i, new T.Color(color)));
+    }
+    root.add(batch);
+  });
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));

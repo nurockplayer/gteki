@@ -183,6 +183,50 @@ it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", a
   colMat.dispose();
 });
 
+it("parks one or two bicycles at a time along LOOK with a clear 3 m lane and solid bicycles on both tiers", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  for (const quality of ["high", "low"] as const) {
+    const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+    const lane = new THREE.Box3(new THREE.Vector3(-27.5, 0, 69), new THREE.Vector3(-24.5, 2, 112));
+    const parked: any[] = [];
+    for (const mesh of scene.root.children as any[]) {
+      if (!mesh.isInstancedMesh || mesh.material.name !== "bike_parts") continue;
+      mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < mesh.count; i++) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(i, matrix);
+        const bounds = mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+        expect(bounds.intersectsBox(lane)).toBe(false);
+        parked.push(bounds.getCenter(new THREE.Vector3()));
+      }
+    }
+    expect(parked.length, quality).toBeLessThanOrEqual(8);
+    // Bicycles within 3 m of each other share a place. Places are at least 5 m apart.
+    const places: any[][] = [];
+    for (const bike of parked) {
+      const near = places.find(place => place.some(other => other.distanceTo(bike) < 3));
+      if (near) near.push(bike); else places.push([bike]);
+    }
+    for (const place of places) {
+      expect(place.length, `${quality} ${place[0].z}`).toBeLessThanOrEqual(2);
+      for (const other of places) if (other !== place) for (const a of place) for (const b of other)
+        expect(a.distanceTo(b), `${quality} ${a.z} ${b.z}`).toBeGreaterThan(5);
+    }
+    for (const side of [-1, 1]) {
+      const bikes = parked.filter(bike => Math.sign(bike.x + 26) === side);
+      expect(bikes.length, `${quality} side ${side}`).toBeGreaterThanOrEqual(2);
+      for (const bike of bikes) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(-26, BODY_HEIGHTS[0], bike.z), new THREE.Vector3(side, 0, 0));
+        const stop = (ray.intersectObjects(scene.colliders)[0]!.point.x + 26) * side;
+        expect(stop).toBeLessThan((bike.x + 26) * side);
+        expect(stop).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    scene.dispose?.();
+  }
+});
+
 it("breaks the repeated south row and keeps the LOOK mouth walkway clear", async () => {
   const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
   const THREE = await import(/* @vite-ignore */ url.href);
