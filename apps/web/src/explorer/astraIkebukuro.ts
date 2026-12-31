@@ -855,7 +855,8 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
   // the stair foot on the union edge. The step riser's faces take the same stone as the floor beside them.
   const stoneRects = [...halls, X40_FOOT];
   const stoneFade = { glsl: unionFadeGLSL(stoneRects), uniforms: {} };
-  const footStone = hallTriangles(floor, X40_FOOT, (normal, y) => normal.y > 0.95 && y > 26.04 && y < 26.16, halls);
+  // From the deep hall's own floor range up to the landing (26.10 m): one floor triangle slopes between the two.
+  const footStone = hallTriangles(floor, X40_FOOT, (normal, y) => normal.y > 0.95 && y > 25.8 && y < 26.16, halls);
   const hallStone = [...b1HallTriangles(floor, "floor").flat(), ...footStone, ...riserStone];
   if (hallStone.length) {
     // Desktop: the vaulted North Link lays its own terrazzo (astraIkebukuroVault.ts), so the stone hands over to it.

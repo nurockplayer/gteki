@@ -185,6 +185,8 @@ describe("Ikebukuro", () => {
     // The floor stone is laid once on both sides of the boundary.
     expect(stoneLayers(roots, 132.47 + 0.0123, 129.77 + 0.0071, 26.1), "stone layers over the landing, across 28.7").toBe(1);
     expect(stoneLayers(roots, 132.573 + 0.0123, 130.36 + 0.0071, 26.1), "stone layers in the deep hall, across 29.1").toBe(1);
+    // One floor triangle slopes from the landing (26.10 m) down to the lower hall floor: bare, it shows as a brown triangle.
+    expect(stoneLayers(roots, 131.86, 129.393, 26.04), "stone layers on the sloping floor triangle, across 28.8").toBe(1);
   }, 600_000);
 
   it("stands the s40_j__x40 side rail 0.96 m above its flight line, meets its posts, and keeps the rail clear of the body", async () => {
