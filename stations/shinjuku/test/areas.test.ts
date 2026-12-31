@@ -17,6 +17,8 @@ import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
 import { B1_GATES, buildNav, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
+import { currentFloorId } from "../../../apps/web/src/ui/minimapGeometry.ts";
+import { floorDisplayName } from "@gteki/navigation";
 import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
@@ -278,6 +280,15 @@ describe("the west side streets in the Explorer", () => {
     hallGroup = live.build().group;
     hallGroup.visible = true;
     hallGroup.updateMatrixWorld(true);
+  });
+
+  it("names the street and the South Gate hall at the hall front, not Lumine 2 3F", () => {
+    const at = (u: number, w: number) => {
+      const [x, z] = F.to(u, w);
+      return floorDisplayName(bundle.floors.find(f => f.id === currentFloorId(bundle, Y.south, x, -z)), "ja");
+    };
+    expect(at(25, 168)).toBe("地上");
+    expect(at(25, 140)).toBe("南口ホール");
   });
 
   it("walks from Exit 1 to west-plaza and back", () => {

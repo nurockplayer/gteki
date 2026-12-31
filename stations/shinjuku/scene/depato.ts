@@ -4,7 +4,7 @@ import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
-import { EXPLORER_SOUTH, HALL, LOBBY, S, SOUTH } from "../../../apps/web/src/grand/plan.ts";
+import { EXPLORER_SOUTH, HALL, LOBBY, S, SOUTH, Y } from "../../../apps/web/src/grand/plan.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
@@ -359,8 +359,26 @@ function approachIds(row: typeof rollout.stores[number]) {
     : detachedDoorApproach ? `depato-${row.id}-modeled-end` : row.entrance.outsideNode);
 }
 
+const SOUTH_HALL_FLOOR = {
+  id: "shinjuku-south-hall", operatorId: "public", sourceLabels: [], ordinal: null, intermediate: false,
+  elevationM: null, elevationSource: "unknown" as const, renderElevationM: Y.south,
+  displayNames: [{ lang: "ja", text: "南口ホール" }, { lang: "en", text: "South Gate Hall" }],
+};
+
+/** The Explorer's hall and the deck outside it stand at Y.south. Give them nodes at that height so the shared floor rule names the hall or the street, not the Lumine 2 3F bank east of them. */
+function withSouthFloor(bundle: StationBundle): StationBundle {
+  const F = EXPLORER_SOUTH.frame;
+  const place = (id: string, floorId: string, side: Node["inOut"], u: number, w: number): Node => {
+    const [x, z] = F.to(u, w);
+    return { id, floorId, position: { x, y: -z, z: Y.south }, kind: "junction", inOut: side, sourceRefs: [] };
+  };
+  const street = [5, 20, 35, 50, 65].flatMap(u => [166, 178, 190].map(w => place(`street-preview-${u}-${w}`, "toei-nwd-0", "outside", u, w)));
+  const inside = [10, 25, 40].flatMap(u => [122, 136, 148].map(w => place(`south-hall-preview-${u}-${w}`, SOUTH_HALL_FLOOR.id, "inside", u, w)));
+  return { ...bundle, floors: [...bundle.floors, SOUTH_HALL_FLOOR], nodes: [...bundle.nodes, ...inside, ...street] };
+}
+
 export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
-  return rollout.stores.reduce((current, row, index) => {
+  const preview = rollout.stores.reduce((current, row, index) => {
     const exit = current.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const ids = approachIds(row);
     const streetNode = (id: string, [x, y, z]: number[]): Node => ({
@@ -419,6 +437,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
           { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
         ] } : {}) } : p) };
   }, bundle);
+  return withSouthFloor(preview);
 }
 
 /** Live preview and standalone inspection use the same 1F group. The shared interior drops its
