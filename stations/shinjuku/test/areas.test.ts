@@ -445,6 +445,8 @@ describe("the west side streets in the Explorer", () => {
   it("signs only what can be reached the way it points, or says that it is not open", () => {
     const rows = BOARDS.flatMap(b => [...b.front.map(row => ({ b, row, out: -1 })), ...b.back.map(row => ({ b, row, out: 1 }))]);
     expect(rows.length).toBeGreaterThan(4);
+    // No board in the one hall says a way or a platform is closed.
+    expect(rows.filter(({ row }) => row.ja.includes("準備中") || row.en.includes("not open"))).toHaveLength(0);
     // The live hall's own front; the area's floor carries the walker across the askew wall onto the deck beyond.
     const mouth = inHall(25, 157), deck = inHall(25, 161);
     for (const { b, row, out } of rows) {
