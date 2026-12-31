@@ -142,8 +142,13 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
     }
   }
   const middle = h - 2.04;
-  for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
-  departures(b, middle, -0.4, 3.82, guide);
+  // The Explorer's in-map Ikebukuro 5/6 island: the two-case boards only, one set across the platform by the clock
+  // and sets out to both ends where the older green boards hung; the exit signs hang on the west side clear of them.
+  const ik56 = inMap && b.spec.station === "ikebukuro" && (b.spec.number === 5 || b.spec.number === 6);
+  if (!ik56) {
+    for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
+    departures(b, middle, -0.4, 3.82, guide);
+  }
   const clockX = middle - 1.836;
   b.box(clockX, 2.791, -0.4, 0.81, 0.84, 0.228, 0x222731, "alloy");
   b.rod(clockX, 3.513, -0.4, 0.031, 0.66, steel);
@@ -184,12 +189,10 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
       384,
     );
   }
-  overhead(b, day ? 0.16 : -1.87, day ? 11.2 : 4.8, 3.86, true);
+  overhead(b, ik56 ? -h + 1.95 : day ? 0.16 : -1.87, day ? 11.2 : 4.8, 3.86, true);
   if (day) {
-    for (const z of [-19, 0, 16]) {
-      overhead(b, -h + 1.95, z, 3.79, true);
-      departures(b, 0.37, z - 1.26, 3.9, guide);
-    }
+    for (const z of [-19, 0, 16]) overhead(b, -h + 1.95, z, 3.79, true);
+    for (const z of ik56 ? [-29.7, -20.26, -1.26, 14.74, 24.3] : [-20.26, -1.26, 14.74]) departures(b, 0.37, z, 3.9, guide);
   }
 }
 
@@ -390,14 +393,30 @@ export function kitGuide(spec: Platform): LineGuide {
 }
 
 /**
+ * The Explorer's Ikebukuro 5/6 same-island guide: both faces of the Yamanote island, as the station's track data
+ * gives them (stations/ikebukuro/data/rail/jr.json platforms 5 and 6: inner loop toward Shinjuku). Track 5 is an
+ * origin/terminus track and no dated per-track timetable source is connected, so it keeps the honest guide only:
+ * line, platform numbers and direction, no times, cars or arrival calls. Checked 2026-12-31 JST.
+ */
+export function ik56Guide(spec: Platform): LineGuide {
+  const direction = { ja: "内回り・新宿方面", en: "Inner loop toward Shinjuku" };
+  return {
+    station: kitGuide(spec).station,
+    rows: [5, 6].map((number) => ({ ...kitGuide({ ...spec, number }).rows[0]!, direction })),
+  };
+}
+
+/**
  * `guide` swaps the rally's sample departures (clock times, car count, arrival call) for an honest line guide; an
- * in-map build without one gets `kitGuide`. The game's own platform (not in-map, no guide) keeps its board.
+ * in-map build without one gets `kitGuide`, or `ik56Guide` on Ikebukuro's 5/6 island. The game's own platform (not
+ * in-map, no guide) keeps its board.
  */
 export function buildPlatform(spec: Platform, inMap = false, reflect = true, supports?: { x: number; zs: number[] }, guide?: LineGuide) {
   const b = new Kit(spec),
     blocks: Block[] = [];
   const stock = train(spec);
-  roof(b, blocks, inMap, supports, guide ?? (inMap ? kitGuide(spec) : undefined));
+  const inMapGuide = spec.station === "ikebukuro" && (spec.number === 5 || spec.number === 6) ? ik56Guide(spec) : kitGuide(spec);
+  roof(b, blocks, inMap, supports, guide ?? (inMap ? inMapGuide : undefined));
   furnishings(b, blocks, inMap);
   edges(b);
   const root = b.root;

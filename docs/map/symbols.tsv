@@ -2530,6 +2530,12 @@ buildTobuWares	function	stations/ikebukuro/scene/depato/tobu-wares.ts
 tobuWares	function	stations/ikebukuro/scene/depato/tobu-wares.ts
 tobuWaresBatch	const	stations/ikebukuro/scene/depato/tobu-wares.ts
 upperGalleryPlan	function	stations/ikebukuro/scene/depato/upper-gallery.ts
+East concourse	asset	stations/ikebukuro/scene/east-concourse.ts
+buildEastConcourse	function	stations/ikebukuro/scene/east-concourse.ts
+column base skirt	asset	stations/ikebukuro/scene/east-concourse.ts
+framed display	asset	stations/ikebukuro/scene/east-concourse.ts
+lit frontage	asset	stations/ikebukuro/scene/east-concourse.ts
+東口コンコース	asset	stations/ikebukuro/scene/east-concourse.ts
 Enu	type	stations/ikebukuro/scene/exit18_mouth.ts
 MouthQuad	interface	stations/ikebukuro/scene/exit18_mouth.ts
 X18_FRAME	const	stations/ikebukuro/scene/exit18_mouth.ts
@@ -2786,19 +2792,24 @@ MetropolitanDeck	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 MetropolitanDeckOptions	interface	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 TOBU_NOTCH_EAST_X	const	stations/ikebukuro/scene/rail/metropolitan-deck.ts
 buildMetropolitanDeck	function	stations/ikebukuro/scene/rail/metropolitan-deck.ts
+East concourse	asset	stations/ikebukuro/scene/scene.ts
 Exit hall	asset	stations/ikebukuro/scene/scene.ts
 OPEN_DOORWAY_EDGES	const	stations/ikebukuro/scene/scene.ts
 assembleCollision	function	stations/ikebukuro/scene/scene.ts
 buildScene	function	stations/ikebukuro/scene/scene.ts
+column base skirt	asset	stations/ikebukuro/scene/scene.ts
 createStreetContextGate	function	stations/ikebukuro/scene/scene.ts
 doorwayRevealMaterials	function	stations/ikebukuro/scene/scene.ts
 esc01	asset	stations/ikebukuro/scene/scene.ts
+framed display	asset	stations/ikebukuro/scene/scene.ts
 generatedSignageFromGraph	const	stations/ikebukuro/scene/scene.ts
+lit frontage	asset	stations/ikebukuro/scene/scene.ts
 openRouteDoorways	function	stations/ikebukuro/scene/scene.ts
 poster lightbox	asset	stations/ikebukuro/scene/scene.ts
 stair017	asset	stations/ikebukuro/scene/scene.ts
 tileCollision	function	stations/ikebukuro/scene/scene.ts
 出口通路	asset	stations/ikebukuro/scene/scene.ts
+東口コンコース	asset	stations/ikebukuro/scene/scene.ts
 Run	interface	stations/ikebukuro/scene/sign-atlas.ts
 Slot	interface	stations/ikebukuro/scene/sign-atlas.ts
 Span	interface	stations/ikebukuro/scene/sign-atlas.ts
@@ -2916,6 +2927,11 @@ computeBloomParams	function	stations/shared/film-grade.ts
 resolveZoneFilmGrade	function	stations/shared/film-grade.ts
 Finish	type	stations/shared/finish.ts
 material	function	stations/shared/finish.ts
+GATE_CABINET_ENVELOPE	const	stations/shared/gate-cabinet.ts
+GATE_CABINET_PARTS	const	stations/shared/gate-cabinet.ts
+GATE_READER_OFFSET	const	stations/shared/gate-cabinet.ts
+GateCabinetPart	type	stations/shared/gate-cabinet.ts
+gateCabinetTemplate	function	stations/shared/gate-cabinet.ts
 Ktx2AssetEntry	interface	stations/shared/ktx2-budget.ts
 StreamingPlan	interface	stations/shared/ktx2-budget.ts
 TextureFallbackPolicy	type	stations/shared/ktx2-budget.ts
@@ -3080,16 +3096,25 @@ normalizeMaterialForWebGPU	function	stations/shared/webgpu-compat.ts
 city	function	stations/shared/yamanote/city.ts
 stationSky	function	stations/shared/yamanote/city.ts
 GuideRow	interface	stations/shared/yamanote/graphics.ts
+IK56	const	stations/shared/yamanote/graphics.ts
+Ik56Panel	interface	stations/shared/yamanote/graphics.ts
 LineGuide	interface	stations/shared/yamanote/graphics.ts
+Platform line board	asset	stations/shared/yamanote/graphics.ts
 departures	function	stations/shared/yamanote/graphics.ts
 dotMatrix	function	stations/shared/yamanote/graphics.ts
+drawIk56Panel	function	stations/shared/yamanote/graphics.ts
 drawLineGuide	function	stations/shared/yamanote/graphics.ts
+hanging board	asset	stations/shared/yamanote/graphics.ts
+ik56Panels	function	stations/shared/yamanote/graphics.ts
 ink	const	stations/shared/yamanote/graphics.ts
 kiosk	function	stations/shared/yamanote/graphics.ts
+line guide	asset	stations/shared/yamanote/graphics.ts
 nameOf	const	stations/shared/yamanote/graphics.ts
 nameplate	function	stations/shared/yamanote/graphics.ts
 overhead	function	stations/shared/yamanote/graphics.ts
 poster	function	stations/shared/yamanote/graphics.ts
+番線案内	asset	stations/shared/yamanote/graphics.ts
+発車標	asset	stations/shared/yamanote/graphics.ts
 Finish	type	stations/shared/yamanote/kit.ts
 HubPlace	type	stations/shared/yamanote/kit.ts
 Kit	class	stations/shared/yamanote/kit.ts
@@ -3100,14 +3125,20 @@ pavement	function	stations/shared/yamanote/kit.ts
 release	function	stations/shared/yamanote/kit.ts
 Block	type	stations/shared/yamanote/platform.ts
 JY	asset	stations/shared/yamanote/platform.ts
+Platform line board	asset	stations/shared/yamanote/platform.ts
 Rolling stock	asset	stations/shared/yamanote/platform.ts
 Yamanote	asset	stations/shared/yamanote/platform.ts
 buildPlatform	function	stations/shared/yamanote/platform.ts
+hanging board	asset	stations/shared/yamanote/platform.ts
+ik56Guide	function	stations/shared/yamanote/platform.ts
 kitGuide	function	stations/shared/yamanote/platform.ts
+line guide	asset	stations/shared/yamanote/platform.ts
 stampX	const	stations/shared/yamanote/platform.ts
 stampZ	const	stations/shared/yamanote/platform.ts
 trackbed	function	stations/shared/yamanote/platform.ts
 山手線	asset	stations/shared/yamanote/platform.ts
+番線案内	asset	stations/shared/yamanote/platform.ts
+発車標	asset	stations/shared/yamanote/platform.ts
 電車	asset	stations/shared/yamanote/platform.ts
 jyDirection	function	stations/shared/yamanote/service.ts
 JY	asset	stations/shared/yamanote/train.ts
@@ -3357,12 +3388,7 @@ restrictionAt	function	stations/shinjuku/scene/fare-fence.ts
 restrictionDigest	function	stations/shinjuku/scene/fare-fence.ts
 verifiedFloorSegments	function	stations/shinjuku/scene/fare-fence.ts
 withLiftDoorApproaches	function	stations/shinjuku/scene/fare-fence.ts
-GATE_CABINET_ENVELOPE	const	stations/shinjuku/scene/gate-cabinet.ts
-GATE_CABINET_PARTS	const	stations/shinjuku/scene/gate-cabinet.ts
-GATE_READER_OFFSET	const	stations/shinjuku/scene/gate-cabinet.ts
-GateCabinetPart	type	stations/shinjuku/scene/gate-cabinet.ts
 gateAisleSide	function	stations/shinjuku/scene/gate-cabinet.ts
-gateCabinetTemplate	function	stations/shinjuku/scene/gate-cabinet.ts
 placeGateCabinet	function	stations/shinjuku/scene/gate-cabinet.ts
 GATE_LINTEL_EDGE	const	stations/shinjuku/scene/gate-lintel.ts
 GATE_LINTEL_HERO	const	stations/shinjuku/scene/gate-lintel.ts

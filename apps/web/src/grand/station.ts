@@ -86,12 +86,32 @@ const poster = (i: number): Draw => (g, w, h) => {
 export function vending(k: Kit, x: number, y: number, z: number, ry: number, i: number) {
   k.in(x, y, z, ry, () => {
     const c = [0xd8dcdc, 0xb02a2a, 0x24507e, 0xe9e6dc][i % 4]!;
-    k.box(M.paint, c, 0, 0.92, 0, 1, 1.84, 0.7); k.box(M.dark, 0x15191c, 0, 0.35, 0.352, 0.8, 0.26, 0.01);
+    // Cabinet body with a recessed plinth, cap and service panels on the sides and back.
+    k.box(M.paint, c, 0, 0.96, 0, 1, 1.68, 0.7); k.box(M.dark, 0x1c2124, 0, 0.06, 0, 0.94, 0.12, 0.64); k.box(M.dark, 0x262d31, 0, 1.82, 0, 1, 0.04, 0.7);
+    // Delivery slot on the left; coin, note and card panel on the right.
+    k.box(M.paint, 0x8a9296, -0.14, 0.34, 0.354, 0.58, 0.26, 0.012); k.box(M.dark, 0x07090a, -0.14, 0.33, 0.36, 0.5, 0.17, 0.012); k.box(M.paint, 0x99a2a6, -0.14, 0.445, 0.366, 0.52, 0.035, 0.008);
+    k.box(M.paint, 0xaeb6ba, 0.31, 0.495, 0.354, 0.28, 0.55, 0.012);
+    k.box(M.dark, 0x14181b, 0.31, 0.7, 0.362, 0.035, 0.1, 0.01); k.box(M.dark, 0x14181b, 0.31, 0.6, 0.362, 0.15, 0.025, 0.01);
+    k.box(M.dark, 0x20262b, 0.31, 0.47, 0.362, 0.17, 0.1, 0.012); k.box(M.paint, 0x46c96b, 0.36, 0.5, 0.37, 0.035, 0.02, 0.008); k.box(M.dark, 0x14181b, 0.31, 0.32, 0.362, 0.13, 0.07, 0.01);
+    for (const s of [-1, 1]) {
+      k.box(M.paint, 0x3f474c, s * 0.504, 0.98, 0, 0.012, 1.26, 0.5);
+      for (let q = 0; q < 3; q++) k.box(M.dark, 0x15191c, s * 0.508, 0.3 + q * 0.055, 0, 0.012, 0.025, 0.34);
+    }
+    k.box(M.paint, 0x737c80, 0, 0.96, -0.352, 0.88, 1.5, 0.012);
+    for (const y of [0.34, 0.4]) k.box(M.dark, 0x15191c, 0, y, -0.36, 0.62, 0.025, 0.012);
     k.sign(0, 1.28, 0.356, 0.88, 0.96, 0, `vend-${i % 4}`, (g, w, h) => {
-      g.fillStyle = "#f7fafb"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#f4f8fa"; g.fillRect(0, 0, w, h); g.strokeStyle = "#9aa4a9"; g.lineWidth = 16; g.strokeRect(8, 8, w - 16, h - 16);
+      const pitch = (h - 50) / 3;
       for (let r = 0; r < 3; r++) for (let q = 0; q < 8; q++) {
-        const px = 60 + q * 115, py = 40 + r * 345; g.fillStyle = `hsl(${(q * 53 + r * 97 + i * 40) % 360} 62% ${36 + ((q * 7) % 3) * 14}%)`; g.beginPath(); g.roundRect(px, py, 72, 205, 18); g.fill();
-        g.fillStyle = "#fff"; g.fillRect(px + 9, py + 78, 54, 56); g.fillStyle = q % 3 ? "#2a7bd4" : "#d8332a"; g.fillRect(px, py + 232, 72, 30);
+        const px = 36 + q * 119, py = 25 + r * pitch, pw = 80, hue = (q * 53 + r * 97 + i * 40 + 190) % 360;
+        g.fillStyle = "#d7dde0"; g.fillRect(px + 26, py + 24, 28, 18);
+        g.fillStyle = `hsl(${hue} 58% ${42 + ((q * 7) % 3) * 12}%)`; g.beginPath(); g.roundRect(px, py + 42, pw, 150, 22); g.fill();
+        g.fillStyle = "#fbfbf7"; g.fillRect(px + 8, py + 86, pw - 16, 58); g.fillStyle = `hsl(${hue} 70% 46%)`; g.fillRect(px + 18, py + 102, pw - 36, 26);
+        g.fillStyle = "rgba(255,255,255,.45)"; g.fillRect(px + 9, py + 50, 10, 128);
+        g.fillStyle = "#cfd8dc"; g.fillRect(18, py + 208, w - 36, 8);
+        g.fillStyle = "#11181c"; g.beginPath(); g.roundRect(px + 2, py + 228, pw - 4, 52, 12); g.fill();
+        g.fillStyle = q % 3 ? "#2f8ee0" : "#e04a2f"; g.beginPath(); g.roundRect(px + 8, py + 235, pw - 16, 38, 9); g.fill();
+        g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(px + pw / 2, py + 254, 9, 0, 7); g.fill();
       }
     }, { density: 300, lit: 1.25 });
   });
@@ -217,7 +237,7 @@ function platform(k: Kit, i: number, transfer = false) {
   // Kiosk, benches, machines, kept clear of the wells.
   for (const w of platformStops(i)) {
     const n = Math.round(w) + i;
-    if (n % 3 === 0) { vending(k, s.u - 0.55, top, w, 0, n); vending(k, s.u + 0.55, top, w, 0, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
+    if (n % 3 === 0) { vending(k, s.u - 0.38, top, w, -Math.PI / 2, n); vending(k, s.u + 0.38, top, w, Math.PI / 2, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
   }
   k.in(s.u, top, s.w0 + 40, 0, () => {
     k.box(M.paint, 0xf0efe8, 0, 1.3, 0, 2.3, 2.6, 4.2); k.box(M.steel, 0x3e474c, 0, 2.66, 0, 2.6, 0.14, 4.5);
