@@ -229,7 +229,7 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   const root = new THREE.Group(), kit = new Kit("west-street");
   root.name = "west-street";
   const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
-  const street = buildStreet(root, kit, blocks, seeded(2026), PAVED, STAIRS);
+  const street = buildStreet(root, kit, blocks, seeded(2026), PAVED, STAIRS, EXPLORER_SOUTH.frame);
   const stores = new Set(departments.buildings.map(b => b.id));
   street.alongStores(blocks.filter(b => stores.has(b.id) && b.id !== BUILDING), storeDoors(rollout.stores));
   street.hoarding();

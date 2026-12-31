@@ -7,8 +7,8 @@ import polygonClipping from "polygon-clipping";
 import surface from "../../../../stations/shinjuku/data/surface.json";
 import east from "./east-district.json";
 import { Kit, lamp, material, text } from "./kit.ts";
-import { inside, type P2 } from "./nav.ts";
-import { CORRIDOR, DECK, EXITS, EXIT_W, EXPLORER_SOUTH, GROUND, HALL, S, WORKS, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
+import { inside, type Frame, type P2 } from "./nav.ts";
+import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
 
 interface Region { x0: number; z0: number; W: number; H: number }
 /** The square metres around a ring. */
@@ -84,8 +84,8 @@ export function groundGeometry(): THREE.BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-/** Draws the street inside `ring`, less `extraHoles`. Without a ring it is the whole district, with the carriageways nobody surveyed inferred. */
-export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[], rnd: () => number, ring: readonly P2[] = GROUND, extraHoles: readonly P2[][] = []) {
+/** Draws the street inside `ring`, less `extraHoles`. Without a ring it is the whole district, with the carriageways nobody surveyed inferred. `hallFrame` is the frame `HALL` stands in for the caller. */
+export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[], rnd: () => number, ring: readonly P2[] = GROUND, extraHoles: readonly P2[][] = [], hallFrame: Frame = S) {
   const whole = ring === GROUND, map = region(ring), M = streetMaterials(), L = lamp(2.4);
   const { north, south } = deckEdge, deckRing: P2[] = [...north, ...[...south].reverse()], exitRings = whole ? EXITS.map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])) : [];
   const wholeGround = whole && !extraHoles.length;
@@ -127,8 +127,8 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
       kit.box(M.paint, 0xf2efe6, c[0], y + 0.02, c[1], 0.14, 0.015, 2.2, ry, pitch);
       for (const [side, d] of [[north, 0], [south, 1]] as const) {
         const a = mixP(side[i]!, side[i + 1]!, f), dir = Math.atan2(side[i + 1]![0] - side[i]![0], side[i + 1]![1] - side[i]![1]), sl = Math.hypot(side[i + 1]![0] - side[i]![0], side[i + 1]![1] - side[i]![1]) / n;
-        // HALL stands in the live south hall's frame (EXPLORER_SOUTH), not in S.
-        const [u, w] = EXPLORER_SOUTH.frame.from(a[0], a[1]), hall = !d && u > HALL.u0 - 1.5 && u < HALL.u1 + 1.5 && w > 140;
+        // The caller's hall: Grand's stands in S, the Explorer's in EXPLORER_SOUTH.
+        const [u, w] = hallFrame.from(a[0], a[1]), hall = !d && u > HALL.u0 - 1.5 && u < HALL.u1 + 1.5 && w > 140;
         if (y > 0.4) kit.box(M.stone, 0x8f918f, a[0], y / 2 - 0.4, a[1], 0.5, Math.max(0.3, y), sl, dir);
         if (!hall) { kit.box(M.steel, 0x7b858a, a[0], y + 1.08, a[1], 0.09, 0.07, sl, dir, pitch); for (let b = 0; b < 4; b++) { const m = mixP(side[i]!, side[i + 1]!, (t + (b + 0.5) / 4) / n); kit.box(M.steel, 0x7b858a, m[0], y + 0.55, m[1], 0.04, 1.05, 0.04, dir); } }
         if (t % 5 === 2 && !hall) { const s = mixP(a, c, 0.06); streetLamp(s[0], y, s[1], Math.atan2(c[0] - a[0], c[1] - a[1])); }
