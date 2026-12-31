@@ -500,6 +500,18 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     }
     if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
   }
+  // An open surveyed stair has no well cut, so no band supplies its camera seam. A seam nominated for it
+  // still caps the arrival joint of its top piece in the camera probe only (exit27.test.ts pins n_e__ne_j).
+  for (const well of live) {
+    if (!openStairs?.includes(well.edgeId) || !cameraSeams?.includes(well.edgeId) || well.rects.length < 2) continue;
+    const last = well.rects.at(-1)!, joint = last.center.clone().addScaledVector(last.along, -last.halfLength);
+    const cap: number[] = [];
+    addBand(cap, last, well.upperY, well.rects, well.rects.length - 1, false, undefined, underWalk(well.upperY));
+    const atJoint = (i: number) => Math.hypot(cap[i]! - joint.x, cap[i + 2]! - joint.z) < .001;
+    for (let i = 0; i + 18 <= cap.length; i += 18) {
+      if (atJoint(i) || atJoint(i + 3)) cameraBands.push(...cap.slice(i, i + 18));
+    }
+  }
 
   const railPositions: number[] = [], railColors: number[] = [], glassPositions: number[] = [], walls: Segment2[] = [];
   const steel = new THREE.Color(0xaab2b5).toArray();
