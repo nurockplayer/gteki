@@ -6,6 +6,7 @@ import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { deckEdge, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
+import { cutRegions, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
 import surface from "../../data/surface.json" with { type: "json" };
@@ -30,6 +31,40 @@ const BUILDING = departments.buildings.find(b => b.id.startsWith("bldg_df40b0c1"
 /** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
 const ROOFS = 8;
 const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
+/** The transfer passage west of the hall: its width between the walls' outer faces and the top of its ceiling over its floor. */
+const PASSAGE = { w0: 136.8, w1: 143.2, top: 4.34 };
+
+/** Every stretch of the approach in the hall's frame, cut from its own floor to its own ceiling, wall to wall. Each is a convex prism. */
+function passageRegions(): CutRegion[] {
+  const F = EXPLORER_SOUTH.frame;
+  return EXPLORER_SOUTH.runs.map(run => {
+    const { a, b, low, high } = run;
+    const floor = (p: THREE.Vector3) => low + (high - low) * (F.from(p.x, p.z)[0] - a) / (b - a);
+    const corners: THREE.Vector3[] = [];
+    for (const u of [a, b]) for (const w of [PASSAGE.w0, PASSAGE.w1]) {
+      const [x, z] = F.to(u, w);
+      for (const y of [Math.min(low, high) - 0.1, Math.max(low, high) + PASSAGE.top + 0.1]) corners.push(new THREE.Vector3(x, y, z));
+    }
+    return {
+      key: run, clip: null, accepts: () => true,
+      bounds: new THREE.Box3().setFromPoints(corners),
+      planes: [
+        p => F.from(p.x, p.z)[0] - a, p => b - F.from(p.x, p.z)[0],
+        p => F.from(p.x, p.z)[1] - PASSAGE.w0, p => PASSAGE.w1 - F.from(p.x, p.z)[1],
+        p => p.y - floor(p), p => floor(p) + PASSAGE.top - p.y,
+      ],
+    };
+  });
+}
+
+/** The Explorer's facade skins: the district surface and every department store. */
+function facades(scene: StationScene): THREE.Mesh[] {
+  const list: THREE.Mesh[] = [];
+  const root = scene.root.getObjectByName("surface-render-only");
+  for (const o of root?.children ?? []) if (o instanceof THREE.Mesh && o.name.startsWith("surface-facade")) list.push(o);
+  scene.root.traverse(o => { if (o instanceof THREE.Mesh && /^department-store:[^:]+:\d+:(facade|street|sign)$/.test(o.name)) list.push(o); });
+  return list;
+}
 
 export function ground(scene: StationScene): AreaGround {
   const nav = new Nav(), host = new Nav();
@@ -60,15 +95,43 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
     over?.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
     return meshes;
   };
-  const parts = () => [
-    { meshes: named(name => /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(name)), planes: around(RING) },
-    // The live south hall stands in the station building: cut the building and its front away over it, floor to ceiling.
-    { meshes: [...named(name => name.startsWith("surface-facade")), ...building()], planes: [
-      ...around(S.rect(HALL.u0 + EXPLORER_SOUTH.du, HALL.u1 + EXPLORER_SOUTH.du, PAID + EXPLORER_SOUTH.dw - 20, HALL.w1 + EXPLORER_SOUTH.dw + 4)),
-      new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y.southCeil), new THREE.Plane(new THREE.Vector3(0, -1, 0), Y.south),
-    ] },
+  const groundPlanes = around(RING);
+  // The live south hall stands in the station building: cut the building and its front away over it, floor to ceiling.
+  const hallPlanes = [
+    ...around(S.rect(HALL.u0 + EXPLORER_SOUTH.du, HALL.u1 + EXPLORER_SOUTH.du, PAID + EXPLORER_SOUTH.dw - 20, HALL.w1 + EXPLORER_SOUTH.dw + 4)),
+    new THREE.Plane(new THREE.Vector3(0, 1, 0), -Y.southCeil), new THREE.Plane(new THREE.Vector3(0, -1, 0), Y.south),
   ];
-  const clipped = new Set<THREE.Material>();
+  const parts = () => [
+    { meshes: named(name => /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(name)), planes: groundPlanes },
+    { meshes: [...named(name => name.startsWith("surface-facade")), ...building()], planes: hallPlanes },
+  ];
+  // The approach west of the hall runs through the buildings: each stretch of it is cut from its own floor to its own ceiling.
+  const cuts: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+  cutRegions(facades(scene), passageRegions(), cuts, new Set(), false);
+  /** The planes each material was given, and any copy made for a mesh whose cut differs from another mesh sharing the material. */
+  const clipped = new Map<THREE.Material, THREE.Plane[]>();
+  const copies: { mesh: THREE.Mesh; saved: THREE.Material | THREE.Material[]; made: THREE.Material[] }[] = [];
+  const setPlanes = (mesh: THREE.Mesh, planes: THREE.Plane[]) => {
+    const current = [mesh.material].flat() as THREE.Material[];
+    const made: THREE.Material[] = [];
+    const materials = current.map(m => {
+      const had = clipped.get(m);
+      if (had === planes) return m;
+      // A material shared by two meshes with different cuts: this mesh gets its own copy so neither gets the other's planes.
+      const target = had ? m.clone() : m;
+      if (had) made.push(target);
+      clipped.set(target, planes);
+      target.clippingPlanes = planes;
+      target.clipIntersection = true;
+      if (target instanceof THREE.ShaderMaterial) target.clipping = true;
+      target.needsUpdate = true;
+      return target;
+    });
+    if (made.length) {
+      copies.push({ mesh, saved: mesh.material, made });
+      mesh.material = Array.isArray(mesh.material) ? materials : materials[0]!;
+    }
+  };
   const moved: [THREE.InstancedMesh, number, THREE.Matrix4][] = [], none = new THREE.Matrix4().makeScale(0, 0, 0);
   const cleared = new Set<THREE.Object3D>();
   /** Hides the pieces that stand in this area's streets. */
@@ -96,14 +159,7 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
     });
   const update = () => {
     // The Explorer swaps these materials, and adds its kerb rails and lamp heads, when its skin loads or changes.
-    for (const { meshes, planes } of parts()) for (const m of meshes.flatMap(mesh => mesh.material)) {
-      if (clipped.has(m)) continue;
-      clipped.add(m);
-      m.clippingPlanes = planes;
-      m.clipIntersection = true;
-      if (m instanceof THREE.ShaderMaterial) m.clipping = true;
-      m.needsUpdate = true;
-    }
+    for (const { meshes, planes } of parts()) for (const mesh of meshes) setPlanes(mesh, planes);
     for (const name of ["surface-tree-crowns", "surface-tree-trunks", "surface-streetlights"]) {
       const mesh = root?.getObjectByName(name);
       if (mesh instanceof THREE.InstancedMesh) clear(mesh);
@@ -117,12 +173,18 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
   return {
     root, update,
     restore() {
-      for (const m of clipped) {
+      for (const m of clipped.keys()) {
         m.clippingPlanes = null;
         m.clipIntersection = false;
         if (m instanceof THREE.ShaderMaterial) m.clipping = false;
         m.needsUpdate = true;
       }
+      for (const { mesh, saved, made } of copies) {
+        if ([mesh.material].flat().some(m => made.includes(m as THREE.Material))) mesh.material = saved;
+        for (const m of made) m.dispose();
+      }
+      for (const [mesh, original] of cuts.originals) mesh.geometry = original.geometry;
+      for (const g of cuts.geometries) g.dispose();
       for (const [mesh, i, at] of moved) { mesh.setMatrixAt(i, at); mesh.instanceMatrix.needsUpdate = true; }
     },
   };

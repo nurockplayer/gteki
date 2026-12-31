@@ -597,6 +597,73 @@ describe("the west side streets in the Explorer", () => {
   }, 60_000);
 
 
+  it("opens the way west out of the south hall along the whole approach and keeps the buildings beside and above it", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    const facades: THREE.Mesh[] = [];
+    scene.root.traverse(o => {
+      if (!(o instanceof THREE.Mesh)) return;
+      if (o.name.startsWith("surface-facade") || /^department-store:[^:]+:\d+:(facade|street|sign)$/.test(o.name)) facades.push(o);
+    });
+    expect(facades.length).toBeGreaterThan(4);
+    const F = EXPLORER_SOUTH.frame;
+    const floorAt = (run: (typeof EXPLORER_SOUTH.runs)[number], u: number) => run.low + (run.high - run.low) * (u - run.a) / (run.b - run.a);
+    const inPassage = (p: THREE.Vector3) => {
+      const [u, w] = F.from(p.x, p.z);
+      if (w < 136.85 || w > 143.15) return false;
+      const run = EXPLORER_SOUTH.runs.find(r => u > r.a && u < r.b);
+      if (!run) return false;
+      const floor = floorAt(run, u);
+      return p.y > floor + 0.03 && p.y < floor + 4.3;
+    };
+    // What is still drawn of any facade inside the passage, floor to ceiling, wall to wall, along every run of the approach.
+    const kept: string[] = [];
+    const scan = (from: THREE.Vector3, to: THREE.Vector3) => {
+      ray.set(from, to.clone().sub(from).normalize());
+      ray.near = 0;
+      ray.far = from.distanceTo(to);
+      for (const hit of ray.intersectObjects(facades, false)) if (inPassage(hit.point)) {
+        const [u, w] = F.from(hit.point.x, hit.point.z);
+        kept.push(`${hit.object.name} at u ${u.toFixed(1)} w ${w.toFixed(1)} y ${hit.point.y.toFixed(1)}`);
+      }
+    };
+    for (const run of EXPLORER_SOUTH.runs) for (let u = run.a + 0.5; u < run.b - 0.4; u += 1.2) {
+      const floor = floorAt(run, u);
+      for (const w of [137.4, 140, 142.6]) for (const dy of [0.6, 2.1, 3.6]) {
+        const y = floor + dy, [x, z] = F.to(u, w), from = new THREE.Vector3(x, y, z);
+        for (const [du, dw] of [[0.9, 0], [0, 2.8]] as const) for (const sign of [1, -1]) {
+          const [tx, tz] = F.to(u + sign * du, w + sign * dw);
+          scan(from, new THREE.Vector3(tx, y, tz));
+        }
+      }
+    }
+    expect(kept.slice(0, 8)).toEqual([]);
+    // The same facades stay whole beside the passage and above its ceiling.
+    const facadeOf = (prefix: string) => {
+      let mesh: THREE.Mesh | undefined;
+      scene.root.traverse(o => { if (!mesh && o instanceof THREE.Mesh && o.name.startsWith(prefix) && o.name.endsWith(":facade")) mesh = o; });
+      expect(mesh, prefix).toBeDefined();
+      return mesh!;
+    };
+    const along = (mesh: THREE.Mesh, w: number, y: number) => {
+      const [ax, az] = F.to(10, w), [bx, bz] = F.to(-45, w);
+      ray.set(new THREE.Vector3(ax, y, az), new THREE.Vector3(bx - ax, 0, bz - az).normalize());
+      ray.near = 0;
+      ray.far = 60;
+      return ray.intersectObject(mesh, false).length;
+    };
+    for (const prefix of ["department-store:bldg_df40b0c1", "department-store:bldg_6c808c9c", "surface-facade-4"]) {
+      const mesh = prefix === "surface-facade-4" ? facades.find(o => o.name === prefix)! : facadeOf(prefix);
+      expect(mesh, `${prefix} above the passage`).toBeDefined();
+      expect(along(mesh, 139, 15), `${prefix} above the passage`).toBeGreaterThan(0);
+      expect(along(mesh, 133, 8.5), `${prefix} beside the passage`).toBeGreaterThan(0);
+    }
+    // Unmounting gives the Explorer its facades back, with no clipping left on them.
+    await visit(new THREE.Vector3(2000, 0, 2000));
+    expect(along(facadeOf("department-store:bldg_df40b0c1"), 139, 8.5), "restored facade").toBeGreaterThan(0);
+    expect(along(facades.find(o => o.name === "surface-facade-4")!, 139, 8.5), "restored facade").toBeGreaterThan(0);
+    for (const mesh of facades) for (const m of [mesh.material].flat() as THREE.Material[]) expect(m.clippingPlanes ?? null, mesh.name).toBeNull();
+  }, 60_000);
+
   it("leaves the deck parapet open across the hall front and keeps it beside the hall", async () => {
     await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
     drawing()!.updateWorldMatrix(true, true);
