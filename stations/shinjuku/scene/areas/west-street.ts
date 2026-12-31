@@ -234,7 +234,7 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   const stores = new Set(departments.buildings.map(b => b.id));
   street.alongStores(blocks.filter(b => stores.has(b.id) && b.id !== BUILDING), storeDoors(rollout.stores));
   street.hoarding();
-  dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING, scene.walls ?? []);
+  dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING);
   hall(kit);
   root.add(kit.build());
   const dress = (o: THREE.Object3D) => o.traverse(object => {

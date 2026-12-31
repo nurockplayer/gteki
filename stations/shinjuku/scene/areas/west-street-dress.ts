@@ -1,9 +1,9 @@
 import polygonClipping from "polygon-clipping";
 import { glass, material, type Kit } from "../../../../apps/web/src/grand/kit.ts";
-import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
-import { buildNav, CORRIDOR, deckEdge, EXPLORER_SOUTH, type Block, places, S, storeDoors, WORKS, Y } from "../../../../apps/web/src/grand/plan.ts";
-import rollout from "../../data/depato-rollout.json" with { type: "json" };
+import { inside, type P2 } from "../../../../apps/web/src/grand/nav.ts";
+import { type Block, S, WORKS } from "../../../../apps/web/src/grand/plan.ts";
 import surface from "../../data/surface.json" with { type: "json" };
+import walks from "../../data/west-street-walks.json" with { type: "json" };
 
 /**
  * Illustrative street dressing for the west side streets (#2527, first slice): kerbs along the road edges, a
@@ -62,38 +62,25 @@ function bar(kit: Kit, mat: ReturnType<typeof material>, color: number, a: P2, b
  * Draws the west street's kerbs, edge lines, lane dashes, the plaza crossing and the corridor guard rail into
  * `kit`, and describes them on `root.userData.westStreetDress` for the area's tests.
  */
-export function dressWestStreet(root: { userData: Record<string, unknown> }, kit: Kit, blocks: readonly Block[], paved: readonly P2[], stairs: readonly P2[][], corridor: readonly P2[], deckRing: readonly P2[], walls: readonly { a: { x: number; y: number }; b: { x: number; y: number }; zMin: number; zMax: number }[] = []): WestStreetDress {
+export function dressWestStreet(root: { userData: Record<string, unknown> }, kit: Kit, blocks: readonly Block[], paved: readonly P2[], stairs: readonly P2[][], corridor: readonly P2[], deckRing: readonly P2[]): WestStreetDress {
   const holes = [corridor, deckRing, ...stairs];
   const { lanes, roadOn, edges } = roadField(paved, holes);
-  const blockHit = (x: number, z: number) => blocks.some(b => inside(b.ring, x, z));
+  const px = paved.map(p => p[0]), pz = paved.map(p => p[1]);
+  const near = blocks.map(({ ring }) => {
+    const xs = ring.map(p => p[0]), zs = ring.map(p => p[1]);
+    return { ring, x0: Math.min(...xs), x1: Math.max(...xs), z0: Math.min(...zs), z1: Math.max(...zs) };
+  }).filter(b => b.x1 >= Math.min(...px) && b.x0 <= Math.max(...px) && b.z1 >= Math.min(...pz) && b.z0 <= Math.max(...pz));
+  const blockHit = (x: number, z: number) => near.some(b => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1 && inside(b.ring, x, z));
   const free = (x: number, z: number) => inside(paved, x, z) && !holes.some(h => inside(h, x, z)) && !blockHit(x, z) && !inside(WORKS, x, z);
   const stone = material("granite", { rough: 0.6 }), paint = material("plain", { rough: 0.5 }), metal = material("metal", { metal: 0.8, rough: 0.35 });
 
-  // The walking routes the Explorer already plans through the west streets: kerbs stop where a route crosses,
-  // and the guard rail keeps clear of every route.
-  const routes: P2[][] = [];
-  try {
-    const nav = new Nav();
-    buildNav(nav, []);
-    // The Explorer's walls, as the area's ground nav takes them, so the planner picks the same walks.
-    for (const w of walls) nav.wall([w.a.x, -w.a.y], [w.b.x, -w.b.y], w.zMin, w.zMax);
-    const spots = new Map(places(storeDoors(rollout.stores)).map(p => [p.id, p.at]));
-    const s0 = stairs[0]!;
-    const cx0 = s0.reduce((s, p) => s + p[0], 0) / s0.length, cz0 = s0.reduce((s, p) => s + p[1], 0) / s0.length;
-    // The stair opening and the pavement at the top of the Exit 1 stairs, where players come up.
-    const feet = [{ x: cx0, y: 0, z: cz0 }, { x: cx0, y: 0, z: cz0 - 10 }];
-    const [hx, hz] = EXPLORER_SOUTH.frame.to(25, 160), front = { x: hx, y: Y.south, z: hz };
-    for (const foot of feet) for (const [from, to] of [[foot, spots.get("west-plaza")], [foot, front]] as const) {
-      if (!to) continue;
-      for (const [a, b] of [[from, to], [to, from]] as const) {
-        try { const r = nav.route(S, a, b); if (r) routes.push(r.map((p): P2 => [p.x, p.z])); } catch { /* no route there */ }
-      }
-    }
-  } catch { /* the plan adds no reachable route here */ }
-  const segs = routes.flatMap(r => r.slice(1).map((q, i) => ({ ax: r[i]![0], az: r[i]![1], bx: q[0], bz: q[1] })));
+  // The walks between Exit 1, the west plaza and the south front, as the Explorer planned them on 2026-12-31. Kerbs stop
+  // where one crosses and the guard rail keeps clear of them. Stored because planning them here held the page for about
+  // 7 s; the area's test plans them afresh and fails when a kerb or rail stands in one.
+  const segs = (walks as P2[][]).flatMap(r => r.slice(1).map((q, i) => ({ ax: r[i]![0], az: r[i]![1], bx: q[0], bz: q[1] })));
   const routeDist = (x: number, z: number) => { let m = Infinity; for (const s of segs) { const d = dist(x, z, s.ax, s.az, s.bx, s.bz); if (d < m) m = d; } return m; };
   const meets = (a: P2, b: P2, s: (typeof segs)[number]) => {
-    const d1 = (b[0] - a[0]) * (s.ax - a[1]) - (b[1] - a[1]) * (s.ax - a[0]), d2 = (b[0] - a[0]) * (s.bx - a[1]) - (b[1] - a[1]) * (s.bx - a[0]);
+    const d1 = (b[0] - a[0]) * (s.az - a[1]) - (b[1] - a[1]) * (s.ax - a[0]), d2 = (b[0] - a[0]) * (s.bz - a[1]) - (b[1] - a[1]) * (s.bx - a[0]);
     const d3 = (s.bx - s.ax) * (a[1] - s.az) - (s.bz - s.az) * (a[0] - s.ax), d4 = (s.bx - s.ax) * (b[1] - s.az) - (s.bz - s.az) * (b[0] - s.ax);
     if (d1 * d2 < 0 && d3 * d4 < 0) return true;
     return Math.min(dist(a[0], a[1], s.ax, s.az, s.bx, s.bz), dist(b[0], b[1], s.ax, s.az, s.bx, s.bz), dist(s.ax, s.az, a[0], a[1], b[0], b[1]), dist(s.bx, s.bz, a[0], a[1], b[0], b[1])) < WALK_CUT;
