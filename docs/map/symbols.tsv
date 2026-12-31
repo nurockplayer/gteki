@@ -91,6 +91,7 @@ TOBU_B1	const	apps/web/src/explorer/astraIkebukuro.ts
 WEST_ARCADE	const	apps/web/src/explorer/astraIkebukuro.ts
 X35_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X39_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
+X40_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 X41_FOOT	const	apps/web/src/explorer/astraIkebukuro.ts
 b1HallTriangles	function	apps/web/src/explorer/astraIkebukuro.ts
 centralGateFrames	function	apps/web/src/explorer/astraIkebukuro.ts
