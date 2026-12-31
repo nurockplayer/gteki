@@ -1197,8 +1197,8 @@ describe("the east side streets in the Explorer", () => {
     class Pmrem { fromScene() { return new THREE.WebGLRenderTarget(1, 1); } dispose() {} }
     const ctx = {
       THREE: { ...THREE, PMREMGenerator: Pmrem }, renderer: {}, bundle, baseBundle: loadShinjukuBundle().bundle, previewNext: true, quality: "low",
-      enuToRenderer: ({ x, y, z }) => [x, z, -y],
-      mountChunk: chunk => { chunks.push(chunk); },
+      enuToRenderer: ({ x, y, z }: { x: number; y: number; z: number }) => [x, z, -y],
+      mountChunk: (chunk: (typeof chunks)[number]) => { chunks.push(chunk); },
     } as unknown as SceneContext;
     const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
     const base = assembleScene(ctx, undefined, undefined, { layoutBakeText });
@@ -1257,7 +1257,7 @@ describe("the east side streets in the Explorer", () => {
       expect(root).toBeDefined();
       // Straight north from the open ground at (380,-481) into the block at (380,-478).
       const block = eastDistrict.buildings.find(b => b.id.startsWith("bldg_bcc5de05"))!;
-      const ring: [number, number][] = block.rings[0]!.map(([x, y]) => [x, -y] as [number, number]);
+      const ring: [number, number][] = block.rings[0]!.map(([x, y]) => [x, -y!] as [number, number]);
       const inside = (x: number, z: number) => {
         let c = false;
         for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
