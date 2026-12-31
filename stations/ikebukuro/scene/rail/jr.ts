@@ -408,8 +408,6 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
   /** Platform board plans: one atlas row per platform face, and every hang shares one merged, textured draw. */
   const faces = new Map<string, BoardFace & { row: number; px: number }>();
   const hangs: { face: string; x0: number; x1: number; y: number; z0: number; trackWest: boolean; rods: [number, number][] }[] = [];
-  const up = new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 1 }))
-    .sub(new THREE.Vector3(...ctx.enuToRenderer({ x: 0, y: 0, z: 0 }))).normalize();
   const riderIslands: RiderIsland[] = [];
   const trainFaces: JrFace[] = [];
   for (let i = 0; i < lane.platforms.length; i += 2) {
@@ -489,19 +487,13 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
     }
 
     // Platform boards hang across the rafters, inside each numbered face's own half and under the roof slab, so they never
-    // reach over the track. They skip stair wells, lifts, columns and, on the Yamanote kit island, the kit's own boards.
-    // Kit z values come from stations/shared/yamanote/platform.ts and graphics.ts (exit boards, departures, exit sign).
-    const kitBoards = yamanote ? [-19, 0, 16, -20.26, -1.26, 14.74, 11.2].map(z => middle - z) : [];
+    // reach over the track. They skip stair wells, lifts and columns. On the Yamanote kit island the kit's own two-case
+    // boards (stations/shared/yamanote/platform.ts) are the only platform-number boards over the island, hangers
+    // included, so the lane hangs none of its own there and the neighbouring islands keep theirs.
     const hung = [...new Set(BOARD.cadence.map(offset => rafters.length
       ? rafters.reduce((best, y) => Math.abs(y - middle - offset) < Math.abs(best - middle - offset) ? y : best)
       : middle + offset))];
-    // Only meshes: the kit's train glows are sprites, which cannot be raycast without a camera.
-    const kitRoof: Object3D[] = [];
-    if (yamanote && detail) {
-      detail.root.updateMatrixWorld(true);
-      detail.root.traverse(object => { if ((object as import("three").Mesh).isMesh) kitRoof.push(object); });
-    }
-    for (const platform of yamanote ? [west] : [west, east]) {
+    for (const platform of yamanote ? [] : [west, east]) {
       const service = platform.services[0], name = service ? labels[service] : undefined;
       if (platform.number === null || !service || !name || !platform.centerline) continue;
       const trackWest = platform === west;
@@ -511,7 +503,7 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       if (width < 1.5) continue;
       // Centre on the face's own boarding line, pulled inside the roofed half where that would overhang.
       const mid = Math.min(hi - width / 2, Math.max(lo + width / 2, face));
-      const x0 = mid - width / 2, x1 = mid + width / 2, z0 = height + BOARD.bottom, top = z0 + BOARD.tall + 0.05;
+      const x0 = mid - width / 2, x1 = mid + width / 2, z0 = height + BOARD.bottom;
       if (!faces.has(platform.id)) {
         faces.set(platform.id, {
           number: String(platform.number), ja: name.ja, en: name.en, code: name.stationCode ?? "",
@@ -521,17 +513,11 @@ export default function buildJr(ctx: SceneContext, lane: RailLane, scene: Statio
       for (const y of hung) {
         const blocked = spans.some(s => x0 < s.x1 && x1 > s.x0 && y + 0.4 > s.y0 && y - 0.4 < s.y1)
           || columnYs.some(c => Math.abs(c - y) < 0.5 && x0 < columnX + 0.3 && x1 > columnX - 0.3)
-          || liftEdges.some(edge => edge.geometry.some(p => Math.abs(p.x - mid) < width / 2 + liftHalf && Math.abs(p.y - y) < liftHalf + 0.4))
-          || kitBoards.some(k => Math.abs(k - y) < 2.5);
+          || liftEdges.some(edge => edge.geometry.some(p => Math.abs(p.x - mid) < width / 2 + liftHalf && Math.abs(p.y - y) < liftHalf + 0.4));
         if (blocked) continue;
-        // Two rods per board, kept off the dress spine over the column line, up to the rafter soffit or the kit roof.
+        // Two rods per board, kept off the dress spine over the column line, up to the rafter soffit.
         const rods = [x0 + 0.3, x1 - 0.3].map(x => Math.abs(x - columnX) < 0.3 ? columnX + Math.sign(mid - columnX || 1) * 0.3 : x)
-          .map((x): [number, number] => {
-            if (!kitRoof.length) return [x, under - 0.18];
-            const from = new THREE.Vector3(...ctx.enuToRenderer({ x, y, z: top }));
-            const hit = new THREE.Raycaster(from, up, 0, 3).intersectObjects(kitRoof, false)[0];
-            return [x, hit ? top + hit.distance : height + 3.8];
-          });
+          .map((x): [number, number] => [x, under - 0.18]);
         hangs.push({ face: platform.id, x0, x1, y, z0, trackWest, rods });
       }
     }
