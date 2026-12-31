@@ -12,7 +12,9 @@ import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/we
 import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Kit, Signs, type Draw, type G } from "../../../apps/web/src/grand/kit.ts";
-import type { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
+import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
+import { createSearchIndex } from "@gteki/search";
+import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
 import { B1_GATES, buildNav, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
@@ -417,6 +419,41 @@ describe("the west side streets in the Explorer", () => {
     for (const y of [0.02, 13.52]) expect(hits(floors, at(30, y + 0.5, 138), at(30, y - 0.5, 138))).toBeGreaterThan(0);
     // The way in from the street.
     expect(hits(colliders, new THREE.Vector3(83.4, 1.2, -251.7), new THREE.Vector3(82.2, 1.2, -257.5))).toBe(0);
+  });
+
+  it("names any Lumine 2 shop on 2F or 3F with no 3D bay on the smaller floor and keeps it in the directory and search data", () => {
+    const plan = layouts.find(l => l.input.store.id === "lumine-2-shinjuku")!;
+    const floors = plan.input.store.floors as { level: string; tenants: { ja: string }[] }[];
+    const loaded = loadShinjukuBundle();
+    const interior = buildDepatoInterior({ THREE, bundle: depatoPreviewBundle(loaded.bundle),
+      enuToRenderer: ({ x, y, z }: { x: number; y: number; z: number }) => [x, z, -y], quality: "low" } as SceneContext, plan);
+    try {
+      const { level, point: [x, z] } = plan.input.entrances[0]!;
+      interior.setAvatar({ x, y: plan.height(level), z });
+      interior.update(new THREE.PerspectiveCamera());
+      const capacity = interior.root.userData.depato.capacity as { level: string; gap: number; reason: string }[];
+      const directory = readFileSync(new URL("../data/depato-tenants/lumine-2-shinjuku.tsv", import.meta.url), "utf8")
+        .split(/\r?\n/).map(line => line.split("\t"));
+      const search = createSearchIndex(loaded.bundle).search;
+      const noBay: { level: string; name: string }[] = [];
+      for (const level of ["2F", "3F"]) {
+        const tenants = floors.find(f => f.level === level)!.tenants;
+        const signed = new Set<number>();
+        interior.root.traverse(object => {
+          if (!(object instanceof THREE.Mesh) || object.name !== `retail-tenant-signs-${level}`) return;
+          const count = (object.geometry.getAttribute("position") as THREE.BufferAttribute).count;
+          for (let i = 0; i < count; i += 6) signed.add(object.userData.listings[i / 6]);
+        });
+        expect(capacity.find(c => c.level === level)!.gap, level).toBe(0);
+        expect(capacity.find(c => c.level === level)!.reason, level).toBe("");
+        tenants.forEach((tenant, i) => { if (!signed.has(i)) noBay.push({ level, name: tenant.ja }); });
+      }
+      for (const { level, name } of noBay) {
+        expect(directory.some(row => row[0] === level && row[1] === name), `${level} ${name} directory`).toBe(true);
+        expect(search(name).length, `${level} ${name} search`).toBeGreaterThan(0);
+      }
+      expect(noBay).toEqual([]);
+    } finally { interior.dispose(); }
   });
 
   it("has a row of ticket gates across the south hall that lets a walker through its open lanes only", () => {
