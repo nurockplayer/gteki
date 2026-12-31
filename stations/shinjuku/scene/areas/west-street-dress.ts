@@ -21,7 +21,7 @@ const KERB = 0xaba79f, LINE = 0xd6d4cc, STEEL = 0xb4bec3, DARK = 0x21313b, GOLD 
 /** Kerb height and width, paint lift and rail proportions, as in astraShinjukuStreet.ts. */
 const KERB_Y = 0.035, KERB_H = 0.19, KERB_W = 0.2, PAINT_Y = 0.02;
 const RAIL_OFF = 0.4, RAIL_POST_MAX = 1.43, RAIL_REACH = 60, RAIL_SHORTEST = 2.2, EXIT_CLEAR = 6;
-const LANE_IN = 3.25, DASH_LEN = 3, DASH_W = 0.13, EDGE_IN = 0.5, EDGE_W = 0.15;
+const LANE_IN = 3.25, LANES = 5, LANE_GAP = 2.6, DASH_LEN = 3, DASH_W = 0.13, EDGE_IN = 0.5, EDGE_W = 0.15;
 const WALK_CUT = 1.2, RAIL_ROUTE = 3;
 const STRIPE_LEN = 3.4, STRIPE_W = 0.46, STRIPE_PITCH = 0.92;
 const CROSSING: readonly [number, number] = [-132, -55]; // S frame, on the road at the plaza's south-east edge
@@ -174,15 +174,20 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     bar(kit, paint, LINE, s.a, s.b, STRIPE_W, 0.012, PAINT_Y);
   }
 
-  // Dashed lane lines 3.25 m into the road from each kerb, 3 m long every 8 m, kept on the road, clear of other
-  // kerbs and stopped before the crossing.
-  for (const k of kerbs) {
-    const rd: P2 = [-k.pav[0], -k.pav[1]];
-    const a: P2 = [k.a[0] + rd[0] * LANE_IN, k.a[1] + rd[1] * LANE_IN];
+  // Dashed lane lines every 3.25 m out from each kerb, 3 m long every 8 m, kept on the road, clear of other kerbs and
+  // stopped before the crossing. The lines nearest a kerb go first; where two kerbs' lines would meet, the later one
+  // gives way, so a wide road fills with lanes instead of keeping an empty middle.
+  const dashes: { a: P2; b: P2 }[] = [];
+  for (let n = 1; n <= LANES; n++) for (const k of kerbs) {
+    const rd: P2 = [-k.pav[0], -k.pav[1]], off = LANE_IN * n;
+    const a: P2 = [k.a[0] + rd[0] * off, k.a[1] + rd[1] * off];
     const ux = k.u[0], uz = k.u[1];
     for (let d = 1; d + 4 <= k.len; d += 8) {
       const p0: P2 = [a[0] + ux * d, a[1] + uz * d], p1: P2 = [p0[0] + ux * DASH_LEN, p0[1] + uz * DASH_LEN];
-      if (![0, 0.5, 1].every(t => { const x = p0[0] + (p1[0] - p0[0]) * t, z = p0[1] + (p1[1] - p0[1]) * t; return roadOn(x, z) && free(x, z) && kerbDist(x, z) >= 3 && !inCrossing(x, z); })) continue;
+      const at = (t: number): P2 => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
+      if (![0, 0.5, 1].every(t => { const [x, z] = at(t); return roadOn(x, z) && free(x, z) && kerbDist(x, z) >= off - 0.25 && !inCrossing(x, z); })) continue;
+      if (dashes.some(o => [0, 0.5, 1].some(t => { const [x, z] = at(t); return dist(x, z, o.a[0], o.a[1], o.b[0], o.b[1]) < LANE_GAP; }))) continue;
+      dashes.push({ a: p0, b: p1 });
       marks.push({ kind: "dash", a: p0, b: p1, width: DASH_W });
       bar(kit, paint, LINE, p0, p1, DASH_W, 0.012, PAINT_Y);
     }
