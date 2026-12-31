@@ -664,6 +664,26 @@ describe("the west side streets in the Explorer", () => {
     for (const mesh of facades) for (const m of [mesh.material].flat() as THREE.Material[]) expect(m.clippingPlanes ?? null, mesh.name).toBeNull();
   }, 60_000);
 
+  it("keeps the Explorer's road and ground out of the east deck ramp and leaves them outside it", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    const groundMeshes: THREE.Mesh[] = [];
+    const root = scene.root.getObjectByName("surface-render-only");
+    for (const o of root?.children ?? []) if (o instanceof THREE.Mesh && /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(o.name)) groundMeshes.push(o);
+    expect(groundMeshes.length).toBeGreaterThanOrEqual(4);
+    const below = (x: number, z: number) => {
+      ray.set(new THREE.Vector3(x, 11, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0;
+      ray.far = 12;
+      return ray.intersectObjects(groundMeshes, false);
+    };
+    // On the ramp between its high end at x 200 and its foot at x 300, and on the Explorer's road north of it.
+    expect(below(268, -284), "inside the ramp").toEqual([]);
+    expect(below(268, -236).length, "outside the ramp").toBeGreaterThan(0);
+    // Unmounting gives the Explorer its road and ground back under the ramp.
+    await visit(new THREE.Vector3(2000, 0, 2000));
+    expect(below(268, -284).length, "restored road under the ramp").toBeGreaterThan(0);
+  }, 60_000);
+
   it("leaves the deck parapet open across the hall front and keeps it beside the hall", async () => {
     await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
     drawing()!.updateWorldMatrix(true, true);

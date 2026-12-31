@@ -85,6 +85,24 @@ function around(ring: readonly P2[]): THREE.Plane[] {
   });
 }
 
+const RAMP: P2[] = [deckEdge.north[6]!, deckEdge.north[7]!, deckEdge.south[7]!, deckEdge.south[6]!];
+
+/** Planes facing into a convex ring, as cut regions take them: a point is inside when every plane scores at or above zero. */
+function within(ring: readonly P2[]): THREE.Plane[] {
+  return around(ring).map(plane => plane.negate());
+}
+
+/** The east ramp of the deck where it falls to the street: the Explorer's road and ground stay out from under its paving. */
+function rampRegion(): CutRegion {
+  const xs = RAMP.map(p => p[0]), zs = RAMP.map(p => p[1]);
+  const planes = within(RAMP);
+  return {
+    key: RAMP, clip: null, accepts: () => true,
+    bounds: new THREE.Box3(new THREE.Vector3(Math.min(...xs), -0.5, Math.min(...zs)), new THREE.Vector3(Math.max(...xs), 0.5, Math.max(...zs))).expandByScalar(0.1),
+    planes: [...planes.map(plane => (p: THREE.Vector3) => plane.distanceToPoint(p)), p => p.y + 0.4, p => 0.4 - p.y],
+  };
+}
+
 /** Leaves the Explorer's paving, roads and street trees out where this area draws its own. Returns the way back. */
 function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void; restore(): void } {
   const root = scene.root.getObjectByName("surface-render-only");
@@ -108,6 +126,7 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
   // The approach west of the hall runs through the buildings: each stretch of it is cut from its own floor to its own ceiling.
   const cuts: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
   cutRegions(facades(scene), passageRegions(), cuts, new Set(), false);
+  cutRegions(named(name => /^(surface-(ground|asphalt|paint|stone)|astra-street-mirror)$/.test(name)), [rampRegion()], cuts, new Set(), false);
   /** The planes each material was given, and any copy made for a mesh whose cut differs from another mesh sharing the material. */
   const clipped = new Map<THREE.Material, THREE.Plane[]>();
   const copies: { mesh: THREE.Mesh; saved: THREE.Material | THREE.Material[]; made: THREE.Material[] }[] = [];
