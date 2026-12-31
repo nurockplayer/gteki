@@ -176,10 +176,9 @@ describe("Ikebukuro JR lane in the rally look", () => {
       expect([stats.trusses, stats.guides]).toEqual(previewNext ? [3, 3] : [4, 4]);
       expect(stats.rallyBoards).toBe(0);
       // Truthful: every direction and line in the data is printed, no clock times, waits, car counts or calls.
-      const allPrinted = [...built, ...printed];
-      expect(allPrinted.filter((t) => FAKE.test(t))).toEqual([]);
-      expect(allPrinted).toEqual(expect.arrayContaining(["埼京線", "湘南新宿ライン", "山手線", "新宿方面", "赤羽・大宮方面", "外回り・上野方面", "Toward Akabane and Ōmiya"]));
-      if (previewNext) expect(allPrinted).toEqual(expect.arrayContaining(["内回り・新宿方面", "5", "6"]));
+      expect([...built, ...printed].filter((t) => FAKE.test(t))).toEqual([]);
+      expect(printed).toEqual(expect.arrayContaining(["埼京線", "湘南新宿ライン", "山手線", "新宿方面", "赤羽・大宮方面", "外回り・上野方面", "Toward Akabane and Ōmiya"]));
+      if (previewNext) expect(built).toEqual(expect.arrayContaining(["内回り・新宿方面", "5", "6"]));
       const guide = chunk.root.children.find((o) => o.name === "jr-line-guide") as THREE.Mesh;
       expect(guide.userData.astraSkin).toBe(false);
       expect(guide.geometry.attributes.position!.count).toBe(4 * 2 * stats.guides);
