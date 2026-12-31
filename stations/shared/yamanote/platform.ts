@@ -390,14 +390,30 @@ export function kitGuide(spec: Platform): LineGuide {
 }
 
 /**
+ * The Explorer's Ikebukuro 5/6 same-island guide: both faces of the Yamanote island, as the station's track data
+ * gives them (stations/ikebukuro/data/rail/jr.json platforms 5 and 6: inner loop toward Shinjuku). Track 5 is an
+ * origin/terminus track and no dated per-track timetable source is connected, so it keeps the honest guide only:
+ * line, platform numbers and direction, no times, cars or arrival calls. Checked 2026-12-31 JST.
+ */
+export function ik56Guide(spec: Platform): LineGuide {
+  const direction = { ja: "内回り・新宿方面", en: "Inner loop toward Shinjuku" };
+  return {
+    station: kitGuide(spec).station,
+    rows: [5, 6].map((number) => ({ ...kitGuide({ ...spec, number }).rows[0]!, direction })),
+  };
+}
+
+/**
  * `guide` swaps the rally's sample departures (clock times, car count, arrival call) for an honest line guide; an
- * in-map build without one gets `kitGuide`. The game's own platform (not in-map, no guide) keeps its board.
+ * in-map build without one gets `kitGuide`, or `ik56Guide` on Ikebukuro's 5/6 island. The game's own platform (not
+ * in-map, no guide) keeps its board.
  */
 export function buildPlatform(spec: Platform, inMap = false, reflect = true, supports?: { x: number; zs: number[] }, guide?: LineGuide) {
   const b = new Kit(spec),
     blocks: Block[] = [];
   const stock = train(spec);
-  roof(b, blocks, inMap, supports, guide ?? (inMap ? kitGuide(spec) : undefined));
+  const inMapGuide = spec.station === "ikebukuro" && (spec.number === 5 || spec.number === 6) ? ik56Guide(spec) : kitGuide(spec);
+  roof(b, blocks, inMap, supports, guide ?? (inMap ? inMapGuide : undefined));
   furnishings(b, blocks, inMap);
   edges(b);
   const root = b.root;
