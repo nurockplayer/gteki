@@ -138,7 +138,7 @@ export function buildStairs(from: THREE.Vector3, to: THREE.Vector3, widthM: numb
       const railGeo = new THREE.CylinderGeometry(0.026, 0.026, incline, 8);
       const anchor = f.matrix.clone().multiply(new THREE.Matrix4().makeTranslation(x + length / 2, start * rise + n * rise / 2, side * (widthM / 2 + 0.03)));
       const railTransform = plumbRails
-        ? anchor.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96 * Math.cos(angle) ** 2, 0)).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2))
+        ? anchor.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96, 0)).multiply(new THREE.Matrix4().makeRotationZ(angle)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2))
         : flight.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0.96 * Math.cos(angle), 0)).multiply(new THREE.Matrix4().makeRotationZ(-Math.PI / 2));
       parts.push(part(railGeo, "steel", railTransform));
       if (tier === "high") for (let d = 0; d <= incline; d += 1.5) {

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { THREE } from "../../packages/godot/src/geometry-defects.ts";
 import { scanStairs } from "../../packages/godot/src/stair-defects.ts";
 import { loadStairs } from "./stair-scan.ts";
+import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astraIkebukuro.ts";
 
 /**
  * The generated rails too near the walking line on current main, in metres, as issue #2387 lists them.
@@ -97,26 +98,55 @@ function stoneCoversFace(roots: THREE.Object3D[], p: [number, number, number]): 
   return hit;
 }
 
-/** Whether a drawn astra stone triangle at height `y` covers the renderer plan point (x, z). */
-function stoneCovers(roots: THREE.Object3D[], x: number, z: number, y: number): boolean {
-  let hit = false;
+/** World positions of the connector steel triangles (`#aab2b5`) owned by `edgeId`. */
+function edgeSteelVertices(roots: THREE.Object3D[], edgeId: string): THREE.Vector3[] {
+  const out: THREE.Vector3[] = [];
+  const v = new THREE.Vector3(), col = new THREE.Color();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute || !Array.isArray(m.userData?.edgeRanges)) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const color = m.geometry.getAttribute("color") as THREE.BufferAttribute | undefined;
+    if (!pos || !color) return;
+    const index = m.geometry.index, count = index ? index.count : pos.count;
+    const ranges = m.userData.edgeRanges as { start: number; end: number; edgeId?: string; edgeIds?: string[] }[];
+    const owns = (vi: number) => ranges.some((r) => vi >= r.start && vi < r.end && (r.edgeId === edgeId || r.edgeIds?.includes(edgeId)));
+    for (let i = 0; i + 2 < count; i += 3) {
+      const vi = (k: number) => (index ? index.getX(i + k) : i + k);
+      if (!owns(vi(0))) continue;
+      col.fromBufferAttribute(color, vi(0));
+      if (col.getHexString() !== "aab2b5") continue;
+      for (let k = 0; k < 3; k++) out.push(v.fromBufferAttribute(pos, vi(k)).applyMatrix4(m.matrixWorld).clone());
+    }
+  });
+  return out;
+}
+
+/** How many drawn astra stone triangles at height `y` cover the renderer plan point (x, z). */
+function stoneLayers(roots: THREE.Object3D[], x: number, z: number, y: number): number {
+  let n = 0;
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   for (const root of roots) root.traverseVisible((o) => {
     const m = o as THREE.Mesh;
-    if (hit || !m.isMesh || m.name !== "astra-ikb-stone" || !m.geometry?.getAttribute) return;
+    if (!m.isMesh || m.name !== "astra-ikb-stone" || !m.geometry?.getAttribute) return;
     const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute, index = m.geometry.index;
     const count = index ? index.count : pos.count;
-    for (let i = 0; i + 2 < count && !hit; i += 3) {
+    for (let i = 0; i + 2 < count; i += 3) {
       a.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(m.matrixWorld);
       b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1).applyMatrix4(m.matrixWorld);
       c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m.matrixWorld);
       if (Math.abs((a.y + b.y + c.y) / 3 - y) > 0.02) continue;
       const side = (p: THREE.Vector3, q: THREE.Vector3) => (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
       const d1 = side(a, b), d2 = side(b, c), d3 = side(c, a);
-      if ((d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6)) hit = true;
+      if ((d1 >= -1e-6 && d2 >= -1e-6 && d3 >= -1e-6) || (d1 <= 1e-6 && d2 <= 1e-6 && d3 <= 1e-6)) n++;
     }
   });
-  return hit;
+  return n;
+}
+
+/** Whether a drawn astra stone triangle at height `y` covers the renderer plan point (x, z). */
+function stoneCovers(roots: THREE.Object3D[], x: number, z: number, y: number): boolean {
+  return stoneLayers(roots, x, z, y) > 0;
 }
 
 describe("Ikebukuro", () => {
@@ -138,6 +168,64 @@ describe("Ikebukuro", () => {
     // Station floor at 26.1 m from across 28.3 m to the deep hall rect's edge at 29 m: the stone covers both sides.
     for (const [x, z, across] of [[132.47, 129.77, 28.72], [132.6, 129.9, 28.76], [132.243, 129.947, 28.99], [132.573, 130.36, 29.19]] as const) {
       expect(stoneCovers(roots, x, z, 26.1), `stone at R (${x}, 26.1, ${z}), across ${across}`).toBe(true);
+    }
+  }, 600_000);
+
+  it("keeps the deep-hall stone at full strength across the landing/hall boundary and the step riser", async () => {
+    const { roots } = await built;
+    // The overlay fades over the union of the B1 hall rects and the Exit 40 landing rect.
+    const rects = [...B1_HALLS.map((h) => h.rect), X40_FOOT];
+    for (const [x, z, label] of [
+      [132.243, 129.947, "landing/hall boundary, across 29.0"],
+      [132.47, 129.77, "landing, across 28.7"],
+      [131.9333, 129.9367, "step riser, across 29.17"],
+    ] as const) {
+      expect(unionFade(rects, x, z), `${label} fade at R (${x}, ${z})`).toBeGreaterThanOrEqual(0.95);
+    }
+    // The floor stone is laid once on both sides of the boundary.
+    expect(stoneLayers(roots, 132.47 + 0.0123, 129.77 + 0.0071, 26.1), "stone layers over the landing, across 28.7").toBe(1);
+    expect(stoneLayers(roots, 132.573 + 0.0123, 130.36 + 0.0071, 26.1), "stone layers in the deep hall, across 29.1").toBe(1);
+  }, 600_000);
+
+  it("stands the s40_j__x40 side rail 0.96 m above its flight line, meets its posts, and keeps the rail clear of the body", async () => {
+    const { roots, lines } = await built;
+    // The stair stays out of NEAR_RAILS; its generated rail must clear the body, measured as the list test measures it.
+    expect(NEAR_RAILS.map(([id]) => id)).not.toContain("s40_j__x40");
+    const line = lines.find((l) => l.id === "s40_j__x40")!;
+    const { rows, clearance } = scanStairs(roots, [line]);
+    const entry = clearance.find((c) => c.connector === "s40_j__x40")!;
+    expect(entry.generatedRailM, `s40_j__x40 generated rail at ${JSON.stringify(entry.generatedRailAt)}`).not.toBeNull();
+    expect(entry.generatedRailM!, `s40_j__x40 generated rail at ${JSON.stringify(entry.generatedRailAt)}`).toBeGreaterThanOrEqual(BODY_RADIUS_M);
+    expect(rows.filter((r) => r.kind === "obstruction" && r.connector === "s40_j__x40" && r.mesh!.path.startsWith("connectors/")), "s40_j__x40 rail obstruction rows").toEqual([]);
+
+    // The steep flight leaves the 26.1 m landing at its first climb and reaches the 29.05 m landing.
+    const climb = line.points.map((_, i) => i).filter((i) => line.points[i]!.y > 26.15 && line.points[i]!.y < 29.0);
+    const a = line.points[climb[0]! - 1]!, b = line.points[climb.at(-1)! + 1]!;
+    const plan = new THREE.Vector2(b.x - a.x, b.z - a.z), L = plan.length(), dir = plan.clone().normalize();
+    const u3 = b.clone().sub(a).normalize();
+    const flightY = (p: THREE.Vector3) => a.y + ((p.x - a.x) * dir.x + (p.z - a.z) * dir.y) / L * (b.y - a.y);
+    const sOf = (p: THREE.Vector3) => (p.x - a.x) * dir.x + (p.z - a.z) * dir.y;
+    const latOf = (p: THREE.Vector3) => -((p.x - a.x) * dir.y) + (p.z - a.z) * dir.x;
+    const steel = edgeSteelVertices(roots, "s40_j__x40")
+      .filter((p) => p.y > 26.2 && sOf(p) > -0.05 && sOf(p) < L + 0.05 && Math.abs(latOf(p)) < 1.2)
+      .map((p) => ({ p, s: sOf(p), lat: latOf(p), h: p.y - flightY(p) }));
+    // Rail: the cylinder's upper end rings (no post stands near the top; the landing guard begins just below it).
+    const railTop = steel.filter((v) => v.s > L - 0.02);
+    const perpX = -dir.y, perpZ = dir.x; // the direction `latOf` measures along
+    for (const side of [-1, 1]) {
+      const sideVerts = railTop.filter((v) => Math.sign(v.lat) === side);
+      expect(sideVerts.length, `rail top vertices, side ${side}`).toBeGreaterThan(0);
+      const h = sideVerts.reduce((sum, v) => sum + v.h, 0) / sideVerts.length;
+      expect(Math.abs(h - 0.96), `rail height above flight line, side ${side}: ${h.toFixed(3)} m`).toBeLessThanOrEqual(0.03);
+      const lat = sideVerts.reduce((sum, v) => sum + v.lat, 0) / sideVerts.length;
+      // Posts stand between the flight's ends; every steel vertex there is a post corner.
+      const posts = steel.filter((v) => v.s > 0.1 && v.s < L - 0.1 && Math.sign(v.lat) === side);
+      expect(posts.length, `post vertices on the flight, side ${side}`).toBeGreaterThan(0);
+      const axis = new THREE.Vector3(a.x + perpX * lat, a.y + h, a.z + perpZ * lat);
+      const distanceToRail = (p: THREE.Vector3) => { const d = p.clone().sub(axis); return d.addScaledVector(u3, -d.dot(u3)).length(); };
+      const nearestPost = Math.min(...posts.map((v) => distanceToRail(v.p)));
+      // Rail tube radius is 0.026 m: the nearest post corner is inside it, so the posts meet the rail.
+      expect(nearestPost, `nearest post corner to the rail axis, side ${side}: ${nearestPost.toFixed(3)} m`).toBeLessThanOrEqual(0.026);
     }
   }, 600_000);
 
