@@ -514,8 +514,9 @@ function bentLegThenTurn(direction: number): [number, number, number][] {
   headings.forEach((heading, i) => { x += lengths[i]! * Math.cos(deg(heading)); z += lengths[i]! * Math.sin(deg(heading)); pts.push([x, heights[i + 1]!, z]); });
   return mirror(pts, direction);
 }
+type StairCase = { name: string; waypoints: [number, number, number][]; hasFloor?: () => boolean };
 /** One turning landing of a supported shape, mirrored for each direction. */
-const singleTurnCases = [15, 45, 90].flatMap((degrees) => [-1, 1].map((direction) => ({ name: `single ${degrees} degree turn, direction=${direction}`, waypoints: stackedWaypoints(degrees, direction) })));
+const singleTurnCases: StairCase[] = [15, 45, 90].flatMap((degrees) => [-1, 1].map((direction) => ({ name: `single ${degrees} degree turn, direction=${direction}`, waypoints: stackedWaypoints(degrees, direction) })));
 /** #673 r1: four 90 degree turns; the last flight crosses the first landing's square in plan, about 4.3 m above it. */
 function overFirstLanding(direction: number): [number, number, number][] {
   return mirror([[0, 0, 0], [4, 1, 0], [4, 2, 4], [-4, 3, 4], [-4, 4, 0], [8, 6, 0]], direction);
@@ -539,17 +540,18 @@ function shortOutgoingLeg(direction: number): [number, number, number][] {
   return mirror([[0, 0, 0], [4, 2, 0], [4 + run * Math.cos(angle), 2.5, -run * Math.sin(angle)]], direction);
 }
 /** Shapes with several turning landings or shallow bends, which the general landing guard builds (#668). */
-const multiTurnCases = ([
+const multiTurnCases: StairCase[] = ([
   { name: "U-turn", waypoints: (d: number) => mirror([[0, 0, 0], [4, 1, 0], [4, 2, -2], [0, 3, -2]], d) },
   { name: "switchback 180 degrees", waypoints: (d: number) => switchbackWaypoints(180, d) },
   { name: "switchback 135 degrees (a 45 degree landing)", waypoints: (d: number) => switchbackWaypoints(135, d) },
   { name: "19 degree bends on the leg into a 90 degree landing (safe path, #640 r17)", waypoints: (d: number) => bentLegThenTurn(d) },
   { name: "a 10 degree bend just before a 45 degree landing (#673 r11)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4.345, 2.2, 0.061], [6.639, 4.2, 3.337]], d) },
-  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.4, 4], [9, 2.9, 4], [9, 3.3, 0], [6.5, 3.6, 0]], d) },
+  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.1, 4], [9, 2.2, 4], [9, 2.3, 0], [6.5, 2.4, 0]], d), hasFloor: () => false },
+  { name: "a last flight ending 1.7 m short of the first landing's square on station floor (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.4, 4], [9, 2.9, 4], [9, 3.3, 0], [6.5, 3.6, 0]], d) },
   { name: "a zigzag of three 90 degree landings (#673 r6)", waypoints: (d: number) => mirror([[0, 0, 0], [3, 1, 0], [3, 2, 3], [6, 3, 3], [6, 4, 6]], d) },
-] as const).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
+] as { name: string; waypoints: (direction: number) => [number, number, number][]; hasFloor?: () => boolean }[]).flatMap((shape) => [-1, 1].map((direction): StairCase => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction), ...(shape.hasFloor ? { hasFloor: shape.hasFloor } : {}) })));
 /** Every stair with a turning landing whose guard the property tests check. */
-const guardedCases = [...singleTurnCases, ...multiTurnCases];
+const guardedCases: StairCase[] = [...singleTurnCases, ...multiTurnCases];
 /** Shapes outside the supported set (overlapping landings, sharp returns, flights crossing or walls cutting). */
 const unsupportedShapes: { name: string; waypoints: (direction: number) => [number, number, number][] }[] = [
   { name: "two 90 degree turns 0.5 m apart", waypoints: (d) => closeS(d) },
@@ -581,11 +583,12 @@ const obstructedShapes = new Set([
   "two 90 degree landings 1.2 m apart whose squares overlap (#673 r1)", "single-vertex 135 degree sharp return",
   "single-vertex 165 degree sharp return", "single 100 degree turn whose inner wall crosses the next flight",
 ]);
-const walkableUnsupportedCases = unsupportedShapes.filter((shape) => !obstructedShapes.has(shape.name)).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
+const walkableUnsupportedCases: StairCase[] = unsupportedShapes.filter((shape) => !obstructedShapes.has(shape.name)).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
 const unsupportedCases = unsupportedShapes.flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
 
 describe("turning landing guards", () => {
   const flat = { hasFloor: () => true, nearMesh: () => false };
+  const scopeFor = (c: StairCase) => ({ ...flat, hasFloor: c.hasFloor ?? flat.hasFloor });
   const half = 1.5 / 2 + 0.03;
   const insideLanding = (p: THREE.Vector2, landing: { centre: THREE.Vector2; flights: THREE.Vector2[] }) => {
     const axis = landing.flights[0]!.clone().negate(), across = new THREE.Vector2(-axis.y, axis.x), rel = p.clone().sub(landing.centre);
@@ -593,8 +596,9 @@ describe("turning landing guards", () => {
   };
 
   it("stops a walker leaving any turning landing except through a flight opening", () => {
-    for (const { name, waypoints } of guardedCases) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of guardedCases) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -626,8 +630,9 @@ describe("turning landing guards", () => {
   // #710 review: the shapes the legacy builder used to take are walked end to end too, unless they are obstructed.
   it("lets a centreline walker and a walker 0.5 m off centre pass bottom to top", () => {
     expect(walkableUnsupportedCases.length).toBeGreaterThan(0);
-    for (const { name, waypoints } of [...guardedCases, ...walkableUnsupportedCases]) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of [...guardedCases, ...walkableUnsupportedCases]) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -649,8 +654,9 @@ describe("turning landing guards", () => {
 
   it("keeps every landing guard segment within the landing's diagonal", () => {
     const diagonal = 2 * half * Math.SQRT2;
-    for (const { name, waypoints } of guardedCases) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of guardedCases) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -733,9 +739,10 @@ describe("turning landing guards", () => {
 
   // #673 r13: the floor continues past both ends of a stair, so nothing may stand across either exit.
   it("lets a walker reach and step past both exits of every built shape", () => {
-    const shortOutgoing = [-1, 1].map((d) => ({ name: `short 1.05 m outgoing flight, direction=${d}`, waypoints: shortOutgoingLeg(d) }));
-    for (const { name, waypoints } of [...guardedCases, ...shortOutgoing]) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    const shortOutgoing: StairCase[] = [-1, 1].map((d) => ({ name: `short 1.05 m outgoing flight, direction=${d}`, waypoints: shortOutgoingLeg(d) }));
+    for (const c of [...guardedCases, ...shortOutgoing]) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       expect(result.stats.legacyConnectors, name).toBe(0);
       for (const [end, prev] of [[0, 1], [waypoints.length - 1, waypoints.length - 2]] as const) {
         const [ex, ey, ez] = waypoints[end]!, [px, , pz] = waypoints[prev]!;
