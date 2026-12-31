@@ -77,7 +77,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   // The walks between Exit 1, the west plaza and the south front, as the Explorer planned them on 2026-12-31. Kerbs stop
   // where one crosses and the guard rail keeps clear of them. Stored because planning them here held the page for about
   // 7 s; the area's test plans them afresh and fails when a kerb or rail stands in one.
-  const segs = (walks as P2[][]).flatMap(r => r.slice(1).map((q, i) => ({ ax: r[i]![0], az: r[i]![1], bx: q[0], bz: q[1] })));
+  const segs = (walks as unknown as P2[][]).flatMap(r => r.slice(1).map((q, i) => ({ ax: r[i]![0], az: r[i]![1], bx: q[0], bz: q[1] })));
   const routeDist = (x: number, z: number) => { let m = Infinity; for (const s of segs) { const d = dist(x, z, s.ax, s.az, s.bx, s.bz); if (d < m) m = d; } return m; };
   const meets = (a: P2, b: P2, s: (typeof segs)[number]) => {
     const d1 = (b[0] - a[0]) * (s.az - a[1]) - (b[1] - a[1]) * (s.ax - a[0]), d2 = (b[0] - a[0]) * (s.bz - a[1]) - (b[1] - a[1]) * (s.bx - a[0]);
