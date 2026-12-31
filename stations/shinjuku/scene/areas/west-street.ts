@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
 import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
-import { deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
+import { deckEdge, DECK, CORRIDOR, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import { cutRegions, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
@@ -13,13 +13,14 @@ import surface from "../../data/surface.json" with { type: "json" };
 import { stableHypot } from "../stable-hypot.ts";
 import { navGround } from "./nav-mesh.ts";
 import { hall, hallGround, life, PAID } from "./south-hall.ts";
+import { dressWestStreet } from "./west-street-dress.ts";
 
 /** The ground this area takes over from the Explorer, up to the edge of the JR tracks. Convex, for the clipping planes. */
 const RING: P2[] = S.rect(-225, -41.5, -165, 300);
 /** The same with its east side a little inside the corridor, which is cut out of it: edges that coincide break the clipping. */
-const PAVED: P2[] = S.rect(-225, -40, -165, 300);
+export const PAVED: P2[] = S.rect(-225, -40, -165, 300);
 /** The stairs down that stay open: the Explorer's own at Exit 1 and Exit 2, and the West Exit's to JR B1. */
-const STAIRS: P2[][] = [
+export const STAIRS: P2[][] = [
   [[-61, -212], [-58, -212], [-58, -207], [-61, -207]],
   [[-57, -151], [-45, -151], [-45, -141], [-57, -141]],
   ...EXITS.filter(e => e.id === "west").map(e => S.rect(e.u0, e.u1, EXIT_W.hole[0], EXIT_W.hole[1])),
@@ -30,7 +31,7 @@ const NIGHT = 0.3;
 const BUILDING = departments.buildings.find(b => b.id.startsWith("bldg_df40b0c1"))!.id;
 /** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
 const ROOFS = 8;
-const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
+export const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
 /** The transfer passage west of the hall: its width between the walls' outer faces and the top of its ceiling over its floor. */
 const PASSAGE = { w0: 136.8, w1: 143.2, top: 4.34 };
 
@@ -233,6 +234,7 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   const stores = new Set(departments.buildings.map(b => b.id));
   street.alongStores(blocks.filter(b => stores.has(b.id) && b.id !== BUILDING), storeDoors(rollout.stores));
   street.hoarding();
+  dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING, scene.walls ?? []);
   hall(kit);
   root.add(kit.build());
   const dress = (o: THREE.Object3D) => o.traverse(object => {
