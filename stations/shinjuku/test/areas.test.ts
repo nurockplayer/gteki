@@ -778,6 +778,14 @@ describe("the west side streets in the Explorer", () => {
     expect(lit(PANEL)).toBeGreaterThanOrEqual(panels);
     expect(drawn.size).toBeLessThanOrEqual(6); // at most six extra draw calls
 
+    // Wide roads carry lanes out to the middle, not only beside the kerb.
+    const fromKerb = (m: DressMark) => Math.min(...of("kerb").map(q => {
+      const x = (m.a[0] + m.b[0]) / 2, z = (m.a[1] + m.b[1]) / 2, dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1];
+      const t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dz * t);
+    }));
+    expect(of("dash").filter(m => fromKerb(m) > 6).length).toBeGreaterThan(20);
+
     // None of it lies in a building, a stair opening, the works, the deck or its ramp, or outside the paving.
     const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
     const holes = [CORRIDOR, DECK_RING, ...STAIRS];

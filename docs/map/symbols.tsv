@@ -3319,7 +3319,14 @@ front	const	stations/shinjuku/scene/areas/south-hall.ts
 hall	function	stations/shinjuku/scene/areas/south-hall.ts
 hallGround	function	stations/shinjuku/scene/areas/south-hall.ts
 life	function	stations/shinjuku/scene/areas/south-hall.ts
+DressMark	interface	stations/shinjuku/scene/areas/west-street-dress.ts
+DressRail	interface	stations/shinjuku/scene/areas/west-street-dress.ts
+WestStreetDress	interface	stations/shinjuku/scene/areas/west-street-dress.ts
+dressWestStreet	function	stations/shinjuku/scene/areas/west-street-dress.ts
 City street ground	asset	stations/shinjuku/scene/areas/west-street.ts
+DECK_RING	const	stations/shinjuku/scene/areas/west-street.ts
+PAVED	const	stations/shinjuku/scene/areas/west-street.ts
+STAIRS	const	stations/shinjuku/scene/areas/west-street.ts
 crosswalk	asset	stations/shinjuku/scene/areas/west-street.ts
 draw	function	stations/shinjuku/scene/areas/west-street.ts
 ground	function	stations/shinjuku/scene/areas/west-street.ts
