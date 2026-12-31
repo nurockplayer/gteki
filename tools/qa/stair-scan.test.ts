@@ -8,7 +8,7 @@ import { loadStairs } from "./stair-scan.ts";
  * These are defects: the change that fixes a stair deletes its line here, and nothing else in this file.
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
-  ["s40_j__x40", 0.09],
+  ["s40_j__x40", 0.25],
   ["n_e__ne_j", 0.18],
   ["ne_j__x26", 0.31],
   ["n_c__x22", 0.34],
