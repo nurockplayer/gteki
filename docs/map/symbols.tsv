@@ -1027,16 +1027,20 @@ nowJst	function	apps/web/src/field/submission.ts
 Outline	interface	apps/web/src/grand/blocks.ts
 blocksFrom	function	apps/web/src/grand/blocks.ts
 City	interface	apps/web/src/grand/city.ts
+City street ground	asset	apps/web/src/grand/city.ts
 Faces	class	apps/web/src/grand/city.ts
 Look	interface	apps/web/src/grand/city.ts
 buildCity	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
+crosswalk	asset	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
-flat	function	apps/web/src/grand/city.ts
-groundGeometry	function	apps/web/src/grand/city.ts
-groundHoles	function	apps/web/src/grand/city.ts
+hoarding	asset	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
-outward	const	apps/web/src/grand/city.ts
+street tree	asset	apps/web/src/grand/city.ts
+歩道	asset	apps/web/src/grand/city.ts
+街路	asset	apps/web/src/grand/city.ts
+西口	asset	apps/web/src/grand/city.ts
+車道	asset	apps/web/src/grand/city.ts
 crowd	function	apps/web/src/grand/crowd.ts
 dragLook	function	apps/web/src/grand/dragLook.ts
 modeledStores	const	apps/web/src/grand/frontages.ts
@@ -1110,6 +1114,7 @@ Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
+SOUTH_FRONT	const	apps/web/src/grand/plan.ts
 SOUTH_ISLANDS	const	apps/web/src/grand/plan.ts
 SOUTH_OPEN	const	apps/web/src/grand/plan.ts
 SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
@@ -1153,6 +1158,7 @@ Ride	class	apps/web/src/grand/ride.ts
 RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
 southBodies	const	apps/web/src/grand/southWalk.ts
+southHallNear	function	apps/web/src/grand/southWalk.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
@@ -1165,6 +1171,7 @@ buildArea	function	apps/web/src/grand/station.ts
 buildSouthHall	function	apps/web/src/grand/station.ts
 buildStation	function	apps/web/src/grand/station.ts
 flight	function	apps/web/src/grand/station.ts
+gateMachines	function	apps/web/src/grand/station.ts
 hang	function	apps/web/src/grand/station.ts
 jr	const	apps/web/src/grand/station.ts
 ledBoard	function	apps/web/src/grand/station.ts
@@ -1174,6 +1181,7 @@ movingSteps	function	apps/web/src/grand/station.ts
 passageRun	function	apps/web/src/grand/station.ts
 previewBasement	function	apps/web/src/grand/station.ts
 shopfront	function	apps/web/src/grand/station.ts
+staffedWindow	function	apps/web/src/grand/station.ts
 standSouthTrains	function	apps/web/src/grand/station.ts
 vending	function	apps/web/src/grand/station.ts
 エスカレーター	asset	apps/web/src/grand/station.ts
@@ -1198,6 +1206,22 @@ planFloor	function	apps/web/src/grand/store.ts
 roofView	function	apps/web/src/grand/store.ts
 searchStores	function	apps/web/src/grand/store.ts
 storeIds	const	apps/web/src/grand/store.ts
+City street ground	asset	apps/web/src/grand/street.ts
+buildStreet	function	apps/web/src/grand/street.ts
+crosswalk	asset	apps/web/src/grand/street.ts
+flat	function	apps/web/src/grand/street.ts
+groundGeometry	function	apps/web/src/grand/street.ts
+groundHoles	function	apps/web/src/grand/street.ts
+hoarding	asset	apps/web/src/grand/street.ts
+mixP	const	apps/web/src/grand/street.ts
+outward	const	apps/web/src/grand/street.ts
+street tree	asset	apps/web/src/grand/street.ts
+streetMaterials	const	apps/web/src/grand/street.ts
+sum	const	apps/web/src/grand/street.ts
+歩道	asset	apps/web/src/grand/street.ts
+街路	asset	apps/web/src/grand/street.ts
+西口	asset	apps/web/src/grand/street.ts
+車道	asset	apps/web/src/grand/street.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
 Consist	interface	apps/web/src/grand/trains.ts
@@ -2121,6 +2145,7 @@ AREA_LEAVE_M	const	packages/scene-api/src/areas.ts
 Area	interface	packages/scene-api/src/areas.ts
 AreaDrawing	interface	packages/scene-api/src/areas.ts
 AreaGround	type	packages/scene-api/src/areas.ts
+FIRST_STEP_M	const	packages/scene-api/src/areas.ts
 mountAreas	function	packages/scene-api/src/areas.ts
 HeroZone	interface	packages/scene-api/src/hero-zones.ts
 streamHeroZones	function	packages/scene-api/src/hero-zones.ts
@@ -3286,6 +3311,23 @@ doorMatrices	const	stations/shinjuku/scene/areas/m08-platform-plan.ts
 drawPlatform	function	stations/shinjuku/scene/areas/m08-platform.ts
 platformGround	function	stations/shinjuku/scene/areas/m08-platform.ts
 navGround	function	stations/shinjuku/scene/areas/nav-mesh.ts
+BOARDS	const	stations/shinjuku/scene/areas/south-hall.ts
+PAID	const	stations/shinjuku/scene/areas/south-hall.ts
+crowd	function	stations/shinjuku/scene/areas/south-hall.ts
+front	const	stations/shinjuku/scene/areas/south-hall.ts
+hall	function	stations/shinjuku/scene/areas/south-hall.ts
+hallGround	function	stations/shinjuku/scene/areas/south-hall.ts
+life	function	stations/shinjuku/scene/areas/south-hall.ts
+City street ground	asset	stations/shinjuku/scene/areas/west-street.ts
+crosswalk	asset	stations/shinjuku/scene/areas/west-street.ts
+draw	function	stations/shinjuku/scene/areas/west-street.ts
+ground	function	stations/shinjuku/scene/areas/west-street.ts
+hoarding	asset	stations/shinjuku/scene/areas/west-street.ts
+street tree	asset	stations/shinjuku/scene/areas/west-street.ts
+歩道	asset	stations/shinjuku/scene/areas/west-street.ts
+街路	asset	stations/shinjuku/scene/areas/west-street.ts
+西口	asset	stations/shinjuku/scene/areas/west-street.ts
+車道	asset	stations/shinjuku/scene/areas/west-street.ts
 b1HeroZone	function	stations/shinjuku/scene/b1-lightmap.ts
 PrepareOptions	interface	stations/shinjuku/scene/build-cache.ts
 PreparedLayout	interface	stations/shinjuku/scene/build-cache.ts
