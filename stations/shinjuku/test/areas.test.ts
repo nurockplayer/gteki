@@ -16,6 +16,7 @@ import type { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.
 import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
 import { B1_GATES, buildNav, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
+import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
 import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
 import rollout from "../data/depato-rollout.json" with { type: "json" };
@@ -301,6 +302,75 @@ describe("the west side streets in the Explorer", () => {
       expect(Math.abs(end.y - to.y)).toBeLessThanOrEqual(0.05);
     }
   }, 120_000);
+
+  type Leg = ReturnType<ReturnType<typeof southWalk>["build"]>;
+  const spotOf = (p: { x: number; y: number; z: number }): Spot => ({ x: p.x, y: p.z, z: -p.y });
+  /**
+   * The Explorer's walk with the live hall: the passage's own motion inside it (southWalk leg.move), the Explorer's ground
+   * and walls outside it. Throws on a stuck step or a fall below `low`.
+   */
+  function walkLeg(leg: Leg, from: Spot, to: Spot, low = -Infinity): THREE.Vector3 {
+    const p = new THREE.Vector3(from.x, from.y, from.z);
+    const total = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / 0.08) + 80;
+    for (let i = 0; i < total; i++) {
+      leg.update(p, 0, undefined);
+      const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), at = F.from(p.x, p.z).map(v => v.toFixed(1));
+      if (d < 0.12) break;
+      expect(p.y, `fell at ${at}`).toBeGreaterThan(low);
+      if (leg.move(p, dx / d * 0.08, dz / d * 0.08, 0)) { expect(p.y, `fell at ${at}`).toBeGreaterThan(low); continue; }
+      const was = `${p.x},${p.z}`;
+      step(p, to);
+      if (`${p.x},${p.z}` === was) throw new Error(`stuck at ${at}, y ${p.y.toFixed(2)}, inside ${leg.inside}`);
+    }
+    leg.update(p, 0, undefined);
+    expect(Math.hypot(to.x - p.x, to.z - p.z)).toBeLessThanOrEqual(0.2);
+    expect(Math.abs(to.y - p.y)).toBeLessThanOrEqual(0.05);
+    return p;
+  }
+
+  it("walks from the street into the south hall and back out to the street", () => {
+    const leg = live.build(), street = inHall(25, 160), inside = inHall(25, 140);
+    try {
+      let p = walkLeg(leg, street, inside, 6.8);
+      expect(leg.inside).toBe(true);
+      expect(hall.at(p.x, p.z, p.y)?.y).toBeCloseTo(Y.south, 2);
+      p = walkLeg(leg, inside, street, 6.8);
+      expect(leg.inside).toBe(false);
+      expect(groundsBelow(p.x, p.y + 0.5, p.z, 1)).toContainEqual(expect.closeTo(Y.south, 1));
+    } finally { leg.dispose(); }
+  });
+
+  it("walks from the street through the hall to platform 14 and back to the street", () => {
+    const leg = live.build(), street = inHall(25, 160);
+    const stops: Spot[] = [inHall(25, 139), ...live.platform(14).points.map(spotOf)];
+    try {
+      let p = walkLeg(leg, street, stops[0]!, 6.8);
+      expect(leg.inside).toBe(true);
+      for (let i = 1; i < stops.length; i++) p = walkLeg(leg, stops[i - 1]!, stops[i]!, 1.0);
+      expect(leg.boarding(p)).toBe(14);
+      for (let i = stops.length - 2; i >= 0; i--) p = walkLeg(leg, stops[i + 1]!, stops[i]!, 1.0);
+      p = walkLeg(leg, stops[0]!, street, 6.8);
+      expect(leg.inside).toBe(false);
+    } finally { leg.dispose(); }
+  });
+
+  it("walks from the street through the hall to B1 and back", () => {
+    const leg = live.build(), street = inHall(25, 160);
+    const [mx, mz] = S.to(MOUTH_AT.u, MOUTH_AT.w + 1), b1 = { x: mx, y: EXPLORER_SOUTH.b1, z: mz };
+    const stops: Spot[] = [inHall(25, 139), ...live.points.slice(0, -2).reverse().map(spotOf), b1];
+    try {
+      let p = walkLeg(leg, street, stops[0]!, 6.8);
+      expect(leg.inside).toBe(true);
+      for (let i = 1; i < stops.length; i++) {
+        p = walkLeg(leg, stops[i - 1]!, stops[i]!, EXPLORER_SOUTH.b1 - 0.2);
+        if (i === stops.length - 1) expect(leg.inside).toBe(false);
+      }
+      expect(p.y).toBeCloseTo(EXPLORER_SOUTH.b1, 2);
+      for (let i = stops.length - 2; i >= 0; i--) p = walkLeg(leg, stops[i + 1]!, stops[i]!, EXPLORER_SOUTH.b1 - 0.2);
+      p = walkLeg(leg, stops[0]!, street, 6.8);
+      expect(leg.inside).toBe(false);
+    } finally { leg.dispose(); }
+  });
 
   it("opens Lumine 2 for the south hall and keeps the rest of it", () => {
     const lumine = scene.root.getObjectByName("depato-interior:lumine-2-shinjuku")!;
