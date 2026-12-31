@@ -602,24 +602,80 @@ const SHADE_GROUND: readonly [number, number, number, number][] = [
   [-28.4, -23.6, 104.2, 111.95],
   [-40, 20, 111.95, 137.45],
 ];
-// Grid step of the baked ground shade, small enough that the roof edge's 0.15 m
-// clearing stays unshaded.
-const SHADE_CELL = 0.14;
+// Slice the baked ground shade into vertical slabs of this tolerance (metres) and
+// emit the exact covered bands between polygons inside each slab.
+const SHADE_EPS = 1e-5;
 type ShadePoint = { x: number; z: number; a: number };
-/** Alpha of one convex shade polygon at (x, z); vertices carry their own alpha. */
-function shadeAt(poly: ShadePoint[], x: number, z: number): number {
-  const p0 = poly[0]!;
-  for (let i = 1; i + 1 < poly.length; i++) {
-    const p1 = poly[i]!, p2 = poly[i + 1]!;
-    const den = (p1.z - p2.z) * (p0.x - p2.x) + (p2.x - p1.x) * (p0.z - p2.z);
-    if (Math.abs(den) < 1e-12) continue;
-    const l0 = ((p1.z - p2.z) * (x - p2.x) + (p2.x - p1.x) * (z - p2.z)) / den;
-    const l1 = ((p2.z - p0.z) * (x - p2.x) + (p0.x - p2.x) * (z - p2.z)) / den;
-    const l2 = 1 - l0 - l1;
-    if (l0 < -1e-9 || l1 < -1e-9 || l2 < -1e-9) continue;
-    return l0 * p0.a + l1 * p1.a + l2 * p2.a;
+type ShadePiece = { poly: ShadePoint[]; c0: number; c1: number; x0: number; x1: number; z0: number; z1: number };
+type ShadeLine = { za: number; zb: number; piece: number };
+function shadeArea(poly: ShadePoint[]): number {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    s += a.x * b.z - b.x * a.z;
   }
-  return 0;
+  return s / 2;
+}
+/** Clip a convex shade polygon to one axis-aligned ground rect. */
+function clipShadeRect(poly: ShadePoint[], rx0: number, rx1: number, rz0: number, rz1: number): ShadePoint[] {
+  const cut = (pts: ShadePoint[], inside: (q: ShadePoint) => boolean, t: (a: ShadePoint, b: ShadePoint) => number) => {
+    const out: ShadePoint[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!, b = pts[(i + 1) % pts.length]!;
+      const ia = inside(a), ib = inside(b);
+      if (ia) out.push(a);
+      if (ia !== ib) {
+        const f = t(a, b);
+        out.push({ x: a.x + (b.x - a.x) * f, z: a.z + (b.z - a.z) * f, a: a.a + (b.a - a.a) * f });
+      }
+    }
+    return out;
+  };
+  let p = poly;
+  if (p.length) p = cut(p, q => q.x >= rx0, (a, b) => (rx0 - a.x) / (b.x - a.x));
+  if (p.length) p = cut(p, q => q.x <= rx1, (a, b) => (rx1 - a.x) / (b.x - a.x));
+  if (p.length) p = cut(p, q => q.z >= rz0, (a, b) => (rz0 - a.z) / (b.z - a.z));
+  if (p.length) p = cut(p, q => q.z <= rz1, (a, b) => (rz1 - a.z) / (b.z - a.z));
+  return p;
+}
+/** Every caster's alpha varies along x only, so it is the affine line c0 + c1 * x. */
+function shadeAffine(poly: ShadePoint[]): [number, number] {
+  let lo = poly[0]!, hi = poly[0]!;
+  for (const q of poly) { if (q.x < lo.x) lo = q; if (q.x > hi.x) hi = q; }
+  const c1 = Math.abs(hi.x - lo.x) < 1e-9 ? 0 : (hi.a - lo.a) / (hi.x - lo.x);
+  return [lo.a - c1 * lo.x, c1];
+}
+/** Vertical cross-section of a convex piece at x, as its z interval. */
+function shadeZAt(poly: ShadePoint[], x: number): [number, number] | null {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    if (Math.abs(a.x - b.x) < 1e-12) {
+      if (Math.abs(a.x - x) < 1e-9) { lo = Math.min(lo, a.z, b.z); hi = Math.max(hi, a.z, b.z); }
+      continue;
+    }
+    if ((a.x - x) * (b.x - x) <= 1e-12) {
+      const t = (x - a.x) / (b.x - a.x);
+      if (t >= -1e-9 && t <= 1 + 1e-9) {
+        const z = a.z + (b.z - a.z) * t;
+        if (z < lo) lo = z;
+        if (z > hi) hi = z;
+      }
+    }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+/** X of the crossing between two segments, or null when they do not cross. */
+function shadeSegX(a: ShadePoint, b: ShadePoint, c: ShadePoint, d: ShadePoint): number | null {
+  const den = (a.x - b.x) * (c.z - d.z) - (a.z - b.z) * (c.x - d.x);
+  if (Math.abs(den) < 1e-12) return null;
+  const px = ((a.x * b.z - a.z * b.x) * (c.x - d.x) - (a.x - b.x) * (c.x * d.z - c.z * d.x)) / den;
+  const pz = ((a.x * b.z - a.z * b.x) * (c.z - d.z) - (a.z - b.z) * (c.x * d.z - c.z * d.x)) / den;
+  if (px < Math.min(a.x, b.x) - 1e-9 || px > Math.max(a.x, b.x) + 1e-9 ||
+      px < Math.min(c.x, d.x) - 1e-9 || px > Math.max(c.x, d.x) + 1e-9) return null;
+  if (pz < Math.min(a.z, b.z) - 1e-9 || pz > Math.max(a.z, b.z) + 1e-9 ||
+      pz < Math.min(c.z, d.z) - 1e-9 || pz > Math.max(c.z, d.z) + 1e-9) return null;
+  return px;
 }
 /**
  * Fixed shade baked once as one vertex-coloured overlay on the ground: the west
@@ -648,8 +704,12 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
   };
   const placed = b.placed();
   for (const p of placed) {
-    if (p.shape !== "box") continue;
     const r = bounds(p.m);
+    // West fronts stand in the shade their own roofs cast over the street: darken
+    // every unlit piece standing there, pots and plants included; lit strips keep
+    // their light.
+    if (p.finish !== "lit" && r.x0 > -29.5 && r.x1 < -27.6 && r.z0 >= 51.1 && r.z1 <= 111.95) p.c.multiplyScalar(SHADE_FRONT);
+    if (p.shape !== "box") continue;
     if ((p.finish === "wallTiles" || p.finish === "paint") && r.z0 >= 51.1 && r.z1 <= 111 && r.y1 >= 4 && r.y1 <= 10 && r.y1 - r.y0 >= 2 && r.z1 - r.z0 >= 0.8) {
       // West shop front: its real roof line casts east and north along the sun.
       if (r.x1 > -29.0 && r.x1 < -28.4) {
@@ -672,9 +732,6 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
       if ((r.x0 + r.x1) / 2 < -26) rect(r.x0, r.x1, r.z0, r.z1, 0.30, 0.10);
       else rect(r.x0, r.x1, r.z0, r.z1, 0.10, 0.30);
     }
-    // West fronts stand in the shade their own roofs cast over the street: darken
-    // their unlit pieces by the ground's shade factor; lit strips keep their light.
-    if (p.finish !== "lit" && r.x0 > -29.5 && r.x1 < -27.6 && r.z0 >= 51.1 && r.z1 <= 111.95) p.c.multiplyScalar(SHADE_FRONT);
   }
   // Wall feet along the street edges, the mouth fronts and their counters.
   rect(-23.72, -23.5, 51.1, 83.2, 0.03, 0.30);
@@ -732,35 +789,120 @@ function buildLookShade(T: Three, root: InstanceType<Three["Object3D"]>, b: Bloc
       ]);
     }
   }
-  // Bake the strongest shade at each grid node and draw only the cells that carry
-  // shade, as plain up-facing triangles; cells never overlap, so the overlay darkens
-  // any ground point by its single strongest shade.
+  // Draw the strongest shade as one exact, disjoint layer: split each ground rect
+  // along every polygon vertex, edge crossing and alpha-crossing x, then emit the
+  // covered bands between polygons in each vertical slab. Edges stay on their true
+  // lines (no grid steps), pieces thinner than a cell survive, and the bands never
+  // overlap, so the overlay darkens any ground point once, by its strongest shade.
   const pos: number[] = [], col: number[] = [];
+  const pushTri = (ax: number, az: number, aa: number, bx: number, bz: number, ba: number, cx: number, cz: number, ca: number) => {
+    if ((bz - az) * (cx - ax) - (bx - ax) * (cz - az) < 0) {
+      const tx = bx, tz = bz, ta = ba;
+      bx = cx; bz = cz; ba = ca; cx = tx; cz = tz; ca = ta;
+    }
+    pos.push(ax, 0.02, az, bx, 0.02, bz, cx, 0.02, cz);
+    col.push(0, 0, 0, aa, 0, 0, 0, ba, 0, 0, 0, ca);
+  };
   for (const [rx0, rx1, rz0, rz1] of SHADE_GROUND) {
-    const nx = Math.ceil((rx1 - rx0) / SHADE_CELL), nz = Math.ceil((rz1 - rz0) / SHADE_CELL);
-    const dx = (rx1 - rx0) / nx, dz = (rz1 - rz0) / nz;
-    const grid = new Float32Array((nx + 1) * (nz + 1));
-    const at = (i: number, j: number) => i + j * (nx + 1);
+    const pieces: ShadePiece[] = [];
     for (const poly of polys) {
       let px0 = Infinity, px1 = -Infinity, pz0 = Infinity, pz1 = -Infinity;
       for (const p of poly) {
         px0 = Math.min(px0, p.x); px1 = Math.max(px1, p.x);
         pz0 = Math.min(pz0, p.z); pz1 = Math.max(pz1, p.z);
       }
-      if (px1 < rx0 || px0 > rx1 || pz1 < rz0 || pz0 > rz1) continue;
-      const i0 = Math.max(0, Math.floor((px0 - rx0) / dx) - 1), i1 = Math.min(nx, Math.ceil((px1 - rx0) / dx) + 1);
-      const j0 = Math.max(0, Math.floor((pz0 - rz0) / dz) - 1), j1 = Math.min(nz, Math.ceil((pz1 - rz0) / dz) + 1);
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const a = shadeAt(poly, rx0 + i * dx, rz0 + j * dz);
-        if (a > 0) { const k = at(i, j); if (a > grid[k]!) grid[k] = a; }
+      if (px1 <= rx0 || px0 >= rx1 || pz1 <= rz0 || pz0 >= rz1) continue;
+      let clipped = clipShadeRect(poly, rx0, rx1, rz0, rz1);
+      if (clipped.length < 3) continue;
+      const ar = shadeArea(clipped);
+      if (Math.abs(ar) < 1e-7) continue;
+      if (ar < 0) clipped = clipped.slice().reverse();
+      let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const q of clipped) {
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x);
+        z0 = Math.min(z0, q.z); z1 = Math.max(z1, q.z);
+      }
+      const [c0, c1] = shadeAffine(clipped);
+      pieces.push({ poly: clipped, c0, c1, x0, x1, z0, z1 });
+    }
+    if (!pieces.length) continue;
+    const events: number[] = [rx0, rx1];
+    for (const pc of pieces) for (const q of pc.poly) events.push(q.x);
+    for (let i = 0; i < pieces.length; i++) {
+      const a = pieces[i]!;
+      for (let j = i + 1; j < pieces.length; j++) {
+        const b = pieces[j]!;
+        if (a.x1 < b.x0 - SHADE_EPS || b.x1 < a.x0 - SHADE_EPS || a.z1 < b.z0 - SHADE_EPS || b.z1 < a.z0 - SHADE_EPS) continue;
+        const slope = a.c1 - b.c1;
+        if (Math.abs(slope) > 1e-12) {
+          const xc = (b.c0 - a.c0) / slope;
+          if (xc > Math.max(a.x0, b.x0) - SHADE_EPS && xc < Math.min(a.x1, b.x1) + SHADE_EPS) events.push(xc);
+        }
+        for (let ea = 0; ea < a.poly.length; ea++) {
+          const a0 = a.poly[ea]!, a1 = a.poly[(ea + 1) % a.poly.length]!;
+          for (let eb = 0; eb < b.poly.length; eb++) {
+            const x = shadeSegX(a0, a1, b.poly[eb]!, b.poly[(eb + 1) % b.poly.length]!);
+            if (x !== null && x > rx0 - SHADE_EPS && x < rx1 + SHADE_EPS) events.push(x);
+          }
+        }
       }
     }
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const a00 = grid[at(i, j)]!, a10 = grid[at(i + 1, j)]!, a01 = grid[at(i, j + 1)]!, a11 = grid[at(i + 1, j + 1)]!;
-      if (a00 === 0 && a10 === 0 && a01 === 0 && a11 === 0) continue;
-      const x0 = rx0 + i * dx, x1 = x0 + dx, z0 = rz0 + j * dz, z1 = z0 + dz;
-      pos.push(x0, 0.02, z0, x0, 0.02, z1, x1, 0.02, z1, x0, 0.02, z0, x1, 0.02, z1, x1, 0.02, z0);
-      col.push(0, 0, 0, a00, 0, 0, 0, a01, 0, 0, 0, a11, 0, 0, 0, a00, 0, 0, 0, a11, 0, 0, 0, a10);
+    events.sort((p, q) => p - q);
+    const xs: number[] = [];
+    for (let x of events) {
+      x = Math.max(rx0, Math.min(rx1, x));
+      if (!xs.length || x - xs[xs.length - 1]! > SHADE_EPS) xs.push(x);
+    }
+    xs[0] = rx0; xs[xs.length - 1] = rx1;
+    for (let k = 0; k + 1 < xs.length; k++) {
+      const xa = xs[k]!, xb = xs[k + 1]!;
+      if (xb - xa < 1e-6) continue;
+      const xm = (xa + xb) / 2, frac = (xm - xa) / (xb - xa);
+      const active: number[] = [], sees: [number, number][] = [], lines: ShadeLine[] = [];
+      for (let i = 0; i < pieces.length; i++) {
+        const pc = pieces[i]!;
+        if (pc.x1 < xb - SHADE_EPS || pc.x0 > xa + SHADE_EPS) continue;
+        const sa = shadeZAt(pc.poly, xa), sm = shadeZAt(pc.poly, xm), sb = shadeZAt(pc.poly, xb);
+        if (!sa || !sm || !sb || sm[1] - sm[0] < 1e-9) continue;
+        active.push(i); sees.push(sm);
+        lines.push({ za: sa[0], zb: sb[0], piece: i });
+        lines.push({ za: sa[1], zb: sb[1], piece: i });
+      }
+      if (!active.length) continue;
+      const zmid = (l: ShadeLine) => l.za + (l.zb - l.za) * frac;
+      lines.sort((p, q) => zmid(p) - zmid(q));
+      const uniq: ShadeLine[] = [];
+      for (const l of lines) {
+        const prev = uniq[uniq.length - 1];
+        if (prev && Math.abs(l.za - prev.za) < SHADE_EPS && Math.abs(l.zb - prev.zb) < SHADE_EPS) continue;
+        uniq.push(l);
+      }
+      for (let l = 0; l + 1 < uniq.length; l++) {
+        const bot = uniq[l]!, top = uniq[l + 1]!;
+        const zl = zmid(bot), zh = zmid(top);
+        if (zh - zl < 1e-7) continue;
+        const zm = (zl + zh) / 2;
+        let win = -1, best = 0;
+        for (let n = 0; n < active.length; n++) {
+          const sec = sees[n]!;
+          if (zm < sec[0] - 1e-6 || zm > sec[1] + 1e-6) continue;
+          const pc = pieces[active[n]!]!;
+          const a = pc.c0 + pc.c1 * xm;
+          if (a > best) { best = a; win = active[n]!; }
+        }
+        if (win < 0 || best <= 1e-9) continue;
+        const { c0, c1 } = pieces[win]!;
+        const aa = c0 + c1 * xa, ab = c0 + c1 * xb;
+        const ba = bot.za, bb = bot.zb, ta = top.za, tb = top.zb;
+        const hA = ta - ba, hB = tb - bb;
+        if (hA < 1e-7 && hB < 1e-7) continue;
+        if (hA < 1e-7) pushTri(xa, ba, aa, xb, bb, ab, xb, tb, ab);
+        else if (hB < 1e-7) pushTri(xa, ba, aa, xb, bb, ab, xa, ta, aa);
+        else {
+          pushTri(xa, ba, aa, xb, bb, ab, xb, tb, ab);
+          pushTri(xa, ba, aa, xb, tb, ab, xa, ta, aa);
+        }
+      }
     }
   }
   const geo = new T.BufferGeometry();
