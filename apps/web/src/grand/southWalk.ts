@@ -171,7 +171,7 @@ export function southWalk(index: number, ja: boolean) {
         walled = inside && !(mouth && mouth.on <= MOUTH_AT.opening) && !open;
         // The public station stays rendered wherever the street can be seen from: the 2F hall and concourse, and the
         // public B1 up to the passage. Below 2F past it the station is out of view.
-        return inside && (pos.y < 0 ? S.from(pos.x,pos.z)[0] > MOUTH_AT.u + 12 : pos.y < Y.south - 1.5);
+        return inside && (pos.y < 0 ? S.from(pos.x,pos.z)[0] > MOUTH_AT.u + 12 : pos.y > Y.south - 1.5);
       },
       move(pos: THREE.Vector3, dx: number, dz: number, dt: number) {
         if (!inside) return false;
