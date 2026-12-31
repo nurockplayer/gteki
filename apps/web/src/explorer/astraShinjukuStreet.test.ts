@@ -127,3 +127,36 @@ describe("dressShinjukuStreet shopfront faces", () => {
     expect(surface.getObjectByName("astra-street-signs")).toBeUndefined();
   });
 });
+
+describe("dressShinjukuStreet ground clip", () => {
+  // The west street area cuts the Explorer's own street out where it draws its own (stations/shinjuku/scene/areas/).
+  it("can be cut by clipping planes on every material of the street, the facades and the department stores", () => {
+    const root = new THREE.Group(), surface = new THREE.Group();
+    surface.name = "surface-render-only";
+    const names = ["ground", "asphalt", "paint", "stone", "facade-0", "facade-1"];
+    for (const name of names) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.name = `surface-${name}`;
+      surface.add(mesh);
+    }
+    // A department store's walls and its street band: the south hall opens through Lumine 2's.
+    const stores = new THREE.Group();
+    stores.name = "department-stores-next";
+    for (const name of ["store:facade", "store:street"]) {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      mesh.name = `surface-${name}`;
+      stores.add(mesh);
+      names.push(name);
+    }
+    surface.add(stores);
+    root.add(surface);
+    const restore = dressShinjukuStreet(root, new THREE.PerspectiveCamera(), "", false)!;
+    for (const name of names) {
+      const material = (surface.getObjectByName(`surface-${name}`) as THREE.Mesh).material as THREE.ShaderMaterial;
+      expect(material, name).toBeInstanceOf(THREE.ShaderMaterial);
+      const main = expand(`#define NUM_CLIPPING_PLANES 4\n#define UNION_CLIPPING_PLANES 0\n${material.fragmentShader}`).split("void main()")[1]!;
+      expect(main, name).toMatch(/clippingPlanes\[[\s\S]*discard/);
+    }
+    restore();
+  });
+});

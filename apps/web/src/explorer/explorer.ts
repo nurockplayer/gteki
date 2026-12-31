@@ -3456,16 +3456,20 @@ export class Explorer {
   }
 
   private southLoading = false;
-  /** The station wall is open there on the default page, so a walker without a route finds the passage too. */
+  /** The station wall is open at the passage and at the hall front on the default page, so a walker without a route finds them too. */
   private async openSouthPassage() {
-    const near = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku"
-      && Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
-    if (this.southLoading || !near()) return;
+    const here = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku";
+    const mouth = () => Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
+    if (this.southLoading || !here()) return;
+    if (!mouth()) {
+      // The hall front spans x 57..96, z -293..-244 at 2F; the hall shows from the deck as far as its approach.
+      if (Math.abs(this.pos.y - 7) > 3 || this.pos.x < 20 || this.pos.x > 170 || this.pos.z > -200 || this.pos.z < -340) return;
+    }
     this.southLoading = true;
     const mod = await import("../grand/southWalk.ts").catch(() => null);
     if (!mod) return;
     this.southLoading = false;
-    if (near()) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
+    if (here() && (mouth() || mod.southHallNear(this.pos.x, this.pos.y, this.pos.z))) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
   }
 
   /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
