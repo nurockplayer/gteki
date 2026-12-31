@@ -20,7 +20,7 @@ it("reserves the public north-east stair in the illustrative B1 perimeter and ke
   const bundle = previewBundle(parsed.bundle);
   const plan = ikebukuroDepatoLayouts().find(layout => layout.input.store.id === "ikebukuro-parco")!;
   const ctx = { THREE, bundle, enuToRenderer, quality: "low", previewNext: true } as SceneContext;
-  const { root, setAvatar, update, colliders, dispose } = buildDepatoInterior(ctx, plan);
+  const { root, setAvatar, update, colliders, walkable, dispose } = buildDepatoInterior(ctx, plan);
   try {
     setAvatar({ x: 70.7, y: plan.height("B1"), z: -111.45 });
     update(new THREE.PerspectiveCamera());
@@ -35,6 +35,12 @@ it("reserves the public north-east stair in the illustrative B1 perimeter and ke
       expect(ray.intersectObjects(colliders, false).length > 0, `body ${dx} / ${y}`).toBe(wall);
       expect(ray.intersectObject(shell, false).length > 0, `wall ${dx} / ${y}`).toBe(wall);
     }
+    // The floor stops at the stair head: over the first step the walker stands on the stair, not on the store.
+    const b1 = plan.height("B1");
+    const floorAt = (x: number, y: number) => [...walkable, shell].some(mesh =>
+      new THREE.Raycaster(new THREE.Vector3(x, b1 + 0.5, -y), new THREE.Vector3(0, -1, 0), 0, 0.6).intersectObject(mesh, false).length > 0);
+    for (const [x, y] of [[102.3, 111.73], [102.5, 111.67], [102.25, 111.1]] as const) expect(floorAt(x, y), `step ${x},${y}`).toBe(false);
+    for (const [x, y] of [[102.1, 111.8], [101.8, 110.5], [102.8, 113]] as const) expect(floorAt(x, y), `hall ${x},${y}`).toBe(true);
   } finally { dispose(); }
 });
 

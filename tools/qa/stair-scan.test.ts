@@ -9,7 +9,6 @@ import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astra
  * These are defects: the change that fixes a stair deletes its line here, and nothing else in this file.
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
-  ["n_e__ne_j", 0.18],
   ["ne_j__x26", 0.31],
   ["n_c__x22", 0.34],
   ["w_n__x17", 0.38],
@@ -35,6 +34,32 @@ function edgeSteelTris(roots: THREE.Object3D[], edgeId: string, box: { x: [numbe
       if (!owns(vi(0))) continue;
       col.fromBufferAttribute(color, vi(0));
       if (col.getHexString() !== "aab2b5") continue;
+      let inside = true;
+      for (let k = 0; k < 3 && inside; k++) {
+        v.fromBufferAttribute(pos, vi(k)).applyMatrix4(m.matrixWorld);
+        inside = v.x >= box.x[0] && v.x <= box.x[1] && v.y >= box.y[0] && v.y <= box.y[1] && v.z >= box.z[0] && v.z <= box.z[1];
+      }
+      if (inside) n++;
+    }
+  });
+  return n;
+}
+
+/** Drawn connector triangles of any material owned by `edgeId` with every vertex inside the renderer box. */
+function edgeTris(roots: THREE.Object3D[], edgeId: string, box: { x: [number, number]; y: [number, number]; z: [number, number] }): number {
+  let n = 0;
+  const v = new THREE.Vector3();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute || !Array.isArray(m.userData?.edgeRanges)) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    if (!pos) return;
+    const index = m.geometry.index, count = index ? index.count : pos.count;
+    const ranges = m.userData.edgeRanges as { start: number; end: number; edgeId?: string; edgeIds?: string[] }[];
+    const owns = (vi: number) => ranges.some((r) => vi >= r.start && vi < r.end && (r.edgeId === edgeId || r.edgeIds?.includes(edgeId)));
+    for (let i = 0; i + 2 < count; i += 3) {
+      const vi = (k: number) => (index ? index.getX(i + k) : i + k);
+      if (!owns(vi(0))) continue;
       let inside = true;
       for (let k = 0; k < 3 && inside; k++) {
         v.fromBufferAttribute(pos, vi(k)).applyMatrix4(m.matrixWorld);
@@ -161,6 +186,23 @@ describe("Ikebukuro", () => {
       const rails = rows.filter((r) => r.kind === "obstruction" && r.connector === id && r.mesh!.path.startsWith("connectors/"));
       expect.soft(rails.length, `${id} obstruction rows`).toBeGreaterThan(0);
     }
+  }, 600_000);
+
+  it("draws no loose rail, guard panel or cut floor inside the walking width of n_e__ne_j", async () => {
+    const { roots, lines } = await built;
+    // The stair is surveyed (stair010, stair020 and the esc03 escalators) and stays out of NEAR_RAILS.
+    expect(NEAR_RAILS.map(([id]) => id)).not.toContain("n_e__ne_j");
+    const line = lines.find((l) => l.id === "n_e__ne_j")!;
+    const { rows } = scanStairs(roots, [line]);
+    // A connector rail or dark nosing panel, or a stairwell cut band or rail, standing inside the visitor's body.
+    const drawn = rows.filter((r) => r.kind === "obstruction" && r.connector === "n_e__ne_j"
+      && (r.mesh!.path.startsWith("connectors/") || r.mesh!.path.includes("greybox-stairwell")));
+    expect(drawn, JSON.stringify(drawn.map((r) => [r.position, r.mesh?.path]))).toEqual([]);
+    // The graph well cut the floor at the stair's foot and head: no floor is lost along the walking line.
+    const gaps = rows.filter((r) => r.kind === "floor-gap" && r.connector === "n_e__ne_j");
+    expect(gaps, JSON.stringify(gaps.map((r) => [r.position, r.areaM2]))).toEqual([]);
+    // The generated connector draws neither its flights, nor rails nor side panels for this edge.
+    expect(edgeTris(roots, "n_e__ne_j", { x: [101, 110], y: [26.0, 29.6], z: [-113, -108] })).toBe(0);
   }, 600_000);
 
   it("lays the deep-hall stone over the landing at the foot of s40_j__x40, with no seam at the hall rect edge", async () => {
