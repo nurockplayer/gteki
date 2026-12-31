@@ -185,7 +185,9 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     for (let d = 1; d + 4 <= k.len; d += 8) {
       const p0: P2 = [a[0] + ux * d, a[1] + uz * d], p1: P2 = [p0[0] + ux * DASH_LEN, p0[1] + uz * DASH_LEN];
       const at = (t: number): P2 => [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t];
-      if (![0, 0.5, 1].every(t => { const [x, z] = at(t); return roadOn(x, z) && free(x, z) && kerbDist(x, z) >= off - 0.25 && !inCrossing(x, z); })) continue;
+      if (![0, 0.5, 1].every(t => { const [x, z] = at(t); return roadOn(x, z) && kerbDist(x, z) >= off - 0.25 && !inCrossing(x, z); })) continue;
+      // The whole painted strip has to be clear: a stair or wall corner can cut in between the ends and the middle.
+      if (![-DASH_W / 2, 0, DASH_W / 2].every(w => Array.from({ length: 11 }, (_, i) => at(i / 10)).every(([x, z]) => free(x - uz * w, z + ux * w)))) continue;
       if (dashes.some(o => [0, 0.5, 1].some(t => { const [x, z] = at(t); return dist(x, z, o.a[0], o.a[1], o.b[0], o.b[1]) < LANE_GAP; }))) continue;
       dashes.push({ a: p0, b: p1 });
       marks.push({ kind: "dash", a: p0, b: p1, width: DASH_W });
