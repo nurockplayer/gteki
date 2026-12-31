@@ -45,6 +45,58 @@ function edgeSteelTris(roots: THREE.Object3D[], edgeId: string, box: { x: [numbe
   return n;
 }
 
+/**
+ * The low step riser at Exit 40's stair foot (s40_j__x40), renderer space: the wall's vertical face between the
+ * deep-hall floor (y 25.93) and the landing (y 26.1), plane 0.801x + 0.599z = 183.51, at most 0.17 m high.
+ */
+const onRiserPlane = (p: THREE.Vector3) => Math.abs(0.801 * p.x + 0.599 * p.z - 183.51) < 0.02 && p.x > 130 && p.x < 133 && p.z > 129 && p.z < 132.5;
+/** World triangles of the named mesh/role whose three vertices all lie on the riser plane, with their y span. */
+function riserPlaneTris(roots: THREE.Object3D[], pick: { name?: string; role?: string }): { yLo: number; yHi: number }[] {
+  const out: { yLo: number; yHi: number }[] = [];
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute) return;
+    if (pick.name !== undefined ? m.name !== pick.name : m.userData.gteki_role !== pick.role) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute, index = m.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      for (const [v, k] of [[a, 0], [b, 1], [c, 2]] as const) v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld);
+      if (!onRiserPlane(a) || !onRiserPlane(b) || !onRiserPlane(c)) continue;
+      out.push({ yLo: Math.min(a.y, b.y, c.y), yHi: Math.max(a.y, b.y, c.y) });
+    }
+  });
+  return out;
+}
+
+/** Whether an astra stone triangle covers the renderer-space point p (within 1 cm of its plane and inside it). */
+function stoneCoversFace(roots: THREE.Object3D[], p: [number, number, number]): boolean {
+  const P = new THREE.Vector3(...p);
+  let hit = false;
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), n = new THREE.Vector3();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (hit || !m.isMesh || m.name !== "astra-ikb-stone" || !m.geometry?.getAttribute) return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute, index = m.geometry.index;
+    const count = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < count && !hit; i += 3) {
+      a.fromBufferAttribute(pos, index ? index.getX(i) : i).applyMatrix4(m.matrixWorld);
+      b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1).applyMatrix4(m.matrixWorld);
+      c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m.matrixWorld);
+      n.subVectors(b, a).cross(v0.subVectors(c, a));
+      const len = n.length();
+      if (len < 1e-10 || Math.abs(v1.subVectors(P, a).dot(n)) / len > 0.01) continue;
+      v0.subVectors(b, a); v1.subVectors(c, a); v2.subVectors(P, a);
+      const d00 = v0.dot(v0), d01 = v0.dot(v1), d11 = v1.dot(v1), d20 = v2.dot(v0), d21 = v2.dot(v1), den = d00 * d11 - d01 * d01;
+      if (Math.abs(den) < 1e-12) continue;
+      const u = (d11 * d20 - d01 * d21) / den, w = (d00 * d21 - d01 * d20) / den;
+      if (u >= -1e-4 && w >= -1e-4 && u + w <= 1 + 1e-4) hit = true;
+    }
+  });
+  return hit;
+}
+
 /** Whether a drawn astra stone triangle at height `y` covers the renderer plan point (x, z). */
 function stoneCovers(roots: THREE.Object3D[], x: number, z: number, y: number): boolean {
   let hit = false;
@@ -96,6 +148,31 @@ describe("Ikebukuro", () => {
     expect(edgeSteelTris(roots, "s40_j__x40", { x: [132.45, 132.8], y: [26.2, 27.2], z: [129.65, 130.1] })).toBe(0);
     // Both side rails and their posts stay along the flight above the foot.
     expect(edgeSteelTris(roots, "s40_j__x40", { x: [133.2, 137.2], y: [27.2, 29.6], z: [125.6, 130.6] })).toBeGreaterThan(60);
+  }, 600_000);
+
+  it("gives the low step riser at Exit 40's stair foot the stone floor look, with no skirt strip on it", async () => {
+    const { roots } = await built;
+    // The riser is the wall's vertical face between the deep-hall floor (25.93) and the landing (26.1).
+    const step = (ys: { yLo: number; yHi: number }[]) => ys.filter(({ yLo, yHi }) => yLo > 25.9 && yHi < 26.11);
+    // No skirt strip lies on the step (before: two clipped triangles on the first face, the whole second face).
+    expect(step(riserPlaneTris(roots, { name: "astra-ikb-skirt-wall" }))).toEqual([]);
+    // The wall mesh no longer paints it pale: the step's triangles are drawn by a floor-look mesh instead.
+    expect(step(riserPlaneTris(roots, { role: "wall" }))).toEqual([]);
+    // That mesh shares the floor's material and stands up-facing, so the skin paints it with the floor tile.
+    const floor = (() => { let m: THREE.Mesh | undefined; roots.forEach((r) => r.traverseVisible((o) => { const x = o as THREE.Mesh; if (!m && x.isMesh && x.userData.gteki_role === "floor") m = x; })); return m!; })();
+    const riser = roots.map((r) => r.getObjectByName("astra-ikb-x40-riser")).find((o) => o) as THREE.Mesh | undefined;
+    expect(riser?.material).toBe(floor.material);
+    expect(riser!.geometry.getAttribute("normal").count).toBeGreaterThan(0);
+    for (let i = 0; i < riser!.geometry.getAttribute("normal").count; i++) {
+      expect(riser!.geometry.getAttribute("normal").getY(i), `riser normal ${i}`).toBeGreaterThan(0.99);
+    }
+    // The hall stone covers both faces of the step. Probe the centroid of each: the first face between the
+    // landing edge (132.45, 26.1, 129.25) and (131.64, 25.93, 130.33), the second running down to (130.32, 25.93, 132.1).
+    expect(stoneCoversFace(roots, [131.9333, 26.0433, 129.9367])).toBe(true);
+    expect(stoneCoversFace(roots, [131.2233, 25.9867, 130.8867])).toBe(true);
+    // The real wall above the step on the same plane keeps its paint and skirt.
+    expect(riserPlaneTris(roots, { role: "wall" }).some(({ yHi }) => yHi > 26.5)).toBe(true);
+    expect(riserPlaneTris(roots, { name: "astra-ikb-skirt-wall" }).some(({ yHi }) => yHi > 26.11)).toBe(true);
   }, 600_000);
 });
 
