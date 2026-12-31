@@ -467,8 +467,8 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
   lightPanels(k, -22, -7, 129, 137, 11.15, 4, 3);
   // The Odakyu recess wears the passage's own brick, skirting and band, so the wall across the opening belongs to the passage.
   k.in(-22, 0, 129.1, Math.PI / 2, () => passageWall(k, 1, 0, 0, 15, Y.south));
-  k.in(-21.9, 0, 129, 0, () => passageWall(k, -1, 0, 0, 8, Y.south));
-  k.in(-7.1, 0, 129, 0, () => passageWall(k, 1, 0, 0, 8, Y.south));
+  k.in(-22, 0, 129, 0, () => passageWall(k, -1, 0, 0, 8, Y.south));
+  k.in(-7, 0, 129, 0, () => passageWall(k, 1, 0, 0, 8, Y.south));
   gateMachines(k, -21, -11, 7, 132, 0x008aca);
   staffedWindow(k, -9.4, 7, 132);
   hang(k, -15.5, 9.8, 133.2, 9, 0.8, 0, "odakyu-south",

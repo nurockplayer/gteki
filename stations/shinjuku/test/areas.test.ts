@@ -408,6 +408,19 @@ describe("the west side streets in the Explorer", () => {
         expect(hit, `${name} at ${h} m`).toBe(passage(h));
       }
     }
+    // At both corners of the opening the band and skirting of the returns meet the passage wall at its face plane, with no stub past the brick.
+    for (const h of [0.17, 1.18]) for (const u of [-21.98, -7.02]) {
+      const y = Y.south + h, [fx, fz] = F.to(u, 138), [tx, tz] = F.to(u, 130);
+      ray.set(new THREE.Vector3(fx, y, fz), new THREE.Vector3(tx - fx, 0, tz - fz).normalize());
+      ray.near = 0; ray.far = 60;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      expect(hit, `corner at u ${u} ${h} m`).toBeDefined();
+      const mesh = hit!.object as THREE.InstancedMesh;
+      const colour = "#" + new THREE.Color().fromBufferAttribute(mesh.instanceColor!, hit!.instanceId!).getHexString();
+      const [, w] = F.from(hit!.point.x, hit!.point.z);
+      expect(colour, `corner at u ${u} ${h} m`).toBe(passage(h));
+      expect(w, `corner face at u ${u} ${h} m`).toBeCloseTo(137, 1);
+    }
   });
 
   it("walks from Exit 1 to west-plaza and back", () => {
