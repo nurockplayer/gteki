@@ -1114,6 +1114,7 @@ Place	interface	apps/web/src/grand/plan.ts
 S	const	apps/web/src/grand/plan.ts
 SOUTH	const	apps/web/src/grand/plan.ts
 SOUTH_APPROACH	const	apps/web/src/grand/plan.ts
+SOUTH_FRONT	const	apps/web/src/grand/plan.ts
 SOUTH_ISLANDS	const	apps/web/src/grand/plan.ts
 SOUTH_OPEN	const	apps/web/src/grand/plan.ts
 SOUTH_PLATFORM_START	const	apps/web/src/grand/plan.ts
@@ -1157,6 +1158,7 @@ Ride	class	apps/web/src/grand/ride.ts
 RideId	type	apps/web/src/grand/ride.ts
 nameplate	const	apps/web/src/grand/ride.ts
 southBodies	const	apps/web/src/grand/southWalk.ts
+southHallNear	function	apps/web/src/grand/southWalk.ts
 southWalk	function	apps/web/src/grand/southWalk.ts
 Mood	type	apps/web/src/grand/stage.ts
 Stage	class	apps/web/src/grand/stage.ts
