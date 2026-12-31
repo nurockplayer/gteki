@@ -142,8 +142,13 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
     }
   }
   const middle = h - 2.04;
-  for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
-  departures(b, middle, -0.4, 3.82, guide);
+  // The Explorer's in-map Ikebukuro 5/6 island: the two-case boards only, one set across the platform by the clock
+  // and sets out to both ends where the older green boards hung; the exit signs hang on the west side clear of them.
+  const ik56 = inMap && b.spec.station === "ikebukuro" && (b.spec.number === 5 || b.spec.number === 6);
+  if (!ik56) {
+    for (const z of [-11.7, 6.3, ...(day ? [24.3, -29.7] : [])]) overhead(b, middle, z, 3.8, false);
+    departures(b, middle, -0.4, 3.82, guide);
+  }
   const clockX = middle - 1.836;
   b.box(clockX, 2.791, -0.4, 0.81, 0.84, 0.228, 0x222731, "alloy");
   b.rod(clockX, 3.513, -0.4, 0.031, 0.66, steel);
@@ -184,12 +189,10 @@ function roof(b: Kit, blocks: Block[], inMap: boolean, supports?: { x: number; z
       384,
     );
   }
-  overhead(b, day ? 0.16 : -1.87, day ? 11.2 : 4.8, 3.86, true);
+  overhead(b, ik56 ? -h + 1.95 : day ? 0.16 : -1.87, day ? 11.2 : 4.8, 3.86, true);
   if (day) {
-    for (const z of [-19, 0, 16]) {
-      overhead(b, -h + 1.95, z, 3.79, true);
-      departures(b, 0.37, z - 1.26, 3.9, guide);
-    }
+    for (const z of [-19, 0, 16]) overhead(b, -h + 1.95, z, 3.79, true);
+    for (const z of ik56 ? [-29.7, -20.26, -1.26, 14.74, 24.3] : [-20.26, -1.26, 14.74]) departures(b, 0.37, z, 3.9, guide);
   }
 }
 
