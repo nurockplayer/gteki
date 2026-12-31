@@ -3076,17 +3076,22 @@ GuideRow	interface	stations/shared/yamanote/graphics.ts
 IK56	const	stations/shared/yamanote/graphics.ts
 Ik56Panel	interface	stations/shared/yamanote/graphics.ts
 LineGuide	interface	stations/shared/yamanote/graphics.ts
+Platform line board	asset	stations/shared/yamanote/graphics.ts
 departures	function	stations/shared/yamanote/graphics.ts
 dotMatrix	function	stations/shared/yamanote/graphics.ts
 drawIk56Panel	function	stations/shared/yamanote/graphics.ts
 drawLineGuide	function	stations/shared/yamanote/graphics.ts
+hanging board	asset	stations/shared/yamanote/graphics.ts
 ik56Panels	function	stations/shared/yamanote/graphics.ts
 ink	const	stations/shared/yamanote/graphics.ts
 kiosk	function	stations/shared/yamanote/graphics.ts
+line guide	asset	stations/shared/yamanote/graphics.ts
 nameOf	const	stations/shared/yamanote/graphics.ts
 nameplate	function	stations/shared/yamanote/graphics.ts
 overhead	function	stations/shared/yamanote/graphics.ts
 poster	function	stations/shared/yamanote/graphics.ts
+番線案内	asset	stations/shared/yamanote/graphics.ts
+発車標	asset	stations/shared/yamanote/graphics.ts
 Finish	type	stations/shared/yamanote/kit.ts
 HubPlace	type	stations/shared/yamanote/kit.ts
 Kit	class	stations/shared/yamanote/kit.ts
@@ -3097,15 +3102,20 @@ pavement	function	stations/shared/yamanote/kit.ts
 release	function	stations/shared/yamanote/kit.ts
 Block	type	stations/shared/yamanote/platform.ts
 JY	asset	stations/shared/yamanote/platform.ts
+Platform line board	asset	stations/shared/yamanote/platform.ts
 Rolling stock	asset	stations/shared/yamanote/platform.ts
 Yamanote	asset	stations/shared/yamanote/platform.ts
 buildPlatform	function	stations/shared/yamanote/platform.ts
+hanging board	asset	stations/shared/yamanote/platform.ts
 ik56Guide	function	stations/shared/yamanote/platform.ts
 kitGuide	function	stations/shared/yamanote/platform.ts
+line guide	asset	stations/shared/yamanote/platform.ts
 stampX	const	stations/shared/yamanote/platform.ts
 stampZ	const	stations/shared/yamanote/platform.ts
 trackbed	function	stations/shared/yamanote/platform.ts
 山手線	asset	stations/shared/yamanote/platform.ts
+番線案内	asset	stations/shared/yamanote/platform.ts
+発車標	asset	stations/shared/yamanote/platform.ts
 電車	asset	stations/shared/yamanote/platform.ts
 jyDirection	function	stations/shared/yamanote/service.ts
 JY	asset	stations/shared/yamanote/train.ts
