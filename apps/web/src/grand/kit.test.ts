@@ -76,6 +76,29 @@ it("levels the escalator handrail before the loop and slims the steel base (#272
       expect(width, `base width at ${w}/${x}`).toBeGreaterThanOrEqual(0.08);
       expect(width, `base width at ${w}/${x}`).toBeLessThanOrEqual(0.12);
       expect(base.some(c => Math.abs(Math.abs(rxOf(c)) - Math.PI / 4) < 0.05), `bevelled front at ${w}/${x}`).toBe(true);
+      // The loop is one closed half circle: pieces touch, nothing sits on the inner side, and its ends meet the level and return runs.
+      const ret = onSide.filter(c => c[1] === 0x15181a && rxOf(c) === 0 && atEnd(c) && Math.abs(c[5] - 0.09) < 1e-6 && Math.abs(c[6] - 0.07) < 1e-6 && c[3] - y < 0.5);
+      expect(ret.length, `return rail at ${w}/${x}`).toBeGreaterThan(0);
+      const qo = (c: Parameters<Kit["box"]>) => o * (c[4] - w), ho = (c: Parameters<Kit["box"]>) => c[3] - y;
+      const Qc = Math.max(...level.map(c => qo(c) + c[7] / 2)), hRet = ret[0]![3] - y, Cc = (0.93 + hRet) / 2, R = (0.93 - hRet) / 2;
+      const loop = onSide.filter(c => c[1] === 0x15181a && rxOf(c) !== 0 && atEnd(c) && Math.abs(c[5] - 0.09) < 1e-6 && Math.abs(c[6] - 0.07) < 1e-6
+        && Math.abs(Math.hypot(qo(c) - Qc, ho(c) - Cc) - R) < 0.04)
+        .map(c => ({ c, q: qo(c), h: ho(c), a: Math.atan2(ho(c) - Cc, qo(c) - Qc) })).sort((a, b) => b.a - a.a);
+      expect(loop.length, `loop pieces at ${w}/${x}`).toBeGreaterThanOrEqual(3);
+      for (const p of loop) expect(p.q, `loop piece on the inner side at ${w}/${x}`).toBeGreaterThanOrEqual(Qc - 0.02);
+      const ends = loop.map(p => {
+        const dq = o * Math.cos(rxOf(p.c)), dy = -Math.sin(rxOf(p.c)), l = Math.hypot(dq, dy), k = p.c[7] / 2 / l;
+        return [[p.q - dq * k, p.h - dy * k], [p.q + dq * k, p.h + dy * k]] as [[number, number], [number, number]];
+      });
+      const near = (p: [number, number], q: [number, number]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+      for (let i = 0; i + 1 < loop.length; i++) {
+        const gap = Math.min(...ends[i]!.flatMap(a => ends[i + 1]!.map(b => near(a, b))));
+        expect(gap, `loop gap between ${i} and ${i + 1} at ${w}/${x}`).toBeLessThanOrEqual(0.02);
+      }
+      const meetTop = Math.min(...ends[0]!.map(p => near(p, [Qc, 0.93])));
+      expect(meetTop, `loop meets the level run at ${w}/${x}`).toBeLessThanOrEqual(0.04);
+      const foot = Math.min(...ends[ends.length - 1]!.map(p => near(p, [Math.max(...ret.map(c => qo(c) + c[7] / 2)), hRet])));
+      expect(foot, `loop meets the return run at ${w}/${x}`).toBeLessThanOrEqual(0.04);
     }
   } finally { vi.unstubAllGlobals(); }
 });

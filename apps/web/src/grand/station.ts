@@ -155,7 +155,7 @@ export function flight(k: Kit, u: number, w0: number, w1: number, y0: number, y1
         for (let i = 0; i < 2; i++) { const b = th * (1 - (i + 0.5) / 2); k.box(M.rough, 0x15181a, x, y + 0.93 - σ * 0.3 * (1 - Math.cos(b)), w + o * (bend - 0.3 * Math.sin(b)), 0.09, 0.07, 2 * 0.3 * Math.sin(th / 4) + 0.02, 0, -o * σ * b); }
         k.box(M.rough, 0x15181a, x, y + 0.93, w + o * (bend + LEVEL) / 2, 0.09, 0.07, LEVEL - bend + 0.02, 0, 0);
         k.box(M.rough, 0x15181a, x, y + BASE_H + 0.035, w + o * (LEVEL - 0.01) / 2, 0.09, 0.07, LEVEL + 0.03, 0, 0);
-        for (let i = 0; i < 6; i++) { const a = Math.PI / 2 - (i + 0.5) * Math.PI / 3; k.box(M.rough, 0x15181a, x, y + LOOP_C + LOOP_R * Math.sin(a), w + o * (LEVEL + LOOP_R * Math.cos(a)), 0.09, 0.07, 2 * LOOP_R * Math.sin(Math.PI / 12) + 0.006, 0, o * (Math.PI / 2 - a)); }
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 2 - (i + 0.5) * Math.PI / 6; k.box(M.rough, 0x15181a, x, y + LOOP_C + LOOP_R * Math.sin(a), w + o * (LEVEL + LOOP_R * Math.cos(a)), 0.09, 0.07, 2 * LOOP_R * Math.sin(Math.PI / 12) + 0.006, 0, o * (Math.PI / 2 - a)); }
         k.box(glass(), 0xbfd4d8, x, y + 0.5325, w + o * (LEVEL + 0.13) / 2, 0.02, 0.725, LEVEL + 0.17);
         k.box(M.steel, 0xc8cdd0, x, y + 0.06, w + o * (LEVEL + LOOP_R - 0.15) / 2, 0.1, 0.12, LEVEL + LOOP_R + 0.05);
         k.box(M.steel, 0xc8cdd0, x, y + 0.16, w + o * (LEVEL + LOOP_R - 0.23) / 2, 0.1, 0.08, LEVEL + LOOP_R - 0.03);
