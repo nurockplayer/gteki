@@ -21,7 +21,7 @@ describe("Shibuya Station data", () => {
     }
   });
   it("finds every Stream listing on its printed floor as search-only", () => {
-    const tenants = parsed.bundle!.tenants!;
+    const tenants = parsed.bundle!.tenants!.filter(t => t.poiId === "shop-sby-shibuya-stream");
     expect(tenants).toHaveLength(31);
     for (const tenant of tenants) {
       const floor = tenant.floorLabel[0]!.text;
@@ -32,6 +32,29 @@ describe("Shibuya Station data", () => {
       expect(index.search(`スターバックス コーヒー ${floor}`)[0]?.tenant?.id).toBe(`tenant-sby-stream-000050-${floor.toLowerCase()}`);
     }
     expect(index.search("スターバックス コーヒー 4F")).toEqual([]);
+  });
+  it("finds every Square and ShinQs listing on its printed floor as search-only", () => {
+    const tenants = parsed.bundle!.tenants!;
+    expect(tenants).toHaveLength(447);
+    expect(tenants.find(t => t.id === "tenant-sby-shinqs-puppet_sunsun_store-2f")?.names[0]?.text).toBe("PUPPET SUNSUN STORE（パペットスンスンストア）");
+    const counts: Record<string, number> = {};
+    for (const tenant of tenants) counts[tenant.poiId] = (counts[tenant.poiId] ?? 0) + 1;
+    expect(counts).toEqual({
+      "shop-sby-shibuya-scramble-square": 203,
+      "shop-sby-shibuya-hikarie": 213,
+      "shop-sby-shibuya-stream": 31,
+    });
+    for (const tenant of tenants) {
+      const floor = tenant.floorLabel[0]!.text;
+      const hits = index.search(`渋谷駅 ${tenant.names[0]!.text} ${floor}`);
+      expect(hits.some(hit => hit.poi.id === tenant.poiId && hit.tenant?.id === tenant.id && hit.routable === false), tenant.id).toBe(true);
+    }
+    const aoyama = tenants.filter(t => t.names[0]!.text === "青山フラワーマーケット" && t.floorLabel[0]!.text === "2F");
+    expect(aoyama.map(t => t.poiId).sort()).toEqual(["shop-sby-shibuya-hikarie", "shop-sby-shibuya-scramble-square"]);
+    expect(index.search("渋谷駅 青山フラワーマーケット 2F").filter(hit => aoyama.some(t => t.poiId === hit.poi.id && t.id === hit.tenant?.id)).length).toBe(2);
+    expect(tenants.filter(t => t.names[0]!.text === "GIVENCHY").map(t => `${t.id} ${t.floorLabel[0]!.text}`).sort()).toEqual([
+      "tenant-sby-square-137-3f 3F", "tenant-sby-square-579-6f 6F",
+    ]);
   });
   it.each([
     ["ハチ公口", "exit-hachiko"],
