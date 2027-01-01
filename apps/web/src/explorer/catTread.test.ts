@@ -509,3 +509,47 @@ it("spreads each hind step up both flights and keeps the body climbing over the 
   expect(worstKnee * 1000, `worst hind knee move at ${whereKnee}`).toBeLessThanOrEqual(110);
   expect(worstDrop * 1000, `worst body drop at ${whereDrop}`).toBeGreaterThanOrEqual(-12);
 }, 60_000);
+
+it("keeps the shoulder clear when drawing the right elbow in on running frame 52", async () => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  body.rotation.y = Math.PI;
+  const elbow = rig.root.getObjectByName("forepaw_R")!.parent!.parent!;
+  for (let frame = 1; frame <= 52; frame++) {
+    const d = 0.3 + frame * (2.6 / 60);
+    p.set(-9, -4 + Math.max(0, d - 0.8) * 0.16 / 0.3, 27 + d);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / 60, 2.6, stair, p, Math.PI);
+    const contacts = fitCatToTreads(rig.root, stair, p, Math.PI)!;
+    if (frame !== 52) continue;
+    body.updateMatrixWorld(true);
+    let low = Infinity;
+    for (let i = 0; i < cat.geometry.getAttribute("position").count; i++) {
+      cat.getVertexPosition(i, v).applyMatrix4(cat.matrixWorld);
+      low = Math.min(low, v.y - stair.height(v.x, v.z));
+    }
+    const elbowX = elbow.getWorldPosition(v).x;
+    const lateral = elbowX - elbow.parent!.getWorldPosition(v).x;
+    expect.soft(low, `frame ${frame} skin`).toBeGreaterThan(-0.002);
+    expect.soft(Math.min(...contacts.map(c => c.gap)), `frame ${frame} sole`).toBeLessThan(0.015);
+    expect.soft(Math.abs(lateral), `frame ${frame} elbow`).toBeLessThanOrEqual(0.030);
+  }
+  rig.dispose();
+});
+
+it("keeps the right elbow below the shoulder on both walking entries", async () => {
+  const { rig, body, p, v, flight } = await catOnStairs();
+  body.rotation.y = Math.PI;
+  const elbow = rig.root.getObjectByName("forepaw_R")!.parent!.parent!;
+  for (let frame = 1; frame <= 230; frame++) {
+    const d = 0.3 + frame * (1.45 / 60);
+    p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.max(0, d - 5.9)) * 0.16 / 0.3, 27 + d);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / 60, 1.45, stair, p, Math.PI);
+    fitCatToTreads(rig.root, stair, p, Math.PI);
+    if ((frame >= 12 && frame <= 19) || frame >= 223) {
+      const y = elbow.getWorldPosition(v).y;
+      expect.soft(y, `frame ${frame} elbow`).toBeLessThan(elbow.parent!.getWorldPosition(v).y);
+    }
+  }
+  rig.dispose();
+});

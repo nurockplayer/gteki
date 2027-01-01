@@ -37,6 +37,13 @@ export function stepCatBodyPitch(prev: number, verticalSpeed: number, horizontal
 
 /** Least a folded foreleg stays open in the ordinary uphill walk, metres. */
 const FOLD_MIN = 0.015;
+function aimJoint(bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3): void {
+  const parent = bone.parent!;
+  const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
+  const to = parent.worldToLocal(goal).sub(bone.position).normalize();
+  bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
+}
+
 /** Two-link IK for stair placement. Keep bone lengths and the clip’s bend plane. `turnBend` turns the bend with the leg, so
  * a knee ahead of the leg stays above it when the paw reaches far forward. */
 function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number, turnBend = false, side: THREE.Vector3 | null = null): void {
@@ -66,14 +73,8 @@ function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Objec
   bend.normalize();
   const elbowGoal = shoulder.clone().addScaledVector(direction, along)
     .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
-  const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
-    const parent = bone.parent!;
-    const from = parent.worldToLocal(child.getWorldPosition(new THREE.Vector3())).sub(bone.position).normalize();
-    const to = parent.worldToLocal(goal).sub(bone.position).normalize();
-    bone.quaternion.premultiply(new THREE.Quaternion().setFromUnitVectors(from, to));
-  };
-  aim(upper, lower, elbowGoal);
-  aim(lower, paw, shoulder.addScaledVector(direction, length));
+  aimJoint(upper, lower, elbowGoal);
+  aimJoint(lower, paw, shoulder.addScaledVector(direction, length));
 }
 
 const swivelFrom = new THREE.Vector3(), swivelAxis = new THREE.Vector3();
@@ -174,7 +175,7 @@ interface StairStop {
   turned: number;
   /** Swing of each knee and elbow out of its stride, radians, and how much it may change this frame. */
   swivels: number[]; swivel: number;
-  /** Shoulder to elbow of each foreleg as last drawn in the ordinary climb, else zero. While `held` it turns at the swivel rate only. */
+  /** Shoulder to elbow at the last support solve in the ordinary climb, else zero. While `held` it turns at the swivel rate only. */
   elbows: THREE.Vector3[]; held: boolean[];
   /** A paw is drawn up out of its stride this frame. */
   tucked: boolean;
@@ -748,10 +749,12 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       fitting.turned = Infinity;
     }
   }
+  let tightenedRight = false;
   // The lowered pose can bring a straight foreleg back to its line; turn it in from the side once more.
   if (boundSide) for (const leg of supports.get(root)!.legs) {
     if (!leg.front) continue;
     let off = elbowSide(leg.shoulder, leg.elbow, boundSide);
+    if (leg.paw.name === "forepaw_R" && off > ELBOW_SIDE_MAX + 1e-4) tightenedRight = true;
     const { saved, lifted } = leg;
     for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
     for (let n = 0; n < 150 && off > ELBOW_SIDE_MAX + 1e-4; n++) {
@@ -785,6 +788,70 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     } else {
       last.set(0, 0, 0);
       stop.held[k] = false;
+    }
+  }
+  // Keep the load-bearing pose for the next step. Finish the near foreleg independently,
+  // after the body and the other three contacts have settled.
+  if (boundSide && (tightenedRight || (grade < 0.25 && ahead > grade + 0.01))) {
+    const leg = supports.get(root)!.legs[1]!;
+    const { shoulder, elbow, paw, orientation, saved, lifted } = leg;
+    const origin = shoulder.getWorldPosition(new THREE.Vector3());
+    const joint = elbow.getWorldPosition(new THREE.Vector3());
+    const folded = grade < 0.25 && ahead > grade + 0.01 && joint.y > origin.y - FOLD_MIN;
+    const { chain, vertices } = sample.legs[1]!;
+    const clears = () => {
+      shoulder.updateMatrixWorld(true);
+      for (const i of chain) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
+      let sole = Infinity;
+      for (const i of vertices) {
+        skinPoint(skin, matrices, i);
+        const gap = point.y - stair.height(point.x, point.z);
+        if (gap < -0.0005) return false;
+        if (foot[i] === 1) sole = Math.min(sole, gap);
+      }
+      return sole < 0.015 || contacts[1]!.gap >= 0.015 || contacts.some((c, k) => k !== 1 && c.gap < 0.015);
+    };
+    const clipped = tightenedRight && !clears();
+    if (folded || clipped) {
+      for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
+      const restore = () => {
+        for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+      };
+      let fitted = false;
+      if (folded) {
+        // A wrist at shoulder height can turn the bend almost half a turn. Put the elbow
+        // down and back, then solve the forward reach at the pad's height and width.
+        const wrist = paw.getWorldPosition(new THREE.Vector3());
+        const forward = new THREE.Vector3(dx, 0, dz);
+        const upper = origin.distanceTo(joint), lower = joint.distanceTo(wrist);
+        const out = wrist.clone().sub(origin).dot(boundSide);
+        const bend = origin.clone().addScaledVector(forward, -Math.sqrt(upper ** 2 - 0.03 ** 2));
+        bend.y -= 0.03;
+        for (let rise = 0; rise <= 0.012; rise += 0.002) {
+          const vertical = wrist.y + rise - bend.y;
+          const reach = lower ** 2 - vertical ** 2 - out ** 2;
+          if (reach < 0) break;
+          const goal = bend.clone().addScaledVector(boundSide, out).addScaledVector(forward, Math.sqrt(reach));
+          goal.y += vertical;
+          for (const { bone, rotation } of saved) bone.quaternion.copy(rotation);
+          aimJoint(shoulder, elbow, bend.clone());
+          aimJoint(elbow, paw, goal);
+          paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+          if (clears()) { fitted = true; break; }
+        }
+      }
+      if (!fitted && clipped) {
+        // A final inward tilt can put the shoulder into a riser. Turn around the
+        // planted paw only as far as needed to clear the whole weighted surface.
+        for (let i = 1; i <= 12 && !fitted; i++) for (const sign of [-1, 1]) {
+          restore();
+          swivelLeg(leg, sign * i * SWIVEL.max / 12);
+          if (elbowSide(shoulder, elbow, boundSide) <= ELBOW_SIDE_MAX && clears()) { fitted = true; break; }
+        }
+      }
+      if (!fitted) restore();
+      shoulder.updateMatrixWorld(true);
+      measure();
     }
   }
   return contacts;
