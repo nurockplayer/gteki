@@ -1370,8 +1370,14 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // and stair024) are surveyed whole and open: walls or treads hold both sides and no slab lies over them. A well along the
   // graph line only cut the floor at their foot and head and railed the steps (#2351, #2364).
   const openStairs = ["n_top__n_low", "e_hall_stair_top__e_hall_stair_foot", "s41_stair_foot__s41_stair_top", "s38_j__s41_j", "sp_e__s38_w"];
-  root.userData.modelledOpenStairEdges = openStairs;
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...openStairs];
+  // n_e__ne_j is surveyed too: stair010, stair020 and the esc03 escalators fill the opening, the PLATEAU floor at 28.45
+  // already ends at the stair head (walk_bridges carries the 0.3 m strip to the top nosing) and the 26.24 floor reaches
+  // the foot. Its graph well only cut the floor at the foot and top, hung bands and a rail across the opening and drew
+  // the connector's bent legs as extra rails and dark nosing panels over the steps (#2387). Omit both visuals, but keep
+  // its connector walk support and colliders as for a guarded edge (not in modelledStairCollisionEdges).
+  const surveyedOpenStairs = [...openStairs, "n_e__ne_j"];
+  root.userData.modelledOpenStairEdges = surveyedOpenStairs;
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...surveyedOpenStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
