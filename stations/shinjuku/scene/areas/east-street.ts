@@ -12,6 +12,7 @@ import surface from "../../data/surface.json" with { type: "json" };
 import survey from "../../data/survey-city.json" with { type: "json" };
 import east from "../../../../apps/web/src/grand/east-district.json" with { type: "json" };
 import { navGround } from "./nav-mesh.ts";
+import { stableHypot } from "../stable-hypot.ts";
 
 /** The ground the area walks on, in the station frame: the landing east edge, the plaza, the side streets and Shinjuku-dori up to Isetan's face, kept 0.5 m clear of the wall. Convex. */
 const FRAME_RING: [number, number][] = [
@@ -40,7 +41,7 @@ function ringGap(x: number, z: number, ring: readonly P2[]): number {
   let gap = Infinity;
   for (let i = 0; i < ring.length; i++) {
     const [ax, az] = ring[i]!, [bx, bz] = ring[(i + 1) % ring.length]!, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    gap = Math.min(gap, Math.hypot(x - ax - t * dx, z - az - t * dz));
+    gap = Math.min(gap, stableHypot(x - ax - t * dx, z - az - t * dz));
   }
   return gap;
 }
