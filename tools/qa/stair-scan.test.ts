@@ -10,7 +10,6 @@ import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astra
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
   ["n_c__x22", 0.34],
-  ["w_nw__x10", 0.38],
 ];
 const BODY_RADIUS_M = 0.3;
 
@@ -214,6 +213,7 @@ describe("Ikebukuro", () => {
       ["n_e__ne_j", { x: [101, 110], y: [26.0, 29.6], z: [-113, -108] }],
       ["ne_j__x26", { x: [100, 111], y: [26.0, 34.0], z: [-109, -91] }],
       ["w_n__x17", { x: [-111, -104], y: [27.5, 34.5], z: [-165, -150] }],
+      ["w_nw__x10", { x: [-158, -150], y: [27.5, 34.5], z: [-167, -151] }],
     ];
     for (const [id, box] of cases) {
       expect(NEAR_RAILS.map(([id]) => id)).not.toContain(id);
