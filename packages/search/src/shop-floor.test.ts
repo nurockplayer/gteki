@@ -15,6 +15,49 @@ describe("exact directory brand with a shop floor", () => {
   const tokyo = stationSearch("tokyo");
   const ikebukuro = stationSearch("ikebukuro");
   const shinjuku = stationSearch("shinjuku");
+  const shibuya = stationSearch("shibuya");
+
+  it.each(["渋谷駅 PUPPET SUNSUN STORE 2F", "PUPPET SUNSUN STORE 2F"])("finds a printed brand before its trailing reading for %s", (query) => {
+    const hits = shibuya(query);
+    expect(hits).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: {
+        id: "tenant-sby-shinqs-puppet_sunsun_store-2f",
+        name: "PUPPET SUNSUN STORE（パペットスンスンストア）",
+        floorLabel: "2F",
+      },
+      routable: false,
+    }]);
+    expect(hits).toHaveLength(1);
+  });
+
+  it("keeps the full printed name with its floor", () => {
+    expect(shibuya("渋谷駅 PUPPET SUNSUN STORE（パペットスンスンストア） 2F")[0]).toMatchObject({
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-puppet_sunsun_store-2f", floorLabel: "2F" },
+      routable: false,
+    });
+  });
+
+  it("rejects another floor and unrelated parenthesized qualifiers", () => {
+    expect(shibuya("PUPPET SUNSUN STORE 3F")).toEqual([]);
+    expect(shibuya("渋谷駅 PUPPET SUNSUN STORE 3F")).toEqual([]);
+    expect(shibuya("東急フードショーエッジ 1F")).toEqual([]);
+    expect(shibuya("カルティエ 2F")).toEqual([]);
+  });
+
+  it("finds another real printed brand before its trailing reading", () => {
+    expect(shibuya("CA4LA 2F")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-ca4la-2f", name: "CA4LA（カシラ）", floorLabel: "2F" },
+      routable: false,
+    }]);
+    expect(shibuya("AXXZIA B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-axxzia-b1", name: "AXXZIA（アクシージア）", floorLabel: "B1" },
+      routable: false,
+    }]);
+  });
 
   it.each([["俄", "1F", "本館1階"], ["箸", "6F", "6階"]])("keeps the exact single-character brand %s after a station prefix", (name, level, floorLabel) => {
     expect(shinjuku(`新宿駅 ${name} ${level}`)[0]?.tenant).toMatchObject({ name, floorLabel });
