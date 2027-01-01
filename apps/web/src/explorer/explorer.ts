@@ -4795,7 +4795,7 @@ export class Explorer {
 
   /** Whether this host's app root currently carries the game's own rail ride loading sheet as a direct child. */
   private railRideLoading(): boolean {
-    return this.host.parentElement?.querySelector(':scope > .rail-ride[data-stage="loading"]') != null;
+    return this.host?.parentElement?.querySelector(':scope > .rail-ride[data-stage="loading"]') != null;
   }
 
   private render(dt: number): void {
