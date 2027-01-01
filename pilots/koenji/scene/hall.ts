@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import { rng, shopfront, text, tree, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
-import { gateReader, platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
+import { platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
 import type { Drawing } from "../gteki/scene.ts";
 import { southPal } from "./south-pal.ts";
 
@@ -66,19 +66,6 @@ export function hall(stage: Drawing) {
   wall(4.89, 1.9, 0, 1.1, 3.8, 32);
   if (typeof document !== "undefined") for (let j = 0; j < 6; j++)
     shopfront(b, signs, { x: 5, y: 0, z: (j - 2.5) * 32 / 6, yaw: west, w: 32 / 6 }, [9, 5, 14, 8, 12, 7][j]!, 2.7);
-  // Gate array faces down local Z. Widen across the lanes only, preserving the reader pitch along the walk.
-  put("gate", -5.95, 0, 0.005, west, 1.5);
-  for (const [i, c] of [-1.79, -0.97, -0.15, 0.67, 1.79].entries()) {
-    const z = 0.005 + c * 1.5;
-    b.at(-5, 0, z, east, () => {
-      gateReader(b, i === 0 || i === 4);
-      for (const s of [-1, 1]) {
-        box(0, 0.505, 0.655 * s, 0.35, 0.792, 0.015, 0x12864b);
-        box(0, 0.39, 0.668 * s, 0.218, 0.11, 0.012, 0x85c34b);
-        box(0.17 * s, 0.49, 0, 0.018, 0.68, 1.21, 0x30383a, "metal");
-      }
-    });
-  }
   box(-5, 0.002, 0, 1.46, 0.004, 5.8, 0x4c5354, "stone");
   put("fence", -5, 0, -3.93, east, 2.14 / 3.6);
   wall(-5, 0.59, -3.93, 0.16, 1.18, 2.16);
@@ -100,8 +87,8 @@ export function hall(stage: Drawing) {
   });
   // Ticket wall, left to right for a player facing west: reserved seats, one ATM, ordinary machines.
   // Local x runs north along the wall from its south end, local z comes out of the wall.
-  const cladding = 0x15803f, atm = 0x1466c6, lilac = 0xcdc4e6, bluegrey = 0x74839b, white = 0xf3f2ed, frame = 0x8b9094;
-  const dark = 0x14191e, pale = 0xd9dcdc;
+  const cladding = 0x15803f, atm = 0x1466c6, white = 0xf3f2ed, frame = 0x8b9094;
+  const dark = 0x14191e;
   const px = stage.quality === "low" ? 144 : 216;
   const face = (key: string, w: number, h: number, x: number, y: number, z: number, draw: Draw) => {
     if (typeof document !== "undefined") signs.add("ticket wall " + key, w, h, x, y, z, 0, px, draw);
@@ -115,37 +102,9 @@ export function hall(stage: Drawing) {
       box(x, 0.955, 0.31, w, 0.035, 0.62, silver, "metal");
       b.rod(x, 0.955, 0.62, 0.028, w, silver, "metal", 0, east);
     }
-    // Green cladding swells below the screens into a sloped console with an apron.
-    box(1.2, 1.485, 0.125, 2.4, 1.03, 0.25, cladding);
-    box(1.2, 1.055, 0.385, 2.4, 0.17, 0.27, cladding);
-    box(1.2, 1.28, 0.385, 2.4, 0.389, 0.03, cladding, "paint", -0.767);
-    box(0.015, 1.24, 0.33, 0.03, 0.2, 0.16, cladding);
-    for (const x of [0.68, 1.72]) {
-      box(x, 1.85, 0.262, 0.72, 0.26, 0.025, lilac);
-      box(x, 1.745, 0.2755, 0.72, 0.05, 0.004, white);
-      // Upright screen in a grey-blue body set into the cladding.
-      box(x, 1.47, 0.29, 0.72, 0.46, 0.1, bluegrey);
-      box(x, 1.48, 0.345, 0.62, 0.38, 0.012, dark);
-      box(x, 1.48, 0.3495, 0.54, 0.3, 0.004, 0x2c5f8f, "lit");
-      face("seat screen", 0.54, 0.3, x, 1.48, 0.353, (g, W, H) => {
-        g.fillStyle = "#0f1a24"; g.fillRect(0, 0, W, H);
-        g.fillStyle = "#2f6fb0"; g.fillRect(0, 0, W, H * 0.16);
-        for (const [i, c] of ["#3aa860", "#e0862a", "#2f8fd0", "#c8487c", "#7a57b8", "#d0a020"].entries()) {
-          g.fillStyle = c; g.fillRect(W * (0.06 + (i % 3) * 0.31), H * (0.26 + Math.floor(i / 3) * 0.36), W * 0.26, H * 0.28);
-        }
-      });
-      // Desk: a sloped operating surface with card slot, keypad and dish, then outlet and tray on the front.
-      box(x, 1.095, 0.42, 0.72, 0.25, 0.36, bluegrey);
-      box(x, 1.235, 0.44, 0.7, 0.03, 0.3, pale, "paint", 0.35);
-      box(x, 1.246, 0.46, 0.22, 0.008, 0.12, dark, "paint", 0.35);
-      box(x + 0.22, 1.234, 0.493, 0.12, 0.008, 0.1, 0x2a2f35, "paint", 0.35);
-      box(x - 0.23, 1.24, 0.476, 0.11, 0.008, 0.035, dark, "paint", 0.35);
-      box(x - 0.23, 1.241, 0.476, 0.07, 0.009, 0.012, 0x52e08a, "lit", 0.35);
-      box(x - 0.12, 1.1, 0.602, 0.3, 0.05, 0.006, dark);
-      box(x - 0.12, 1.14, 0.602, 0.3, 0.014, 0.006, 0xf2c230);
-      box(x + 0.21, 1.07, 0.602, 0.18, 0.1, 0.006, dark);
-      box(x + 0.21, 1.018, 0.612, 0.2, 0.012, 0.024, silver, "metal");
-    }
+    // Shared inserts mount on the counter. Keep the end returns and backing here.
+    for (const edge of [0.08, 2.32]) box(edge, 1.485, 0.124, 0.16, 1.03, 0.248, cladding);
+    box(1.2, 1.485, -0.01, 2.4, 1.03, 0.02, cladding);
     // The ATM kiosk stands on the floor. Its wings pass the counter line. The machine fills the booth to the floor:
     // dark grey hood and screen, operating ledge, white cabinet.
     box(2.975, 1.015, 0.06, 1.15, 2.03, 0.12, atm);
@@ -174,15 +133,6 @@ export function hall(stage: Drawing) {
     });
     // Small sloped machines on a quiet white wall, with plain zone plates and one yellow panel at the end.
     box(5.25, 1.485, 0.025, 3.4, 1.03, 0.05, white);
-    for (const [i, plate] of [green, 0xd4358c, 0xd4358c, 0x23272b, 0x23272b].entries()) {
-      const x = 3.9 + i * 0.62;
-      // Shallower than the counter, so only the sloped head shows above the line.
-      put("kiosk", -5, 0, 12.05 - x, east, 0.78, 0.88, 0.9);
-      box(x, 1.79, 0.06, 0.46, 0.28, 0.02, plate);
-      box(x - 0.08, 1.06, 0.531, 0.24, 0.035, 0.006, dark);
-      box(x + 0.17, 1.09, 0.531, 0.05, 0.02, 0.006, 0xf2b030, "lit");
-      box(x, 0.985, 0.56, 0.32, 0.02, 0.07, silver, "metal");
-    }
     box(6.75, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
     // Four lightboxes of unequal width in one grey frame lean out over the machines.
     b.at(0, 2, 0.05, 0, () => {
@@ -233,7 +183,7 @@ export function hall(stage: Drawing) {
   // The player stops at the counter line, and at the ATM wings where they reach further out.
   wall(-4.685, 1, 8.575, 0.63, 2, 6.95);
   wall(-4.575, 1.02, 9.075, 0.85, 2.04, 1.15);
-  for (const z of [-14, -13, 13, 14]) put("drink", -4.99, 0, z, east);
+  for (const z of [-14, -13, 13, 14]) wall(-4.604, 0.915, z, 0.772, 1.83, 1);
   for (const z of [-10.5, -9.45, -8.4, 15.2]) put("poster", -4.98, 0, z, east);
   for (const s of [-1, 1]) {
     hang(0, 2.82, s * 4.55, 5.3, 3.71);
