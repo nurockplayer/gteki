@@ -574,6 +574,11 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
     const interior = buildShinjukuInterior(ctx, layout, scene.generatedMeshEnvMap);
     interior.setAvatar(avatar);
     interiors.set(i, interior);
+    // The interiors stream their visuals, but these detached, station-space proxies
+    // never move. Keep each store's floors, counters and blockers together for rays.
+    for (const mesh of [...interior.walkable, ...interior.colliders, ...interior.cameraBlockers]) {
+      if (!mesh.parent) mesh.userData.gtekiStaticStore = interior.root.id;
+    }
     scene.root.add(interior.root, interior.connectorRoot);
     interior.root.updateWorldMatrix(true, true);
     interior.connectorRoot.updateWorldMatrix(true, true);
