@@ -168,36 +168,46 @@ async function getChecked(url, init, label) {
 }
 
 async function checkEngine(engine) {
-  const infoUrl = new URL("/engine_info", engine.url).toString();
-  const infoRes = await getChecked(infoUrl, {}, "engine check");
-  if (infoRes.ok) {
-    let info;
-    try {
-      info = await infoRes.json();
-    } catch {
-      fail(`GET ${infoUrl} did not return JSON`);
-    }
-    const brand = [info.name, info.brandName].filter((value) => typeof value === "string").join(" ");
-    if (!/nemo/i.test(brand)) {
-      fail(`engine at ${engine.url} is not VOICEVOX Nemo: GET ${infoUrl} returned ${JSON.stringify(info)}`);
-    }
-    const version = String(info.version ?? "");
-    if (version !== engine.pinnedVersion) {
-      fail(`VOICEVOX Nemo version mismatch: expected ${engine.pinnedVersion}, got ${version || "(missing)"} from ${infoUrl}`);
-    }
-    return;
+  // /engine_manifest carries large images; read only name and uuid and never print the body.
+  const manifestUrl = new URL("/engine_manifest", engine.url).toString();
+  const manifestRes = await getChecked(manifestUrl, {}, "engine_manifest check");
+  if (!manifestRes.ok) {
+    fail(`engine check failed: GET ${manifestUrl} -> HTTP ${manifestRes.status}`);
+  }
+  let info;
+  try {
+    info = await manifestRes.json();
+  } catch {
+    fail(`GET ${manifestUrl} did not return JSON`);
+  }
+  if (!info || typeof info !== "object" || Array.isArray(info)) {
+    fail(`GET ${manifestUrl} returned unexpected JSON`);
+  }
+  if (info.name !== engine.manifestName || info.uuid !== engine.uuid) {
+    fail(
+      `engine at ${engine.url} is not the pinned VOICEVOX Nemo engine: GET ${manifestUrl} returned ` +
+        `name=${JSON.stringify(info.name)} uuid=${JSON.stringify(info.uuid)}; expected ` +
+        `name=${JSON.stringify(engine.manifestName)} uuid=${JSON.stringify(engine.uuid)}`,
+    );
   }
 
   const versionUrl = new URL("/version", engine.url).toString();
   const versionRes = await getChecked(versionUrl, {}, "version check");
   if (!versionRes.ok) {
-    fail(`engine check failed: GET ${infoUrl} -> HTTP ${infoRes.status}, GET ${versionUrl} -> HTTP ${versionRes.status}`);
+    fail(`engine check failed: GET ${versionUrl} -> HTTP ${versionRes.status}`);
   }
-  const version = (await versionRes.text()).trim().replace(/^"|"$/g, "");
+  let version;
+  try {
+    version = JSON.parse(await versionRes.text());
+  } catch {
+    fail(`GET ${versionUrl} did not return a JSON string`);
+  }
+  if (typeof version !== "string") {
+    fail(`GET ${versionUrl} did not return a JSON string`);
+  }
   if (version !== engine.pinnedVersion) {
-    fail(`VOICEVOX Nemo version mismatch: expected ${engine.pinnedVersion}, got ${version || "(missing)"} from ${versionUrl}`);
+    fail(`VOICEVOX Nemo version mismatch: expected ${engine.pinnedVersion}, got ${version || "(empty)"} from ${versionUrl}`);
   }
-  console.warn(`warning: ${infoUrl} unavailable (HTTP ${infoRes.status}); verified version ${version} only, not the Nemo brand`);
 }
 
 async function responseDetail(res) {

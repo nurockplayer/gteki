@@ -33,7 +33,7 @@ function plan() {
   return JSON.parse(result.stdout);
 }
 
-test("manifest lists the exact nine final assets", () => {
+test("manifest lists the exact twelve final assets", () => {
   assert.ok(manifest, "manifest.json must exist");
   assert.deepEqual(
     manifest.assets.map((asset) => asset.file),
@@ -46,16 +46,21 @@ test("manifest lists the exact nine final assets", () => {
       "arrival-yoyogi.opus",
       "hall.opus",
       "platform.opus",
+      "handrail.opus",
+      "baggage.opus",
+      "walking-phone.opus",
       "crowd.opus",
     ],
   );
-  assert.equal(new Set(manifest.assets.map((asset) => asset.file)).size, 9);
+  assert.equal(new Set(manifest.assets.map((asset) => asset.file)).size, 12);
   assert.equal(manifest.assets.some((asset) => asset.file.includes("car")), false);
 });
 
 test("manifest pins the engine, license, credit, scripts, readings, speakers and speeds", () => {
   assert.ok(manifest, "manifest.json must exist");
   assert.equal(manifest.engine.name, "VOICEVOX Nemo");
+  assert.equal(manifest.engine.manifestName, "VOICEVOX Nemo Engine");
+  assert.equal(manifest.engine.uuid, "208cf94d-43d2-4cf5-abc0-9783cac36d29");
   assert.equal(manifest.engine.pinnedVersion, "0.26.0");
   assert.equal(manifest.engine.url, "http://127.0.0.1:50987");
   assert.equal(manifest.engine.license, "https://voicevox.hiroshiba.jp/nemo/term/");
@@ -83,6 +88,21 @@ test("manifest pins the engine, license, credit, scripts, readings, speakers and
     speaker: 10000,
     speed: 1.0,
     text: "まもなく、電車がまいります。黄色い線の内側まで、お下がりください。",
+  });
+  assert.deepEqual(manifest.cues.handrail, {
+    speaker: 10006,
+    speed: 0.96,
+    text: "エスカレーターをご利用の際は、手すりにおつかまりください。",
+  });
+  assert.deepEqual(manifest.cues.baggage, {
+    speaker: 10000,
+    speed: 0.98,
+    text: "お荷物は、お体の近くでしっかりとお持ちください。",
+  });
+  assert.deepEqual(manifest.cues["walking-phone"], {
+    speaker: 10006,
+    speed: 0.97,
+    text: "歩きながらのスマートフォンの操作は、危険ですのでおやめください。",
   });
   assert.deepEqual(manifest.cues.crowd, {
     a: { speaker: 10005, speed: 1.09, text: "あ、ちょっと待って。こっちだよ。" },
@@ -128,6 +148,15 @@ test("plan builds /audio_query and /synthesis requests for every line", () => {
     ],
     "platform.opus": [
       ["まもなく、電車がまいります。黄色い線の内側まで、お下がりください。", 10000, 1.0],
+    ],
+    "handrail.opus": [
+      ["エスカレーターをご利用の際は、手すりにおつかまりください。", 10006, 0.96],
+    ],
+    "baggage.opus": [
+      ["お荷物は、お体の近くでしっかりとお持ちください。", 10000, 0.98],
+    ],
+    "walking-phone.opus": [
+      ["歩きながらのスマートフォンの操作は、危険ですのでおやめください。", 10006, 0.97],
     ],
     "crowd.opus": [
       ["あ、ちょっと待って。こっちだよ。", 10005, 1.09],

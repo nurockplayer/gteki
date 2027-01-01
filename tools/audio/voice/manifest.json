@@ -1,6 +1,8 @@
 {
   "engine": {
     "name": "VOICEVOX Nemo",
+    "manifestName": "VOICEVOX Nemo Engine",
+    "uuid": "208cf94d-43d2-4cf5-abc0-9783cac36d29",
     "pinnedVersion": "0.26.0",
     "url": "http://127.0.0.1:50987",
     "license": "https://voicevox.hiroshiba.jp/nemo/term/",
@@ -32,6 +34,21 @@
       "speaker": 10000,
       "speed": 1.0,
       "text": "まもなく、電車がまいります。黄色い線の内側まで、お下がりください。"
+    },
+    "handrail": {
+      "speaker": 10006,
+      "speed": 0.96,
+      "text": "エスカレーターをご利用の際は、手すりにおつかまりください。"
+    },
+    "baggage": {
+      "speaker": 10000,
+      "speed": 0.98,
+      "text": "お荷物は、お体の近くでしっかりとお持ちください。"
+    },
+    "walking-phone": {
+      "speaker": 10006,
+      "speed": 0.97,
+      "text": "歩きながらのスマートフォンの操作は、危険ですのでおやめください。"
     },
     "crowd": {
       "a": {
@@ -75,6 +92,9 @@
     { "file": "arrival-yoyogi.opus", "kind": "arrival", "key": "yoyogi" },
     { "file": "hall.opus", "kind": "cue", "cue": "hall" },
     { "file": "platform.opus", "kind": "cue", "cue": "platform" },
+    { "file": "handrail.opus", "kind": "cue", "cue": "handrail" },
+    { "file": "baggage.opus", "kind": "cue", "cue": "baggage" },
+    { "file": "walking-phone.opus", "kind": "cue", "cue": "walking-phone" },
     { "file": "crowd.opus", "kind": "crowd", "parts": ["a", "b", "c", "d", "e", "f"] }
   ],
   "output": {

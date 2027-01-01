@@ -16,43 +16,24 @@ All human voices come from **VOICEVOX Nemo**, used with the Owner's approval. Te
 
 ## What renders
 
-One command produces exactly nine Opus files (48 kHz, libopus 56 kbps, stereo for `crowd.opus`, mono otherwise):
+One command produces exactly twelve Opus files (48 kHz, libopus 56 kbps, stereo for `crowd.opus`, mono otherwise). All scripts, readings, speaker IDs and speeds live in `manifest.json`; this README does not repeat them.
 
-| File | Line | Speaker | Speed | Script |
-| --- | --- | --- | --- | --- |
-| `arrival-ikebukuro.opus` | arrival | 10007 | 0.97 | まもなく、いけぶくろ、いけぶくろです。 |
-| `arrival-shinjuku.opus` | arrival | 10007 | 0.97 | まもなく、しんじゅく、しんじゅくです。 |
-| `arrival-shibuya.opus` | arrival | 10007 | 0.97 | まもなく、しぶや、しぶやです。 |
-| `arrival-tokyo.opus` | arrival | 10007 | 0.97 | まもなく、とうきょう、とうきょうです。 |
-| `arrival-koenji.opus` | arrival | 10007 | 0.97 | まもなく、こうえんじ、こうえんじです。 |
-| `arrival-yoyogi.opus` | arrival | 10007 | 0.97 | まもなく、よよぎ、よよぎです。 |
-| `hall.opus` | cue | 10006 | 0.94 | 本日も、池袋駅をご利用いただき、ありがとうございます。 |
-| `platform.opus` | cue | 10000 | 1.00 | まもなく、電車がまいります。黄色い線の内側まで、お下がりください。 |
-| `crowd.opus` | crowd mix of a–f | see below | see below | six overlapping snippets mixed stereo |
-
-Arrival files use the template `まもなく、{reading}、{reading}です。` with the readings below (both placeholders substituted):
-
-| Key | Reading |
-| --- | --- |
-| `ikebukuro` | いけぶくろ |
-| `shinjuku` | しんじゅく |
-| `shibuya` | しぶや |
-| `tokyo` | とうきょう |
-| `koenji` | こうえんじ |
-| `yoyogi` | よよぎ |
-
-Crowd parts mixed into `crowd.opus` in order a–f:
-
-| Part | Speaker | Speed | Script |
+| File | Line | Speaker | Speed |
 | --- | --- | --- | --- |
-| a | 10005 | 1.09 | あ、ちょっと待って。こっちだよ。 |
-| b | 10002 | 1.07 | うん、もう着いたよ。今どこ？ |
-| c | 10004 | 1.12 | えっ、ほんとに？　それ、いいね。 |
-| d | 10001 | 1.04 | じゃあ、またあとで。 |
-| e | 10008 | 1.07 | この先の、右のほうかな。 |
-| f | 10003 | 1.11 | うん、そうそう。あそこ、見える？ |
+| `arrival-ikebukuro.opus` | arrival reading `ikebukuro` | 10007 | 0.97 |
+| `arrival-shinjuku.opus` | arrival reading `shinjuku` | 10007 | 0.97 |
+| `arrival-shibuya.opus` | arrival reading `shibuya` | 10007 | 0.97 |
+| `arrival-tokyo.opus` | arrival reading `tokyo` | 10007 | 0.97 |
+| `arrival-koenji.opus` | arrival reading `koenji` | 10007 | 0.97 |
+| `arrival-yoyogi.opus` | arrival reading `yoyogi` | 10007 | 0.97 |
+| `hall.opus` | cue `hall` | 10006 | 0.94 |
+| `platform.opus` | cue `platform` | 10000 | 1.00 |
+| `handrail.opus` | cue `handrail` (safety announcement) | 10006 | 0.96 |
+| `baggage.opus` | cue `baggage` (safety announcement) | 10000 | 0.98 |
+| `walking-phone.opus` | cue `walking-phone` (safety announcement) | 10006 | 0.97 |
+| `crowd.opus` | crowd mix of parts a–f | see manifest | see manifest |
 
-Preview-only `car` (speaker 10007, speed 0.95, 次は、しんじゅく、しんじゅくです。) is discarded and not rendered.
+Arrival files substitute both `{reading}` placeholders in the manifest's arrival template using the manifest's readings. Crowd parts a–f are mixed in that order. Preview-only `car` is discarded and not rendered.
 
 `manifest.json` is the source for every line and for future lines. `render.mjs` holds no script text; edit the manifest instead.
 
@@ -70,7 +51,7 @@ Always write into a new directory; the tool refuses an existing path and creates
 pnpm exec node tools/audio/voice/render.mjs --out /tmp/gteki-voice-2027-01-02
 ```
 
-It checks the engine before creating anything: `GET /engine_info` must report a Nemo brand and version `0.26.0`; if `/engine_info` is unavailable it falls back to `GET /version` for the pinned version and prints a warning that the brand was not checked. It then, per line, calls:
+It checks the engine before creating anything: `GET /engine_manifest` must return name `VOICEVOX Nemo Engine` and uuid `208cf94d-43d2-4cf5-abc0-9783cac36d29` (the body carries large images and is never printed), and `GET /version` must return the JSON string `"0.26.0"`. There is no fallback: a mismatch fails the run. It then, per line, calls:
 
 1. `POST /audio_query?text=<script>&speaker=<id>`
 2. Sets `intonationScale = 0.94` and `speedScale` to the line's speed, leaving all other query defaults as returned.
@@ -82,7 +63,7 @@ The returned WAVs stay in `<out>/.work/` while rendering. Crowd parts a–f are 
 ffmpeg -y -i <wav> -af loudnorm=I=-21:TP=-3:LRA=7 -ar 48000 -c:a libopus -b:a 56k -metadata artist='VOICEVOX Nemo' <out>/<asset>.opus
 ```
 
-On success `<out>` holds exactly the nine `.opus` files and `.work/` is removed. Non-2xx engine responses, non-WAV synthesis bodies, ffmpeg failures and empty outputs stop the run with a clear error and non-zero exit; partial output stays in the new directory for inspection.
+On success `<out>` holds exactly the twelve `.opus` files and `.work/` is removed. Non-2xx engine responses, non-WAV synthesis bodies, ffmpeg failures and empty outputs stop the run with a clear error and non-zero exit; partial output stays in the new directory for inspection.
 
 To inspect the exact requests and ffmpeg commands without touching the network or disk:
 
@@ -98,13 +79,13 @@ No network, no engine and no ffmpeg needed:
 tachi-run --light -- node --test tools/audio/voice/render.test.mjs
 ```
 
-The tests cover the manifest contents (nine asset names, scripts, readings, speaker IDs, speeds, license and credit), the render plan (`/audio_query` and `/synthesis` URLs, `intonationScale`, `speedScale`, crowd mix order and filter, final encode arguments) and CLI rejection of missing/existing output directories.
+The tests cover the manifest contents (twelve asset names, scripts, readings, speaker IDs, speeds, license, credit and engine identity), the render plan (`/audio_query` and `/synthesis` URLs, `intonationScale`, `speedScale`, crowd mix order and filter, final encode arguments) and CLI rejection of missing/existing output directories.
 
 ## Listening and approval
 
 The lead renders locally, then approves the set before the integration worker ships it:
 
-1. Render into a fresh directory as above and confirm nine files were written.
+1. Render into a fresh directory as above and confirm twelve files were written.
 2. Verify container and metadata:
 
    ```sh
@@ -114,7 +95,7 @@ The lead renders locally, then approves the set before the integration worker sh
    ```
 
    Expect `codec_name=opus`, `sample_rate=48000`, `tag:artist=VOICEVOX Nemo` and one channel for every file except `crowd.opus` (two channels).
-3. Listen to all nine files end to end: correct Japanese lines, natural pronunciation of every station name, intended speed, audible hall/platform cues, and a balanced stereo crowd mix whose voices overlap but remain intelligible.
+3. Listen to all twelve files end to end: correct Japanese lines, natural pronunciation of every station name, intended speed, audible hall/platform and safety-announcement cues, and a balanced stereo crowd mix whose voices overlap but remain intelligible.
 4. Record approval (who, when in JST, commit and output directory or checksums) outside the repo or in the integration PR; then hand the output directory to the integration worker. Do not commit generated Opus files here.
 
 ## Future lines
