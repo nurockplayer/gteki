@@ -14,7 +14,7 @@ it("requires an advance cue on the correct side and arrival at the surveyed exit
 });
 it("reads south-positive turns from the walked line and rejects a cue for a distant bend", async () => {
   const { Vector3 } = createRequire(new URL("../../apps/web/package.json", import.meta.url))("three");
-  const cum = [0, 72, 92.75, 95.75, 122.5, 164.25, 180];
+  const cum = [0, 72, 88.5, 122.5, 164.25, 180];
   const pts = [new Vector3()];
   for (let i = 1; i < cum.length; i++) {
     const a = i % 2 ? 0 : Math.PI / 5;
@@ -26,13 +26,13 @@ it("reads south-positive turns from the walked line and rejects a cue for a dist
   const cue = { checkVisibility: () => true, get innerText() {
     if (guide.s >= 180) return "階段上";
     if (guide.s < 72) return "約20m先を斜め右へ ↗";
-    return guide.s < 92.75 || (guide.s >= 95.75 && guide.s < 122.5) ? "ここを斜め左へ ↖" : "ここを斜め右へ ↗";
+    return guide.s < 88.5 || (guide.s >= 122.5 && guide.s < 164.25) ? "ここを斜め左へ ↖" : "ここを斜め右へ ↗";
   } };
   vi.stubGlobal("window", { __gteki: { holdFrames() {}, scanProbe: () => ({ explorer }), avatar: () => ({ x: 154, y: 18.5, z: 31.268 }) } });
   vi.stubGlobal("document", { querySelector: () => cue });
   try {
     const data = await measureJourney({ evaluate: (fn, arg) => fn(arg), locator: () => ({ tap() {} }), waitForFunction() {} }, "exit35");
-    expect(data.turns.map(t => t.side)).toEqual(["right", "left", "right", "left", "right"]);
+    expect(data.turns.map(t => t.side)).toEqual(["right", "left", "right", "left"]);
     expect(journeyProblems("exit35", data)).toEqual(["missing right cue at 72m"]);
   } finally { vi.unstubAllGlobals(); }
 });
@@ -91,5 +91,45 @@ it("daily reports deduplicate notifications, skip incomplete runs and report rec
       patrol(dir, run, time);
       expect(notifications).toBe([0,1,1,1,1,1,2][index]);
     }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+it.each([
+  ["HTML write failed after measurements", JSON.stringify({
+    rows: [{ id: "ikebukuro", status: "fail", problems: ["new obstruction"] }],
+  })],
+  ["truncated results", "{"],
+])("accounts for all batches after exit 2 with %s", (_, contents) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "scene-batch-"));
+  const state = path.join(dir, "active.json");
+  const baseline = { ikebukuro: ["old finding"] };
+  const batches = [];
+  let original;
+  try {
+    fs.writeFileSync(state, JSON.stringify(baseline));
+    const code = patrol(dir, (cmd, args) => {
+      expect(cmd).toBe("tachi-run"); // No notification.
+      const [out, id, profile] = args.slice(-3);
+      const name = id + "-" + profile;
+      batches.push(name);
+      fs.mkdirSync(out);
+      const file = path.join(out, "results.json");
+      if (name === "ikebukuro-phone-low") {
+        original = file;
+        fs.writeFileSync(file, contents);
+        return { status: 2 };
+      }
+      fs.writeFileSync(file, JSON.stringify({ rows: [{ id: name, status: "pass", problems: [] }] }));
+      return { status: 0 };
+    }, "2026-12-01 10:15:00 JST");
+    expect(batches).toHaveLength(8);
+    const daily = JSON.parse(fs.readFileSync(path.join(dir, "latest/results.json"), "utf8"));
+    expect(daily.rows.map(row => row.id)).toEqual(batches);
+    expect(daily.rows.filter(row => row.status === "error")).toMatchObject([{ id: "ikebukuro-phone-low" }]);
+    expect(fs.readFileSync(path.join(dir, "latest/index.html"), "utf8")).toContain("ikebukuro-phone-low");
+    expect(code).toBe(2);
+    expect(JSON.parse(fs.readFileSync(state, "utf8")).ikebukuro).toEqual(baseline.ikebukuro);
+    expect(daily.added).toEqual([]);
+    expect(fs.readFileSync(original, "utf8")).toBe(contents);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

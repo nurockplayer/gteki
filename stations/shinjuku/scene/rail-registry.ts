@@ -1,7 +1,7 @@
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import { discoverRailLanes, mountRailChunks, type RailBuilder, type RailLane } from "@gteki/scene-api/rail-registry";
 import type { Edge, EvidenceRef, Node, Poi, StationBundle } from "@gteki/schema";
-import { type AccessFences, buildAccessFences } from "../../ikebukuro/scene/fences.ts";
+import { positions as gatePositions } from "../data/rail/positions.ts";
 import { stableHypot } from "./stable-hypot.ts";
 import { buildPreviewPlatforms } from "./rail/preview-platforms.ts";
 
@@ -9,21 +9,27 @@ type XYZ = [number, number, number];
 type Names = { ja: string; en: string };
 
 const B1 = "toei-nwd-m1";
-const laneFiles = import.meta.glob<RailLane>("../data/rail/*.json", { eager: true, import: "default" });
+// jr-yamanote.json is the ?play= game's platform. The Explorer reaches platform 14 through the South Gate.
+const laneFiles = import.meta.glob<RailLane>(["../data/rail/*.json", "!../data/rail/jr-yamanote.json"], { eager: true, import: "default" });
 const sceneFiles = import.meta.glob<RailBuilder>(["./rail/*.ts", "!./rail/*.test.ts"], { import: "default" });
 const lanes = discoverRailLanes(laneFiles, sceneFiles);
+for (const entry of lanes) {
+  const gates = entry.lane.gates.map(gate => {
+    if (!gate.positionId) return gate;
+    const point = gatePositions.find(p => p.id === gate.positionId)!;
+    const position: XYZ = [...point.enu!];
+    return { ...gate, position };
+  });
+  entry.lane = { ...entry.lane, gates };
+}
 
 const names = (text: Names) => [{ lang: "ja", text: text.ja }, { lang: "en", text: text.en }];
 /**
- * #2255: the Ikebukuro preview's grey hoarding, in front of the E27 B1 north dead end (n:c01041e0, wall
- * (-49.17, 225.17)–(-46.40, 225.60)) where the JR lane opening and both Odakyu West attach walks left the concourse.
- * The wall and its "この先 データ未収録" veil stay closed behind it. Ends in ENU x, y (m), 0.45 m inside the wall.
+ * The E27 B1 north dead end (n:c01041e0): the concourse wall at the node and the end wall (-49.17, 225.17)–(-46.40, 225.60)
+ * behind it open into the illustrative passage to the JR South Gate (apps/web/src/explorer/southLink.ts). It leads nowhere in the station
+ * graph. `along` is the passage's own axis; the box runs from 0.4 m before the node to 1.9 m past it.
  */
-const CLOSED_ACCESS: AccessFences = {
-  label: { ja: "通行可否 未確認", en: "Access unverified" },
-  fences: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z0: -7.8, z1: -5.2 }],
-  marks: [{ a: [-49.1, 224.73], b: [-46.33, 225.16], z: -7.8 }],
-};
+const SOUTH_PASSAGE = { position: [-47.626, 224.748, -7.8] as XYZ, along: [-0.0749, 0.9972] as const, width_m: 2.6, depth_m: 2.3, height_m: 2.6 };
 const previewNote = names({ ja: "プレビュー用の参考経路です。実際の場所や通行を確認したものではありません。", en: "Representative preview. Placement and access have not been surveyed." });
 
 /** Compose navigation before search/router creation, independent of the E27 plan and mesh bake. */
@@ -47,7 +53,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
     });
     const positions = new Map<string, Node | null>();
     const paid = new Map<string, boolean>();
-    const add = (local: string, kind: "ticket_gate" | "platform", floorId: string, point: XYZ | null, isPaid: boolean, source: string, label: Names, poiId = id(local)) => {
+    const add = (local: string, kind: "ticket_gate" | "platform", floorId: string, point: XYZ | null, isPaid: boolean, source: string, label: Names, poiId: string | null = id(local)) => {
       positions.set(local, null);
       if (!point) return;
       const [x, y, z] = point;
@@ -55,7 +61,7 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       nodes.push(node);
       positions.set(local, node);
       paid.set(node.id, isPaid);
-      if (kind === "ticket_gate" && isPaid && poiId === id(local)) return;
+      if (poiId === null || (kind === "ticket_gate" && isPaid && poiId === id(local))) return;
       const existing = pois.get(poiId);
       const localized = existing?.names ?? [];
       const poi: Poi = { id: poiId, category: kind, aliases: [], ...existing,
@@ -65,13 +71,13 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
       delete poi.approximatePosition;
       pois.set(poiId, poi);
     };
-    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string, verified = surveyed) => {
+    const connect = (a: Node, b: Node, mode: Edge["mode"], source: string, verified = surveyed, direction: Edge["direction"] = "both") => {
       const p = a.position, q = b.position;
       const isPaid = (paid.get(a.id) ?? false) && (paid.get(b.id) ?? false);
       const step = mode === "stairs" || mode === "escalator";
       edges.push({
         id: `${a.id}__${b.id}${mode === "escalator" || mode === "elevator" ? `__${mode}` : ""}`,
-        from: a.id, to: b.id, direction: "both", mode,
+        from: a.id, to: b.id, direction, mode,
         lengthM: stableHypot(p.x - q.x, p.y - q.y, (a.renderZ ?? 0) - (b.renderZ ?? 0)),
         geometry: [p, q], geometryZ: "symbolic", paid: isPaid, crossesFareBoundary: mode === "gate",
         wheelchair: step ? false : null, steps: step, hours: null, closed: false,
@@ -85,13 +91,17 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
         intermediate: false, elevationM: null, elevationSource: "symbolic", renderElevationM: level.z_m,
         displayNames: names({ ja: level.label, en: level.label }) });
     }
+    // Illustrative crossings supply scene anchors only, without POIs or automatic E27 walks.
+    const illustrativeGates = new Set(lane.connectors
+      .filter(link => link.kind === "gate" && link.access === "illustrative")
+      .flatMap(link => [link.from, link.to]));
     for (const gate of lane.gates) {
-      // Public gates join B1. Place paid landings on the lane level at their height.
-      const floor = gate.side === "public" ? B1 : levelId(lane.levels.find(level => level.z_m === gate.position?.[2])?.id ?? B1);
+      const illustrative = illustrativeGates.has(gate.id);
+      const floor = gate.positionId ? levelId(gate.level!) : gate.side === "public" ? B1 : levelId(lane.levels.find(level => level.z_m === gate.position?.[2])?.id ?? B1);
       add(gate.id, "ticket_gate", floor, gate.position, gate.side === "paid", gate.source,
-        { ja: `${lane.line.ja} 改札`, en: `${lane.line.en} gate` }, gate.poiId ?? undefined);
+        { ja: `${lane.line.ja} 改札`, en: `${lane.line.en} gate` }, illustrative ? null : gate.poiId ?? undefined);
       const node = positions.get(gate.id);
-      if (gate.side !== "public" || !node) continue;
+      if (illustrative || gate.side !== "public" || !node) continue;
       const distance = (candidate: Node) => stableHypot(candidate.position.x - node.position.x, candidate.position.y - node.position.y);
       const nearest = concourse.reduce((a, b) => distance(a) <= distance(b) ? a : b);
       // The walk to the nearest E27 node is invented, whatever the gate's own source (#2255 A6).
@@ -115,7 +125,10 @@ export function mergeRailBundle(bundle: StationBundle): StationBundle {
     for (const link of lane.connectors) {
       const a = positions.get(link.from), b = positions.get(link.to);
       if (a === undefined || b === undefined) throw new Error(`Rail lane ${prefix}: unknown connector ${link.from} → ${link.to}`);
-      if (a && b) connect(a, b, link.kind === "lift" ? "elevator" : link.kind, link.source);
+      if (a && b && link.access !== "illustrative") {
+        connect(a, b, link.kind === "lift" ? "elevator" : link.kind, link.source,
+          link.access === "sourced" || surveyed, link.direction === "from-to" ? "forward" : "both");
+      }
     }
   }
   return { ...bundle, floors, nodes, edges, pois: [...pois.values()] };
@@ -126,28 +139,18 @@ export function attachRailScene(ctx: SceneContext, scene: StationScene): Station
   const V = ctx.THREE.Vector3;
   const point = ([x, y, z]: XYZ) => new V(...ctx.enuToRenderer({ x, y, z }));
   // #2255: a representative lane's access is unverified, so its opening is not cut through the station wall.
-  const openings = lanes.flatMap(({ lane }) => lane.status === "representative" ? [] : (lane.openings ?? []).map(opening => {
+  const openings = [SOUTH_PASSAGE, ...lanes.flatMap(({ lane }) => lane.status === "representative" ? [] : lane.openings ?? [])].map(opening => {
     const [x, y] = opening.along;
     return { center: point(opening.position), along: new V(x, 0, -y), across: new V(y, 0, x),
       width: opening.width_m, depth: opening.depth_m, height: opening.height_m };
-  }));
+  });
   const queued = lanes.flatMap(({ lane, load }) => {
     if (!load) return [];
     const anchors = lane.gates.flatMap(gate => gate.position ? [point(gate.position)] : []);
     return [{ lane, load, anchors }];
   });
   const mounted = mountRailChunks(ctx, withPreviewPlatforms(ctx, scene), queued, 24);
-  const hoarding = buildAccessFences(ctx.THREE, CLOSED_ACCESS, (x, y, z) => point([x, y, z]), undefined, true);
-  mounted.root.add(hoarding.visual, hoarding.collider);
-  return {
-    ...mounted,
-    openings,
-    colliders: [...(mounted.colliders ?? []), hoarding.collider],
-    dispose() {
-      hoarding.dispose();
-      mounted.dispose();
-    },
-  };
+  return { ...mounted, openings };
 }
 
 /**

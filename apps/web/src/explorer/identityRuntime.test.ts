@@ -21,7 +21,7 @@ function runtime(boardZ = -10) {
   const e = Object.create(Explorer.prototype) as any;
   Object.assign(e, {
     interactionController: new InteractionController([]), interactionSnapshot: "",
-    scene, stationScene: { root }, identityRegions: [], identityOverlap: 0, identityBoards: collectIdentityBoards(root), identityPlaced: false,
+    scene, stationScene: { root }, identityRegions: [], identityOverlap: 0, identityBoards: collectIdentityBoards(root), identityProtectBoards: [], platformPanels: [], identityPlaced: false,
     greybox: null, greyboxOpenings: [], greyboxSegments: [], greyboxLegendVisible: false, sceneGroundTargets: [], colliders: [], walls: [],
     pos: new THREE.Vector3(), lastAvatarPos: new THREE.Vector3(), yaw: 0, pitch: -0.12, bodyYaw: 0,
     mode: "overview", camera: new THREE.PerspectiveCamera(50, 9 / 19.5, 0.05, 100),
@@ -158,7 +158,7 @@ describe("initial identity placement", () => {
     Object.assign(e, {
       portalCutResources: { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] },
       street: { restore: vi.fn(), attach: vi.fn() }, streetProbe: { at: new THREE.Vector3() },
-      overviewLook: { set: vi.fn() }, world: new THREE.Group(), graph: null, astraRestore: [],
+      overviewLook: { set: vi.fn() }, world: new THREE.Group(), graph: null, astraRestore: [], openingClips: [],
     });
     e.stationScene.dispose = vi.fn();
     for (const method of ["disconnectStationAudio", "clearRoute", "clearPois", "resetSun", "applyLighting"]) e[method] = vi.fn();

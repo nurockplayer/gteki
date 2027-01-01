@@ -258,7 +258,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="walk"][data-panel="open"]:has(.sheet.open) .cat-verbs { display: none; }
 .app[data-mode="walk"] .hud, .app[data-mode="guide"] .hud { left: auto; right: 16px; transform: none; justify-items: end; }
 
-.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; }
+.hint { position: absolute; z-index: 2; right: 16px; top: calc(60px + env(safe-area-inset-top)); font-size: 11px; color: var(--muted); padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); display: none; pointer-events: none; }
 .app[data-mode="walk"] .hint:not([hidden]) { display: block; }
 
 /* ---- guide mascots (#132): placeholder art; transform/opacity animation only, off for reduced motion and the phone tier ---- */
@@ -319,6 +319,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .poi-label.occluded { opacity: 0.3; }
 .poi-label.occluded:hover, .poi-label.occluded:focus-visible { opacity: 0.9; }
 .app[data-mode="overview"] .poi-label.occluded { opacity: 1; }
+/* A selected place under the floor of a hall the visitor stands in. */
+.poi-label.occluded.under-hall { visibility: hidden; }
 
 /* ---- joystick ---- */
 .joystick { position: absolute; z-index: 6; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); display: none; pointer-events: none; }
@@ -619,7 +621,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   overflow: hidden; color: #f5f9ff; background: #08111b;
   isolation: isolate;
 }
-.rail-ride-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
+.rail-ride-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 .rail-ride::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(3,10,20,.78), rgba(3,10,20,.43) 16%, transparent 33%, transparent 56%, rgba(2,8,17,.88));
@@ -647,6 +649,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .rail-ride-progress { height: 100%; width: 0; background: linear-gradient(90deg,#68dbd4,#dbfff7); transition: width .1s linear; }
 .rail-ride-action { display: block; width: 100%; min-height: 44px; }
 .rail-ride-action:disabled { opacity: .58; cursor: default; }
+.rail-ride-alight { width: 100%; min-height: 44px; margin-top: 8px; }
 @media (max-width: 620px) {
   .rail-launch { padding: 9px 12px; }
   .rail-ride::after { background: linear-gradient(180deg, #030a14d9, #030a1499 19%, transparent 35%, transparent 59%, #020811cc); }
@@ -727,7 +730,9 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .station-switch-link[data-station="tokyo"] { --station-line: #c8563c; }
 .station-switch-link[data-station="shibuya"] { --station-line: #9acd32; }
 .station-switch-link[data-station="ikebukuro"] { --station-line: #4fae6a; }
+.station-switch-link[data-station="koenji"] { --station-line: #e8600f; }
 .station-switch-line { flex: none; width: 3px; height: 14px; border-radius: 2px; background: var(--station-line); opacity: .45; }
+.station-switch-short { display: none; }
 .station-switch-link[aria-current="page"] .station-switch-line { opacity: 1; }
 .layer-preview {
   flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 11px 0 12px;
@@ -802,6 +807,7 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .trial-note { flex: 0 0 100%; max-width: none; box-sizing: border-box; font-size: 11px; }
   .station-switch { order: 3; margin-top: 6px; }
   .layer-preview { order: 4; margin-top: 6px; }
+  .app[data-mode="walk"].cold-opening .layer-preview { margin-inline-start: auto; }
   .app[data-mode="guide"] .topbar::after { display: none; }
   /* The minimap and the controls hint start under the second row. */
   .app { --top-clear: max(calc(60px + env(safe-area-inset-top)), calc(var(--topbar-bottom, 0px) + 4px)); }
@@ -812,13 +818,17 @@ button.on { border-color: var(--accent); color: var(--accent); }
 @media (max-width: 720px) {
   .app:has(.minimap:not([hidden])) .hint { top: calc(var(--top-clear) + 128px + 190px); }
 }
-/* Phones: the layer reads as two short lines ("JR & stores" over "Preview"); its accessible name stays whole. */
+/* Phones: the layer reads as two short lines ("JR & stores" over "Preview"); its accessible name stays whole.
+   Koenji's switch link shows its short name too, while its aria-label keeps the illustrative wording. */
 @media (max-width: 480px) {
   .layer-preview-label { display: grid; line-height: 1.12; }
   .layer-preview-sep { display: none; }
+  .station-switch-link { gap: 4px; padding: 0 6px 0 4px; }
+  .station-switch-link[data-station="koenji"] .station-switch-name { display: none; }
+  .station-switch-link[data-station="koenji"] .station-switch-short { display: inline; }
 }
 @media (max-width: 360px) {
-  .station-switch-link { gap: 4px; padding: 0 8px 0 6px; }
+  .station-switch-link { gap: 3px; padding: 0 6px 0 4px; }
 }
 
 /* One action dock. Search & route leads at both stations; the map and the guide (.primary, kept for hooks) follow. */
@@ -1113,6 +1123,15 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-width: 720px) {
   .app[data-mode="walk"][data-panel="open"] :is(.minimap, .hint) { display: none; }
   .app[data-mode="overview"]:has(.greybox-legend:not([hidden])) .hud { bottom: calc(18px + 32px + env(safe-area-inset-bottom) + var(--credit-extra)); }
+  /* In the overview the centred ride pill shares the route sheet's band. A first-direction card keeps both buttons
+     visible, so the HUD rides above the sheet's reserved 38vh band (and the greybox badge there when folded) instead
+     of the pill covering the B1 gate button. 38vh caps the sheet, so the gap holds however the card text wraps. */
+  .app[data-mode="overview"]:has(.sheet.open > .card.first-direction) .hud {
+    bottom: calc(38vh + 8px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
+  .app[data-mode="overview"][data-panel="folded"]:has(.sheet.open > .card.first-direction):has(.greybox-legend:not([hidden])) .hud {
+    bottom: calc(38vh + 50px + env(safe-area-inset-bottom) + var(--credit-extra));
+  }
 }
 
 /* ---- Store floors (2026-12-15 JST): entry buttons, and what the directory hides while it is open ---- */
@@ -1188,14 +1207,28 @@ button.ghost:hover { background: #ffffff1c; }
   .app[data-mode="overview"]:has(.sheet.open > .card:is(.route, .onward)) .hud .rail-launch { display: none; }
 }
 @media (max-width: 480px) { .card.route > .actions > button { padding: 7px 10px; font-size: 13px; } }
-/* Short landscape wider than 720 px (e.g. 844 x 390) keeps the desktop columns, where the route sheet shares the
-   planner's column: the planner yields height and scrolls (not while its suggestion list is open) so the sheet below it
-   gets a 150 px slice that starts under the planner, not behind it. */
-@media (min-width: 721px) and (max-height: 480px) {
+/* At short desktop heights the minimap covers the wrapped walk controls. As on phones,
+   give the open route priority and restore the map when the planner folds. */
+@media (min-width: 721px) and (max-height: 660px) {
+  .app[data-mode="walk"][data-panel="open"]:has(.sheet.open > .card.route) .minimap { display: none; }
+}
+/* An expanded planner and a route share the desktop column. Reserve room for the route
+   whenever they would overlap, even above 480px. Suggestions still escape the panel. */
+@media (min-width: 721px) {
   .app:is([data-mode="overview"], [data-mode="walk"])[data-panel="open"]:has(.sheet.open > .card.route) .panel:not(:has(.results[role="listbox"])) {
     max-height: max(120px, calc(100% - var(--topbar-bottom, 58px) - 10px - 150px - 16px - env(safe-area-inset-bottom) - var(--credit-extra)));
     overflow-y: auto;
   }
+  /* Wrap walk controls in the space right of the 400px sheet and its 16px gutters. */
+  .app[data-mode="walk"][data-panel="open"]:has(.sheet.open > .card.route) .hud-row {
+    max-width: calc(100vw - 448px); flex-wrap: wrap; justify-content: flex-end;
+  }
+  /* Long route notes can put the actions below the visible part of the sheet. */
+  .app[data-mode="walk"][data-panel="open"] .card.route > .actions {
+    position: sticky; top: 0; bottom: 0; z-index: 1; padding-block: 8px; background: #0f1b24;
+  }
+}
+@media (min-width: 721px) and (max-height: 480px) {
   /* Folded planner (a URL route on load, levels open, or rotated from portrait): the sheet gets the column's height
      under the Search / Store floors / Levels row (its measured height, --entry-h, 8 px gaps) rather than the desktop
      100vh - 340px (50 px at 390), so the route card's actions are whole and the row neither prints over the route header

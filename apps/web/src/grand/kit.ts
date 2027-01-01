@@ -2,62 +2,12 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** Instanced parts, procedural world-scale materials and one packed sheet for every sign. */
 import * as THREE from "three";
+import { material } from "../../../../stations/shared/finish.ts";
 
-const NOISE = /* glsl */ `
-float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
-float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+1.),f.x),f.y);}
-float seam(vec2 g,float w){vec2 d=(.5-abs(fract(g)-.5));vec2 px=max(fwidth(g),vec2(.0004));vec2 e=smoothstep(vec2(w),vec2(w)+px*1.5,d);return 1.-min(e.x,e.y)*1.;}
-`;
-/** Each finish edits `c` (albedo), `r` (roughness) and `e` (emission) from plan metres `p`. */
-const FINISH = {
-  plain: `float m=vn(p*2.3)*.06+vn(p*17.)*.05;c*=.95+m;r+=m*.4;`,
-  metal: `float b=vn(vec2(p.x*2.,p.y*160.));c*=.9+.13*b;r=clamp(r+.16*(b-.5),.08,1.);`,
-  tile: `vec2 g=p/.6;float s=seam(g,.008);float t=h21(floor(g));float sp=h21(floor(p*210.));c*=.9+.1*t+.08*(sp-.5)+.07*(vn(p*1.3)-.5);c*=1.-.42*s;r+=.06*(t-.5)+.35*s+.05*vn(p*.7);`,
-  marble: `vec2 g=p/.9;float s=seam(g,.004);vec2 q=p*.8+h21(floor(g))*7.;float v=abs(vn(vec2(q.x*.7+q.y*.5,q.y*2.3-q.x)+vn(q*2.6)*.9)-.5);c*=.94+.08*h21(floor(g));c*=.95+.07*vn(q*3.);c=mix(c*.84,c,smoothstep(.0,.045,v));c*=1.-.28*s;r+=.25*s;`,
-  granite: `vec2 g=p/vec2(.9,.45);float s=seam(g,.007);float sp=h21(floor(p*160.));c*=.78+.34*sp;c*=.9+.16*h21(floor(g));c*=1.-.4*s;r+=.12*sp;`,
-  ballast: `float a=vn(p*22.),b=h21(floor(p*38.));c*=.5+.55*a+.28*b;c*=.85+.3*vn(p*.9);r+=.08;`,
-  asphalt: `float sp=h21(floor(p*95.));float w=vn(p*.35);c*=.62+.5*sp;c*=.8+.32*w;r-=.18*smoothstep(.55,.75,w);`,
-  wood: `vec2 g=p/vec2(.12,1.4);g.y+=floor(g.x)*.37;float s=seam(g,.012);float gr=vn(vec2(p.x*46.,p.y*2.1)+vn(p*2.)*3.);c*=.72+.34*gr+.2*(h21(floor(g))-.5);c*=1.-.35*s;r+=.1*gr;`,
-  carpet: `float w=h21(floor(p*260.));float k=smoothstep(.45,.5,abs(fract((p.x+p.y)*.42)-.5))+smoothstep(.45,.5,abs(fract((p.x-p.y)*.42)-.5));c*=.8+.3*w;c*=1.+.22*k;`,
-  panel: `vec2 g=p/vec2(1.2,.8);float s=seam(g,.006);c*=.95+.07*h21(floor(g));c*=1.-.45*s;r+=.08*(h21(floor(g)+3.)-.5);`,
-  whitetile: `vec2 g=p/vec2(.2,.1);g.x+=.5*mod(floor(g.y),2.);float s=seam(g,.03);c*=.93+.1*h21(floor(g));c*=1.-.3*s;r+=.5*s;`,
-  brick: `vec2 g=p/vec2(.23,.075);g.x+=.5*mod(floor(g.y),2.);float s=seam(g,.05);c*=.74+.42*h21(floor(g));c=mix(c,vec3(.56,.5,.44),s*.7);r+=.05;`,
-  ceiling: `vec2 g=p/vec2(1.2,.6);float s=seam(g,.01);c*=1.-.32*s;c*=.96+.05*h21(floor(g));`,
-  louver: `float b=smoothstep(.22,.3,abs(fract(p.x/.15)-.5));c*=mix(.2,1.,b);`,
-  grass: `float n=vn(p*34.)*.6+vn(p*3.)*.5;c*=.55+.75*n;`,
-  /** Ceiling with its own light field, for imported halls that have no luminaires. */
-  lumen: `vec2 g=p/vec2(3.6,2.4);vec2 q=abs(fract(g)-.5)*vec2(3.6,2.4);float s=seam(p/.6,.01);c*=1.-.25*s;float k=(1.-smoothstep(.1,.14,q.y))*(1.-smoothstep(1.05,1.1,q.x));e+=k*vec3(1.,.94,.84)*3.2;`,
-} as const;
-export type Finish = keyof typeof FINISH;
+export { material };
+export type { Finish } from "../../../../stations/shared/finish.ts";
 
-const cache = new Map<string, THREE.MeshStandardMaterial>();
 export const clock = { value: 0 };
-/** Tilt of the plan the seams follow, so station floors line up with the tracks. */
-export function material(finish: Finish, o: { rough?: number; metal?: number; angle?: number; local?: boolean; emit?: number; side?: THREE.Side } = {}): THREE.MeshStandardMaterial {
-  const key = finish + JSON.stringify(o), hit = cache.get(key);
-  if (hit) return hit;
-  const m = new THREE.MeshStandardMaterial({ roughness: o.rough ?? 0.7, metalness: o.metal ?? 0, side: o.side ?? THREE.FrontSide });
-  if (o.emit) { m.emissive.set(0xffffff); m.emissiveIntensity = o.emit; }
-  m.customProgramCacheKey = () => key;
-  const cs = Math.cos(o.angle ?? 0).toFixed(6), sn = Math.sin(o.angle ?? 0).toFixed(6);
-  m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 gW;varying vec3 gN;")
-      .replace("#include <project_vertex>", `#include <project_vertex>
-      {vec4 q=vec4(transformed,1.);vec3 n=objectNormal;
-      #ifdef USE_INSTANCING
-      q=instanceMatrix*q;n=mat3(instanceMatrix)*n;
-      #endif
-      ${o.local ? "gW=q.xyz;gN=normalize(n);" : "gW=(modelMatrix*q).xyz;gN=normalize(mat3(modelMatrix)*n);"}}`);
-    s.fragmentShader = s.fragmentShader.replace("#include <common>", `#include <common>\nvarying vec3 gW;varying vec3 gN;${NOISE}
-      void finish(inout vec3 c,inout float r,inout vec3 e){vec3 n=abs(gN);vec2 h=vec2(gW.x*${cs}-gW.z*${sn},gW.x*${sn}+gW.z*${cs});
-      vec2 t=normalize(vec2(-gN.z,gN.x)+1e-5);vec2 p=n.y>.6?h:vec2(dot(gW.xz,t),gW.y);{${FINISH[finish]}}}`)
-      .replace("#include <color_fragment>", "#include <color_fragment>\nfloat gR=0.;vec3 gE=vec3(0.);finish(diffuseColor.rgb,gR,gE);")
-      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor+gR,.05,1.);")
-      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${o.emit ? "totalEmissiveRadiance*=diffuseColor.rgb;" : ""}totalEmissiveRadiance+=gE;`);
-  };
-  cache.set(key, m);
-  return m;
-}
 export const lamp = (power = 2.4) => material("plain", { emit: power, rough: 1 });
 let glassMat: THREE.MeshPhysicalMaterial | null = null;
 export function glass(): THREE.Material {
@@ -148,7 +98,8 @@ export class Kit {
 export type G = CanvasRenderingContext2D;
 /** Draws in millimetre-like units: the sign is 1000 units wide. */
 export type Draw = (g: G, w: number, h: number) => void;
-export interface SignOptions { lit?: number; density?: number; both?: boolean; pitch?: number }
+/** `guide`: people find their way by it, so it keeps its full size on the low tier. */
+export interface SignOptions { lit?: number; density?: number; both?: boolean; pitch?: number; guide?: boolean }
 export const JP = `"GTEki Sign JP","Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif`;
 export function text(g: G, s: string, x: number, y: number, size: number, color: string, o: { align?: CanvasTextAlign; weight?: number; max?: number; font?: string } = {}) {
   g.font = `${o.weight ?? 600} ${size}px ${o.font ?? JP}`; g.fillStyle = color; g.textAlign = o.align ?? "left"; g.textBaseline = "middle";
@@ -165,29 +116,29 @@ export class Signs {
   private pages: Page[] = [];
   private readonly slots = new Map<string, Slot>();
   readonly textures: THREE.Texture[] = [];
-  constructor(private readonly root: THREE.Object3D) {}
+  constructor(private readonly root: THREE.Object3D, private readonly size = PAGE) {}
   private page(): Page {
-    const canvas = document.createElement("canvas"); canvas.width = canvas.height = PAGE;
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = this.size;
     const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
     this.textures.push(map);
     const p: Page = { canvas, g: canvas.getContext("2d")!, x: 2, y: 2, row: 0, map, lit: quads(), paper: quads() };
     this.pages.push(p); return p;
   }
-  private slot(key: string, w: number, h: number, draw: Draw, density: number): Slot {
+  private slot(key: string, w: number, h: number, draw: Draw, density: number, guide = false): Slot {
     const hit = this.slots.get(key);
     if (hit) return hit;
-    const k = Math.min(density, 1000 / w, 1000 / h), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
+    const k = Math.min(density, 1000 / w, 1000 / h) * (this.size === PAGE || guide ? 1 : 0.32), pw = Math.max(8, Math.round(w * k)), ph = Math.max(8, Math.round(h * k));
     let p = this.pages[this.pages.length - 1] ?? this.page();
-    if (p.x + pw + 4 > PAGE) { p.x = 2; p.y += p.row + 4; p.row = 0; }
-    if (p.y + ph + 4 > PAGE) p = this.page();
+    if (p.x + pw + 4 > this.size) { p.x = 2; p.y += p.row + 4; p.row = 0; }
+    if (p.y + ph + 4 > this.size) p = this.page();
     p.g.save(); p.g.translate(p.x, p.y); p.g.beginPath(); p.g.rect(0, 0, pw, ph); p.g.clip(); p.g.scale(pw / 1000, pw / 1000);
     draw(p.g, 1000, (1000 * ph) / pw); p.g.restore();
-    const e = 0.7, slot = { page: p, u0: (p.x + e) / PAGE, u1: (p.x + pw - e) / PAGE, v0: 1 - (p.y + ph - e) / PAGE, v1: 1 - (p.y + e) / PAGE };
+    const e = 0.7, slot = { page: p, u0: (p.x + e) / this.size, u1: (p.x + pw - e) / this.size, v0: 1 - (p.y + ph - e) / this.size, v1: 1 - (p.y + e) / this.size };
     p.x += pw + 4; p.row = Math.max(p.row, ph);
     this.slots.set(key, slot); return slot;
   }
   add(m: THREE.Matrix4, w: number, h: number, key: string, draw: Draw, o: SignOptions) {
-    const s = this.slot(key, w, h, draw, o.density ?? 170), v = new THREE.Vector3(), light = Math.min(o.lit ?? 1, 0.94); // under the bloom threshold, or a pale board washes out its own text
+    const s = this.slot(key, w, h, draw, o.density ?? 170, o.guide), v = new THREE.Vector3(), light = Math.min(o.lit ?? 1, 0.94); // under the bloom threshold, or a pale board washes out its own text
     const n = new THREE.Vector3(0, 0, 1).transformDirection(m), q = light > 0 ? s.page.lit : s.page.paper, k = light || 1;
     for (const back of o.both ? [false, true] : [false]) {
       const i = q.pos.length / 3, d = back ? -1 : 1;
@@ -200,6 +151,17 @@ export class Signs {
   }
   flush() {
     for (const p of this.pages) {
+      // A page keeps only the rows its signs drew on: WebGL2 mips an atlas that is not a power of two high.
+      const used = Math.min(this.size, p.y + p.row + 2);
+      if (used < this.size) {
+        const canvas = document.createElement("canvas"); canvas.width = this.size; canvas.height = used;
+        canvas.getContext("2d")!.drawImage(p.canvas, 0, 0, this.size, used, 0, 0, this.size, used);
+        p.canvas = canvas; p.map.image = canvas;
+        for (const kind of ["lit", "paper"] as const) {
+          const q = p[kind], k = this.size / used;
+          for (let i = 1; i < q.uv.length; i += 2) q.uv[i] = 1 - (1 - q.uv[i]!) * k;
+        }
+      }
       p.map.needsUpdate = true;
       for (const kind of ["lit", "paper"] as const) {
         const q = p[kind];

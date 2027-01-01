@@ -24,6 +24,9 @@ vi.mock("../explorer/explorer.ts", () => ({ Explorer: class {} }));
 vi.mock("../registry.ts", () => ({ listStations: vi.fn(), PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 import { App } from "./app.ts";
 
+// Whole-station bundles take over 5 s on a busy machine; a timed-out test also runs on after its mocks are restored.
+vi.setConfig({ testTimeout: 30_000 });
+
 const html = fs.readFileSync(path.join(import.meta.dirname, "../../index.html"), "utf8");
 const boot = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 
@@ -64,11 +67,14 @@ it("routes and offers nothing unverified on the default Shinjuku bundle", async 
   const poi = (id: string) => bundle.pois.find((p) => p.id === id)!;
   const drawn = (from: string, to: string) => bundle.edges.some((e) => e.from.startsWith(from) && e.to.startsWith(to));
   // The preview geometry is in the bundle, so a refusal below is the router's, not missing data.
-  expect(drawn("rail:jr-yamanote:", "rail:jr-yamanote:")).toBe(true);
+  expect(drawn("rail:odakyu:", "rail:odakyu:")).toBe(true);
   expect(drawn("depato-keio-shinjuku-approach-", "depato-keio-shinjuku-approach-")).toBe(true);
 
-  const jrNodes = (kind: string) => bundle.nodes.filter((n) => n.id.startsWith("rail:jr-yamanote:") && n.kind === kind).map((n) => n.id);
-  expect(router.route(jrNodes("ticket_gate"), jrNodes("platform"))).toMatchObject({ ok: false });
+  // The short second platform 14 is gone; the real one is reached through the South Gate and still found by name.
+  expect(bundle.nodes.filter((n) => n.id.startsWith("rail:jr-yamanote:"))).toEqual([]);
+  expect(createSearchIndex(bundle).search("JR山手線 渋谷方面")[0]!.poi.id).toBe("poi:jreast-platform:14");
+  const odakyuNodes = (kind: string) => bundle.nodes.filter((n) => n.id.startsWith("rail:odakyu:") && n.kind === kind).map((n) => n.id);
+  expect(router.route(odakyuNodes("ticket_gate"), odakyuNodes("platform"))).toMatchObject({ ok: false });
   const keio = bundle.nodes.filter((n) => n.id.startsWith("depato-keio-shinjuku-")).map((n) => n.id);
   expect(router.route(poi("poi:exit:1").connectorNodeIds, keio)).toMatchObject({ ok: false });
 

@@ -5,7 +5,7 @@ import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/g
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import type { buildCrowd } from "../crowd.ts";
 import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
-import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { PARCO_EXIT22, PARCO_EXIT22_GUARDS, clearsParcoExit22, depatoDirectories, depatoFrontages, parcoExit22Opening, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { galleryDining } from "./gallery-dining.ts";
@@ -14,6 +14,9 @@ import { buildSeibuPatisserie, clearCaseBlocks } from "./seibu-patisserie.ts";
 import { buildLowerWares } from "./lower-wares.ts";
 import { guardDepatoLoad } from "./load-interior.ts";
 import { LANDMARK_FACADE, LANDMARK_STREET_BAND, LANDMARK_SIGN } from "../landmark-style.ts";
+
+/** Half the walk width of the public stair n_e__ne_j at PARCO's B1 edge. */
+const PUBLIC_STAIR_HALF_M = 0.75;
 
 function mannequinGeometry(THREE: typeof T) {
   const pieces: T.BufferGeometry[] = [];
@@ -86,7 +89,6 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const odakyuOrKeio = keio || plan.input.store.id === "odakyu-shinjuku";
   const fullStore = plan.input.lift !== undefined || odakyuOrKeio;
   const directoryX = plan.aisleX - 6;
-  const directoryStops = [plan.stair.from - 2, plan.stair.to + 2];
   const depthTwins:{mesh:T.Mesh;twin:T.Material;original:T.Material}[]=[];
   root.userData.gteki_gtao_depth_twins=depthTwins;
   const style=retailStyle(plan.input.store.id);
@@ -116,10 +118,10 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     physical(link.floor, walkable);
     for (const wall of link.walls) physical(wall, colliders);
   }
-  const shape = (y: number, hole: boolean, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
+  const shape = (y: number, hole: DepatoLayout["stair"] | undefined, ceiling = false, footprint = plan.input.footprint, plazaHole = false) => {
     const s = new THREE.Shape(footprint.map(([x,z]) => new THREE.Vector2(x,-z)));
     if (hole) {
-      const { x, from, to, width } = plan.stair;
+      const { x, from, to, width } = hole;
       s.holes.push(new THREE.Path([[x-width/2,-from],[x+width/2,-from],[x+width/2,-to],[x-width/2,-to]].map(([x,z]) => new THREE.Vector2(x!,z!))));
     }
     if (plazaHole) s.holes.push(new THREE.Path(plaza!.cutout.map(([x,z]) => new THREE.Vector2(x,-z))));
@@ -150,6 +152,16 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (mesh.geometry !== g) g.dispose();
     return mesh.geometry;
   };
+  /** Open a PARCO plate over the Exit 22 stair, which rises through B1's ceiling and 1F's floor. */
+  const openExit22 = (g: T.BufferGeometry, over: boolean) => {
+    if (!parcoMain || !over) return g;
+    const mesh = new THREE.Mesh(g), { left, right, front, back, bottom, top } = PARCO_EXIT22;
+    const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+    cutRegions(mesh, [{ key: {}, clip: null, accepts: () => true, planes: parcoExit22Opening,
+      bounds: new THREE.Box3(new THREE.Vector3(left, bottom, front), new THREE.Vector3(right, top, back)) }], resources, new Set(), false);
+    if (mesh.geometry !== g) g.dispose();
+    return mesh.geometry;
+  };
   const roof = plan.input.roof;
   const footprint = plan.input.footprint;
   const covered = roof ? footprint.flatMap((a, i) => {
@@ -160,19 +172,51 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     return points;
   }) : footprint;
-  const walls = (level:string, y:number, clear:number, deck:typeof roof) => {
+  const publicStair = parcoMain && ctx.previewNext ? ctx.bundle.edges.find(e => e.id === "n_e__ne_j" && e.mode === "stairs" &&
+    e.verification === "verified" && !e.paid && !e.closed)?.geometry : undefined;
+  /** Where the public stair n_e__ne_j, `half` metres to each side of its line, leaves PARCO through the outline edge a→b. */
+  const stairCrossing = (a: PlanPoint, b: PlanPoint, half: number) => {
+    const p = publicStair?.[1], q = publicStair?.[2];
+    if (!p || !q) return;
+    const length = Math.hypot(b[0]-a[0], b[1]-a[1]), run = Math.hypot(q.x-p.x, q.y-p.y);
+    const u = [(b[0]-a[0])/length, (b[1]-a[1])/length] as const, d = [(q.x-p.x)/run, (p.y-q.y)/run] as const;
+    const head = [p.x, -p.y] as const, sin = d[0]*u[1] - d[1]*u[0];
+    if (Math.abs(sin) < 1e-6) return;
+    // Distances along the stair and along the edge to where the line through [x, z] meets the edge.
+    const meet = (x: number, z: number) => ({
+      stair: ((a[0]-x)*u[1] - (a[1]-z)*u[0]) / sin,
+      edge: ((a[0]-x)*d[1] - (a[1]-z)*d[0]) / sin,
+    });
+    const { stair, edge } = meet(...head), reach = half / Math.abs(sin);
+    if (stair <= PUBLIC_STAIR_HALF_M || stair >= run || edge <= reach || edge + reach >= length) return;
+    // The path bends at p, so a landing half the stair wide lies there and the first step is at its far side.
+    const step = [head[0] + PUBLIC_STAIR_HALF_M*d[0], head[1] + PUBLIC_STAIR_HALF_M*d[1]] as const;
+    // The stair's two sides at that step, in the order the edge meets them.
+    const sides = [-1, 1].map(side => {
+      const point: PlanPoint = [step[0] - side*half*d[1], step[1] + side*half*d[0]];
+      return { point, edge: meet(...point).edge };
+    }).sort((m, n) => m.edge - n.edge);
+    return { from: edge - reach, to: edge + reach, sides, at: (t: number): PlanPoint => [a[0]+u[0]*t, a[1]+u[1]*t] };
+  };
+  /** B1's floor stops at the head of that stair: the outline runs a step past it and would lie over the first treads. */
+  const floorOutline = (level: string, f: PlanPoint[]) => level !== "B1" ? f : f.flatMap((a, i) => {
+    const crossing = stairCrossing(a, f[(i + 1) % f.length]!, PUBLIC_STAIR_HALF_M);
+    if (!crossing) return [a];
+    const [first, last] = crossing.sides;
+    return [a, crossing.at(first!.edge), first!.point, last!.point, crossing.at(last!.edge)];
+  });
+  const walls = (level:string, y:number, clear:number, deck:typeof roof, f:PlanPoint[]) => {
     const pieces:T.BufferGeometry[]=[];
     const rails:T.BufferGeometry[]=[];
     // Perimeter walls sit inside the outline (outer face on it), so they never poke through a building facade.
-    const winding=Math.sign(plan.input.footprint.reduce((sum,[x,z],i,f)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
-    const f=plan.input.footprint;
+    const winding=Math.sign(f.reduce((sum,[x,z],i)=>{const [nx,nz]=f[(i+1)%f.length]!;return sum+x*nz-nx*z;},0));
     // Unit direction and outward normal of edge k.
     const edge=(k:number)=>{const a=f[(k+f.length)%f.length]!,b=f[(k+1)%f.length]!,l=Math.hypot(b[0]-a[0],b[1]-a[1]),u=[(b[0]-a[0])/l,(b[1]-a[1])/l] as const;return {u,n:[winding*u[1],-winding*u[0]] as const};};
     const dot=(p:readonly number[],q:readonly number[])=>p[0]!*q[0]!+p[1]!*q[1]!;
     // At a corner sharper than 90 degrees the box's inner corner would cross the neighbouring edge: pull that end back.
     const pull=(n:readonly number[],u:readonly number[],other:readonly number[],sign:number)=>{const c=dot(n,other),s=sign*dot(u,other);return c<0&&s>0?-c/s:0;};
-    for (let i=0;i<plan.input.footprint.length;i++) {
-      const a=plan.input.footprint[i]!, b=plan.input.footprint[(i+1)%plan.input.footprint.length]!;
+    for (let i=0;i<f.length;i++) {
+      const a=f[i]!, b=f[(i+1)%f.length]!;
       const length=Math.hypot(b[0]-a[0],b[1]-a[1]);
       const here=edge(i),pullStart=pull(here.n,here.u,edge(i-1).n,-1),pullEnd=pull(here.n,here.u,edge(i+1).n,1);
       const doors=plan.input.entrances.filter(e=>e.level===level).map(e=>e.point);
@@ -217,25 +261,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       // partition crosses the existing public stair at (102.537,111.654)
       // ENU. Reserve just the stair width, in both the drawn and solid walls.
       // No store entrance, graph link or change to the street facade.
-      if (parcoMain && level === "B1" && ctx.previewNext) {
-        const stair = ctx.bundle.edges.find(e => e.id === "n_e__ne_j" && e.mode === "stairs" &&
-          e.verification === "verified" && !e.paid && !e.closed)?.geometry;
-        const p = stair?.[1], q = stair?.[2];
-        if (p && q) {
-          const dx = q.x-p.x, dz = p.y-q.y;
-          const along = (p.x-a[0])*here.u[0] + (-p.y-a[1])*here.u[1];
-          const across = (p.x-a[0])*here.n[0] + (-p.y-a[1])*here.n[1];
-          const normal = dx*here.n[0] + dz*here.n[1];
-          const t = Math.abs(normal) > 1e-6 ? -across/normal : -1;
-          const center = along + t*(dx*here.u[0] + dz*here.u[1]);
-          const half = 1.1 * Math.hypot(dx,dz) / Math.max(1e-6, Math.abs(normal));
-          if (t > 0 && t < 1 && center > half && center + half < length && !cuts.length) {
-            part(0, center-half);
-            part(center-half, center+half, y+2.8, clear-2.8);
-            part(center+half, length);
-            continue;
-          }
-        }
+      const crossing = level === "B1" && !cuts.length ? stairCrossing(a, b, 1.1) : undefined;
+      if (crossing) {
+        part(0, crossing.from);
+        part(crossing.from, crossing.to, y+2.8, clear-2.8);
+        part(crossing.to, length);
+        continue;
       }
       let start=0;
       for(const door of cuts){part(start,door-2);part(door-2,door+2,y+2.8,clear-2.8);start=door+2;}
@@ -248,6 +279,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         pieces.push(cube(deck.edgeX,y+clear/2,(a!+b!)/2,0.16,clear,b!-a!));
       }
     }
+    if(parcoMain && level==="1F")for(const g of PARCO_EXIT22_GUARDS)pieces.push(cube(g.x,y+0.55,g.z,g.length,1.1,g.depth,g.yaw));
     const merged=mergeGeometries(pieces); pieces.forEach(g=>g.dispose()); return {wallG:merged,rails};
   };
   const levels=plan.floors.map((floor,index)=>{
@@ -260,9 +292,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const next=plan.floors[index+1], up=next && plan.flight(next.level), down=index>0 && plan.flight(floor.level);
     const wallHeight=rooftop?(fullIsetan||luminePreview?1.15:1.1):up?plan.height(next.level)-y:clear;
     const plazaHole=Boolean(plaza && index<=3);
-    const floorG=shape(y,Boolean(down),false,footprint,plazaHole);
-    const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,Boolean(up),true,deck?covered:footprint,plazaHole));
-    const {wallG,rails}=walls(floor.level,y,wallHeight,deck);
+    const plate=plan.plate(floor.level), outline=plate.footprint;
+    // The flights up from this floor, and the well of those arriving from below.
+    const bank=plan.bank(floor.level), well=down?plan.bank(plan.floors[index-1]!.level):undefined;
+    const floorG=openExit22(shape(y,well,false,floorOutline(floor.level,outline),plazaHole),floor.level==="1F");
+    const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,up?bank:undefined,true,deck?covered:outline,plazaHole));
+    const {wallG,rails}=walls(floor.level,y,wallHeight,deck,outline);
     if(plan.input.store.id==="tobu-ikebukuro" && floor.level==="B1"){
       // The x18 station stairs cross Tobu's illustrative B1 ceiling.
       const left=-111, right=-90, front=-159.5, back=-148;
@@ -271,28 +306,32 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         planes:[p=>p.x-left,p=>right-p.x,p=>p.z-front,p=>back-p.z],accepts:()=>true}],resources,new Set(),false);
       if(resources.geometries.length) resources.originals.get(ceilingMesh!)!.geometry.dispose();
     }
-    const ceilingG=ceilingMesh?.geometry;
+    const ceilingG=ceilingMesh?openExit22(ceilingMesh.geometry,floor.level==="B1"):undefined;
     physical(floorG.clone(),walkable); if(ceilingG)physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
-    if(down){
+    if(well){
       // The follow boom must clear the upper floor even while its endpoint is over the well.
-      physical(cube(plan.stair.x,y+0.08,(plan.stair.from+plan.stair.to)/2,plan.stair.width,0.16,plan.stair.to-plan.stair.from),cameraBlockers);
+      physical(cube(well.x,y+0.08,(well.from+well.to)/2,well.width,0.16,well.to-well.from),cameraBlockers);
       cameraBlockers.at(-1)!.userData.gtekiCameraTargetOnly=true;
     }
-    if(down)for(const side of [-1,1])physical(outsidePassage(cube(plan.aisleX+side*2.13,y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),floor.level),colliders);
+    if(well)for(const side of [-1,1])physical(outsidePassage(cube(well.x+side*2.13,y+0.55,(well.from+well.to)/2,0.025,1.1,well.to-well.from),floor.level),colliders);
     const plazaBounds = plazaHole ? new THREE.Box2().setFromPoints(plaza!.cutout.map(([x,z])=>new THREE.Vector2(x,z))).expandByScalar(2) : null;
     const entry = plan.input.entrances.find(e => e.level === floor.level && e.inward);
-    const anchors = directoryStops.map((z, i) => plan.input.lift
+    const anchors = [bank.from - bank.land, bank.to + bank.land].map((z, i) => plan.input.lift
       ? { x: directoryX, z, yaw: Math.PI / 2 }
-      : { x: plan.aisleX - 3, z, yaw: i === 0 ? 0 : Math.PI });
+      : { x: bank.x - 3, z, yaw: i === 0 ? 0 : Math.PI });
     if (floor.level === "1F" && signature === "attractions" && entry?.inward) {
       const [x, z] = entry.point, [nx, nz] = entry.inward;
       anchors.splice(0, anchors.length, { x: x + nx * 5 + nz * 1.05, z: z + nz * 5 - nx * 1.05, yaw: Math.atan2(-nx, -nz) });
     }
     const { directories, clearsDirectory } = depatoDirectories(ctx, plan, floor.level, anchors.map(({ x, z, yaw }) =>
-      ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? plan.stair : undefined);
-    const allows = (point: PlanPoint, width: number) => (!deck || point[0]+0.6<deck.edgeX) &&
+      ({ x: x - Math.sin(yaw) * 0.055, z: z - Math.cos(yaw) * 0.055, yaw })), down ? bank : undefined);
+    const onPlate = ([x, z]: PlanPoint, width: number) => !plan.input.floorFootprint ||
+      [-0.55, 0.55].every(dx => [-width / 2, width / 2].every(dz => plate.contains([x + dx, z + dz])));
+    // The shared counters are laid out around the main bank only.
+    const clearsWell = ([x, z]: PlanPoint) => !plan.input.lowerBank || [bank, well].every(b => !b || Math.abs(x - b.x) >= 6 || z <= b.from - 5 || z >= b.to + 5);
+    const allows = (point: PlanPoint, width: number) => onPlate(point, width) && clearsWell(point) && (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
-      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
+      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (!parcoMain || (floor.level!=="B1" && floor.level!=="1F") || clearsParcoExit22(point, signs ? 1.5 : width)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;
@@ -323,7 +362,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     }
     const directoryFrames = directories.map(({ x, z, yaw }) => cube(x,y+0.98,z,1.56,1.96,0.085,yaw));
     for (const frame of directoryFrames) physical(frame, colliders);
-    return {floor,index,y,food,clear,up,down,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
+    return {floor,index,y,food,clear,up,down,bank,well,floorG,ceilingG,wallG,deck,rooftop,counters,counterWidth,capacity,rails,directories,directoryFrames,tables,racks,figures,seating,aisleEnd};
   });
   // Astra dresser hook (apps/web/src/explorer/astraDepato.ts): the plan and each floor's display colours, look only.
   root.userData.astraDepato={aisleX:plan.aisleX,stair:{...plan.stair},levels:levels.map(l=>{
@@ -334,7 +373,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   directories:levels.flatMap(l=>plan.input.floorTreatments?.[l.floor.level]?.directory==="framed"?[]:l.directories.map(({x,z,yaw})=>({level:l.floor.level,x,z,yaw})))};
   const flights=levels.slice(1).flatMap((upper,i)=>{
     if(!upper.down)return [];
-    const lower=levels[i]!, {x,from,to}=plan.stair;
+    const lower=levels[i]!, {x,from,to}=lower.bank;
     return [-1,1].map(side=>{
       const a=new THREE.Vector3(x+side*0.95,side<0?lower.y:upper.y,from);
       const b=new THREE.Vector3(x+side*0.95,side<0?upper.y:lower.y,to);
@@ -544,7 +583,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       });
       // Finish the slab's well reveals between the lower ceiling and upper floor.
       if(l.up){
-        const top=levels[l.index+1]!.y,bottom=l.y+l.clear,h=top-bottom,{x,from,to,width}=plan.stair;
+        const top=levels[l.index+1]!.y,bottom=l.y+l.clear,h=top-bottom,{x,from,to,width}=l.bank;
         const reveals=[...[-1,1].map(side=>cube(x+side*(width/2+0.04),(top+bottom)/2,(from+to)/2,0.08,h,to-from)),
           ...[from-0.04,to+0.04].map(z=>cube(x,(top+bottom)/2,z,width+0.16,h,0.08))];
         for(const g of reveals){const c=new THREE.Color(wallColor??"#c1b9aa");g.setAttribute("color",new THREE.Float32BufferAttribute(Array.from({length:g.getAttribute("position").count},()=>[c.r,c.g,c.b]).flat(),3));shell.push(g);}
@@ -555,12 +594,12 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       const floorMesh=matte(new THREE.Mesh(l.floorG,fm)),shellMesh=new THREE.Mesh(shellG,shellMat);
       floorMesh.name=`retail-floor-${l.floor.level}`;shellMesh.name=`retail-shell-${l.floor.level}`;
       const shellGroup=new THREE.Group();shellGroups.push(shellGroup);shellGroup.add(floorMesh,shellMesh);root.add(shellGroup);
-      const pad=cube(plan.aisleX,l.y-0.035,plan.stair.to+1,5,0.07,2);
+      const pad=cube(l.bank.x,l.y-0.035,l.bank.to+l.bank.land/2,5,0.07,l.bank.land);
       if(treatment?.finish)worldFloorUV(pad);
       retain(pad);landing.add(matte(new THREE.Mesh(pad,fm)));
       const discs:{x:number;y:number;z:number}[]=[];
       if(!l.rooftop)for(let z=Math.ceil(plan.bounds.front/4.4)*4.4;z<plan.bounds.back;z+=4.4)for(let x=Math.ceil(plan.bounds.left/4.4)*4.4;x<plan.bounds.right;x+=4.4){
-        if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.contains([x,z]) && !(Math.abs(x-plan.stair.x)<2.3 && z>plan.stair.from && z<plan.stair.to))discs.push({x,y:l.y+l.clear-0.025,z});
+        if((!l.deck || x<l.deck.edgeX) && (!sunshine || (Math.abs(x-plan.aisleX)<16 && z>plan.stair.from-12 && z<plan.stair.to+16)) && plan.plate(l.floor.level).contains([x,z]) && !(Math.abs(x-l.bank.x)<2.3 && z>l.bank.from && z<l.bank.to))discs.push({x,y:l.y+l.clear-0.025,z});
       }
       if(!l.rooftop){
         const downlight=phone?new THREE.CircleGeometry(0.12,8).rotateX(Math.PI/2):new THREE.CylinderGeometry(0.12,0.12,0.025,fullIsetan?6:8);
@@ -643,8 +682,8 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
             return (a[cross]<=v&&b[cross]>v)||(b[cross]<=v&&a[cross]>v)?[a[axis]+(b[axis]-a[axis])*(v-a[cross])/(b[cross]-a[cross])]:[];
           }).sort((a,b)=>a-b);
           for(let i=0;i<ends.length;i+=2){
-            const from=ends[i]!,to=ends[i+1]!, cut=axis===0?[plan.stair.x-plan.stair.width/2,plan.stair.x+plan.stair.width/2]:[plan.stair.from,plan.stair.to];
-            const overWell=axis===0?v>plan.stair.from&&v<plan.stair.to:Math.abs(v-plan.stair.x)<plan.stair.width/2;
+            const from=ends[i]!,to=ends[i+1]!, cut=axis===0?[l.bank.x-l.bank.width/2,l.bank.x+l.bank.width/2]:[l.bank.from,l.bank.to];
+            const overWell=axis===0?v>l.bank.from&&v<l.bank.to:Math.abs(v-l.bank.x)<l.bank.width/2;
             const spans=l.index+1<levels.length&&overWell?[[from,Math.min(to,cut[0]!)],[Math.max(from,cut[1]!),to]]:[[from,to]];
             const depth=palette ? 0.04 : 0.16;
             for(const [a,b] of spans)if(b!>a!)bays.push(cube(axis===0?(a!+b!)/2:v,l.y+l.clear-depth/2,axis===0?v:(a!+b!)/2,axis===0?b!-a!:0.1,depth,axis===0?0.1:b!-a!));
@@ -894,13 +933,15 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         for(const dx of [-1.55,1.55])frames.push(cube(plan.aisleX+dx,l.y+0.6,plan.stair.to+5,0.08,1.2,0.1));
       }else{
         const signY=l.y+(firstSight?2.17:keio?2.1:luminePreview&&l.rooftop?1.8:l.clear-(seibuB2?0.83:0.48));
-        const signWidth=firstSight?2.35:3.4,signZ=plan.stair.to+(seibuB2?6:5);
+        const signWidth=firstSight?2.35:3.4,lowered=l.bank!==plan.stair;
+        // Beside a lowered bank: its landing ends before the usual place.
+        const signX=lowered?l.bank.x-6:plan.aisleX, signZ=lowered?(l.bank.from+l.bank.to)/2:plan.stair.to+(seibuB2?6:5);
         const acrossAisle=pparco&&l.floor.level==="1F";
-        board(plan.aisleX,signY,signZ,headerSlot,acrossAisle?Math.PI/2:0,signWidth,0.45);
-        accents.push(cube(plan.aisleX,signY+0.26,signZ,acrossAisle?0.075:signWidth,0.08,acrossAisle?signWidth:0.075));
+        board(signX,signY,signZ,headerSlot,acrossAisle?Math.PI/2:0,signWidth,0.45);
+        accents.push(cube(signX,signY+0.26,signZ,acrossAisle?0.075:signWidth,0.08,acrossAisle?signWidth:0.075));
         if(keio&&l.floor.level==="8F")board(plan.aisleX-4,signY,plan.stair.to-4,headerSlot,0,3.4,0.45);
       }
-      if(l.down)for(const side of [-1,1])glassPieces.push(outsidePassage(cube(plan.aisleX+side*2.13,l.y+0.55,(plan.stair.from+plan.stair.to)/2,0.025,1.1,plan.stair.to-plan.stair.from),l.floor.level));
+      if(l.well)for(const side of [-1,1])glassPieces.push(outsidePassage(cube(l.well.x+side*2.13,l.y+0.55,(l.well.from+l.well.to)/2,0.025,1.1,l.well.to-l.well.from),l.floor.level));
       if(bays.length){const g=retain(mergeGeometries(bays));bays.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?retailShell.grid:"#e5d9c4"));m.name=`retail-bays-${l.floor.level}`;group.add(m);}
       if(accents.length){const g=retain(mergeGeometries(accents));accents.forEach(g=>g.dispose());const m=new THREE.Mesh(g,basic(palette?.accent??accent));m.name=`retail-accents-${l.floor.level}`;group.add(m);}
       if(lit.length){const g=retain(mergeGeometries(lit));lit.forEach(g=>g.dispose());const m=new THREE.Mesh(g,glow);m.name=`retail-lit-${l.floor.level}`;group.add(m);}
@@ -908,7 +949,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
       if(!phone){
         // Browsing shoppers on the counter-side lanes, one per safe stretch, spaced and clear of circulation (retail-shoppers.ts).
         const supportPlate=plan.plate(l.floor.level),hole=plaza&&l.index<=3?boxOf(plaza.cutout,2):undefined;
-        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:plan.aisleX,y:l.y,cap:8,contains:plan.contains,
+        crowd=buildRetailShoppers(THREE,retailStretches({counters:l.counters,aisleX:l.bank.x,y:l.y,cap:8,contains:plan.plate(l.floor.level).contains,
           supports:(x,z)=>supportPlate.contains([x,z])&&(!l.deck||x<l.deck.edgeX)&&!inBox(hole,x,z),
           obstacles:colliderBoxes(colliders,l.y),...retailReservations(plan,l.floor.level,ctx.bundle)}),envMap??null,retailContact.get);
         if(crowd)group.add(crowd.group);
@@ -963,7 +1004,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
   const unload=()=>{link?.unload();backdrop.visible=true;depthTwins.length=0;crowds.forEach(c=>c?.dispose());crowds=[];retailContact.dispose();root.clear();geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());geometries=[];materials=[];textures=[];groups=[];shellGroups=[];landingGroups=[];flightGroups=[];loaded=false;};
   const loadVisuals=guardDepatoLoad(root.name,load,unload);
   const occupies = ({ x, y, z }: NonNullable<typeof avatar>) =>
-    link?.contains({x,y,z}) || plan.contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
+    link?.contains({x,y,z}) || plan.plateAt(y).contains([x, z]) && y >= levels[0]!.y - 1 && y <= levels.at(-1)!.y + levels.at(-1)!.clear;
   const entranceDistance = ({ x, y, z }: NonNullable<typeof avatar>) =>
     Math.min(...plan.input.entrances.map(e => Math.hypot(x - e.point[0], y - plan.height(e.level), z - e.point[1])));
   return {root,connectorRoot,walkable,colliders,cameraBlockers,occupies,entranceDistance,setAvatar(p:typeof avatar){avatar=p;},

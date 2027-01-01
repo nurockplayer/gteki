@@ -39,13 +39,22 @@ export function patrol(dir, command = spawnSync, time = jst()) {
     const result = command("tachi-run", ["--host", "--cpu", "--memory", "3g", "--", "node",
       path.join(ROOT, "tools/qa/scene-quality.mjs"), folder, id, profile], { stdio: "inherit" });
     const file = path.join(folder, "results.json");
+    const incomplete = { id: name, title: name, status: "error", problems: [result.error?.message || "incomplete run: " + path.basename(out)] };
     if (![0, 1, 2].includes(result.status) || !fs.existsSync(file)) {
-      run.rows.push({ id: name, title: name, status: "error", problems: [result.error?.message || "incomplete run: " + path.basename(out)] });
+      run.rows.push(incomplete);
       continue;
     }
-    const batch = JSON.parse(fs.readFileSync(file, "utf8"));
+    let batch;
+    try {
+      batch = JSON.parse(fs.readFileSync(file, "utf8"));
+    } catch (error) {
+      if (result.status !== 2 || !(error instanceof SyntaxError)) throw error;
+      run.rows.push(incomplete);
+      continue;
+    }
     // A deployment change can invalidate even the completed rows in this batch.
     const rows = result.status === 2 ? batch.rows.filter(row => row.status === "error") : batch.rows;
+    if (result.status === 2 && !rows.length) run.rows.push(incomplete);
     for (const row of rows) run.rows.push({ ...row, revision: batch.revision, time: batch.time,
       image: row.image && path.relative(day, path.join(folder, row.image)) });
   }

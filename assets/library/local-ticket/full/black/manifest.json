@@ -1,0 +1,15 @@
+{
+  "tier": "full",
+  "file": "local-ticket.glb",
+  "bytes": 401828,
+  "triangles": 4648,
+  "dimensions_mm": [
+    500,
+    1010,
+    603
+  ],
+  "front": "+Z",
+  "anchor": "back bottom centre",
+  "materials": 7,
+  "variant": "black"
+}

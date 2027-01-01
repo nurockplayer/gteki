@@ -86,6 +86,8 @@ interface SurfaceOptions {
 
 export function buildSurface(surface: SurfaceData, layout: Layout, opts: SurfaceOptions) {
   const { root, resources, visibility } = assembleSurface(surface, layout, opts);
+  // Approach-loaded flights register their shafts here so the street stays visible on the climb.
+  if (opts.previewNext) root.userData.stairShafts = visibility.shafts;
   const prepareExitLightMap = opts.exitLook?.prepareLightMap;
   const dome = root.getObjectByName("surface-sky")!;
   dome.onBeforeRender = (_renderer, _scene, camera) => { dome.position.copy(camera.position); dome.updateMatrixWorld(); };

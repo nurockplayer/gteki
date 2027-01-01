@@ -55,6 +55,8 @@ export interface DepatoInput {
   elevations: Record<string, number>;
   circulation?: { aisleX: number; from: number; to: number };
   upperBank?: { transfer: string; x: number; from: number; to: number };
+  /** Flights below `transfer`, for basement plates that stop short of the main bank. `land` is the turning depth past each end, `crossZ` the walk between the banks on `transfer`. */
+  lowerBank?: { transfer: string; x: number; from: number; to: number; land: number; crossZ: number };
   floorFootprint?: (level: string) => PlanPoint[];
   tobuLift?: { x: number; z: number; entrance: string; destinations: string[]; source: string };
   flights?: Record<string, "escalator" | "stairs">; // keyed by the upper landing
@@ -95,6 +97,27 @@ export interface DepatoInput {
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
 }
 
+/** Exit 22's stair n_c__x22 climbs inside PARCO beside the public passage. Its well, as planes that are positive inside:
+ *  the whole surveyed flight, 8.4 m wide with its two side walls, not just the walking line near its edge. */
+export const PARCO_EXIT22 = { left: 70.9, right: 84.5, front: -126.1, back: -113.1, bottom: 28.35, top: 34.9 };
+const exit22Along = (x: number, z: number) => 0.9062 * (x - 72.5) + 0.4229 * (z + 118);
+const exit22Across = (x: number, z: number) => 0.4229 * (x - 72.5) - 0.9062 * (z + 118);
+export const parcoExit22Planes: ((p: { x: number; y: number; z: number }) => number)[] = [
+  p => exit22Along(p.x, p.z) + 1.2, p => 9.3 - exit22Along(p.x, p.z),
+  p => exit22Across(p.x, p.z) + 0.95, p => 8.25 - exit22Across(p.x, p.z),
+  p => p.y - PARCO_EXIT22.bottom, p => PARCO_EXIT22.top - p.y,
+];
+/** PARCO's own two plates open less: from where the station's ceiling stops, or its top shows from 1F, to just past the landing. */
+export const parcoExit22Opening = [p => exit22Along(p.x, p.z) - 2.6, p => 8.6 - exit22Along(p.x, p.z), ...parcoExit22Planes.slice(2)] as typeof parcoExit22Planes;
+/** Guards on 1F along that opening's two long sides and over its foot: centre, size and yaw. The landing end is the way out. */
+export const PARCO_EXIT22_GUARDS = [[5.54, -1.01, 6.12, 0.12], [5.54, 8.31, 6.12, 0.12], [2.54, 3.65, 0.12, 9.2]].map(([a, c, length, depth]) => ({
+  x: 72.5 + 0.9062 * a! + 0.4229 * c!, z: -118 + 0.4229 * a! - 0.9062 * c!, length: length!, depth: depth!, yaw: -Math.atan2(0.4229, 0.9062) }));
+/** Whether a counter of `width` along z at this point, 1.1 m deep, stays off that well. */
+export const clearsParcoExit22 = ([x, z]: PlanPoint, width: number) => {
+  const along = exit22Along(x, z), across = exit22Across(x, z), reach = Math.hypot(0.55, width / 2);
+  return along < -1.2 - reach || along > 9.3 + reach || across < -0.95 - reach || across > 8.25 + reach;
+};
+
 /** Reusable circulation plan: any number of floors, with paired station-family escalators per pair. */
 export function depatoLayout(input: DepatoInput) {
   const { store, footprint, elevations } = input;
@@ -108,10 +131,12 @@ export function depatoLayout(input: DepatoInput) {
   const bounds = boundsOf(footprint);
   const flight = (upper: string) => input.flights ? input.flights[upper] : "escalator";
   const aisleX = input.circulation?.aisleX ?? (bounds.left + bounds.right) / 2;
-  const stair = { x: aisleX, from: input.circulation?.from ?? bounds.front + 26, to: input.circulation?.to ?? bounds.front + 38, width: 4.2 };
-  const upper = input.upperBank && { ...input.upperBank, width: stair.width };
-  const bank = (level: string) => upper && height(level) >= height(upper.transfer) ? upper : stair;
-  const crossZ = upper ? Math.max(stair.to, upper.to) + 4 : stair.to + 4;
+  const stair = { x: aisleX, from: input.circulation?.from ?? bounds.front + 26, to: input.circulation?.to ?? bounds.front + 38, width: 4.2, land: 2 };
+  const upper = input.upperBank && { ...input.upperBank, width: stair.width, land: stair.land };
+  const lower = input.lowerBank && { ...input.lowerBank, width: stair.width };
+  const bank = (level: string): typeof stair => upper && height(level) >= height(upper.transfer) ? upper
+    : lower && height(level) < height(lower.transfer) ? lower : stair;
+  const crossZ = lower ? lower.crossZ : upper ? Math.max(stair.to, upper.to) + 4 : stair.to + 4;
   const plateFor = (points: PlanPoint[], banks: (typeof stair)[], main: typeof stair) => {
     const bounds = boundsOf(points);
     const contains = ([x, z]: PlanPoint) => {
@@ -139,9 +164,12 @@ export function depatoLayout(input: DepatoInput) {
   };
   const base = plateFor(footprint, [stair], stair);
   const plates = input.floorFootprint && new Map(floors.map(({ level }) => [
-    level, plateFor(input.floorFootprint!(level), level === upper?.transfer ? [stair, upper] : [bank(level)], bank(level)),
+    level, plateFor(input.floorFootprint!(level), level === upper?.transfer ? [stair, upper] : level === lower?.transfer ? [stair, lower] : [bank(level)], bank(level)),
   ]));
-  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate: (level: string) => plates?.get(level) ?? base };
+  const plate = (level: string) => plates?.get(level) ?? base;
+  /** The plate of the floor someone at height `y` is on. */
+  const plateAt = (y: number) => plate((floors.filter(f => height(f.level) <= y + 1).at(-1) ?? floors[0]!).level);
+  return { input, ...base, floors, height, aisleX, stair, bank, crossZ, flight, plate, plateAt };
 }
 export type DepatoLayout = ReturnType<typeof depatoLayout>;
 
@@ -495,11 +523,11 @@ export function depatoBundle(bundle: StationBundle, plan: DepatoLayout): Station
           ? { attributes: { authoredStairwell: true } } : {}) });
   };
   const halls = (level: string, bank: typeof plan.stair, suffix = "") => {
-    const { x, from, to } = bank;
-    const lower = node(level, "lower" + suffix, x, from - 2);
-    const upper = node(level, "upper" + suffix, x, to + 2);
-    const aisle = node(level, "aisle" + suffix, x - 4, from - 2);
-    const bypass = node(level, "bypass" + suffix, x - 4, to + 2);
+    const { x, from, to, land } = bank;
+    const lower = node(level, "lower" + suffix, x, from - land);
+    const upper = node(level, "upper" + suffix, x, to + land);
+    const aisle = node(level, "aisle" + suffix, x - 4, from - land);
+    const bypass = node(level, "bypass" + suffix, x - 4, to + land);
     edge(lower, aisle); edge(aisle, bypass); edge(bypass, upper);
     return { lower, upper, aisle, bypass };
   };

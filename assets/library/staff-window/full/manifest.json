@@ -1,0 +1,14 @@
+{
+  "tier": "full",
+  "file": "staff-window.glb",
+  "bytes": 244720,
+  "triangles": 2710,
+  "dimensions_mm": [
+    2110,
+    2671,
+    264
+  ],
+  "front": "+Z",
+  "anchor": "bottom back",
+  "materials": 5
+}

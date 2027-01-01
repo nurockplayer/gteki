@@ -4,6 +4,7 @@ import type { Edge, Node, Poi, Source, StationBundle } from "@gteki/schema";
 import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { Object3D, Vector3 } from "three";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
+import { EXPLORER_SOUTH, HALL, LOBBY, S, SOUTH, Y } from "../../../apps/web/src/grand/plan.ts";
 import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type DepatoLayout, type PlanPoint } from "../../ikebukuro/scene/depato/layout.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import floorData from "../data/depato-floors.json";
@@ -15,6 +16,28 @@ import { stableHypot } from "./stable-hypot.ts";
 const isetanRoofs = new Map([["isetan-shinjuku-main", 32.22], ["isetan-shinjuku-mens", 39.32]]);
 const fullStores = new Set(["takashimaya-shinjuku", "shinjuku-marui-main", "shinjuku-marui-annex"]);
 const lumineStores = new Set(["lumine-1-shinjuku", "lumine-2-shinjuku", "lumine-est-shinjuku", "newoman-shinjuku"]);
+/** The JR south hall passes through Lumine 2 at the height of these floors: they end 0.7 m clear of the hall and its paid concourse. */
+const southHallFloors = new Set(["2F", "3F"]);
+const besideSouthHall = (footprint: PlanPoint[]) => {
+  // The live hall and its paid concourse stand over the west and north of Lumine 2's footprint: keep only the east
+  // side beyond the hall's east edge and the street side beyond the paid concourse's wall.
+  const uMin = EXPLORER_SOUTH.du + HALL.u1 + 0.7, wMin = SOUTH.w1 + EXPLORER_SOUTH.dw + 0.7;
+  const clip = (points: PlanPoint[], value: (p: PlanPoint) => number) => points.flatMap((a, i) => {
+    const b = points[(i + 1) % points.length]!, from = value(a), to = value(b), t = from / (from - to);
+    const kept: PlanPoint[] = from >= 0 ? [a] : [];
+    return from * to < 0 ? [...kept, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as PlanPoint] : kept;
+  });
+  return clip(clip(footprint, p => S.from(p[0], p[1])[0] - uMin), p => S.from(p[0], p[1])[1] - wMin);
+};
+/** Lumine Est's B1 ends in a wall south of the JR B1 lobby, which runs through the building at that height. */
+const besideJrB1 = (footprint: PlanPoint[]) => {
+  const over = ([x, z]: PlanPoint) => LOBBY.w1 + 0.7 - S.from(x, z)[1];
+  return footprint.flatMap((a, i) => {
+    const b = footprint[(i + 1) % footprint.length]!, from = over(a), to = over(b), t = from / (from - to);
+    const kept: PlanPoint[] = from <= 0 ? [a] : [];
+    return from * to < 0 ? [...kept, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] as PlanPoint] : kept;
+  });
+};
 const estTreatment: DepatoInput["floorTreatments"] = {
   "1F": {
     palette: { accent: "#8a4e48", band: "#dfc6bc", floor: "warm-grey" },
@@ -289,7 +312,18 @@ export const layouts = rollout.stores.map(row => {
     slotOrders: arrivalSlotOrders[row.id],
     ...(row.id === "newoman-shinjuku" ? { floorTreatments: newomanTreatments } : {}),
     ...(row.id === "lumine-1-shinjuku" ? { floorTreatments: lumine1Treatments } : {}),
+    ...(row.id === "lumine-2-shinjuku" ? {
+      floorFootprint: (level: string) =>
+        southHallFloors.has(level) ? besideSouthHall(row.footprint as PlanPoint[]) : row.footprint as PlanPoint[],
+      // The hall takes the old escalator bank: the flights stand in the east wing left to 2F and 3F.
+      upperBank: { transfer: "1F", x: 101, from: -284, to: -273 },
+    } : {}),
     ...(row.id === "lumine-est-shinjuku" ? { floorTreatments: estTreatment } : {}),
+    ...(row.id === "lumine-est-shinjuku" ? {
+      floorFootprint: (level: string) => level === "B1" ? besideJrB1(row.footprint as PlanPoint[]) : row.footprint as PlanPoint[],
+      // B2 to 1F go up in what is left of B1. On 1F they come out in line with the main aisle and join the way in from the door.
+      lowerBank: { transfer: "1F", x: 165, from: -459.7, to: -451.9, land: 1.1, crossZ: doorZ + 2 * inwardZ },
+    } : {}),
     ...(row.id === "keio-shinjuku" ? { floorTreatments: keioTreatments(floors,
       [doorX, doorZ], [inwardX, inwardZ], row.circulation.aisleX - 4) } : {}),
     ...(fullStore ? { lift: [row.circulation.aisleX - 8, (row.circulation.from + row.circulation.to) / 2] as PlanPoint } : {}),
@@ -325,8 +359,26 @@ function approachIds(row: typeof rollout.stores[number]) {
     : detachedDoorApproach ? `depato-${row.id}-modeled-end` : row.entrance.outsideNode);
 }
 
+const SOUTH_HALL_FLOOR = {
+  id: "shinjuku-south-hall", operatorId: "public", sourceLabels: [], ordinal: null, intermediate: false,
+  elevationM: null, elevationSource: "unknown" as const, renderElevationM: Y.south,
+  displayNames: [{ lang: "ja", text: "南口ホール" }, { lang: "en", text: "South Gate Hall" }],
+};
+
+/** The Explorer's hall and the deck outside it stand at Y.south. Give them nodes at that height so the shared floor rule names the hall or the street, not the Lumine 2 3F bank east of them. */
+function withSouthFloor(bundle: StationBundle): StationBundle {
+  const F = EXPLORER_SOUTH.frame;
+  const place = (id: string, floorId: string, side: Node["inOut"], u: number, w: number): Node => {
+    const [x, z] = F.to(u, w);
+    return { id, floorId, position: { x, y: -z, z: Y.south }, kind: "junction", inOut: side, sourceRefs: [] };
+  };
+  const street = [5, 20, 35, 50, 65].flatMap(u => [166, 178, 190].map(w => place(`street-preview-${u}-${w}`, "toei-nwd-0", "outside", u, w)));
+  const inside = [10, 25, 40].flatMap(u => [122, 136, 148].map(w => place(`south-hall-preview-${u}-${w}`, SOUTH_HALL_FLOOR.id, "inside", u, w)));
+  return { ...bundle, floors: [...bundle.floors, SOUTH_HALL_FLOOR], nodes: [...bundle.nodes, ...inside, ...street] };
+}
+
 export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
-  return rollout.stores.reduce((current, row, index) => {
+  const preview = rollout.stores.reduce((current, row, index) => {
     const exit = current.nodes.find(n => n.id === row.streetApproach.exitNode)!;
     const ids = approachIds(row);
     const streetNode = (id: string, [x, y, z]: number[]): Node => ({
@@ -385,6 +437,7 @@ export function depatoPreviewBundle(bundle: StationBundle): StationBundle {
           { at: "modeled_end", lang: "en", text: `Entrance about ${distance} m ${en} (unmodeled section)` },
         ] } : {}) } : p) };
   }, bundle);
+  return withSouthFloor(preview);
 }
 
 /** Live preview and standalone inspection use the same 1F group. The shared interior drops its
@@ -555,7 +608,7 @@ export function attachDepatoPreview(ctx: SceneContext, scene: StationScene): Sta
         if (!interiors.has(n)) return Infinity;
         const facade = fullStores.has(l.input.store.id) || lumineStores.has(l.input.store.id) ? facades[n] : null;
         const top = facade || isetanRoofs.has(l.input.store.id) || l.input.store.id === "odakyu-shinjuku" || l.input.store.id === "keio-shinjuku" ? l.floors.at(-1)!.level : "1F";
-        const inside = l.contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
+        const inside = l.plateAt(p.y).contains([p.x, p.z]) && p.y >= Math.min(l.height("B1"), l.height(l.floors[0]!.level)) - 1 && p.y <= l.height(top) + 4;
         // Some LOD2 roof/setback faces cross the illustrative upper-floor plates.
         if (facade && !lumineStores.has(l.input.store.id)) facade.visible = !inside || p.y < l.height("1F") + 2;
         return inside ? 0 : stableHypot(p.x - l.input.entrances[0]!.point[0], p.y - l.height("1F"), p.z - l.input.entrances[0]!.point[1]);

@@ -71,7 +71,7 @@ precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# Original car bodies exported from the GTEki train CAD models (apps/web/src/grand/rolling.ts).
+# Original car bodies exported from the GTEki train CAD models (stations/shared/rolling-stock/bodies.ts).
 [[annotations]]
 path = ["apps/web/public/trains/**"]
 precedence = "override"
@@ -261,7 +261,7 @@ SPDX-License-Identifier = "LicenseRef-Hokonavi-E27-Owner-override"
 # The baked street layer (#121) is derived from surface.json (PLATEAU, 4a) and the E27 plan and
 # bundle (above), so it carries both markers. Before #121 it shipped as surface-baked.ts at the default.
 [[annotations]]
-path = "stations/shinjuku/data/surface-baked.json"
+path = ["stations/shinjuku/data/surface-baked.json", "stations/shinjuku/data/west-street-walks.json"]
 precedence = "override"
 SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; 国土交通省（ほこナビDP）; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy AND LicenseRef-Hokonavi-E27-Owner-override"
@@ -354,6 +354,14 @@ path = "stations/shinjuku/data/rail/**"
 precedence = "override"
 SPDX-FileCopyrightText = "東京都都市整備局; modified by GTEki contributors"
 SPDX-License-Identifier = "LicenseRef-S03"
+
+# Underground floor heights and gate positions from the same PLATEAU tile as section 4a (ubld 53394536,
+# 2023 survey, FY2025 release), under the default credit. After the lane row above, so that this one applies.
+[[annotations]]
+path = ["stations/shinjuku/data/rail/evidence/underground.json", "stations/shinjuku/data/rail/positions.ts"]
+precedence = "override"
+SPDX-FileCopyrightText = "国土交通省 Project PLATEAU; modified by GTEki contributors"
+SPDX-License-Identifier = "LicenseRef-PLATEAU-site-policy"
 
 [[annotations]]
 path = ["docs/qa/reports/2026-10-21-evidence/shinjuku-*.jpg", "docs/visual/crowd-vanish-1454/*.jpg", "docs/visual/crowd-vanish-1454/**/*.webp"]

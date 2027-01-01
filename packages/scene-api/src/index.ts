@@ -121,6 +121,8 @@ export interface IdentityBoardTag {
   front?: [number, number, number];
   /** Omitted: the whole object's local bounds are the name region. */
   regions?: { kind: "name" | "arrow"; min: [number, number, number]; max: [number, number, number] }[];
+  /** Reserve its screen area from floating labels only: never frame an initial view or count as a station identity board. */
+  protectOnly?: boolean;
 }
 
 export type AcousticZone = "outdoor" | "platform" | "concourse" | "passage";
@@ -152,6 +154,18 @@ export interface CameraGateAisle {
 export interface CatStair {
   height(x: number, z: number, anticipate?: boolean): number;
   grade(x: number, z: number, yaw: number): number;
+}
+
+/** The fully open door a walker can board through: its track, the door on that track and this one stop of a train. */
+export interface StationBoarding {
+  /** Track number, e.g. 4 at Koenji or 1 and 2 at Yoyogi. */
+  track: number;
+  /** Door identifier on that track, as the scene numbers its doors. */
+  door: number;
+  /** Car on that track that holds the door, where the scene numbers its cars. */
+  car?: number;
+  /** Changes for every train stop; the next train has another. */
+  service: string | symbol;
 }
 
 export interface StationScene {
@@ -202,6 +216,12 @@ export interface StationScene {
     (avatar: THREE.Object3D, position: THREE.Vector3, seconds: number) => number;
   /** Move a free walker with a station-owned moving platform. True while the ride takes over walking input. */
   carryWalker?(position: THREE.Vector3, dtSeconds: number, guided?: boolean): boolean;
+  /** The fully open door a walker at this station-ENU position can board through, or null. */
+  boardingAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
+  /** The door of a standing train whose doors are closed around a walker inside it, at this station-ENU position. */
+  aboardAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
+  /** The platform deck beside the door a rider boarded, in station ENU with a heading away from the train, or null. */
+  stepOffAt?(boarding: StationBoarding): { x: number; y: number; z: number; headingDeg: number } | null;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
@@ -275,7 +295,7 @@ export interface SceneContext {
   previewNext?: boolean;
   look?: StationLook;
   /** Register the collision targets of a chunk attached after the station has loaded. */
-  mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers">): void;
+  mountChunk?(chunk: Pick<StationScene, "walkable" | "colliders" | "cameraBlockers"> & Partial<Pick<StationScene, "root">>): void;
   /** `?next=1`: a piece near the walker is on its way. A loading card still up waits until it settles, within its own limit. */
   holdLift?(piece: Promise<unknown>): void;
   /** Extra curated shopfronts supplied only by a private overlay (OD-35). */

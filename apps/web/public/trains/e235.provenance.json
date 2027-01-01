@@ -1,7 +1,7 @@
 {
   "files": [
-    { "file": "apps/web/public/trains/e235-lead.glb", "sha256": "0e8c64008eab6146ed261881e675a3b4f3b993d1a261c5e615faa52d4df89160", "bytes": 164236, "triangles": 5465, "materials": 18 },
-    { "file": "apps/web/public/trains/e235-mid.glb", "sha256": "73de79bf2e310a9232995e49b0cf16773f56282425d6b8d527b4ba4aea74fa7b", "bytes": 126512, "triangles": 4445, "materials": 11 }
+    { "file": "apps/web/public/trains/e235-lead.glb", "sha256": "4ccfbb375e8f869ec302fff1e67e4136f8654568b7272f558e49ca8bf9a10514", "bytes": 162752, "triangles": 5433, "materials": 19 },
+    { "file": "apps/web/public/trains/e235-mid.glb", "sha256": "8e04c8aa31498afbc7b47b213699623586e2fc0334a553c130fc749d7d148192", "bytes": 125028, "triangles": 4413, "materials": 12 }
   ],
   "subject": "JR East E235 series (0 subseries, Yamanote Line) commuter car: lead car with the roof of car 11 and middle car with one pantograph, outer shell only",
   "license_spdx": "CC-BY-4.0",
@@ -12,10 +12,10 @@
     "Every solid comes from GTEki's own parametric CAD model of the car (built from boxes, extrusions and cuts); no downloaded mesh, texture or drawing is in the files",
     "Body length, width and floor height are published figures (lead 19.57 m, middle 19.5 m, 2.95 m wide, floor 1.13 m). Door, window, antenna and air-conditioner positions along the car were measured from two flat line-scan side photographs on Wikimedia Commons (about 30 mm accuracy); heights from the same photographs (about 60 mm); the face from a front photograph. The photographs were looked at only and are not reproduced",
     "By eye or unsourced: cab depth 2.2 m, antenna sideways positions, face and windscreen widths, chin and skirt, cab furniture, bellows size, which side of each window the mullion is on",
-    "The line colour is geometry, not a texture: a panel over each door and four thin strips beside it (role accent), and five bars for the fade on the face",
+    "The line colour is geometry, not a texture: a panel over each door (role accent) and three thin strips beside it (role accent_fade, paler, standing in for the dot fade), and five bars for the fade on the face",
     "Exported by a script to glTF 2.0: metres, Y up, origin on the rail top at the car pitch centre, cab toward +Z; door positions, cab depth and display position are recorded in the root node's extras.gteki.train",
     "Left out on purpose: passenger door leaves (the game draws and colours them), the wall behind the cab and the cab floor, faces that are never seen",
     "Not made: the different roof of the other lead car (car 1), car 10 with its different doors and windows, the spare pantograph of car 6",
-    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in apps/web/src/grand/rolling.ts"
+    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in stations/shared/rolling-stock/bodies.ts"
   ]
 }

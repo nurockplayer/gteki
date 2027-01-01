@@ -1,0 +1,14 @@
+{
+  "tier": "mobile",
+  "file": "coin-locker.glb",
+  "bytes": 619708,
+  "triangles": 8554,
+  "dimensions_mm": [
+    1520,
+    2010,
+    616
+  ],
+  "front": "+Z",
+  "anchor": "bottom back",
+  "materials": 6
+}

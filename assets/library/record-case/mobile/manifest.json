@@ -1,0 +1,39 @@
+{
+  "source": "../../../../tools/blender/sculta/record-case/build.py",
+  "source_commit": "7799c55f2dfb130d792f9178ba8b2e02ae201eb1",
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_record_case",
+      "family": "street_retail",
+      "file": "glb/gteki_record_case.glb",
+      "sha256": "c0b2e031695cec9391d7807bc9c2d47adee2e2acb789cacf68cee0d19dffcff1",
+      "bytes": 40256,
+      "triangles": 640,
+      "materials": [
+        "case_frame",
+        "paper_cream",
+        "vinyl",
+        "label_teal",
+        "paper_blue",
+        "paper_ochre",
+        "paper_sage",
+        "ink",
+        "paper_plum",
+        "glow"
+      ],
+      "length_depth_height_m": [
+        1.0,
+        0.11,
+        1.0
+      ],
+      "dimension_basis": "synthetic",
+      "placement": "wall",
+      "collision_nodes": []
+    }
+  ]
+}

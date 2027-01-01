@@ -1,0 +1,2 @@
+console = extrude2d(rect2d(2.1,0.92,at=(0,0.5)) | fillet2d(0.009,segs=4),-0.084,0,plane="xz")
+ | mat("enamel",color=(0.68,0.71,0.72),metallic=0.29,roughness=0.34)

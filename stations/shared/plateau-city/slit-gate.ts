@@ -36,18 +36,24 @@ export function slitCabinets(source: THREE.Group) {
   });
 }
 
+/** One moving half in the same local frame as slitLeaves, without the fixed cabinet trim. */
+export function slitLeaf(b: Blocks, stripe: number, local: boolean, s: number) {
+  const box = b.box.bind(b);
+  const mid = s * 0.5;
+  box(mid, 0.27, 0.15, 0.988, 0.46, 0.073, 0xe3e6e6);
+  box(mid, 1.16, 0.15, 0.99, 0.098, 0.099, 0xeef1f1);
+  box(mid, 1.214, 0.15, 0.99, 0.02, 0.1, stripe);
+  box(s * 0.028, 0.79, 0.15, 0.05, 0.65, 0.07, 0x626d76, "metal");
+  if (local) box(mid, 0.806, 0.138, 0.94, 0.61, 0.016, 0x273038, "glass");
+  for (let i = 0; i < (local ? 5 : 2); i++)
+    box(mid, 0.512 + i * (local ? 0.126 : 0.58), 0.17, 0.97, 0.038, 0.053, 0xccd3d6, "metal");
+}
+
 /** Local +z faces the platform. Origin at the centre of one closed pair, on the edge. */
 export function slitLeaves(b: Blocks, stripe: number, local: boolean, detailed: boolean) {
   const box = b.box.bind(b);
   for (const s of [-1, 1]) {
-    const mid = s * 0.5;
-    box(mid, 0.27, 0.15, 0.988, 0.46, 0.073, 0xe3e6e6);
-    box(mid, 1.16, 0.15, 0.99, 0.098, 0.099, 0xeef1f1);
-    box(mid, 1.214, 0.15, 0.99, 0.02, 0.1, stripe);
-    box(s * 0.028, 0.79, 0.15, 0.05, 0.65, 0.07, 0x626d76, "metal");
-    if (local) box(mid, 0.806, 0.138, 0.94, 0.61, 0.016, 0x273038, "glass");
-    for (let i = 0; i < (local ? 5 : 2); i++)
-      box(mid, 0.512 + i * (local ? 0.126 : 0.58), 0.17, 0.97, 0.038, 0.053, 0xccd3d6, "metal");
+    slitLeaf(b, stripe, local, s);
     box(2 * s, 1.178, 0.151, 1.97, 0.082, 0.206, stripe);
     box(s * 1.18, 1.025, 0.25, 0.16, 0.09, 0.015, 0x434955);
     box(s * 1.18, 1.03, 0.26, 0.07, 0.024, 0.01, 0xbaf3ac, "lit");

@@ -15,6 +15,7 @@ import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
 import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
 import { loadSignFont } from "../signFont.ts";
@@ -30,7 +31,7 @@ import { buildLiveScene } from "./liveScene.ts";
 import { greyboxPathSegments, greyboxSceneProbes, insideGreyboxOpening, nearGreybox, routeUsesGreybox, type GreyboxSegment } from "./greyboxScene.ts";
 import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGroundQa.ts";
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
-import { CameraCut } from "./cameraCut.ts";
+import { CameraCut, cameraCutMeshes } from "./cameraCut.ts";
 import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
@@ -625,6 +626,8 @@ export class Explorer {
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
   private signMeshes: ReadonlySet<THREE.Object3D> = new Set();
   private identityBoards: IdentityBoard[] = [];
+  /** Protect-only panels (Ikebukuro 5/6 boards): reserve screen for labels, excluded from initial framing and identity checks. */
+  private identityProtectBoards: IdentityBoard[] = [];
   /** Consumed by the first successful walker placement, including when no board qualifies. */
   private identityPlaced = false;
   private identityLabelsDirty = true;
@@ -1277,8 +1280,8 @@ export class Explorer {
    * Whether the camera actually sees the board's name face. Only a visible board reserves room on screen;
    * one behind a wall must not displace POI chips that the user can read (#342).
    */
-  private identityBoardVisible(board: IdentityBoard): boolean {
-    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, this.identityBoards)) === "none";
+  private identityBoardVisible(board: IdentityBoard, boards: readonly IdentityBoard[] = this.identityBoards): boolean {
+    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, boards)) === "none";
   }
 
   /** POI label states for automated visual checks. */
@@ -1323,6 +1326,36 @@ export class Explorer {
   /** Avatar position in station ENU (a virtual position, never the user's real location). */
   get avatarEnu(): { x: number; y: number; z: number } {
     return { x: this.pos.x, y: -this.pos.z, z: this.pos.y };
+  }
+
+  get yoyogi() {
+    if (this.station?.key !== "yoyogi" || this.phase !== "ready" || this.sceneError) return null;
+    return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
+  }
+
+  /** The open door the walker can board through at this station (track, door and service), or null. */
+  get boarding(): StationScene["boardingAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as (StationScene & { yoyogi?: YoyogiScene["yoyogi"] }) | null;
+    if (scene?.boardingAt) return scene.boardingAt.bind(scene);
+    const yoyogi = scene?.yoyogi;
+    return yoyogi
+      ? p => { const at = yoyogi.boardingAt(p); return at && { track: at.platform, door: at.door, service: at.service }; }
+      : null;
+  }
+
+  /** The closed train door the walker is inside at this station, or null. */
+  get aboard(): StationScene["aboardAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.aboardAt ? scene.aboardAt.bind(scene) : null;
+  }
+
+  /** The platform deck beside the door a rider boarded at this station, or null. */
+  get stepOff(): StationScene["stepOffAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.stepOffAt ? scene.stepOffAt.bind(scene) : null;
   }
 
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
@@ -1954,6 +1987,12 @@ export class Explorer {
         for (const object of targets.collider) this.sceneColliderTargets.add(object);
         this.refreshRayTargets();
         this.rayTrees = prepareRayTrees(this.cameraTargets);
+        // Approach-loaded lanes (Ikebukuro's JR island) arrive after the station scan: collect only their protect boards.
+        const protect = chunk.root ? collectIdentityBoards(chunk.root).filter((board) => board.protectOnly) : [];
+        if (protect.length) {
+          this.identityProtectBoards.push(...protect);
+          this.identityLabelsDirty = true;
+        }
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
@@ -2161,10 +2200,14 @@ export class Explorer {
     if (this.stationScene) {
       // A sign that stands, or sits under a listed group, among the walkable/collider/camera targets is never cut:
       // a mesh that is both a sign and a camera blocker stops the camera and stays solid.
-      const signs = cuttableSigns(seeThroughMeshes(this.stationScene.root), [this.walkable, this.colliders, this.cameraBlockers, this.cameraTargets]);
-      this.seeThrough = this.cameraCut.apply(this.stationScene.root, signs);
+      const solids = [this.walkable, this.colliders, this.cameraBlockers, this.cameraTargets];
+      const signs = cuttableSigns(seeThroughMeshes(this.stationScene.root), solids);
+      const cut = cuttableSigns(cameraCutMeshes(this.stationScene.root), solids);
+      this.seeThrough = this.cameraCut.apply(this.stationScene.root, [...signs, ...cut]);
       this.signMeshes = new Set(signs);
-      this.identityBoards = collectIdentityBoards(this.stationScene.root);
+      const boards = collectIdentityBoards(this.stationScene.root);
+      this.identityBoards = boards.filter((board) => !board.protectOnly);
+      this.identityProtectBoards = boards.filter((board) => board.protectOnly);
       this.stationScene.root.traverse((object) => {
         if (!object.name.startsWith("sign-faces:") && !object.name.startsWith("sign-faces-")) return;
         const position = (object as THREE.Mesh).geometry.getAttribute("position");
@@ -2262,6 +2305,11 @@ export class Explorer {
 
   /** `leaving`: the explorer is switching to a different station (or disposing), so the previous station's GPU textures are freed. */
   private clearStation(leaving = false): void {
+    setOpeningNearClip(this.openingClips, null);
+    this.openingClips = [];
+    this.openingState = "waiting";
+    this.openingOrigin = null;
+    this.openingRelease = null;
     if (this.surveyScene) this.setSurveyScene(null);
     this.endLiftRide(false);
     this.liftIndicator?.dispose();
@@ -2338,6 +2386,7 @@ export class Explorer {
       this.world.remove(this.stationScene.root);
       if (leaving) this.releasedTextures = releaseSceneTextures(this.stationScene.root, { freeCanvases: true });
       this.stationScene.dispose();
+      this.platformPanels.length = 0;
       this.stationScene = null;
     }
     if (this.graph) { this.world.remove(this.graph.root); this.overlays.remove(this.graph.overlay); this.graph.dispose(); this.graph = null; }
@@ -2365,6 +2414,7 @@ export class Explorer {
     this.minimapYieldState = { lastOverlap: -Infinity };
     if (this.minimapEl) delete this.minimapEl.dataset.yield;
     this.identityBoards = [];
+    this.identityProtectBoards = [];
     this.identityPlaced = false;
     this.cameraFocus = null;
     this.cameraAvatar = null;
@@ -2864,6 +2914,11 @@ export class Explorer {
       const clearGround = this.groundAt(clear.x, ground + 1.5, clear.z, 4);
       if (clearGround !== null) this.pos.set(clear.x, clearGround, clear.z);
     }
+    this.beginFreeWalk(headingDeg, framing);
+    return true;
+  }
+
+  private beginFreeWalk(headingDeg: number, framing: "identity" | "platform"): void {
     this.teleported = true;
     this.yaw = (-headingDeg * Math.PI) / 180;
     this.guideYawRate = 0;
@@ -2880,7 +2935,6 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
-    return true;
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -3428,29 +3482,80 @@ export class Explorer {
     stationCamera: THREE.Object3D[];
   };
 
-  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, gateDistance: number) {
-    const leg = walk.build();
+  /** `entry`: metres along the guide to the public junction where the passage starts. */
+  mountSouthWalk(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>, entry: number) {
+    const stationCamera = this.southWalk?.stationCamera ?? this.cameraTargets;
+    this.southWalk?.leg.dispose();
+    const leg = walk.build(this.coreEnv());
     this.scene.add(leg.group);
-    this.southWalk = { leg, entry: gateDistance + 6, stationCamera: this.cameraTargets };
+    this.southWalk = { leg, entry, stationCamera };
+    return leg;
+  }
+
+  private southLoading = false;
+  /** The station wall is open at the passage and at the hall front on the default page, so a walker without a route finds them too. */
+  private async openSouthPassage() {
+    const here = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku";
+    const mouth = () => Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
+    if (this.southLoading || !here()) return;
+    if (!mouth()) {
+      // The hall front spans x 57..96, z -293..-244 at 2F; the hall shows from the deck as far as its approach.
+      if (Math.abs(this.pos.y - 7) > 3 || this.pos.x < 20 || this.pos.x > 170 || this.pos.z > -200 || this.pos.z < -340) return;
+    }
+    this.southLoading = true;
+    const mod = await import("../grand/southWalk.ts").catch(() => null);
+    if (!mod) return;
+    this.southLoading = false;
+    if (here() && (mouth() || mod.southHallNear(this.pos.x, this.pos.y, this.pos.z))) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
+  }
+
+  /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
+  walkFromSouthTrain(walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>): boolean {
+    const path = walk.platform(15).points;
+    const door = path.at(-1)!, aisle = path.at(-2)!;
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated hall, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return this.southBoardingTrack === 15;
+  }
+
+  /** Step off at a door on a South walk platform floor (`{ x, y: north, z: height }`), looking in along the aisle. */
+  walkFromSouthFloor(
+    walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>,
+    door: { x: number; y: number; z: number },
+    aisle: { x: number; y: number; z: number },
+  ): boolean {
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated platforms, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return leg.inside;
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
 
+  get inSouthHall(): boolean { return this.southWalk?.leg.inside ?? false; }
+
   private updateSouthWalk(dt: number) {
-    if (this.southWalk) {
+    if (!this.southWalk) void this.openSouthPassage();
+    else {
       const { leg, entry, stationCamera } = this.southWalk;
       const active = this.mode === "guide" && this.guide ? this.guide.s >= entry : this.mode === "overview" ? false : undefined;
-      const inHall = leg.update(this.pos, dt, active);
+      const inHall = leg.update(this.pos, dt, active, this.mode === "overview");
       if (this.mode === "overview") leg.group.visible = false;
       this.world.visible = !inHall;
       if (this.minimapEl) this.minimapEl.style.visibility = leg.inside ? "hidden" : "";
-      this.cameraTargets = inHall ? leg.camera : stationCamera;
+      this.cameraTargets = leg.walled ? leg.camera : stationCamera;
     }
   }
 
-  clearRoute(): void {
-    if (this.southWalk) {
+  /** `keepHall`: a walker inside the south hall stays there, as the floor under them is the hall's own. */
+  clearRoute(keepHall = false): void {
+    if (this.southWalk && !(keepHall && this.southWalk.leg.inside)) {
       if (this.southWalk.leg.inside) this.setMode("overview");
       this.world.visible = true;
       if (this.minimapEl) this.minimapEl.style.visibility = "";
@@ -3685,6 +3790,16 @@ export class Explorer {
       }
       if (!this.labelSweep.pending) this.labelSweepDoneAt = performance.now();
     }
+    // Yoyogi walk: only the nearest platform's chip stays, so the other side's never floats in this side's doorway.
+    let ownPlatform: PoiLabel | null = null;
+    if (this.station?.key === "yoyogi" && this.mode === "walk") {
+      let nearest = Infinity;
+      for (const l of labels) {
+        if (!l.poiId.startsWith("poi-platform-")) continue;
+        const d = this.labelAt.setFromMatrixPosition(l.obj.matrixWorld).distanceToSquared(this.pos);
+        if (d < nearest) { nearest = d; ownPlatform = l; }
+      }
+    }
     for (const l of labels) {
       if (l.reshownUntil && l.reshownUntil <= now) {
         l.reshownUntil = 0;
@@ -3696,7 +3811,8 @@ export class Explorer {
       const holdFade = this.mode === "guide" && l.reshownUntil && l.occluded === "geometry" && focused && !l.selected;
       const modeledEnd = this.previewNext && this.mode === "guide" && l.poiId === this.guide?.modeledEndDestination;
       const distant = labelRange != null && !l.selected && distance > labelRange;
-      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant ? "hidden" : holdFade ? "faded"
+      const oppositePlatform = ownPlatform !== null && l !== ownPlatform && !l.selected && l.poiId.startsWith("poi-platform-");
+      const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant || oppositePlatform ? "hidden" : holdFade ? "faded"
         : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
       if (state === l.state) continue;
       l.state = state;
@@ -3721,19 +3837,23 @@ export class Explorer {
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
-    if (this.identityBoards.length) {
-      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      if (!occludersFresh) this.refreshOccluders();
-      for (const board of this.identityBoards) {
+    const register = (boards: readonly IdentityBoard[]) => {
+      for (const board of boards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
         // A name that faces away is not readable, so it reserves no screen (#400).
         if (identityFront(board).dot(this.camera.position.clone().sub(identityNameCentre(board))) <= 0) continue;
         const rects = board.regions.map((region) => identityRegionRect(region.box, board.object, this.camera, w, h)).filter((r): r is ScreenRect => r !== null);
         // A board no ray reaches still projects a rect, but it protects empty screen: skip it (#342).
-        if (!rects.length || !this.identityBoardVisible(board)) continue;
+        if (!rects.length || !this.identityBoardVisible(board, boards)) continue;
         regions.push(...rects);
       }
+    };
+    if (this.identityBoards.length || this.identityProtectBoards.length) {
+      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
+      if (!occludersFresh) this.refreshOccluders();
+      register(this.identityBoards);
+      register(this.identityProtectBoards);
     }
     regions.sort((a, b) => a.y0 - b.y0);
     this.identityRegions = regions;
@@ -4565,6 +4685,8 @@ export class Explorer {
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
+          // The JR platform can arrive after the station, with its own double-sided guides.
+          if (station === "ikebukuro" && o.userData.gteki_identity?.protectOnly) this.platformPanels.push(o);
           o.addEventListener("childadded", this.onAstraChild);
         });
       }
@@ -4607,6 +4729,46 @@ export class Explorer {
     return (this.levelRouteHidden === this.loadGeneration && this.mode === "overview") || (cutY !== null && this.routeCrossesSection(cutY));
   }
 
+  private readonly platformPanels: THREE.Object3D[] = [];
+  private panelShift = 0;
+
+  /** Reframe the walk without moving the camera or the controls. Always measure in the unshifted view. */
+  private clearPlatformPanels(): void {
+    const cam = this.camera;
+    const { w, h } = this.viewSize;
+    let shift = 0;
+    // Landscape only: in portrait the shift would push the cat behind the bottom panel.
+    if (this.mode !== "overview" && this.platformPanels.length && h && w > h) {
+      cam.updateMatrixWorld();
+      const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
+      const p = new THREE.Vector3(), normal = new THREE.Vector3();
+      for (const panel of this.platformPanels) {
+        // Kit faces are unit planes with their dimensions in the world matrix.
+        const m = panel.matrixWorld;
+        p.setFromMatrixPosition(m).sub(cam.position);
+        if (p.lengthSq() > 24 ** 2 || p.dot(normal.setFromMatrixColumn(m, 2)) >= 0) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+          p.set(x, y, 0).applyMatrix4(m).project(cam);
+          if (p.z < -1 || p.z > 1) { x0 = NaN; continue; }
+          const u = (1 + p.x) * w / 2, v = (1 - p.y) * h / 2 - this.panelShift;
+          x0 = Math.min(x0, u); x1 = Math.max(x1, u);
+          y0 = Math.min(y0, v); y1 = Math.max(y1, v);
+        }
+        if (!(x0 < w && x1 > 0 && y0 < h && y1 > -inset)) continue;
+        // Ease out at the edges as the sign passes overhead or leaves the frame.
+        const edge = Math.min(1, x1 / 48, (w - x0) / 48, (y1 + inset) / inset);
+        shift = Math.max(shift, Math.min(inset - y0, h * 0.16) * edge);
+      }
+    }
+    if (shift !== this.panelShift || (shift && (cam.view?.fullWidth !== w || cam.view.fullHeight !== h))) {
+      if (shift) cam.setViewOffset(w, h, 0, -shift, w, h);
+      else cam.clearViewOffset();
+      this.panelShift = shift;
+      this.declutterDirty = true;
+    }
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4622,6 +4784,7 @@ export class Explorer {
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
+    this.clearPlatformPanels();
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
@@ -4758,7 +4921,8 @@ export class Explorer {
       const ring = g.userData.pulse as THREE.Mesh | undefined;
       if (ring) ring.scale.setScalar(this.reducedMotion || (this.arrivalBeaconTime !== null && !g.userData.routeStart) ? 1 : 1 + 0.25 * Math.sin(t * 3));
     }
-    if (this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
+    const yoyogi = this.station?.key === "yoyogi";
+    if (!yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.phase === "ready" && this.mode !== "overview") this.stationScene?.approach?.(this.pos);
     // The camera still holds last frame's pose here (fine for distance culling; see the scene hook contract).
     this.stationScene?.update?.(dt, t, this.camera);
@@ -4784,6 +4948,8 @@ export class Explorer {
       else this.stepGuide(dt);
     }
     this.updateSouthWalk(dt);
+    // Doors can change even at rest. Publish this frame's train and walker together.
+    if (yoyogi && this.phase === "ready" && this.mode === "walk") this.events.onWalkPosition?.(this.pos.x, -this.pos.z, this.pos.y);
     if (this.mode !== "walk") this.publishInteraction(this.interactionController.update(dt, { position: this.pos, moving: false, mode: this.mode }));
     this.updateLiftPrompt();
     this.updateLiftRouteClip();
@@ -5771,6 +5937,15 @@ export class Explorer {
     this.boomRaise = 0;
     this.gateAimHeld = false;
     this.squeezed = this.boomActual < boom - 0.02;
+    // At a level-view wall, lower the lens with the shortening arm. Keep the full-height
+    // desired pose for the aim below. On release the arm springs out as the hold fades.
+    if (this.squeezed && this.catLevelHold > 0 && baseFreeWalk && !actionWeight && !downhill
+      && (!this.catBoomStop || this.catBoomStop.userData.gtekiCameraLevel)) {
+      const drop = this.catLevelHold * (1 - THREE.MathUtils.smoothstep(this.boomActual, 0.88, boom - 0.02));
+      position.y = THREE.MathUtils.lerp(position.y, this.pos.y + 0.50, drop);
+      // The lower sightline may meet an obstacle the original sweep cleared.
+      this.boomActual = this.sweepCatCamera(position);
+    }
     const portraitWalk = portrait ? (1 - downhill) * (1 - arrival) : 0;
     const followFov = THREE.MathUtils.lerp(lens, 78, walkStart) + 6 * portraitWalk + downhill * 8 + stairWeight * (portrait ? 26 : 8);
     // The rising treads limit the pullback on escalators, so most of it comes from the lens.
@@ -6089,7 +6264,8 @@ export class Explorer {
           // trail. Keep the normal follow distance so the lower hall stays in view.
           if (this.station?.key === "ikebukuro") {
             const step = guide.steps[end.segment + 1]!;
-            if (guide.routeNodes?.[step] === "e_hall_stair_top" && guide.routeNodes[step + 1] === "e_hall_stair_foot") {
+            const from = guide.routeNodes?.[step], to = guide.routeNodes?.[step + 1];
+            if ((from === "e_hall_stair_top" && to === "e_hall_stair_foot") || (from === "x35" && to === "e_low")) {
               anchorTrail = CAT_SCALE.distance;
             }
           }
@@ -6099,6 +6275,14 @@ export class Explorer {
         }
         if (closeWeight > 0) {
           const behind = samplePolyline(guide.pts, guide.cum, guide.s - anchorTrail);
+          // The return from Exit 35 starts on this flight: carry its slope back past the first tread.
+          const missing = anchorTrail - guide.s;
+          if (missing > 0 && guide.routeNodes?.[0] === "x35") {
+            const mouth = guide.pts[0]!, ahead = samplePolyline(guide.pts, guide.cum, missing);
+            behind.x = 2 * mouth.x - ahead.x;
+            behind.y = 2 * mouth.y - ahead.y;
+            behind.z = 2 * mouth.z - ahead.z;
+          }
           stairAnchor = new THREE.Vector3(behind.x, behind.y + CAT_SCALE.levelHeight, behind.z);
         }
       }

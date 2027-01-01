@@ -368,8 +368,9 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
   const openings: Opening[] = wells.flatMap(well => {
     const legacyRoadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
     const x35 = well.edgeId === "e_low__x35";
-    // These four graph openings overlap road triangles above their stair tops in both shipped GLBs.
-    const roadLid = legacyRoadLid || x35 || well.edgeId === "s41_f__x41";
+    // These five graph openings overlap road triangles above their stair tops in both shipped GLBs.
+    const x22 = well.edgeId === "n_c__x22";
+    const roadLid = legacyRoadLid || x35 || x22 || well.edgeId === "s41_f__x41";
     const margin = legacyRoadLid ? 0.2 : 0;
     // Exit 18 (2026-12-16 JST): the graph flight runs under the surveyed street slab and does not follow the surveyed
     // lower flights, so it keeps #1592's 3 m pad round the whole flight, but only below the slab's underside (TP 32.77,
@@ -412,6 +413,13 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       const center = foot.clone().addScaledVector(along, 0.5).addScaledVector(across, 0.5);
       rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(),
         halfLength: along.length() / 2, halfWidth: across.length() / 2, rise: 0 });
+    }
+    if (x22) {
+      // The surveyed flight is 8.4 m wide and the graph runs near its east edge. The city ground (31 m) and the PARCO
+      // block's base would otherwise lid the rest of it: open to both side walls, from the foot to past the landing.
+      const along = new THREE.Vector3(0.9062, 0, 0.4229), across = new THREE.Vector3(0.4229, 0, -0.9062);
+      const center = new THREE.Vector3(72.5, 0, -118).addScaledVector(along, 3.7).addScaledVector(across, 3.65);
+      rects.push({ center, along, across, halfLength: 4.9, halfWidth: 4.6, rise: 0 });
     }
     return rects.map(rect => {
       const halfWidth = x18 ? 2.741 / 2 + 3 : rect.halfWidth + margin;

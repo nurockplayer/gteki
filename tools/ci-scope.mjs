@@ -29,7 +29,10 @@ const isGrand = (file) => GRAND.some((entry) => entry.endsWith("/") ? file.start
 const GRAND_MODEL = /^apps\/web\/public\/(?:trains|commuter-variants\/(?:low|high))\/[^/]+\.glb$/;
 const GRAND_SHARED = [
   ...["southWalk.ts", "station.ts", "nav.ts", "plan.ts", "kit.ts", "trains.ts", "rolling.ts",
-    "frontages.ts", "blocks.ts", "marui-men.json"].map((file) => "apps/web/src/grand/" + file),
+    "frontages.ts", "blocks.ts", "marui-men.json", "city.ts", "street.ts", "east-district.json", "crowd.ts",
+    "people.ts", "themes.ts"].map((file) => "apps/web/src/grand/" + file),
+  "stations/shared/finish.ts",
+  ...["bodies.ts", "doors.ts", "series.ts"].map((file) => "stations/shared/rolling-stock/" + file),
   "apps/web/src/ui/grandReturn.ts",
   "apps/web/src/ui/app.ts",
   "apps/web/src/styles.css",
