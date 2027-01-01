@@ -1438,6 +1438,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low,
     graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url));
   const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
+  const ticketHall = ctx.previewNext ? await import("./ticket-hall.ts") : null;
   const columns = (columnsFile as unknown as ColumnsFile).columns;
   const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
     centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
@@ -1750,6 +1751,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
   measure("dressingAndCollisionTiles");
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  const disposeTicketHall = ticketHall ? await ticketHall.install(ctx, root, signs.layouts, env) : null;
   measure("centralKit");
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
@@ -1953,6 +1955,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       envTarget.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
+      disposeTicketHall?.();
       disposePortalCuts(doorways);
       disposePortalCuts(x39Cut);
       if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);

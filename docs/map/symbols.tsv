@@ -2296,6 +2296,10 @@ tilted header lightbox	asset	pilots/koenji/gteki/scene.ts
 券売機コーナー	asset	pilots/koenji/gteki/scene.ts
 指定席券売機	asset	pilots/koenji/gteki/scene.ts
 自動券売機	asset	pilots/koenji/gteki/scene.ts
+Central 2 ticket hall	asset	pilots/koenji/scene/hall.ts
+orientation cue	asset	pilots/koenji/scene/hall.ts
+ticket bank	asset	pilots/koenji/scene/hall.ts
+きっぷうりば	asset	pilots/koenji/scene/hall.ts
 Street retail	asset	pilots/koenji/scene/look-izakaya.ts
 bar counter	asset	pilots/koenji/scene/look-izakaya.ts
 izakaya	asset	pilots/koenji/scene/look-izakaya.ts
@@ -2916,6 +2920,11 @@ sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
 surveyCity	function	stations/ikebukuro/scene/surveyCity.ts
 surveyedStairChecks	function	stations/ikebukuro/scene/surveyedStairs.ts
 surveyedTreads	const	stations/ikebukuro/scene/surveyedStairs.ts
+Central 2 ticket hall	asset	stations/ikebukuro/scene/ticket-hall.ts
+install	function	stations/ikebukuro/scene/ticket-hall.ts
+orientation cue	asset	stations/ikebukuro/scene/ticket-hall.ts
+ticket bank	asset	stations/ikebukuro/scene/ticket-hall.ts
+きっぷうりば	asset	stations/ikebukuro/scene/ticket-hall.ts
 TimeBand	type	stations/ikebukuro/scene/time-band.ts
 bandForHour	function	stations/ikebukuro/scene/time-band.ts
 currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
