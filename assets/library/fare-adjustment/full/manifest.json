@@ -1,0 +1,14 @@
+{
+  "tier": "full",
+  "file": "fare-adjustment.glb",
+  "bytes": 306324,
+  "triangles": 2686,
+  "dimensions_mm": [
+    630,
+    1725,
+    620
+  ],
+  "front": "+Z",
+  "anchor": "bottom back",
+  "materials": 8
+}

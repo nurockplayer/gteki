@@ -4,14 +4,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { placeCatalogPart } from "./catalog-placement.ts";
 
-/** A bank shares one solid housing across skins. Only their printed surfaces differ.
- * Keep linear colours per vertex and sample metalness/roughness from a small palette. */
+/** Merge stationary cabinets in this hall into one finish palette. The printed
+ * surfaces stay instanced per skin. Collision remains with the station. */
 export function placeEquipmentBank(root: THREE.Group, variants: [THREE.Group, THREE.Matrix4[]][]) {
-  const solids: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>[] = [];
-  const transforms: THREE.Matrix4[] = [];
-  for (const [i, [part, matrices]] of variants.entries()) {
+  const solids: { node: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>, matrices: THREE.Matrix4[] }[] = [];
+  for (const [part, matrices] of variants) {
     part.updateMatrixWorld(true);
-    transforms.push(...matrices);
     const printed = new THREE.Group();
     part.traverse(node => {
       if (!(node instanceof THREE.Mesh)) return;
@@ -19,12 +17,12 @@ export function placeEquipmentBank(root: THREE.Group, variants: [THREE.Group, TH
         const face = new THREE.Mesh(node.geometry, node.material);
         face.applyMatrix4(node.matrixWorld);
         printed.add(face);
-      } else if (i === 0) solids.push(node);
+      } else solids.push({ node, matrices });
     });
     placeCatalogPart(root, printed, matrices);
   }
   const palette = new Uint8Array(solids.length * 4);
-  const pieces = solids.map(({ geometry, material, matrixWorld }, i) => {
+  const pieces = solids.flatMap(({ node: { geometry, material, matrixWorld }, matrices }, i) => {
     const piece = new THREE.BufferGeometry();
     piece.setIndex(geometry.index);
     for (const key of ["position", "normal"]) piece.setAttribute(key, geometry.getAttribute(key).clone());
@@ -39,14 +37,12 @@ export function placeEquipmentBank(root: THREE.Group, variants: [THREE.Group, TH
     palette.set([0, Math.round(material.roughness * 255), Math.round(material.metalness * 255), 255], i * 4);
     piece.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     piece.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    return piece;
+    return matrices.map((matrix, j) => (j === matrices.length - 1 ? piece : piece.clone()).applyMatrix4(matrix));
   });
   const map = new THREE.DataTexture(palette, solids.length, 1);
   map.needsUpdate = true;
   const finish = new THREE.MeshStandardMaterial({
     vertexColors: true, metalness: 1, roughness: 1, metalnessMap: map, roughnessMap: map,
   });
-  const mesh = new THREE.InstancedMesh(mergeGeometries(pieces), finish, transforms.length);
-  transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
-  root.add(mesh);
+  root.add(new THREE.Mesh(mergeGeometries(pieces), finish));
 }

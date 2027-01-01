@@ -3945,10 +3945,14 @@ parked bicycle	asset	tools/blender/sculta/city-bicycle/build.py
 ママチャリ	asset	tools/blender/sculta/city-bicycle/build.py
 自転車	asset	tools/blender/sculta/city-bicycle/build.py
 駐輪	asset	tools/blender/sculta/city-bicycle/build.py
+Coin lockers	asset	tools/blender/sculta/coin-locker/README.md
+コインロッカー	asset	tools/blender/sculta/coin-locker/README.md
 Drinks	asset	tools/blender/sculta/drink-bank/README.md
 vending machine	asset	tools/blender/sculta/drink-bank/README.md
 自販機	asset	tools/blender/sculta/drink-bank/README.md
 飲料自動販売機	asset	tools/blender/sculta/drink-bank/README.md
+Fare adjustment	asset	tools/blender/sculta/fare-adjustment/README.md
+のりこし精算機	asset	tools/blender/sculta/fare-adjustment/README.md
 Fare control	asset	tools/blender/sculta/fare-gate/README.md
 IC gate	asset	tools/blender/sculta/fare-gate/README.md
 改札機	asset	tools/blender/sculta/fare-gate/README.md
@@ -3989,6 +3993,8 @@ tilted header lightbox	asset	tools/blender/sculta/reserved-kiosk/README.md
 券売機コーナー	asset	tools/blender/sculta/reserved-kiosk/README.md
 指定席券売機	asset	tools/blender/sculta/reserved-kiosk/README.md
 自動券売機	asset	tools/blender/sculta/reserved-kiosk/README.md
+Staffed counter	asset	tools/blender/sculta/staff-window/README.md
+駅員窓口	asset	tools/blender/sculta/staff-window/README.md
 Street retail	asset	tools/blender/sculta/vintage-rack/build.py
 hangers	asset	tools/blender/sculta/vintage-rack/build.py
 vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py
