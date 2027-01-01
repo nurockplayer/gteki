@@ -1,3 +1,6 @@
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import manifest from "../../tools/audio/voice/manifest.json";
 import { describe, expect, it, vi } from "vitest";
 import { arrivalVoiceClip, createVoicePlayer, VOICE_CLIPS, VOICE_TIMBRE, type VoicePlayer } from "./voice.ts";
 import { createAmbience } from "../ikebukuro/scene/ambience.ts";
@@ -86,6 +89,18 @@ const destination = {} as AudioNode;
 const at = { x: 10, y: 1, z: -2 };
 
 describe("shared voice clips", () => {
+  it("ships the same credited Opus files as the production manifest and the player", () => {
+    const folder = join(import.meta.dirname, "../../apps/web/src/audio/voice");
+    const files = manifest.assets.map(asset => asset.file).sort();
+    expect(readdirSync(folder).filter(file => file.endsWith(".opus")).sort()).toEqual(files);
+    expect(Object.keys(VOICE_CLIPS).map(key => key + ".opus").sort()).toEqual(files);
+    for (const file of files) {
+      const header = readFileSync(join(folder, file)).subarray(0, 512);
+      expect(header.includes("OpusHead"), file).toBe(true);
+      expect(header.includes(manifest.engine.credit), file).toBe(true);
+    }
+  });
+
   it("lists all twelve shipped clips with distinct hall, platform, car and crowd timbres", () => {
     expect(Object.keys(VOICE_CLIPS).sort()).toEqual([
       "arrival-ikebukuro", "arrival-koenji", "arrival-shibuya", "arrival-shinjuku",

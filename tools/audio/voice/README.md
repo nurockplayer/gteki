@@ -40,7 +40,7 @@ Arrival files substitute both `{reading}` placeholders in the manifest's arrival
 
 - Local **VOICEVOX Nemo 0.26.0** listening at `http://127.0.0.1:50987`. Start the engine before rendering.
 - `ffmpeg` on `PATH`, built with `libopus`.
-- Node from the repo's pnpm workspace (use `pnpm exec node`).
+- The repository's Node and pnpm toolchain.
 
 ## Render
 
@@ -48,7 +48,7 @@ Choose a new output directory. The renderer refuses to overwrite an existing pat
 
 ```sh
 out="$(mktemp -d)/voice"
-pnpm exec node tools/audio/voice/render.mjs --out "$out"
+pnpm voice:render --out "$out"
 ```
 
 It checks the engine before creating anything: `GET /engine_manifest` must return name `VOICEVOX Nemo Engine` and uuid `208cf94d-43d2-4cf5-abc0-9783cac36d29` (the body carries large images and is never printed), and `GET /version` must return the JSON string `"0.26.0"`. There is no fallback: a mismatch fails the run. It then, per line, calls:
@@ -68,15 +68,15 @@ On success `<out>` holds exactly the twelve `.opus` files and `.work/` is remove
 To inspect the exact requests and ffmpeg commands without touching the network or disk:
 
 ```sh
-pnpm exec node tools/audio/voice/render.mjs --plan --out /tmp/gteki-voice-plan
+pnpm voice:render --plan --out /tmp/gteki-voice-plan
 ```
 
 ## Tests
 
-No network, no engine and no ffmpeg needed:
+The check runs offline without an engine or ffmpeg. It compares the manifest, shipped Opus headers, credits and player keys, then exercises playback and cancellation.
 
 ```sh
-tachi-run --light -- node --test tools/audio/voice/render.test.mjs
+tachi-run --light -- pnpm voice:check
 ```
 
 The tests cover the manifest contents (twelve asset names, scripts, readings, speaker IDs, speeds, license, credit and engine identity), the render plan (`/audio_query` and `/synthesis` URLs, `intonationScale`, `speedScale`, crowd mix order and filter, final encode arguments) and CLI rejection of missing/existing output directories.
