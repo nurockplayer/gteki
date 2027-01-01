@@ -77,7 +77,10 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
   // Stop at the equipment faces, but keep all four gate passages clear.
   for (const [x, z, dx, dz, distance] of [
     [-6.28, -3, 0, -1, 1.354], [-7, -3.64, 1, 0, 1.26], [-3, 3.93, -1, 0, 1.306],
-    [-3, 0.005, -1, 0, 1.35], [-3, 13, -1, 0, 1.218],
+    [-3, 13, -1, 0, 1.218],
+    // Five cabinet centrelines after the transverse scale and hall offset.
+    [-3, -2.68, -1, 0, 1.35], [-3, -1.45, -1, 0, 1.35], [-3, -0.22, -1, 0, 1.35],
+    [-3, 1.01, -1, 0, 1.35], [-3, 2.69, -1, 0, 1.35],
   ] as const) {
     ray.set(new THREE.Vector3(x, 0.62, z), new THREE.Vector3(dx, 0, dz));
     ray.far = 2;
