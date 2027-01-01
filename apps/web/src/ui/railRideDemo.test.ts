@@ -112,7 +112,7 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
 const shibuya = railRides("shinjuku").find(r => r.to === "shibuya")!;
 const tokyo = southPlatformRide(14);
 
-it("plays the single in-car arrival clip only on actual arrival and cancels it on exit", async () => {
+function rideVoice() {
   const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
   const source = { buffer: null as AudioBuffer | null, onended: null as (() => void) | null, starts: 0, stops: 0, connect: (n: unknown) => n, disconnect() {}, start() { source.starts++; }, stop() { source.stops++; } };
   const ctx = {
@@ -127,6 +127,11 @@ it("plays the single in-car arrival clip only on actual arrival and cancels it o
     fetched.push(String(url));
     return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
   });
+  return { ctx, source, fetched, fetchVoice };
+}
+
+it("plays the single in-car arrival clip on approach and cancels it on exit", async () => {
+  const { ctx, source, fetched, fetchVoice } = rideVoice();
   vi.stubGlobal("fetch", fetchVoice);
 
   // A speculative target request while boarding never announces or loads a clip.
@@ -157,6 +162,42 @@ it("plays the single in-car arrival clip only on actual arrival and cancels it o
     expect(source.stops).toBe(1);
   } finally { ride.dispose(); }
 });
+
+it("finishes announcing a real intermediate stop before alighting, without naming the terminus", async () => {
+  const { ctx, source, fetched, fetchVoice } = rideVoice();
+  vi.stubGlobal("fetch", fetchVoice);
+  const ride = board(shibuya, "en", () => true, undefined, { context: ctx, destination: {} as AudioNode });
+  try {
+    ride.action.click();
+    ride.tick(5000);
+    expect(fetched).toHaveLength(1);
+    expect(fetched[0]).toContain("/audio/voice/arrival-yoyogi.opus");
+    expect(ride.arrive).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(source.starts).toBe(1));
+    source.onended!();
+    ride.tick(9000);
+    ride.tick(10000);
+    expect(ride.stage()).toBe("stopped");
+    ride.choice()!.click();
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledExactlyOnceWith("yoyogi", "platform-2");
+    expect(fetched).toHaveLength(1);
+    expect(source.starts).toBe(1);
+  } finally { ride.dispose(); }
+});
+
+it("does not announce a passing stop that is unavailable to the rider", () => {
+  const { ctx, fetched, fetchVoice } = rideVoice();
+  vi.stubGlobal("fetch", fetchVoice);
+  const ride = board(shibuya, "en", () => false, undefined, { context: ctx, destination: {} as AudioNode });
+  try {
+    ride.action.click();
+    ride.tick(5000);
+    ride.tick(9000);
+    expect(fetched).toEqual([]);
+  } finally { ride.dispose(); }
+});
+
 function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean, boarded?: RailBoarding, audio: RailRideAudio | null = null) {
   let now = 1000, frame: FrameRequestCallback;
   vi.spyOn(performance, "now").mockImplementation(() => now);

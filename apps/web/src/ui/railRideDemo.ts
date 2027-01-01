@@ -77,8 +77,7 @@ export class RailRideDemo {
   private stepIn = 0;
   private exitDoor = false;
   private voice: VoicePlayer | null = null;
-  /** The last arrival announcement played for this leg/stop, so error retries do not replay it. */
-  private announced: { leg: number; to: RailStationKey } | null = null;
+  private announcedLeg = -1;
 
   constructor(
     private readonly host: HTMLElement,
@@ -267,23 +266,34 @@ export class RailRideDemo {
   private beginRide(): void {
     if (this.stage === "stopped") {
       this.requested = undefined;
-      this.leg++;
-      this.stopped = false;
+      this.advanceLeg();
     }
     this.rideTime = 0;
     this.lastTime = performance.now();
     this.setStage("moving");
   }
 
-  private announceArrival(to: RailStationKey): void {
-    if (this.announced?.leg === this.leg && this.announced.to === to) return;
-    if (this.voice?.play(railArrivalClip(to))) this.announced = { leg: this.leg, to };
+  private advanceLeg(): void {
+    this.voice?.cancelPa(); // A late download must not announce the previous stop.
+    this.leg++;
+    this.stopped = false;
+  }
+
+  private announceApproach(): void {
+    if (!this.voice || this.announcedLeg === this.leg || this.rideTime < RIDE_SECONDS - 4.6) return;
+    this.announcedLeg = this.leg;
+    // Speak before the doors open. A boarding choice does not change which station the
+    // train reaches. Only the terminus and actual alighting stops have announcements.
+    const via = this.link.via?.[this.leg];
+    if (!via) this.voice.play(railArrivalClip(this.link.to));
+    else if (via.alight && this.canAlight?.(via.alight.to, via.alight.arrivalNode)) {
+      this.voice.play(railArrivalClip(via.alight.to));
+    }
   }
 
   private async arrive(stop?: RailAlight): Promise<void> {
     if (this.closed || (this.stage !== "moving" && this.stage !== "stopped" && this.stage !== "error")) return;
     this.requested = stop;
-    this.announceArrival((stop ?? this.link).to);
     this.setStage("loading");
     try {
       const destination = stop ?? this.link;
@@ -326,9 +336,7 @@ const ok = this.boarded
       const via = this.link.via?.length ?? 0;
       const duration = RIDE_SECONDS + (this.autoBoard ? AUTO_DWELL : DWELL);
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
-      // The destination is fixed on the last leg. Leave time for the full line before walk-out.
-      // An optional intermediate stop is only announced once the rider commits to alighting.
-      if (this.leg === via && this.rideTime >= RIDE_SECONDS - 4.6) this.announceArrival(this.link.to);
+      this.announceApproach();
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
         if (this.walkOutAtTerminus) {
           if (!this.stopped) {
@@ -338,9 +346,8 @@ const ok = this.boarded
         } else void this.arrive();
       } else if (this.stopped && this.doors === 1 && this.rideTime >= duration) {
         // A long frame must still show the stop and open doors before departure.
-        this.leg++;
+        this.advanceLeg();
         this.rideTime -= duration;
-        this.stopped = false;
         this.setStage("moving");
       } else if (this.rideTime >= RIDE_SECONDS && !this.stopped) {
         this.stopped = true;
