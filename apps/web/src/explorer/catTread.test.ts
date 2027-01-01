@@ -553,3 +553,31 @@ it("keeps the right elbow below the shoulder on both walking entries", async () 
   }
   rig.dispose();
 });
+
+// From z = 37.2 at 60 Hz, main (407d0000c) turns either upper arm at most 16.16°
+// per frame across both entries. Apply the rounded limit to every step, including
+// the repeated flips at frames 38, 39 and 260 through both flights and landings.
+it("keeps the front legs from flipping or spreading through both downhill flights", async () => {
+  const { rig, body, p, v, flight } = await catOnStairs();
+  const arms = ["forepaw_L", "forepaw_R"].map(name => ({
+    elbow: rig.root.getObjectByName(name)!.parent!.parent!, last: new THREE.Vector3(),
+  }));
+  for (let frame = 1; frame <= Math.floor(9.9 * 60 / 1.45); frame++) {
+    const d = 10.2 - frame * 1.45 / 60;
+    p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / 60, 1.45, stair, p, 0);
+    fitCatToTreads(rig.root, stair, p, 0);
+    body.updateMatrixWorld(true);
+    for (const { elbow, last } of arms) {
+      const bend = elbow.getWorldPosition(new THREE.Vector3()).sub(elbow.parent!.getWorldPosition(v));
+      if (frame > 1) {
+        const where = `frame ${frame} ${elbow.name}`;
+        expect.soft(bend.angleTo(last) * 180 / Math.PI, where + " turn").toBeLessThanOrEqual(17);
+        expect.soft(Math.abs(bend.x), where + " sideways").toBeLessThanOrEqual(0.030);
+      }
+      last.copy(bend);
+    }
+  }
+  rig.dispose();
+});

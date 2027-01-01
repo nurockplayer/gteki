@@ -177,6 +177,8 @@ interface StairStop {
   swivels: number[]; swivel: number;
   /** Shoulder to elbow at the last support solve in the ordinary climb, else zero. While `held` it turns at the swivel rate only. */
   elbows: THREE.Vector3[]; held: boolean[];
+  /** Previous foreleg pitches in the plane of travel on a descent, in radians. */
+  descent?: number[];
   /** A paw is drawn up out of its stride this frame. */
   tucked: boolean;
   /** Seconds into going back to a sideways rest, and the slide it started from. */
@@ -538,6 +540,122 @@ function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
   return furthest;
 }
 
+/**
+ * At a drop the wrist can be almost level with the shoulder. Solving back from
+ * that wrist can flip the elbow across the chest. Follow the animated upper arm
+ * in the direction of travel and lower the forearm in an arc from the lip.
+ * The original fit still sets the height of the body and both hind legs.
+ */
+function lowerForepawsOnDescent(root: THREE.Object3D, skin: THREE.SkinnedMesh, stair: CatStair,
+  stop: StairStop, forward: THREE.Vector3, landing: boolean) {
+  const { matrices, contacts, foot, legs: skins } = samples.get(skin)!;
+  const { bones, boneInverses } = skin.skeleton;
+  const right = new THREE.Vector3(-forward.z, 0, forward.x);
+  const last = stop.descent;
+  const swing: number[] = [];
+  stop.descent = swing;
+  root.updateMatrixWorld(true);
+  for (let i = 0; i < bones.length; i++) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
+
+  // Measure the pads at the corrected height before either foreleg moves.
+  const planted = 0.015;
+  let needsSupport = true;
+  for (let i = 0; i < foot.length; i++) if (foot[i]! >= 2) {
+    skinPoint(skin, matrices, i);
+    if (point.y - stair.height(point.x, point.z) < planted) { needsSupport = false; break; }
+  }
+  for (const [k, leg] of supports.get(root)!.legs.entries()) {
+    if (!leg.front) continue;
+    const { shoulder, elbow, paw, orientation, saved, lifted } = leg;
+    const { chain, vertices } = skins[k]!;
+    const origin = shoulder.getWorldPosition(new THREE.Vector3());
+    const wrist = paw.getWorldPosition(new THREE.Vector3());
+    for (const [j, { bone, rotation }] of saved.entries()) {
+      lifted[j]!.copy(bone.quaternion);
+      bone.quaternion.copy(rotation);
+    }
+    const bend = elbow.getWorldPosition(new THREE.Vector3()), upper = bend.distanceTo(origin);
+    const lower = paw.getWorldPosition(new THREE.Vector3()).distanceTo(bend);
+    const out = THREE.MathUtils.clamp(wrist.sub(origin).dot(right), -lower, lower);
+    const length = Math.sqrt(lower * lower - out * out);
+    bend.sub(origin);
+    const clip = Math.atan2(-bend.y, -bend.dot(forward));
+    const aimUpper = (pitch: number) => {
+      bend.copy(origin).addScaledVector(forward, -upper * Math.cos(pitch));
+      bend.y -= upper * Math.sin(pitch);
+      shoulder.quaternion.copy(saved[0]!.rotation);
+      aimJoint(shoulder, elbow, bend.clone());
+    };
+    const update = () => {
+      shoulder.updateMatrixWorld(true);
+      for (const i of chain) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
+    };
+    const pad = new THREE.Vector3(), goal = new THREE.Vector3();
+    let nearest = Infinity;
+    const clear = (angle: number) => {
+      elbow.quaternion.copy(saved[1]!.rotation);
+      goal.copy(bend).addScaledVector(forward, length * Math.cos(angle)).addScaledVector(right, out);
+      goal.y -= length * Math.sin(angle);
+      aimJoint(elbow, paw, goal);
+      paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+      update();
+      nearest = Infinity;
+      for (const i of vertices) {
+        skinPoint(skin, matrices, i);
+        const gap = point.y - stair.height(point.x, point.z);
+        if (gap < -0.0005) return false;
+        if (foot[i] === k && gap < nearest) { nearest = gap; pad.copy(point); }
+      }
+      return true;
+    };
+    // Tuck over a drop deeper than the leg can reach. As the front paws arrive
+    // on the landing, ease back into the level stride before the body gets there.
+    const free = origin.y - stair.height(origin.x, origin.z) - upper - lower;
+    const tuck = Math.atan2(FOLD_MIN, upper) * THREE.MathUtils.smoothstep(free, 0, upper);
+    const prior = last?.[k] ?? clip, step = stop.dt * 17.4; // rad/s, just under 17° at 60 Hz
+    const target = THREE.MathUtils.clamp(clip - tuck - (landing ? root.rotation.x : 0), prior - step, prior + step);
+    let best = Infinity, arm = 0, forearm = 0;
+    // Try the clip first, then both sides of the previous pitch within this frame's travel.
+    for (let j = 0; j <= 16; j++) {
+      const pitch = j === 0 ? target : prior + step * Math.ceil(j / 2) / 8 * (j % 2 ? -1 : 1);
+      const deviation = Math.abs(pitch - target) * 0.03;
+      if (deviation >= best) continue;
+      aimUpper(pitch);
+      // Seek down from the first clear angle to the edge of the tread.
+      let hi = Math.PI / 2, found = clear(hi);
+      if (!found) {
+        for (let lo = hi - Math.PI / 12; lo >= -Math.PI / 6; lo -= Math.PI / 12) {
+          if (!clear(lo)) { hi = lo; continue; }
+          for (let i = 0; i < 6; i++) {
+            const mid = (lo + hi) / 2;
+            if (clear(mid)) lo = mid;
+            else hi = mid;
+          }
+          hi = lo;
+          found = clear(hi);
+          break;
+        }
+      }
+      if (!found) continue;
+      // Prefer a supporting pad while the rear paws are airborne. Beyond 40 mm
+      // the tread is out of reach, so avoid lifting the wrist above the elbow.
+      const score = (needsSupport && nearest > planted ? Math.min(nearest, 0.04) : 0)
+        + Math.max(0, 0.2 - hi) * lower + deviation;
+      if (score < best) { best = score; arm = pitch; forearm = hi; }
+      if (!score) break;
+    }
+    if (best === Infinity) {
+      for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+      update();
+      continue;
+    }
+    swing[k] = arm;
+    if (best > 0) { aimUpper(arm); clear(forearm); }
+    contacts[k]!.gap = nearest;
+    contacts[k]!.point.copy(pad);
+  }
+}
+
 /** Fit the animated underside, not the centre of the collision capsule. The rig
  * faces -Z. Its support must still work sideways, at rest and across landings. */
 export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
@@ -854,5 +972,8 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       measure();
     }
   }
+  if (climbing && grade < 0 && stop && !stop.stopped && !fitting) {
+    lowerForepawsOnDescent(root, skin, stair, stop, new THREE.Vector3(dx, 0, dz), ahead === 0);
+  } else if (stop) stop.descent = undefined;
   return contacts;
 }
