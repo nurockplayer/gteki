@@ -1420,6 +1420,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
+  // On train arrival the pilot needs street context before it can finish cutting
+  // the station. Overlap the two GLBs, keeping the same optional-context fallback.
+  const streetAsset = ctx.railArrivalNode
+    ? ctx.loadGlb(CONTEXT_GLB[ctx.quality]).catch(() => null) : null;
   let gltf: GLTF;
   let baked = true;
   try {
@@ -1435,21 +1439,27 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
-  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low,
-    graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url));
-  const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
   const columns = (columnsFile as unknown as ColumnsFile).columns;
-  const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
-    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
-  // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
+  // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings.
   const shops = (shopPlacements as unknown as { shops: Shop[] }).shops;
   const openings = (shopOpenings as unknown as { openings: Opening[] }).openings;
   const retail = ctx.previewNext ? openingShops(shops, openings) : { shops, openings };
-  const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
-    [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
-  // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
-  const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
+  const manifest = kitManifest as KitManifest;
+  const lightmapAsset = baked
+    ? ctx.loadTexture(LIGHTMAP[ctx.quality], { colorSpace: "srgb", flipY: false }).catch(() => null) : null;
+  const [kit, centralKit, ticketHall, shopKit, signKit] = await Promise.all([
+    loadKit(THREE, ctx, manifest, (accessFences as AccessFences).marks, low,
+      graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url)),
+    ctx.previewNext ? import("./central-kit.ts").then(module => module.default) : null,
+    ctx.previewNext ? import("./ticket-hall.ts") : null,
+    loadShopKit(THREE, ctx, manifest,
+      [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+      [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low),
+    // Phones keep the sign frames but not their rods.
+    loadSignKit(THREE, ctx, manifest, low, { omitPhoneRods: true }),
+  ]);
+  const columnKit = await loadColumnKit(THREE, ctx, manifest,
+    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
   measure("kitAssets");
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed, ctx.previewNext);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
@@ -1530,8 +1540,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let disposed = false;
   // The flat railway ribbons cut blue bands across the preview's continuous ground.
   const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root);
-  const contextReady = ctx.loadGlb(CONTEXT_GLB[ctx.quality]).then(
+  const contextReady = (streetAsset ?? ctx.loadGlb(CONTEXT_GLB[ctx.quality])).then(
     async (loaded) => {
+      if (!loaded) return;
       const material = createContextMaterial(THREE, { streetY, facade: true });
       const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
       if (ctx.previewNext) roadMaterial.fog = false;
@@ -1582,13 +1593,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   };
 
   // Lightmap (baked by pipeline/blender_bake_lighting.py, TEXCOORD_1). Falls back to a hemisphere rig.
-  let lightmap: THREE_NS.Texture | null = null;
-  if (baked) {
+  let lightmap = await lightmapAsset;
+  if (lightmap) {
     try {
       // WebP (from the bake PNG) stores (L / scale)^(1/2.2); sRGB decode approximates the 2.2 gamma. Cycles bakes
       // "diffuse light" (outgoing = albedo * L) while three computes irradiance * albedo / PI.
       const meta = litMeta as { encoding: { scale: number } };
-      lightmap = await ctx.loadTexture(LIGHTMAP[ctx.quality], { colorSpace: "srgb", flipY: false });
       if (low) {
         const source = lightmap.image as HTMLImageElement;
         const canvas = document.createElement("canvas");
@@ -1750,6 +1760,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
   measure("dressingAndCollisionTiles");
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  const disposeTicketHall = ticketHall ? await ticketHall.install(ctx, root, signs.layouts, env) : null;
   measure("centralKit");
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
@@ -1953,6 +1964,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       envTarget.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
+      disposeTicketHall?.();
       disposePortalCuts(doorways);
       disposePortalCuts(x39Cut);
       if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);

@@ -14,7 +14,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { CatStair, NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { CatStair, NavmeshPaths, OpeningPose, SceneContext, StationBoarding, StationLook, StationScene } from "@gteki/scene-api";
 import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
@@ -1975,6 +1975,7 @@ export class Explorer {
       THREE,
       bundle,
       baseBundle: station.baseBundle,
+      ...(station.railArrivalNode ? { railArrivalNode: station.railArrivalNode } : {}),
       previewNext: this.previewNext,
       ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}),
       ...(this.look ? { look: this.look } : {}),
@@ -2936,6 +2937,9 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
+    // A real rail arrival is still under the ride's loading sheet here: run one full walk frame so the
+    // destination is drawn before the caller lifts the sheet in this same turn (#2527).
+    if (this.station?.railArrivalNode && this.railRideLoading()) this.frame();
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -3538,6 +3542,23 @@ export class Explorer {
 
   // A restart or seek can hand control to the walker before the next animation frame.
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
+
+  get southDoorService() { return this.southWalk?.leg.service ?? null; }
+
+  /** An open train doorway crossed on foot between two walk positions (renderer coordinates), or null. */
+  railDoorCross(prev: THREE.Vector3, next: THREE.Vector3) {
+    return this.southWalk?.leg.enter(prev, next) ?? null;
+  }
+
+  /** Step off at the door a rider boarded through on the South walk, keeping the standing train and the leg. */
+  stepOffSouth(boarded: StationBoarding): boolean {
+    const leg = this.southWalk?.leg, spot = leg?.stepOff(boarded);
+    if (!leg || !spot) return false;
+    this.pos.set(spot.x, spot.z, -spot.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(spot.headingDeg, "platform");
+    return true;
+  }
 
   get inSouthHall(): boolean { return this.southWalk?.leg.inside ?? false; }
 
@@ -4628,7 +4649,9 @@ export class Explorer {
   private frame(): void {
     if (this.disposed) return;
     this.timer.update();
-    const dt = Math.min(0.05, this.timer.getDelta());
+    // The South hall can render at 5 fps with both trains in view. Keep manual steps
+    // bounded (at most 34 cm running). South nav subdivides them into <= 20 cm moves.
+    const dt = Math.min(this.mode === "walk" && this.southWalk?.leg.inside ? 0.1 : 0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
     if (!this.presentationDeferred && !this.coldOpenStreet) this.startPlayablePresentation();
@@ -4770,6 +4793,11 @@ export class Explorer {
     }
   }
 
+  /** Whether this host's app root currently carries the game's own rail ride loading sheet as a direct child. */
+  private railRideLoading(): boolean {
+    return this.host?.parentElement?.querySelector(':scope > .rail-ride[data-stage="loading"]') != null;
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4786,6 +4814,9 @@ export class Explorer {
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
     this.clearPlatformPanels();
+    // The ride's opaque loading sheet covers the whole host: the overview draw and its label layout cannot be
+    // seen, so skip only that draw (#2527). The state updates above still run; walk and guide never check it.
+    if (this.mode === "overview" && this.railRideLoading()) return;
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
