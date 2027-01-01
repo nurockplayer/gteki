@@ -25,12 +25,15 @@ const WALL_SLOPE = -0.43;
 const WALL_N_E = -0.3951, WALL_N_N = -0.9188;
 const BANK_YAW = -23.27 * RAD; // local +X along the wall eastward, local +Z out of the wall (south-west)
 const CANVAS_W = 2048, CANVAS_H = 1024;
+// Cue panel 0.66 x 0.34 m at scale 1, flush against the front face's right edge so the whole cue sits in the
+// phone's visible strip (x 255-380, y 103-155 at 390x844); its atlas slot keeps the same aspect.
+const CUE_W = 0.66, CUE_H = 0.34;
 const SLOTS = {
   header: [0, 0, 1536, 224],
   screens: [[0, 240, 400, 296], [400, 240, 400, 296], [800, 240, 400, 296]],
   panels: [[0, 552, 360, 200], [360, 552, 360, 200], [720, 552, 360, 200]],
   info: [1560, 0, 340, 440],
-  cue: [0, 764, 1024, 210],
+  cue: [0, 764, 466, 240],
 } as const;
 
 const LAMP_NAME = /(?<![a-z0-9])(led|strip|lamp|light|lit|diffuser|emit)/;
@@ -212,20 +215,21 @@ function paintSheet() {
     rect("#1a5d82", x + 44, y + 404, w - 88, 8);
   }
 
-  // Orientation cue for the sign housing: ticket side on the viewer's left, East Exit on the right.
+  // Orientation cue for the sign housing: two stacked bilingual rows, left-aligned toward Central 2 so the whole
+  // cue reads in the phone's visible strip: ticket side (left), East Exit (right).
   {
     const [x, y, w, h] = SLOTS.cue;
     rect("#1c222b", x, y, w, h);
     rect("#2b3340", x, y, w, 8);
-    rect("#4a5361", x + w / 2 - 2, y + 26, 4, h - 52);
-    text("きっぷうりば", x + w / 4, y + 96, 66, "#ffffff", "center", 430);
-    text("Ticket machines", x + w / 4, y + 148, 38, "#cfd6df", "center", 400, "600");
-    round("#ffd200", x + w / 4 - 150, y + 164, 300, 36, 8);
-    text("左  Left", x + w / 4, y + 191, 26, "#151515", "center", 260);
-    text("東口", x + (3 * w) / 4, y + 96, 66, "#ffffff", "center", 430);
-    text("East Exit", x + (3 * w) / 4, y + 148, 38, "#cfd6df", "center", 400, "600");
-    round("#ffd200", x + (3 * w) / 4 - 150, y + 164, 300, 36, 8);
-    text("右  Right", x + (3 * w) / 4, y + 191, 26, "#151515", "center", 260);
+    rect("#4a5361", x, y + h / 2, w, 4);
+    const row = (cy: number, side: string, ja: string, en: string) => {
+      round("#ffd200", x + 14, cy - 38, 80, 76, 12);
+      text(side, x + 54, cy + 22, 60, "#151515", "center", 64);
+      text(ja, x + 108, cy + 22, 60, "#ffffff", "left", 190);
+      text(en, x + w - 14, cy + 15, 42, "#cfd6df", "right", 165, "600");
+    };
+    row(y + 64, "左", "きっぷ", "Tickets");
+    row(y + 182, "右", "東口", "East Exit");
   }
   return canvas;
 }
@@ -335,10 +339,11 @@ export async function install(
     const housingHalf = (layout.widthM / 2);
     const frontHalf = FRONT_HALF_W * scale;
     const blank = housingHalf - frontHalf;
-    if (blank > 1.0 * scale) {
-      const cueW = Math.min(1.66 * scale, blank - 0.10 * scale);
-      const cueH = 0.34 * scale;
-      const cx = (frontHalf + housingHalf) / 2;
+    if (blank > CUE_W * scale + 0.06 * scale) {
+      const cueW = CUE_W * scale;
+      const cueH = CUE_H * scale;
+      // Housing left edge flush with the front face's right edge; the 3 cm rim starts at the face edge.
+      const cx = frontHalf + (cueW + 0.06 * scale) / 2;
       box("#1c222b", cueW + 0.06 * scale, cueH + 0.04 * scale, 0.03 * scale, signM.clone().multiply(new THREE.Matrix4().makeTranslation(cx, 0, 0.044 * scale)));
       quad(cueW, cueH, signM.clone().multiply(new THREE.Matrix4().makeTranslation(cx, 0, 0.0595 * scale)), SLOTS.cue);
     }
