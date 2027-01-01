@@ -10,20 +10,25 @@ import { bodyBlock, hitNormal, slideAlong } from "../../../apps/web/src/explorer
 import { currentBvh, prepareRayTrees } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { castAll, type ExplorerTargets, explorerTargets } from "../../../apps/web/src/explorer/raycast.ts";
 import { acceptGround, resolveWalls, wallToRenderer, type Segment2 } from "../../../apps/web/src/explorer/walker.ts";
+import { blocksFrom } from "../../../apps/web/src/grand/blocks.ts";
 import { cityBlocks } from "../../../apps/web/src/grand/city.ts";
 import { Kit, Signs, type Draw, type G } from "../../../apps/web/src/grand/kit.ts";
 import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
-import { Nav, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { B1_GATES, buildNav, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, Y } from "../../../apps/web/src/grand/plan.ts";
+import { inside, Nav, type P2, type Spot } from "../../../apps/web/src/grand/nav.ts";
+import { B1_GATES, buildNav, CORRIDOR, deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, WORKS, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
 import { currentFloorId } from "../../../apps/web/src/ui/minimapGeometry.ts";
 import { floorDisplayName } from "@gteki/navigation";
 import { movingSteps, previewBasement } from "../../../apps/web/src/grand/station.ts";
 import { loadShinjukuBundle } from "../data/bundle.ts";
+import departments from "../data/department-stores.json" with { type: "json" };
 import rollout from "../data/depato-rollout.json" with { type: "json" };
+import surface from "../data/surface.json" with { type: "json" };
+import { DECK_RING, PAVED, STAIRS } from "../scene/areas/west-street.ts";
+import type { DressMark, WestStreetDress } from "../scene/areas/west-street-dress.ts";
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { attachDepatoPreview } from "../scene/depato.ts";
 import { attachRailScene } from "../scene/rail-registry.ts";
@@ -737,6 +742,85 @@ describe("the west side streets in the Explorer", () => {
     expect(batches.length).toBeGreaterThan(4);
     expect(batches.length).toBeLessThanOrEqual(30);
     expect(Math.max(...batches)).toBeLessThanOrEqual(60_000);
+  });
+
+  it("marks the west streets with illustrative kerbs, lane lines, a crossing and a guard rail clear of the walks", () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    expect(dress).toBeDefined();
+    const of = (kind: DressMark["kind"]) => dress.marks.filter(m => m.kind === kind);
+    expect(of("kerb").length).toBeGreaterThan(50);
+    expect(of("edge").length).toBeGreaterThan(20);
+    expect(of("dash").length).toBeGreaterThan(20);
+    expect(of("stripe").length).toBeGreaterThanOrEqual(3);
+    expect(dress.rails.length).toBeGreaterThanOrEqual(2);
+
+    // Drawn into the kit's instanced batches, in the dress's own colours.
+    const drawn = new Set<THREE.Mesh>();
+    const lit = (hex: number) => {
+      const ref = new THREE.Color(hex); let n = 0;
+      root.traverse(o => {
+        if (!(o instanceof THREE.InstancedMesh) || !o.instanceColor) return;
+        const c = o.instanceColor;
+        for (let i = 0; i < o.count; i++) {
+          const col = new THREE.Color().setRGB(c.getX(i), c.getY(i), c.getZ(i));
+          if (Math.abs(col.r - ref.r) < 0.02 && Math.abs(col.g - ref.g) < 0.02 && Math.abs(col.b - ref.b) < 0.02) { n++; drawn.add(o); }
+        }
+      });
+      return n;
+    };
+    const KERB = 0xaba79f, LINE = 0xd6d4cc, DARK = 0x21313b, GOLD = 0xe9ad36, STEEL = 0xb4bec3, PANEL = 0x536178;
+    const posts = dress.rails.reduce((s, r) => s + r.posts + 1, 0), panels = dress.rails.reduce((s, r) => s + r.posts, 0);
+    expect(lit(KERB)).toBeGreaterThanOrEqual(of("kerb").length);
+    expect(lit(LINE)).toBeGreaterThanOrEqual(of("edge").length + of("dash").length + of("stripe").length);
+    expect(lit(DARK)).toBeGreaterThanOrEqual(posts);
+    expect(lit(GOLD)).toBeGreaterThanOrEqual(posts);
+    expect(lit(STEEL)).toBeGreaterThanOrEqual(dress.rails.length);
+    expect(lit(PANEL)).toBeGreaterThanOrEqual(panels);
+    expect(drawn.size).toBeLessThanOrEqual(6); // at most six extra draw calls
+
+    // Wide roads carry lanes out to the middle, not only beside the kerb.
+    const fromKerb = (m: DressMark) => Math.min(...of("kerb").map(q => {
+      const x = (m.a[0] + m.b[0]) / 2, z = (m.a[1] + m.b[1]) / 2, dx = q.b[0] - q.a[0], dz = q.b[1] - q.a[1];
+      const t = Math.max(0, Math.min(1, ((x - q.a[0]) * dx + (z - q.a[1]) * dz) / (dx * dx + dz * dz)));
+      return Math.hypot(x - q.a[0] - dx * t, z - q.a[1] - dz * t);
+    }));
+    expect(of("dash").filter(m => fromKerb(m) > 6).length).toBeGreaterThan(20);
+
+    // None of it lies in a building, a stair opening, the works, the deck or its ramp, or outside the paving.
+    const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
+    const holes = [CORRIDOR, DECK_RING, ...STAIRS];
+    const blocked = (x: number, z: number) => !inside(PAVED, x, z) || holes.some(h => inside(h, x, z)) || blocks.some(b => inside(b.ring, x, z)) || inside(WORKS, x, z);
+    const across = (m: { a: P2; b: P2; width: number }) => {
+      const dx = m.b[0] - m.a[0], dz = m.b[1] - m.a[1], l = Math.hypot(dx, dz) || 1;
+      return [-m.width / 2, 0, m.width / 2].flatMap(off => Array.from({ length: 11 }, (_, i) => {
+        const t = i / 10;
+        return [m.a[0] + dx * t - dz / l * off, m.a[1] + dz * t + dx / l * off] as P2;
+      }));
+    };
+    for (const m of dress.marks) for (const [x, z] of across(m)) expect(blocked(x, z), `${m.kind} at ${x.toFixed(1)},${z.toFixed(1)}`).toBe(false);
+    for (const r of dress.rails) for (const [x, z] of across(r)) expect(blocked(x, z), `rail at ${x.toFixed(1)},${z.toFixed(1)}`).toBe(false);
+
+    // No rail or kerb crosses an existing walking route, and the rail keeps clear of every route.
+    const there = spots.get("west-plaza")!, front = inHall(25, 160);
+    const pairs: [Spot, Spot][] = [[exit1, there], [there, exit1], [exit1, front], [front, exit1]];
+    const routes = pairs.map(([a, b]) => [...both.route(S, a, b)!, b].map(p => [p.x, p.z] as P2));
+    const segs = routes.flatMap(r => r.slice(1).map((q, i) => [r[i]!, q] as const));
+    const dseg = (x: number, z: number, c: P2, e: P2) => {
+      const dx = e[0] - c[0], dz = e[1] - c[1], dd = dx * dx + dz * dz, t = dd ? Math.max(0, Math.min(1, ((x - c[0]) * dx + (z - c[1]) * dz) / dd)) : 0;
+      return Math.hypot(x - c[0] - dx * t, z - c[1] - dz * t);
+    };
+    const crosses = (a: P2, b: P2, c: P2, e: P2) => {
+      const d1 = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), d2 = (b[0] - a[0]) * (e[1] - a[1]) - (b[1] - a[1]) * (e[0] - a[0]);
+      const d3 = (e[0] - c[0]) * (a[1] - c[1]) - (e[1] - c[1]) * (a[0] - c[0]), d4 = (e[0] - c[0]) * (b[1] - c[1]) - (e[1] - c[1]) * (b[0] - c[0]);
+      return d1 * d2 < 0 && d3 * d4 < 0;
+    };
+    const solid: { kind: string; a: P2; b: P2 }[] = [...of("kerb"), ...dress.rails.map(r => ({ kind: "rail", a: r.a, b: r.b }))];
+    for (const m of solid) for (const [c, e] of segs) {
+      const [au, aw] = S.from(m.a[0], m.a[1]), [bu, bw] = S.from(m.b[0], m.b[1]);
+      const [cu, cw] = S.from(c[0], c[1]), [eu, ew] = S.from(e[0], e[1]);
+      expect(crosses(m.a, m.b, c, e), `${m.kind} S(${au.toFixed(1)},${aw.toFixed(1)})->S(${bu.toFixed(1)},${bw.toFixed(1)}) crosses walk S(${cu.toFixed(1)},${cw.toFixed(1)})->S(${eu.toFixed(1)},${ew.toFixed(1)})`).toBe(false);
+    }
+    for (const r of dress.rails) for (const [x, z] of across(r)) for (const [c, e] of segs) expect(dseg(x, z, c, e), "rail near a walk").toBeGreaterThanOrEqual(0.3);
   });
 
   it("leaves nothing drawn and gives the Explorer its paving back after three visits", async () => {
