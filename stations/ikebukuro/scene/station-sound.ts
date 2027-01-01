@@ -1,9 +1,10 @@
 // Original procedural station sound for the shared explorer (#858 ruling): gate taps from other
-// commuters, an original approach chime and speech announcements. No recordings, no bundled audio
-// and no imitation of any real station melody; speech goes through the platform's own ja-JP voice,
-// and the only real name spoken is the station's own. Chimes and announcements used to be out of
-// scope for ambience.ts; they live here now under that ruling.
+// commuters, an original approach chime and speech announcements. No imitation of any real station
+// melody; the default announcement path uses the shared recorded voice clips (original scripts,
+// VOICEVOX Nemo) instead of browser speech. An explicitly injected SpeechPort stays available for
+// tests and callers that ask for it.
 import type { Camera } from "three";
+import type { VoicePlayer } from "../../shared/voice.ts";
 
 export type V3 = { x: number; y: number; z: number };
 
@@ -26,8 +27,10 @@ export interface StationSoundOptions {
   stationNameJa: string;
   /** Site positions in renderer space (scene code converts with `ctx.enuToRenderer`). */
   sites: { gates: V3[]; announce: V3[]; chime: V3[] };
-  /** Default: the Web Speech adapter. `null` disables announcements. */
+  /** Explicit injected speech port (tests/callers). Default: no browser speech. */
   speech?: SpeechPort | null;
+  /** Shared voice player for the original hall clips instead of browser speech. */
+  voice?: VoicePlayer | null;
   gateBuffer?: AudioBuffer;
   random?: () => number;
 }
@@ -72,6 +75,7 @@ const CHIME_FIRST_MAX_S = 60;
 const CHIME_MIN_INTERVAL_S = 150;
 const CHIME_MAX_INTERVAL_S = 300;
 
+const HALL_CLIPS = ["hall", "handrail", "baggage", "walking-phone"] as const;
 const ANNOUNCE_RANGE_M = 18;
 const ANNOUNCE_CANCEL_RANGE_M = 40;
 const ANNOUNCE_FIRST_MIN_S = 10;
@@ -100,7 +104,8 @@ export function createStationSound(opts: StationSoundOptions): StationSound {
   const { context, destination } = opts;
   const random = opts.random ?? Math.random;
   const isMuted = opts.isMuted ?? (() => false);
-  const speech = opts.speech === undefined ? webSpeechPort() : opts.speech;
+  const speech = opts.speech ?? null;
+  const voice = opts.voice ?? null;
   const gates = opts.sites.gates;
   const announce = opts.sites.announce;
   const chimes = opts.sites.chime;
@@ -120,6 +125,9 @@ export function createStationSound(opts: StationSoundOptions): StationSound {
   let speakingAt: V3 | null = null;
   let spokeAtTime = 0;
   let utterance = 0;
+  let hallIndex = 0;
+  let hallAt: V3 | null = null;
+  let hallId = 0;
   const activeTaps = new Set<AudioScheduledSourceNode>();
 
   function setParam(param: AudioParam, value: number): void {
@@ -302,6 +310,31 @@ export function createStationSound(opts: StationSoundOptions): StationSound {
         } else nextSpeechAt = time + ANNOUNCE_VOICE_RETRY_S;
       }
     }
+
+    // Play each original line once per visit, from the nearest speaker.
+    if (hallAt) {
+      if (muted || distance(listener, hallAt) > ANNOUNCE_CANCEL_RANGE_M || time - spokeAtTime > ANNOUNCE_MAX_SECONDS) {
+        voice?.cancelPa();
+        hallAt = null;
+      }
+    }
+    if (voice && !speech && !muted && hallIndex < HALL_CLIPS.length && !hallAt && time >= nextSpeechAt) {
+      const site = nearest(announce, announceDistance, ANNOUNCE_RANGE_M);
+      if (site.index >= 0) {
+        const at = announce[site.index]!;
+        const mine = ++hallId;
+        const accepted = voice.play(HALL_CLIPS[hallIndex]!, {
+          at,
+          onDone: () => { if (mine === hallId) hallAt = null; },
+        });
+        if (accepted) {
+          hallIndex++;
+          nextSpeechAt = time + ANNOUNCE_MIN_INTERVAL_S + random() * (ANNOUNCE_MAX_INTERVAL_S - ANNOUNCE_MIN_INTERVAL_S);
+          hallAt = at;
+          spokeAtTime = time;
+        } else nextSpeechAt = time + ANNOUNCE_VOICE_RETRY_S;
+      }
+    }
   }
 
   function dispose(): void {
@@ -310,6 +343,8 @@ export function createStationSound(opts: StationSoundOptions): StationSound {
     // The speech queue is document-global: cancel only this station's own in-flight utterance.
     if (speakingAt) speech?.cancel();
     speakingAt = null;
+    if (hallAt) voice?.cancelPa();
+    hallAt = null;
     speech?.dispose?.();
     for (const osc of activeTaps) {
       try { osc.stop(); } catch { /* already stopped */ }
@@ -321,56 +356,4 @@ export function createStationSound(opts: StationSoundOptions): StationSound {
   return { update, dispose, chimeAt(at) {
     if (!disposed && context.state === "running" && !isMuted() && distance(listener, at) <= CHIME_RANGE_M) playChime(at);
   } };
-}
-
-type SpeechGlobal = typeof globalThis & {
-  speechSynthesis?: {
-    getVoices(): SpeechSynthesisVoice[];
-    speak(utterance: SpeechSynthesisUtterance): void;
-    cancel(): void;
-    readonly speaking: boolean;
-  };
-  SpeechSynthesisUtterance?: typeof SpeechSynthesisUtterance;
-};
-
-/**
- * Thin Web Speech adapter. iOS only starts speaking after a gesture, so the first
- * pointerdown/keydown/touchend speaks an empty, silent utterance once.
- */
-export function webSpeechPort(): SpeechPort | null {
-  const scope = globalThis as SpeechGlobal;
-  const synth = scope.speechSynthesis;
-  const Utterance = scope.SpeechSynthesisUtterance;
-  if (!synth || typeof Utterance !== "function") return null;
-
-  const gestures = ["pointerdown", "keydown", "touchend"] as const;
-  const unlock = (): void => {
-    remove();
-    try {
-      const utterance = new Utterance("");
-      utterance.volume = 0;
-      synth.speak(utterance);
-    } catch { /* speech unavailable */ }
-  };
-  function remove(): void {
-    for (const gesture of gestures) removeEventListener(gesture, unlock);
-  }
-  for (const gesture of gestures) addEventListener(gesture, unlock);
-
-  return {
-    voices: () => synth.getVoices(),
-    speak: (text, o, onDone) => {
-      const utterance = new Utterance(text);
-      utterance.lang = o.lang;
-      utterance.volume = o.volume;
-      utterance.rate = o.rate;
-      if (o.voice) utterance.voice = o.voice as SpeechSynthesisVoice;
-      utterance.onend = onDone;
-      utterance.onerror = onDone;
-      synth.speak(utterance);
-    },
-    cancel: () => synth.cancel(),
-    speaking: () => synth.speaking,
-    dispose: remove,
-  };
 }

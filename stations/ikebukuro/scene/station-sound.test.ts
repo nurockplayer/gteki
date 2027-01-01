@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { Camera } from "three";
 import { GATE_PATTERNS, createStationSound, type SpeechPort, type V3 } from "./station-sound.ts";
+import type { PlayVoiceOptions, VoiceClipKey, VoicePlayer } from "../../shared/voice.ts";
 
 const AT: V3 = { x: 0, y: 0, z: 0 };
 const far = (x: number): V3 => ({ x, y: 0, z: 0 });
@@ -245,4 +246,101 @@ it("plays a requested chime only in range and unmuted", () => {
   muted = true; sound.chimeAt(AT);
   expect(tones).toHaveLength(4);
   sound.dispose();
+});
+
+function fakeVoice() {
+  const plays: { clip: VoiceClipKey; opts: PlayVoiceOptions }[] = [];
+  let accept = true;
+  const state = { cancels: 0, cancelAll: 0, disposed: 0 };
+  const port: VoicePlayer = {
+    play: (clip, opts = {}) => { plays.push({ clip, opts }); return accept; },
+    cancelPa: () => { state.cancels += 1; },
+    cancel: () => { state.cancelAll += 1; },
+    isPaActive: () => false,
+    dispose: () => { state.disposed += 1; },
+  };
+  return { port, plays, state, setAccept(next: boolean) { accept = next; } };
+}
+
+describe("recorded hall announcement", () => {
+  it("uses the spatial hall clip at the site once per visit, never browser speech", () => {
+    const { context } = fakeContext();
+    const voice = fakeVoice();
+    const sound = createStationSound({ context, destination, stationNameJa: "池袋", sites: { gates: [], announce: [AT], chime: [] }, voice: voice.port, random: () => 0 });
+    run(sound, 12, camera());
+    expect(voice.plays).toHaveLength(1);
+    expect(voice.plays[0]!.clip).toBe("hall");
+    expect(voice.plays[0]!.opts.at).toEqual(AT);
+    expect(typeof voice.plays[0]!.opts.onDone).toBe("function");
+    voice.plays[0]!.opts.onDone?.();
+    for (const clip of ["handrail", "baggage", "walking-phone"]) {
+      run(sound, 60, camera());
+      expect(voice.plays.at(-1)!.clip).toBe(clip);
+      expect(voice.plays.at(-1)!.opts.at).toEqual(AT);
+      voice.plays.at(-1)!.opts.onDone?.();
+    }
+    run(sound, 240, camera());
+    expect(voice.plays.map(p => p.clip)).toEqual(["hall", "handrail", "baggage", "walking-phone"]);
+    sound.dispose();
+  });
+
+  it("waits until the listener is within 18 m, retries while another PA owns the slot, and never plays far away", () => {
+    const { context } = fakeContext();
+    const voice = fakeVoice();
+    const sound = createStationSound({ context, destination, stationNameJa: "池袋", sites: { gates: [], announce: [AT], chime: [] }, voice: voice.port, random: () => 0 });
+    run(sound, 40, camera(25));
+    expect(voice.plays).toHaveLength(0);
+
+    voice.setAccept(false);
+    sound.update(1, camera());
+    expect(voice.plays).toHaveLength(1);
+    voice.setAccept(true);
+    run(sound, 4, camera());
+    expect(voice.plays).toHaveLength(1);
+    run(sound, 1, camera());
+    expect(voice.plays).toHaveLength(2);
+    expect(voice.plays[1]!.clip).toBe("hall");
+    sound.dispose();
+  });
+
+  it("cancels an active hall clip when muted, walked away from, or disposed", () => {
+    const { context } = fakeContext();
+    const voice = fakeVoice();
+    let muted = false;
+    const sound = createStationSound({ context, destination, stationNameJa: "池袋", sites: { gates: [], announce: [AT], chime: [] }, voice: voice.port, isMuted: () => muted, random: () => 0 });
+    run(sound, 12, camera());
+    expect(voice.plays).toHaveLength(1);
+    muted = true;
+    sound.update(0.1, camera());
+    expect(voice.state.cancels).toBe(1);
+    muted = false;
+    run(sound, 100, camera());
+    expect(voice.plays.map(p => p.clip)).toEqual(["hall", "handrail"]);
+    sound.dispose();
+    expect(voice.state.disposed).toBe(0);
+
+    const second = fakeVoice();
+    const other = createStationSound({ context, destination, stationNameJa: "池袋", sites: { gates: [], announce: [AT], chime: [] }, voice: second.port, random: () => 0 });
+    run(other, 12, camera());
+    expect(second.plays).toHaveLength(1);
+    other.update(1, camera(41));
+    expect(second.state.cancels).toBe(1);
+    other.dispose();
+  });
+
+  it("does not call browser speech when no port or voice is given", () => {
+    const spoken: string[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis, "speechSynthesis");
+    Object.defineProperty(globalThis, "speechSynthesis", { configurable: true, value: { getVoices: () => [{ lang: "ja-JP" }], speak: (u: { text: string }) => spoken.push(u.text), cancel() {}, speaking: false } });
+    try {
+      const { context } = fakeContext();
+      const sound = createStationSound({ context, destination, stationNameJa: "池袋", sites: { gates: [], announce: [AT], chime: [] }, random: () => 0 });
+      run(sound, 120, camera());
+      expect(spoken).toEqual([]);
+      sound.dispose();
+    } finally {
+      if (original) Object.defineProperty(globalThis, "speechSynthesis", original);
+      else delete (globalThis as { speechSynthesis?: unknown }).speechSynthesis;
+    }
+  });
 });

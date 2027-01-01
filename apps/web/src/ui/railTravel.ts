@@ -1,5 +1,14 @@
 /** A deliberately separate, demo-only rail layer. It must never alter pedestrian graph truth. */
+import { arrivalVoiceClip, type VoiceClipKey } from "../../../../stations/shared/voice.ts";
+
 export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya" | "yoyogi" | "koenji";
+
+/** The single recorded arrival announcement for each supported destination. */
+export function railArrivalClip(station: RailStationKey): VoiceClipKey {
+  const clip = arrivalVoiceClip(station);
+  if (!clip) throw new Error(`no arrival voice clip for ${station}`);
+  return clip;
+}
 export type RailAlight = { readonly to: RailStationKey; readonly arrivalNode: string };
 /** Where the rider boarded: the same track, door and car the walker pressed, for placing them on arrival. */
 export interface RailBoarding {

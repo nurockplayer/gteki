@@ -37,6 +37,7 @@ import { createAmbience } from "../../ikebukuro/scene/ambience.ts";
 import { createStreetAmbience } from "../../ikebukuro/scene/street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "../../ikebukuro/scene/zone-acoustics.ts";
 import { createStationSound, type V3 } from "../../ikebukuro/scene/station-sound.ts";
+import { createVoicePlayer } from "../../shared/voice.ts";
 import shopKitManifest from "../scene/shop_kit.json" with { type: "json" };
 import { shinjukuShopfronts } from "../scene/opening-shops.ts";
 import wallPropPlacements from "../scene/wall-props.ts";
@@ -399,6 +400,8 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
   let stationSound: ReturnType<typeof createStationSound> | null = null;
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
+  let voice: ReturnType<typeof createVoicePlayer> | null = null;
+  let machinery: GainNode | null = null;
   let disposed = false;
   let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
@@ -408,7 +411,8 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
     acoustics = createZoneAcoustics(audio.context, audio.destination);
     const initialize = (recorded: Awaited<ReturnType<typeof stationRecordings>>) => {
       if (disposed) return;
-      ambience = createAmbience(audio.context, acoustics!.input, recorded);
+      voice = createVoicePlayer({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted });
+      ambience = createAmbience(audio.context, acoustics!.input, recorded, { voice, isMuted: audio.isMuted });
       streetAmbience = createStreetAmbience(audio.context, acoustics!.input, recorded.street);
       streetAmbience.setZone(zone);
       const graphNodes = bundle.nodes;
@@ -429,8 +433,23 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
           chime: [],
         },
       });
-      trainSound = createTrainSound({ context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted, chimeAt: stationSound.chimeAt, recorded: recorded.train });
-      escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
+      // At the foot of the escalator the motor masks the announcement. Keep both
+      // mechanical recordings in sync, easing them back only for the spoken line.
+      machinery = audio.context.createGain();
+      machinery.connect(acoustics!.input);
+      const level = machinery.gain;
+      trainSound = createTrainSound({
+        context: audio.context, destination: machinery, isMuted: audio.isMuted,
+        chimeAt: stationSound.chimeAt, recorded: recorded.train,
+        onApproach: (at) => {
+          voice?.play("platform", {
+            at,
+            onStart: () => level.setTargetAtTime(0.22, audio.context.currentTime, 0.06),
+            onDone: () => level.setTargetAtTime(1, audio.context.currentTime, 0.45),
+          });
+        },
+      });
+      escalatorSound = createEscalatorSound({ context: audio.context, destination: machinery, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
     };
     // Each failed load allows one more, at the next zone change or at once if the zone changed meanwhile.
     const loadRecordings = () => {
@@ -455,7 +474,8 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
     }),
     startAudio,
     stepAudio: (dt: number, camera?: THREE.Camera) => {
-      ambience?.update({ nearby: crowd?.nearby() ?? 6, zone, openness: ZONE_ACOUSTICS[zone].openness });
+      const ear = camera?.position;
+      ambience?.update({ nearby: crowd?.nearby() ?? 0, zone, openness: ZONE_ACOUSTICS[zone].openness, ...(ear ? { listener: { x: ear.x, y: ear.y, z: ear.z } } : {}) });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       trainAudioElapsed += dt;
@@ -473,6 +493,10 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
       stationSound?.dispose();
       ambience?.dispose();
       streetAmbience?.dispose();
+      voice?.dispose();
+      voice = null;
+      machinery?.disconnect();
+      machinery = null;
       acoustics?.dispose();
     },
     setAcousticZone: (next: AcousticZone) => {

@@ -16,6 +16,12 @@ export interface CrowdOptions {
   /** Optional borrowed player rig, combined into the same draw; never disposed here. */
   playerAvatar?: Avatar;
 }
+export interface NearbyCrowd {
+  /** Active visible commuters within 8 m on the player's level. */
+  readonly count: number;
+  /** Nearest such commuter's ENU position, or null when none is nearby. */
+  readonly at: { x: number; y: number; z: number } | null;
+}
 export interface Crowd {
   group: THREE.Group;
   update(dt: number, focus: { x: number; y: number; z: number }): void; // player position (ENU)
@@ -23,6 +29,8 @@ export interface Crowd {
   prepareRender(camera: THREE.Camera): void;
   /** current agents, for QA */
   readonly count: number;
+  /** commuters close enough to speak, for nearby voice ambience */
+  readonly nearby: NearbyCrowd;
   dispose(): void;
 }
 
@@ -88,6 +96,10 @@ export function createCrowd(
   group.add(batch.object);
   let count = 0;
   let disposed = false;
+  let nearbyCount = 0;
+  let nearbyX = 0;
+  let nearbyY = 0;
+  let nearbyZ = 0;
   let seed = (opts.seed ?? 0x4754454b) >>> 0;
   function random(): number {
     seed = (seed + 0x6d2b79f5) | 0;
@@ -348,6 +360,8 @@ export function createCrowd(
         }
       }
     }
+    nearbyCount = 0;
+    let nearestNearby = Infinity;
     for (let i = 0; i < agents.length; i++) {
       const a = agents[i]!;
       if (!a.active) continue;
@@ -459,6 +473,13 @@ export function createCrowd(
       if (a.localSpawn && distance(a.x, a.y, a.z, focus) > 40) { deactivate(a); continue; }
       const visible = a.lift === 0 && Math.abs(a.z - focus.z) <= 8;
       const viewerDistance = Math.hypot(a.x - focus.x, a.y - focus.y, a.z - focus.z);
+      if (visible && Math.abs(a.z - focus.z) <= 1.25 && viewerDistance <= 8) {
+        nearbyCount++;
+        if (viewerDistance < nearestNearby) {
+          nearestNearby = viewerDistance;
+          nearbyX = a.x; nearbyY = a.y; nearbyZ = a.z;
+        }
+      }
       // Metadata can route on other levels without constructing invisible rigs.
       // Bound first appearance to two rigs/update; shared outfit/LOD geometry
       // is generated only when such a rig actually needs it.
@@ -508,6 +529,7 @@ export function createCrowd(
     if (disposed) return;
     setMax(0);
     disposed = true;
+    nearbyCount = 0;
     batch.dispose();
     origins.length = 0;
     routedSegments.length = 0;
@@ -518,5 +540,14 @@ export function createCrowd(
     group.removeFromParent();
   }
   setMax(opts.max);
-  return { group, update, setMax, prepareRender: batch.prepare, get count() { return count; }, dispose };
+  return {
+    group, update, setMax, prepareRender: batch.prepare,
+    get count() { return count; },
+    get nearby(): NearbyCrowd {
+      return nearbyCount > 0
+        ? { count: nearbyCount, at: { x: nearbyX, y: nearbyY, z: nearbyZ } }
+        : { count: 0, at: null };
+    },
+    dispose,
+  };
 }

@@ -33,6 +33,7 @@ import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGr
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
 import { CameraCut, cameraCutMeshes } from "./cameraCut.ts";
 import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
+import { cancelVoices } from "../../../../stations/shared/voice.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
@@ -6600,12 +6601,19 @@ export class Explorer {
     this.stationAudio = null;
   }
 
+  /** Existing unlocked audio bus for modal rides; never creates a context before a user gesture. */
+  rideAudio(): { context: AudioContext; destination: AudioNode; isMuted: () => boolean } | null {
+    if (!this.audio) return null;
+    return { context: this.audio.context, destination: this.audio.master, isMuted: () => this.muted };
+  }
+
   get audioMuted(): boolean {
     return this.muted;
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted && this.audio) cancelVoices(this.audio.context);
     try { localStorage.setItem("gteki.muted", muted ? "1" : "0"); } catch { /* storage unavailable */ }
     if (this.audio) this.audio.master.gain.setTargetAtTime(muted ? 0 : 1, this.audio.context.currentTime, 0.05);
   }
