@@ -162,6 +162,34 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     [fare!, [new T.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-5.12, 0, -3.64)]],
     [counter!, [new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.57, 0, 3.93)]],
   ]);
+  // Feathered contact under the cabinet feet, in one transparent draw. The
+  // existing gate sill is 4 mm above the tiles. No walk or collision roles.
+  const positions: number[] = [], shades: number[] = [], indices: number[] = [];
+  function foot(x: number, z: number, width: number, depth: number, y = 0.002) {
+    const start = positions.length / 3;
+    for (const [spread, opacity] of [[-0.015, 0.64], [0.055, 0.32], [0.24, 0]] as const) {
+      for (const [u, v] of [[-1, -1], [-1, 1], [1, 1], [1, -1]] as const) {
+        positions.push(x + u * (width / 2 + spread), y, z + v * (depth / 2 + spread));
+        shades.push(0.025, 0.031, 0.042, opacity);
+      }
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+    for (let i = 0; i < 8; i++) {
+      const a = start + i, b = i % 4 === 3 ? a - 3 : a + 1;
+      indices.push(a, a + 4, b + 4, a, b + 4, b);
+    }
+  }
+  for (const z of [-2.68, -1.45, -0.22, 1.01, 2.69]) foot(-5, z, 1.3, 0.35, 0.006);
+  foot(-5.01, 3.93, 1, 2.12);
+  const contact = new T.BufferGeometry();
+  contact.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
+  contact.setAttribute("color", new T.Float32BufferAttribute(shades, 4));
+  contact.setIndex(indices);
+  const shadow = new T.Mesh(contact, new T.MeshBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+  }));
+  shadow.userData.gteki_shadow = "none";
+  root.add(shadow);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;
@@ -216,15 +244,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     }
     root.add(batch);
   });
-  const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
+  const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.24, 0, 4.18), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
   const sun = new T.DirectionalLight(0xfff0d9, 1.64);
   sun.position.set(-6, 14, 10);
   root.add(sun);
   for (const x of ctx.quality === "low" ? [-5] : [-5, -23.7]) {
-    const lamp = new T.PointLight(0xffefd3, 14, 8, 2);
-    lamp.position.set(x, x === -5 ? 3.28 : 6.05, 0);
+    const lamp = new T.PointLight(x === -5 ? 0xfff4e2 : 0xffefd3, x === -5 ? 24 : 14, 8, 2);
+    lamp.position.set(x === -5 ? -3.65 : x, x === -5 ? 3.28 : 6.05, 0);
     root.add(lamp);
   }
   root.updateMatrixWorld(true);
