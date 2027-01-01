@@ -2937,6 +2937,9 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
+    // A real rail arrival is still under the ride's loading sheet here: run one full walk frame so the
+    // destination is drawn before the caller lifts the sheet in this same turn (#2527).
+    if (this.station?.railArrivalNode && this.railRideLoading()) this.frame();
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -4790,6 +4793,11 @@ export class Explorer {
     }
   }
 
+  /** Whether this host's app root currently carries the game's own rail ride loading sheet as a direct child. */
+  private railRideLoading(): boolean {
+    return this.host.parentElement?.querySelector(':scope > .rail-ride[data-stage="loading"]') != null;
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4806,6 +4814,9 @@ export class Explorer {
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
     this.clearPlatformPanels();
+    // The ride's opaque loading sheet covers the whole host: the overview draw and its label layout cannot be
+    // seen, so skip only that draw (#2527). The state updates above still run; walk and guide never check it.
+    if (this.mode === "overview" && this.railRideLoading()) return;
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
