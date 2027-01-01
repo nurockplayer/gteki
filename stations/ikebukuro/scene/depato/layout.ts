@@ -97,6 +97,21 @@ export interface DepatoInput {
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
 }
 
+/** Exit 22's stair n_c__x22 climbs inside PARCO beside the public passage. Its well, as planes that are positive inside. */
+export const PARCO_EXIT22 = { left: 69.4, right: 81.9, front: -120.4, back: -112.7, bottom: 28.35, top: 34.9 };
+const exit22Along = (x: number, z: number) => 0.9062 * (x - 72.5) + 0.4229 * (z + 118);
+const exit22Across = (x: number, z: number) => 0.4229 * (x - 72.5) - 0.9062 * (z + 118);
+export const parcoExit22Planes: ((p: { x: number; y: number; z: number }) => number)[] = [
+  p => exit22Along(p.x, p.z) + 1.2, p => 9.3 - exit22Along(p.x, p.z),
+  p => exit22Across(p.x, p.z) + 1.45, p => 1.45 - exit22Across(p.x, p.z),
+  p => p.y - PARCO_EXIT22.bottom, p => PARCO_EXIT22.top - p.y,
+];
+/** Whether a counter of `width` along z at this point, 1.1 m deep, stays off that well. */
+export const clearsParcoExit22 = ([x, z]: PlanPoint, width: number) => {
+  const along = exit22Along(x, z), across = Math.abs(exit22Across(x, z)), reach = Math.hypot(0.55, width / 2);
+  return along < -1.2 - reach || along > 9.3 + reach || across > 1.45 + reach;
+};
+
 /** Reusable circulation plan: any number of floors, with paired station-family escalators per pair. */
 export function depatoLayout(input: DepatoInput) {
   const { store, footprint, elevations } = input;
