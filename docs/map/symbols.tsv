@@ -1890,6 +1890,8 @@ gteki:test	script	package.json
 gteki:test:heavy	script	package.json
 gteki:test:heavy:box	script	package.json
 gteki:typecheck	script	package.json
+gteki:voice:check	script	package.json
+gteki:voice:render	script	package.json
 @gteki/cli:test	script	packages/cli/package.json
 exportFixture	function	packages/cli/src/export-fixture.ts
 parseArgs	function	packages/cli/src/route.ts
