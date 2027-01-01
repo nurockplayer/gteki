@@ -4644,7 +4644,9 @@ export class Explorer {
   private frame(): void {
     if (this.disposed) return;
     this.timer.update();
-    const dt = Math.min(0.05, this.timer.getDelta());
+    // The South hall can render at 5 fps with both trains in view. Keep manual steps
+    // bounded (at most 34 cm running). South nav subdivides them into <= 20 cm moves.
+    const dt = Math.min(this.mode === "walk" && this.southWalk?.leg.inside ? 0.1 : 0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
     if (!this.presentationDeferred && !this.coldOpenStreet) this.startPlayablePresentation();

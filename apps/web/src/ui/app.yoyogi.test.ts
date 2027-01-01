@@ -513,6 +513,26 @@ function doorForward(track: 14 | 15) {
   return { door, dir: { x: dir.x / m, z: dir.z / m } };
 }
 
+it("walks across the track 15 lip within 4.7 seconds at five rendered frames per second", async () => {
+  const { ex } = await atSouthDoor(15);
+  ex.pos.set(56.889, 1.1, -345.472);
+  Object.assign(ex, {
+    yaw: -1.495432617408777, presentationDeferred: true,
+    timer: { update() {}, getDelta: () => .2, getElapsed: () => 0 },
+    input: { consumeLook: () => ({}), move: () => ({ x: 0, y: 1 }) },
+    applyWalkLook() {}, publishInteraction() {}, interactionController: { update() {} },
+    render() {},
+    step(dt: number) {
+      ex.events.onWalkPosition(ex.pos.x, -ex.pos.z, ex.pos.y);
+      ex.stepWalk(dt);
+    },
+  });
+  for (let i = 0; i < 23; i++) ex.frame();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(rides[0]![1].to).toBe("ikebukuro");
+});
+
 it("starts the track 15 ride on a step through the open door, under way and staying aboard, with no click", async () => {
   const { a, ex, button, root } = await atSouthDoor(15);
   const { leg } = ex.southWalk;
