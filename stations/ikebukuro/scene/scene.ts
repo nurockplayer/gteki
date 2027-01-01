@@ -30,6 +30,7 @@ import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
+import { buildEastConcourse } from "./east-concourse.ts";
 import { buildExit35Hall } from "./exit35-hall.ts";
 import { buildExit35Rails } from "./exit35-rails.ts";
 import { passage } from "./sunshine-passage-plan.ts";
@@ -354,7 +355,25 @@ function buildPassageDressing(THREE: ThreeNS, toRenderer: (x: number, y: number,
   mount(0, ...exit35Enu(19.66, -2.948, 28.23), 134.7, 1.18, 1.48, .04);
   mount(4, ...exit35Enu(13.21, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
   mount(1, ...exit35Enu(14.42, -3.49, 28.23), 142.35, 1.16, 1.45, .04);
-
+  // East concourse, P1 stretch s≈70–120 m (x 45–92): framed displays on the square columns (faces turned
+  // to the walker; col_263 north-west and return faces, north side kept clear) and on the sleeve-clad kit
+  // columns, the north corridor wall run and the oblique north-east wall. Non-directional designs only.
+  mount(0, 48.141, 40.440, 29.90, -23.3, .66, .84, .03); // col_260, south-west face
+  mount(2, 53.297, 38.220, 29.90, -23.3, .66, .84, .03); // col_261, south-west face
+  mount(3, 58.429, 36.014, 29.90, -23.3, .66, .84, .03); // col_262, south-west face
+  mount(4, 63.240, 34.676, 29.90, -113.3, .66, .84, .03); // col_263, north-west face, approach view
+  mount(1, 64.358, 34.194, 29.90, 66.7, .66, .84, .03); // col_263, south-east face, return view
+  mount(2, 72.28, 40.42, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, first bay (normal -23.3)
+  mount(3, 73.45, 40.04, 29.85, -23.3, .90, 1.20, .05); // north corridor wall, second bay
+  mount(0, 85.00, 39.00, 29.42, -26.3, .90, 1.15, .05); // oblique north-east wall
+  mount(1, 86.50, 38.26, 29.42, -26.3, .90, 1.15, .05);
+  mount(4, 88.00, 37.51, 29.42, -26.3, .90, 1.15, .05);
+  mount(0, 75.630, 32.551, 29.62, 156.7, .52, .68, .06); // col_298, north-east face
+  mount(2, 80.374, 30.524, 29.41, 156.7, .52, .68, .06); // col_299, north-east face
+  mount(1, 73.994, 28.579, 29.62, 156.7, .52, .68, .06); // col_297, north-east face
+  mount(1, 82.585, 35.601, 29.41, -25.6, .52, .68, .06); // col_301, south-west face
+  mount(3, 87.223, 33.186, 29.20, -26.4, .52, .68, .06); // col_302, south-west face
+  mount(0, 91.680, 30.989, 29.20, -23.9, .52, .68, .06); // col_271, south-west face
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.MeshBasicMaterial({ map: texture, toneMapped: false });
@@ -1351,8 +1370,28 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // and stair024) are surveyed whole and open: walls or treads hold both sides and no slab lies over them. A well along the
   // graph line only cut the floor at their foot and head and railed the steps (#2351, #2364).
   const openStairs = ["n_top__n_low", "e_hall_stair_top__e_hall_stair_foot", "s41_stair_foot__s41_stair_top", "s38_j__s41_j", "sp_e__s38_w"];
-  root.userData.modelledOpenStairEdges = openStairs;
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...openStairs];
+  // n_e__ne_j is surveyed too: stair010, stair020 and the esc03 escalators fill the opening, the PLATEAU floor at 28.45
+  // already ends at the stair head (walk_bridges carries the 0.3 m strip to the top nosing) and the 26.24 floor reaches
+  // the foot. Its graph well only cut the floor at the foot and top, hung bands and a rail across the opening and drew
+  // the connector's bent legs as extra rails and dark nosing panels over the steps (#2387). Omit both visuals, but keep
+  // its connector walk support and colliders as for a guarded edge (not in modelledStairCollisionEdges).
+  // ne_j__x26 (stair057) is surveyed whole too: the 26.24 floor reaches its foot, the PLATEAU stairs_ramps landing at 32.25
+  // meets its head, walls hold both sides and no drawn slab lies over the walking line (the 32.25 portals shell is hidden).
+  // Its graph well cut the visible surveyed nosings (kit_catalog:nosing:3) and the walkable walk_bridges stair, left a floor
+  // gap at the top and hung a band and rails inside the width; the connector's dark nosing strips and rails also stood in
+  // the walking line (#2387). Keep its camera seam pin in the probe: the high tier's top nosing supplies a 32.05 m cap level.
+  const surveyedOpenStairs = [...openStairs, "n_e__ne_j", "ne_j__x26"];
+  root.userData.modelledOpenStairEdges = surveyedOpenStairs;
+  // w_n__x17 and w_nw__x10 are surveyed whole (PLATEAU stairs_ramps treads, kit nosings and rails, walls on both
+  // sides), but the visible 32.56 ceiling and the 33.15 portals lip cross their top flights, so their graph wells must
+  // stay. Keep the cut, the camera probe and the rail guard walls; suppress only the connector's own flights, dark
+  // nosing panels and rails, and the well band and rail drawn inside the width (#2387).
+  // n_c__x22 is surveyed whole too (PLATEAU stairs_ramps treads, kit nosings and rails at stair041 and stair059, one
+  // wall holding its b side), but its top flight rises through the visible ceiling at 32.23, so its graph well cut must
+  // stay. Its connector's own flights and rails stood 0.35 m beside the walking line and the well band and rail hung
+  // over the top flight (#2387): drop the connector visuals and hide the well band and rail drawing, keep the cut,
+  // camera probe, rail guard walls, walk support and colliders.
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", "w_n__x17", "w_nw__x10", "n_c__x22", ...surveyedOpenStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
@@ -1366,13 +1405,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // probe, walk-support and barrier geometry (including the high-tier glass), suppress only their visuals.
   // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
   // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
-  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27"];
+  // At w_n__x17 and w_nw__x10 the surveyed stairs fill the wells: hide their band and rail drawing, keep the camera
+  // blocker and walls. n_c__x22 likewise (#2387).
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27", "w_n__x17", "w_nw__x10", "n_c__x22"];
   if (ctx.previewNext) {
     // The transverse slab ends at these joints run across the walking line
     // when the camera bands are merged into the solid shell.
     root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
   }
-  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35"];
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35", "w_n__x17", "w_nw__x10", "n_c__x22"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
@@ -1593,6 +1634,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   for (const strip of shopStrips) root.add(strip.mesh);
   const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
   if (passageDressing) root.add(passageDressing.exit35);
+  const eastConcourse = ctx.previewNext ? buildEastConcourse(THREE, toRenderer) : null;
+  if (eastConcourse) root.add(eastConcourse.group);
   const shopkeepers = ctx.previewNext ? buildShopkeepers(THREE, shopStrips.map(strip => strip.keepers)) : null;
   for (const mesh of shopkeepers?.meshes ?? []) root.add(mesh);
   const westStrips = ctx.previewNext ? westShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
@@ -1894,6 +1937,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const strip of southStrips) strip.dispose();
       southKeepers?.dispose();
       passageDressing?.dispose();
+      eastConcourse?.dispose();
       shopkeepers?.dispose();
       catalogKit.dispose();
       signKit.dispose();

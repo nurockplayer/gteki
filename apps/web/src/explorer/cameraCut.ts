@@ -7,6 +7,8 @@ import * as THREE from "three";
  * Instead each patched material fades out inside a tapered capsule from
  * the camera to the avatar's head: a sign between the two opens a hole onto the avatar, and one within the
  * camera's near distance (where the capsule is widest) disappears instead of being sliced by the near plane.
+ * Meshes marked `userData.gtekiCameraCut` (the pub stools) are cut only between camera and head and stay whole
+ * past the head, easing back to whole over the last HEAD_FADE_M before it so the edge is a fade, not a slice.
  * The capsule is in view space, so instancing and skinning need no world-position plumbing.
  *
  * Known limit: the high-quality GTAO pass draws the scene with its own override MeshNormalMaterial, so a cut
@@ -22,6 +24,8 @@ export class CameraCut {
   };
   /** Patched materials and the hooks they had before, restored on clear (a scene may reuse its materials). */
   private readonly patched = new Map<THREE.Material, Hooks>();
+  /** Patched materials of marked meshes, cut only between camera and head. */
+  private readonly headStop = new Set<THREE.Material>();
   /**
    * Part of the program cache key, new for every apply: three caches programs per material and per key, and a
    * reused material compiled under an earlier key would keep that program's stale uniform bindings.
@@ -42,7 +46,8 @@ export class CameraCut {
     const key = `gteki-camera-cut-${++this.generation}`;
     return [...cut].filter((mesh) => {
       const own = materialsOf(mesh).filter((m) => !solid.has(m) && !(m as THREE.ShaderMaterial).isShaderMaterial && !(m as THREE.SpriteMaterial).isSpriteMaterial);
-      for (const m of own) this.patch(m, key);
+      const stop = marked(mesh);
+      for (const m of own) this.patch(m, key, stop);
       return own.length > 0;
     });
   }
@@ -68,15 +73,18 @@ export class CameraCut {
   /**
    * The parts of the world segment `from` → `to` that a cut material still draws, as [t0, t1] fractions of
    * its length: all of it except where it runs through the capsule's fully cut core (inside the inner radius;
-   * the faded rim still draws, so it counts as drawn). Sampled every CUT_SAMPLE_M metres,
-   * which is fine for this purpose (label occlusion).
+   * the faded rim still draws, so it counts as drawn). Head-stop materials (stools, or any patched when
+   * `material` is omitted) also draw everything past the head and their fade before it. Sampled every
+   * CUT_SAMPLE_M metres, which is fine for this purpose (label occlusion).
    */
-  drawnSpans(from: THREE.Vector3, to: THREE.Vector3): [number, number][] {
+  drawnSpans(from: THREE.Vector3, to: THREE.Vector3, material?: THREE.Material): [number, number][] {
     const axis = this.axis;
     const len = from.distanceTo(to);
     if (!axis || len === 0) return [[0, 1]];
+    const headStop = material ? this.headStop.has(material) : this.headStop.size > 0;
     const e = new THREE.Vector3().subVectors(axis.head, axis.camera);
     const ee = Math.max(e.lengthSq(), 1e-12);
+    const fade = Math.min(0.5, HEAD_FADE_M / Math.max(Math.sqrt(ee), 1e-3));
     const f = new THREE.Vector3().subVectors(from, axis.camera);
     const dir = new THREE.Vector3().subVectors(to, from).divideScalar(len);
     // Only points within the axis length plus the widest inner radius of the camera can be cut.
@@ -92,10 +100,12 @@ export class CameraCut {
     for (let k = 0; k <= steps; k++) {
       const s = s0 + ((s1 - s0) * k) / steps;
       p.copy(dir).multiplyScalar(s).add(f);
-      // As the shader: distance to the camera → head segment against the inner radius at that point.
-      const t = Math.min(1, Math.max(0, p.dot(e) / ee));
+      // As the shader: distance to the camera → head segment against the inner radius at that point;
+      // head-stop materials only cut up to the fade before the head.
+      const tRaw = p.dot(e) / ee;
+      const t = Math.min(1, Math.max(0, tRaw));
       const inner = CUT_AT_CAMERA[0] + (CUT_AT_HEAD[0] - CUT_AT_CAMERA[0]) * t;
-      const cut = p.distanceTo(e.clone().multiplyScalar(t)) < inner;
+      const cut = p.distanceTo(e.clone().multiplyScalar(t)) < inner && (!headStop || tRaw <= 1 - fade);
       // Boundaries snap outward by one sample, so the drawn spans err on the side of drawn.
       if (cut && !inCut) { if (s > start) spans.push([start / len, s / len]); inCut = true; }
       else if (!cut && inCut) { start = prev; inCut = false; }
@@ -113,25 +123,27 @@ export class CameraCut {
   clear(): void {
     for (const [mat, hooks] of this.patched) { Object.assign(mat, hooks); mat.dispose(); mat.needsUpdate = true; }
     this.patched.clear();
+    this.headStop.clear();
   }
 
-  private patch(mat: THREE.Material, key: string): void {
+  private patch(mat: THREE.Material, key: string, headStop: boolean): void {
     if (this.patched.has(mat)) return;
     const hooks: Hooks = { onBeforeCompile: mat.onBeforeCompile, customProgramCacheKey: mat.customProgramCacheKey };
     this.patched.set(mat, hooks);
+    if (headStop) this.headStop.add(mat);
     const prev = hooks.onBeforeCompile;
     const prevKey = hooks.customProgramCacheKey;
     const blend = mat.transparent;
     mat.onBeforeCompile = (shader, renderer) => {
       prev.call(mat, shader, renderer);
-      injectCut(shader, this.uniforms, blend);
+      injectCut(shader, this.uniforms, blend, headStop);
     };
     // three's default key is onBeforeCompile.toString(): evaluate the previous key against the previous hook, or
     // two signs with different scene hooks would share one program.
     mat.customProgramCacheKey = () => {
       const wrapped = mat.onBeforeCompile;
       mat.onBeforeCompile = prev;
-      try { return `${prevKey.call(mat)}|${key}${blend ? "|blend" : ""}`; } finally { mat.onBeforeCompile = wrapped; }
+      try { return `${prevKey.call(mat)}|${key}${blend ? "|blend" : ""}${headStop ? "|head-stop" : ""}`; } finally { mat.onBeforeCompile = wrapped; }
     };
     mat.needsUpdate = true;
   }
@@ -140,12 +152,27 @@ export class CameraCut {
 /** Anything this close to the lens fills the view; near the avatar the hole stays head-sized. */
 const CUT_AT_CAMERA = [0.6, 1.0] as const;
 const CUT_AT_HEAD = [0.35, 0.6] as const;
+/** Fade back to whole over this many metres before the head on head-stop (stool) materials. */
+const HEAD_FADE_M = 0.25;
 /** drawnSpans' sampling step (m) and its cap per segment. */
 const CUT_SAMPLE_M = 0.05;
 const MAX_CUT_SAMPLES = 400;
 
 /** Own or inherited hook functions, captured to be restored. */
 type Hooks = Pick<THREE.Material, "onBeforeCompile" | "customProgramCacheKey">;
+
+/** `o` or an ancestor is marked `userData.gtekiCameraCut = true`. */
+function marked(o: THREE.Object3D): boolean {
+  for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p.userData?.gtekiCameraCut === true) return true;
+  return false;
+}
+
+/** Meshes under `root` marked `userData.gtekiCameraCut = true` (inherited by children), e.g. the pub stools. */
+export function cameraCutMeshes(root: THREE.Object3D): THREE.Object3D[] {
+  const meshes: THREE.Object3D[] = [];
+  root.traverse((o) => { if (marked(o) && (o as THREE.Mesh).isMesh === true) meshes.push(o); });
+  return meshes;
+}
 
 function materialsOf(o: THREE.Object3D): THREE.Material[] {
   const m = (o as THREE.Mesh).material;
@@ -156,7 +183,7 @@ function materialsOf(o: THREE.Object3D): THREE.Material[] {
  * Splice the cut into a material's shaders: every built-in mesh material (three's vertex `<project_vertex>` chunk
  * gives the view-space position). Shaders without that chunk are left untouched (solid rather than half-patched).
  */
-export function injectCut(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, uniforms: CameraCut["uniforms"], blend = false): boolean {
+export function injectCut(shader: { vertexShader: string; fragmentShader: string; uniforms: Record<string, THREE.IUniform> }, uniforms: CameraCut["uniforms"], blend = false, headStop = false): boolean {
   const vs = shader.vertexShader, fs = shader.fragmentShader;
   if (!vs.includes("#include <project_vertex>") || !MAIN.test(vs) || !MAIN.test(fs)) return false;
   Object.assign(shader.uniforms, uniforms);
@@ -169,9 +196,13 @@ uniform vec4 gtekiCutRadii;
 $&
 ${blend ? "float gtekiKeep = 1.0;\n" : ""}if (gtekiCutRadii.y > 0.0) {
   // Distance to the segment from the camera (view origin) to the head.
-  float gtekiT = clamp(dot(gtekiViewPos, gtekiCutEnd) / max(dot(gtekiCutEnd, gtekiCutEnd), 1e-6), 0.0, 1.0);
+  ${headStop
+    ? "float gtekiSpan = dot(gtekiViewPos, gtekiCutEnd) / max(dot(gtekiCutEnd, gtekiCutEnd), 1e-6);\n  float gtekiT = clamp(gtekiSpan, 0.0, 1.0);"
+    : "float gtekiT = clamp(dot(gtekiViewPos, gtekiCutEnd) / max(dot(gtekiCutEnd, gtekiCutEnd), 1e-6), 0.0, 1.0);"}
   vec2 gtekiR = mix(gtekiCutRadii.xy, gtekiCutRadii.zw, gtekiT);
-  ${blend ? "" : "float "}gtekiKeep = smoothstep(gtekiR.x, gtekiR.y, length(gtekiViewPos - gtekiCutEnd * gtekiT));
+  ${blend ? "" : "float "}gtekiKeep = ${headStop
+    ? `max(smoothstep(gtekiR.x, gtekiR.y, length(gtekiViewPos - gtekiCutEnd * gtekiT)), smoothstep(1.0 - min(0.5, ${HEAD_FADE_M.toFixed(2)} / max(length(gtekiCutEnd), 1e-3)), 1.0, gtekiSpan))`
+    : "smoothstep(gtekiR.x, gtekiR.y, length(gtekiViewPos - gtekiCutEnd * gtekiT))"};
   ${blend ? "if (gtekiKeep <= 0.0) discard;" : `float gtekiNoise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
   if (gtekiKeep <= gtekiNoise) discard;`}
 }`);

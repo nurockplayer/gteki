@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { Kit, dispose } from "./kit.ts";
-import { LINES, SERIES, doorOffsets } from "./plan.ts";
+import { LINES, SERIES, TRACKS, doorOffsets } from "./plan.ts";
 import { LIVERIES, LIVERY_SERIES, loadShells, shell, type LiveryId } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { buildTrain } from "./trains.ts";
 
@@ -104,6 +104,41 @@ it("places the shared JY formation with the open face at every South boarding po
       expect(hits(w + 1)).toBeLessThan(1);
     }
   }
+});
+
+it("names the real next stop over the doors on every track, and only the direction on the expresses", () => {
+  const heads = TRACKS.map(t => {
+    const sign = vi.mocked(Kit.prototype.sign), said: string[] = [];
+    sign.mockClear();
+    buildTrain(t.line, t, 1);
+    const draw = sign.mock.calls.find(c => c[6].startsWith("lcd-"))![7];
+    draw(new Proxy({}, { get: (_, k) => k === "fillText" ? (text: string) => said.push(text) : () => {}, set: () => true }) as CanvasRenderingContext2D, 1000, 560);
+    return [t.no, said[0]];
+  });
+  expect(Object.fromEntries(heads)).toEqual({
+    16: "つぎは　大久保", 15: "つぎは　新大久保", 14: "つぎは　代々木", 13: "つぎは　代々木", 12: "つぎは　中野", 11: "つぎは　中野",
+    10: "甲府・松本方面", 9: "甲府・松本方面", 8: "つぎは　四ツ谷", 7: "つぎは　四ツ谷", 6: "成田空港方面", 5: "成田空港方面",
+    4: "つぎは　池袋", 3: "つぎは　池袋", 2: "つぎは　渋谷", 1: "つぎは　渋谷",
+  });
+});
+
+it("keeps every face of the open platform screens clear of a face in another colour", async () => {
+  const { platformScreens } = await import("./trains.ts"), { southFlight } = await import("./plan.ts");
+  const boxes: { min: number[]; max: number[]; color: string }[] = [], m = new THREE.Matrix4(), c = new THREE.Color();
+  for (const o of platformScreens(southFlight(14).t, { value: 1 }).children) {
+    if (!(o instanceof THREE.InstancedMesh)) continue;
+    const slide = o.geometry.getAttribute("aSlide");
+    for (let i = 0; i < o.count; i++) {
+      o.getMatrixAt(i, m); o.getColorAt(i, c);
+      const e = m.elements, at = [e[12]!, e[13]!, e[14]! + (slide?.getX(i) ?? 0)], size = [e[0]!, e[5]!, e[10]!];
+      boxes.push({ min: at.map((v, k) => v - size[k]! / 2), max: at.map((v, k) => v + size[k]! / 2), color: c.getHexString() });
+    }
+  }
+  const clash = boxes.flatMap((a, i) => boxes.slice(i + 1).filter(b => a.color !== b.color && [0, 1, 2].some(k =>
+    [0, 1, 2].every(j => j === k || Math.min(a.max[j]!, b.max[j]!) - Math.max(a.min[j]!, b.min[j]!) > 0.001)
+    && (Math.abs(a.min[k]! - b.min[k]!) < 0.008 || Math.abs(a.max[k]! - b.max[k]!) < 0.008))));
+  expect(boxes.length).toBeGreaterThan(100);
+  expect(clash).toHaveLength(0);
 });
 
 describe("E235 car bodies", () => {

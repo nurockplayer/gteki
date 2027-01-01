@@ -1,0 +1,15 @@
+{
+  "tier": "full",
+  "file": "coin-locker.glb",
+  "bytes": 934440,
+  "triangles": 14890,
+  "dimensions_mm": [
+    1520,
+    2010,
+    616
+  ],
+  "front": "+Z",
+  "anchor": "bottom back",
+  "materials": 6,
+  "variant": "bank-b"
+}

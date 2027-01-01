@@ -4,11 +4,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { brokenReferences } from "./check-refs.mjs";
 import { generateSymbols, repoRoot } from "./gen-symbols.mjs";
 
 const mapDir = path.join(repoRoot, "docs/map");
+// Parsing the sources and starting git can pass the 5 s default on one CPU (tachi-run) or a busy host.
+vi.setConfig({ testTimeout: 60_000 });
+
+// Parsing every source file takes 2 s, but almost 2 min at background priority on a busy host (tachi-run --host --cpu).
+vi.setConfig({ testTimeout: 300_000 });
 
 describe("docs/map references", () => {
   it("every referenced path and wiki link exists", () => {
@@ -17,11 +22,10 @@ describe("docs/map references", () => {
 });
 
 describe("docs/map/symbols.tsv", () => {
-  // Parsing every source file can pass the 5 s default on one CPU (tachi-run).
   it("matches the generator output", () => {
     const actual = fs.readFileSync(path.join(mapDir, "symbols.tsv"), "utf8");
     expect(generateSymbols(repoRoot), "docs/map/symbols.tsv is stale; run pnpm map:gen").toBe(actual);
-  }, 60_000);
+  });
 });
 
 it("maps worktree additions and removals before staging, without ignored scratch files", () => {

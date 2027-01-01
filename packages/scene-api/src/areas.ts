@@ -18,11 +18,15 @@ export interface Area {
   ground(ctx: SceneContext, scene: StationScene): Promise<AreaGround>;
   /** Built on every approach and released on leaving. */
   draw(ctx: SceneContext, scene: StationScene): Promise<AreaDrawing>;
+  /** With a host's loading card (`holdLift`), this area's ground and drawing wait until the walker is 1 m from the opening position. Keep heavy imports in `ground`/`draw`, not in the definition. */
+  afterFirstStep?: true;
 }
 
 /** Metres from the bounds. They differ so that pacing across one of them does not reload the area. */
 export const AREA_ENTER_M = 40;
 export const AREA_LEAVE_M = 60;
+/** Metres from the opening position before an `afterFirstStep` area may start while a loading card is up. */
+export const FIRST_STEP_M = 1;
 
 function release(drawing: AreaDrawing, keep: THREE.Texture | undefined): void {
   drawing.root.removeFromParent();
@@ -52,6 +56,8 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
   interface Entry { area: Area; inside: boolean; ground?: AreaGround; drawing?: AreaDrawing; loading?: Promise<void> }
   const entries: Entry[] = [];
   const walker = new THREE.Vector3();
+  let opening: THREE.Vector3 | undefined;
+  let stepped = false;
   let definitions: Promise<void> | undefined;
   let defined = false, disposed = false;
 
@@ -79,6 +85,7 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
         if (entry.drawing) release(entry.drawing, scene.generatedMeshEnvMap);
         entry.drawing = undefined;
       } else if (!entry.inside && distance <= AREA_ENTER_M) {
+        if (entry.area.afterFirstStep && ctx.holdLift && !stepped) continue;
         entry.inside = true;
         // A load still running from the last visit sees `inside` again and finishes for this one.
         if (entry.loading) continue;
@@ -96,6 +103,8 @@ export function mountAreas(ctx: SceneContext, scene: StationScene, files: readon
     approach(position) {
       scene.approach?.(position);
       walker.copy(position);
+      opening ??= position.clone();
+      if (!stepped && opening.distanceTo(position) >= FIRST_STEP_M) stepped = true;
       if (defined) visit();
       definitions ??= Promise.all(files.map(file => file().then(
         area => { entries.push({ area, inside: false }); },

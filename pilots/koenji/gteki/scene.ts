@@ -1,14 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
+import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationBoarding, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { catalogPart, disposePlacement } from "../../../stations/shared/catalog-placement.ts";
+import { placeEquipmentBank } from "../../../stations/shared/equipment-bank.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
 import { Blocks, Signs, SignSheet, text } from "../../../stations/shared/plateau-city/parts.ts";
 import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
 import { stationKit } from "../scene/kit.ts";
 import { passage } from "../scene/route.ts";
 import { hall } from "../scene/hall.ts";
+import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
+import { rapidLine } from "../scene/rapid-line.ts";
+import { rapidCarWalk } from "../scene/rapid-car.ts";
+
+const hallEquipment = {
+  high: [
+    new URL("../../../assets/library/reserved-kiosk/full/reserved.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/charge/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/black/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/full/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/full/ic/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/full/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/full/sunset/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/coin-locker/full/coin-locker.glb", import.meta.url),
+    new URL("../../../assets/library/fare-adjustment/full/fare-adjustment.glb", import.meta.url),
+    new URL("../../../assets/library/staff-window/full/staff-window.glb", import.meta.url),
+  ],
+  low: [
+    new URL("../../../assets/library/reserved-kiosk/mobile/reserved.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/charge/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/black/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/mobile/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/mobile/ic/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/mobile/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/mobile/sunset/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/coin-locker/mobile/coin-locker.glb", import.meta.url),
+    new URL("../../../assets/library/fare-adjustment/mobile/fare-adjustment.glb", import.meta.url),
+    new URL("../../../assets/library/staff-window/mobile/staff-window.glb", import.meta.url),
+  ],
+};
+
+const cityBicycle = {
+  high: new URL("../../../assets/library/city-bicycle/full/glb/gteki_city_bicycle.glb", import.meta.url),
+  low: new URL("../../../assets/library/city-bicycle/mobile/glb/gteki_city_bicycle.glb", import.meta.url),
+};
 
 const vintageRack = {
   high: new URL("../../../assets/library/vintage-rack/full/glb/gteki_vintage_rack.glb", import.meta.url),
@@ -22,6 +60,10 @@ const recordSign = {
 const recordCase = {
   high: new URL("../../../assets/library/record-case/full/glb/gteki_record_case.glb", import.meta.url),
   low: new URL("../../../assets/library/record-case/mobile/glb/gteki_record_case.glb", import.meta.url),
+};
+const pubNoren = {
+  high: new URL("../../../assets/library/pub-noren/full/glb/gteki_pub_noren.glb", import.meta.url),
+  low: new URL("../../../assets/library/pub-noren/mobile/glb/gteki_pub_noren.glb", import.meta.url),
 };
 
 export const openingPose: OpeningPose = {
@@ -41,9 +83,10 @@ function drawing(ctx: SceneContext) {
     m.position.set(x, y, z);
     m.scale.set(w, h, d);
     root.add(m);
+    return m;
   }
   function wall(x: number, y: number, z: number, w: number, h: number, d: number) {
-    volume("collider", x, y, z, w, h, d);
+    return volume("collider", x, y, z, w, h, d);
   }
   function floor(x: number, y: number, z: number, w: number, d: number) {
     volume("floor", x, y - 0.1, z, w + 0.01, 0.2, d + 0.01);
@@ -87,10 +130,37 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const stage = drawing(ctx), { T, root } = stage;
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
+
   const bays = railway(stage);
-  const [catStairAt, city, rack, sign, records] = await Promise.all([
+  const gates = root.userData.rapidGates;
+  const line = rapidLine(T);
+  root.add(line.group);
+  root.userData.rapidLine = line;
+  const [catStairAt, city, rack, sign, records, noren, bicycle, inserts] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
-    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]),
+    catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]), catalogPart(cityBicycle[ctx.quality]),
+    Promise.all(hallEquipment[ctx.quality].map(url => catalogPart(url))),
+  ]);
+  const [reserved, ordinary, charge, black, gate, ic, drinks, sunset, locker, fare, counter] = inserts;
+  const bay = (x: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0.973, 12.05 - x);
+  // Preserve gteki_gate_array_4w1 COL_cabinet dimensions and the original transverse scale.
+  const cabinet = (c: number) => {
+    const z = 0.005 + c * 1.5;
+    stage.wall(-5, 0.46, z, 1.3, 0.92, 0.236 * 1.5);
+    return new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0, z);
+  };
+  const machine = (z: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.99, 0, z);
+  stage.wall(-6.28, 1.005, -4.662, 1.52, 2.01, 0.616);
+  stage.wall(-5.43, 0.8625, -3.64, 0.62, 1.725, 0.63);
+  placeEquipmentBank(root, [
+    [reserved!, [bay(0.68), bay(1.72)]],
+    [ordinary!, [bay(3.9)]], [charge!, [bay(4.52), bay(5.14)]], [black!, [bay(5.76), bay(6.38)]],
+    [gate!, [-1.79, 1.79].map(cabinet)],
+    [ic!, [-0.97, -0.15, 0.67].map(cabinet)],
+    [drinks!, [-14, 13].map(machine)], [sunset!, [-13, 14].map(machine)],
+    [locker!, [new T.Matrix4().makeTranslation(-6.28, 0, -4.97)]],
+    [fare!, [new T.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-5.12, 0, -3.64)]],
+    [counter!, [new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.57, 0, 3.93)]],
   ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
@@ -110,11 +180,42 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   outside.position.set(-28.1, 0, 33.55);
   outside.rotation.y = Math.PI;
   root.add(rack, corner, inside, outside);
-  // Upstairs record shop. south-pal.ts owns the wall, door and colliders.
+  // Upstairs record shop. pal-records.ts owns the opening, stairs, room and colliders.
   sign.position.set(-23, 0, 38);
   records.position.set(-23, 0.85, 39.75);
   sign.rotation.y = records.rotation.y = -Math.PI / 2;
   root.add(sign, records);
+  // Lantern and short curtain over the open pub door on LOOK. look-izakaya.ts owns the shop and its colliders.
+  noren.position.set(-23.5, 0, 67.1);
+  noren.rotation.y = -Math.PI / 2;
+  root.add(noren);
+  // Left by customers beside different shops: one or two at a place, against
+  // the piers between fronts, and a pair on the corner outside the end rail.
+  const parked = [
+    [-24.03, 75.1, 184, 0x242529],
+    [-27.95, 82.6, 6, 0xb5362e],
+    [-24.02, 91.5, 355, 0xd1d5d6],
+    [-27.97, 97.1, 176, 0x243c60],
+    [-27.93, 99.05, 7, 0xc3c7c9],
+    [-23.51, 112.46, 86, 0xc3c7c9],
+    [-23.34, 113.17, 97, 0x243c60],
+  ] as const;
+  const transforms = parked.map(([x, z, degrees]) => {
+    const yaw = degrees * Math.PI / 180;
+    stage.wall(x, 0.52, z, 0.57, 1.04, 1.85).rotation.y = yaw;
+    return new T.Matrix4().makeRotationY(yaw).setPosition(x, 0, z);
+  });
+  bicycle.traverse(node => {
+    if (!(node instanceof T.Mesh)) return;
+    const batch = new T.InstancedMesh(node.geometry, node.material, parked.length);
+    batch.name = node.material.name;
+    transforms.forEach((matrix, i) => batch.setMatrixAt(i, matrix));
+    if (batch.name === "bike_frame") {
+      node.material.color.set(0xffffff);
+      parked.forEach(([, , , color], i) => batch.setColorAt(i, new T.Color(color)));
+    }
+    root.add(batch);
+  });
   const staff = buildShopkeepers(T, [[{ position: new T.Vector3(-5.28, 0, 3.89), yaw: Math.PI / 2, accent: "#244550" }]]);
   root.add(...staff.meshes);
   root.add(new T.HemisphereLight(0xf2f8ff, 0xd9c6b4, 1.56));
@@ -128,21 +229,76 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
+  // The platform-4 car's walkable floor and colliders: classified with the station's own, but not saved in its tree.
+  const car = rapidCarWalk(T);
+  roles.walkable.push(...car.walkable);
+  roles.colliders.push(...car.colliders);
+  // The stainless sides need an environment to reflect, on both tiers: the Explorer lights the scene with a
+  // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
+  let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
+  async function reflectEnv() {
+    if (!ctx.renderer) return undefined;
+    const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
+    if (disposed) return undefined; // Left while it was loading: nothing would release the target.
+    envTarget = roomEnvironment(T, ctx.renderer);
+    return envTarget.texture;
+  }
+  const shown: Record<number, number> = { 3: -1, 4: -1 };
   city.root.userData.gteki_street_surface = true;
   root.add(city.root);
+  cutSouthShells(T, city.root);
   return {
     root, ...roles, catStairAt,
+    carryWalker: root.userData.rapidGates.carryWalker,
+    /** The fully open door a walker can board through, in station ENU, from the rapid line's own door state. */
+    boardingAt(p: { x: number; y: number; z: number }) {
+      const hit = line.boardingAt({ x: p.x, y: p.z, z: -p.y });
+      return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
+    },
+    /** The door of the platform-4 train whose doors are closed around a walker inside the car, in station ENU. */
+    aboardAt(p: { x: number; y: number; z: number }) {
+      const hit = line.aboardAt({ x: p.x, y: p.z, z: -p.y });
+      return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
+    },
+    /** The platform deck beside a boarded door, in station ENU, facing away from the train. */
+    stepOffAt(boarded: StationBoarding) {
+      const door = line.doors.find(d => d.track === boarded.track && d.index === boarded.door);
+      if (!door) return null;
+      const s = door.stepOff;
+      return { x: door.x, y: -s.z, z: s.y, headingDeg: (Math.atan2(s.facing.x, -s.facing.z) * 180 / Math.PI + 360) % 360 };
+    },
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },
+    startPlayablePresentation() {
+      // Trains load after the station is shown: no train file in the first load.
+      reflectEnv().catch(() => undefined).then(env => { if (!disposed) line.load(undefined, env); });
+    },
     update(dt, _time, camera) {
       staff.update(dt);
+      line.update(_time);
+      // Platform doors stay shut until the trains are in the scene, then take their opening on this update.
+      for (const t of line.trains) {
+        const open = line.ready ? t.open : 0;
+        if (shown[t.track] !== open) { shown[t.track] = open; gates.set(t.track, open); }
+      }
+      // The platform-4 car stands at the stop only while its train does; its doorways stay shut to walking unless open.
+      const t4 = line.trains.find(t => t.track === 4)!;
+      const standing = line.ready && t4.phase !== "approach" && t4.phase !== "leaving" && t4.phase !== "away";
+      car.update(standing, standing && t4.phase === "open" && t4.open === 1);
       if (!camera) return;
       const { x, y, z } = camera.position;
       stage.relief(x, y, z);
-      // Door hardware below the skyline is hidden by the viaduct from the enclosed passage.
+      // Door hardware and trains below the skyline are hidden by the viaduct from the enclosed passage.
       const inside = y < 3.8 && Math.abs(z) < 13;
+      line.group.visible = !inside;
       for (const bay of bays) bay.visible = !inside;
     },
-    dispose() { city.dispose(); disposePlacement(root); },
+    dispose() {
+      disposed = true;
+      car.dispose();
+      line.dispose();
+      envTarget?.dispose();
+      city.dispose(); disposePlacement(root);
+    },
   };
 }

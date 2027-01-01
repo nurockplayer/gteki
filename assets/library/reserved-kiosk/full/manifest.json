@@ -1,0 +1,14 @@
+{
+  "tier": "full",
+  "file": "reserved.glb",
+  "bytes": 723380,
+  "triangles": 9096,
+  "dimensions_mm": [
+    1036,
+    1030,
+    614
+  ],
+  "front": "+Z",
+  "anchor": "back bottom centre",
+  "materials": 9
+}

@@ -1,0 +1,282 @@
+{
+ "schema": "gteki.station/0.1",
+ "station": {
+  "id": "yoyogi",
+  "names": [
+   {
+    "lang": "ja",
+    "text": "代々木駅（模式図）"
+   },
+   {
+    "lang": "en",
+    "text": "Yoyogi · illustrative"
+   }
+  ],
+  "identity": {
+   "names": [
+    {
+     "lang": "ja",
+     "text": "代々木"
+    },
+    {
+     "lang": "en",
+     "text": "Yoyogi"
+    },
+    {
+     "lang": "ja-Hrkt",
+     "text": "よよぎ"
+    }
+   ]
+  },
+  "codes": [
+   {
+    "operatorId": "jr-east",
+    "code": "JY18"
+   },
+   {
+    "operatorId": "jr-east",
+    "code": "JB11"
+   }
+  ],
+  "operators": [
+   {
+    "id": "jr-east",
+    "names": [
+     {
+      "lang": "ja",
+      "text": "JR東日本"
+     },
+     {
+      "lang": "en",
+      "text": "JR East"
+     }
+    ]
+   }
+  ],
+  "origin": {
+   "lat": 35.683,
+   "lon": 139.702,
+   "hM": 0,
+   "datum": "JGD2011",
+   "crs": "EPSG:6697"
+  },
+  "frame": "ENU",
+  "datasetVersion": "yoyogi-2026-12-29",
+  "generatedAt": "2026-12-29",
+  "synthetic": false
+ },
+ "floors": [
+  {
+   "id": "street",
+   "operatorId": "jr-east",
+   "ordinal": 1,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 0,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "1F 西口",
+     "sourceId": "gteki-yoyogi"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "1F 西口"
+    },
+    {
+     "lang": "en",
+     "text": "1F West Exit"
+    }
+   ]
+  },
+  {
+   "id": "landing",
+   "operatorId": "jr-east",
+   "ordinal": null,
+   "intermediate": true,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 1.92,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "踊り場",
+     "sourceId": "gteki-yoyogi"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "踊り場"
+    },
+    {
+     "lang": "en",
+     "text": "Landing"
+    }
+   ]
+  },
+  {
+   "id": "platforms",
+   "operatorId": "jr-east",
+   "ordinal": 2,
+   "intermediate": false,
+   "elevationSource": "symbolic",
+   "elevationM": null,
+   "renderElevationM": 4,
+   "sourceLabels": [
+    {
+     "operatorId": "jr-east",
+     "label": "2F ホーム",
+     "sourceId": "gteki-yoyogi"
+    }
+   ],
+   "displayNames": [
+    {
+     "lang": "ja",
+     "text": "2F ホーム"
+    },
+    {
+     "lang": "en",
+     "text": "2F Platforms"
+    }
+   ]
+  }
+ ],
+ "sources": [
+  {
+   "id": "gteki-yoyogi",
+   "title": "GTEki drawing notes",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "GTEki-authored notes",
+    "url": "https://github.com/nurockplayer/gteki"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki",
+   "modified": false,
+   "retrievedAt": null,
+   "datasetDate": "2026-12-29"
+  }
+ ],
+ "assets": [],
+ "coverage": {
+  "summary": [
+   {
+    "lang": "ja",
+    "text": "西口と山手線ホームの模式図です。実際の経路案内には使えません。"
+   },
+   {
+    "lang": "en",
+    "text": "Illustrative west exit and Yamanote platforms. No real-world guidance."
+   }
+  ],
+  "areas": [
+   {
+    "id": "street",
+    "floorId": "street",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "1F 西口"
+     },
+     {
+      "lang": "en",
+      "text": "1F West Exit"
+     }
+    ],
+    "sourceIds": [
+     "gteki-yoyogi"
+    ]
+   },
+   {
+    "id": "landing",
+    "floorId": "landing",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "踊り場"
+     },
+     {
+      "lang": "en",
+      "text": "Landing"
+     }
+    ],
+    "sourceIds": [
+     "gteki-yoyogi"
+    ]
+   },
+   {
+    "id": "platforms",
+    "floorId": "platforms",
+    "status": "visual_only",
+    "label": [
+     {
+      "lang": "ja",
+      "text": "2F ホーム"
+     },
+     {
+      "lang": "en",
+      "text": "2F Platforms"
+     }
+    ],
+    "sourceIds": [
+     "gteki-yoyogi"
+    ]
+   }
+  ],
+  "gaps": [
+   {
+    "id": "access",
+    "floorId": null,
+    "zone": [
+     {
+      "lang": "ja",
+      "text": "駅全体"
+     },
+     {
+      "lang": "en",
+      "text": "Entire station"
+     }
+    ],
+    "missingFact": [
+     {
+      "lang": "ja",
+      "text": "寸法・通行条件・他の出口"
+     },
+     {
+      "lang": "en",
+      "text": "Dimensions, access and other exits"
+     }
+    ],
+    "fieldWorkNeeded": [
+     {
+      "lang": "ja",
+      "text": "現地調査と管理者確認"
+     },
+     {
+      "lang": "en",
+      "text": "Survey and operator verification"
+     }
+    ],
+    "sourceDate": "2026-12-29"
+   }
+  ],
+  "freshness": "2026-12-29"
+ },
+ "spawnNodeIds": [
+  "platform-2",
+  "platform-1",
+  "west"
+ ],
+ "spawnHeadings": {
+  "platform-2": 104,
+  "platform-1": 45,
+  "west": 45
+ }
+}

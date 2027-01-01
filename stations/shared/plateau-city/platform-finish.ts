@@ -1,30 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Blocks } from "./parts.ts";
 
+export type BayColours = {
+  slat: number; frame: number; lamp: number; strip: number; glow: number; panel: number; louver: number; vent: number; core: number; blade: number;
+};
+export const BAY_COLOURS: BayColours = {
+  slat: 0x796e5b, frame: 0x776f63, lamp: 0x999b99, strip: 0xfffffa, glow: 0xe5dfd2,
+  panel: 0xdad3be, louver: 0x514e48, vent: 0xebe7dc, core: 0x34363a, blade: 0xb1b0aa,
+};
+
 /** One 18 m suspended ceiling bay. Local X follows the track, Y is the soffit, Z spans the deck. */
-export function platformBay(b: Blocks, width: number, length = 18) {
-  const box = b.box.bind(b);
+export function platformBay(b: Blocks, width: number, length = 18, colours: Partial<BayColours> = {}) {
+  const box = b.box.bind(b), c = { ...BAY_COLOURS, ...colours };
   for (let i = 0; i < length / 0.3; i++) {
     const x = -length / 2 + i * 0.3;
-    box(x, -0.004, 0, 0.012, 0.008, width, 0x796e5b);
+    box(x, -0.004, 0, 0.012, 0.008, width, c.slat);
   }
   for (const z of [-width / 4, width / 4]) {
-    for (const e of [-1, 1]) box(0, -0.008, z + e * 0.205, length, 0.018, 0.035, 0x776f63, "metal");
+    for (const e of [-1, 1]) box(0, -0.008, z + e * 0.205, length, 0.018, 0.035, c.frame, "metal");
     for (let i = -length / 2; i < length / 2; i += 3) {
-      box(i + 1.5, -0.015, z, 2.98, 0.025, 0.38, 0x999b99, "metal");
-      box(i + 1.5, -0.031, z, 2.88, 0.012, 0.32, 0xfffffa, "lit");
-      box(i + 1.5, -0.039, z, 2.87, 0.005, 0.016, 0xe5dfd2, "lit");
+      box(i + 1.5, -0.015, z, 2.98, 0.025, 0.38, c.lamp, "metal");
+      box(i + 1.5, -0.031, z, 2.88, 0.012, 0.32, c.strip, "lit");
+      box(i + 1.5, -0.039, z, 2.87, 0.005, 0.016, c.glow, "lit");
     }
   }
   for (const x of length === 18 ? [-6, 3] : [-1.5]) {
-    box(x, -0.012, 0, 1.16, 0.025, 0.84, 0x776f63, "metal");
-    box(x, -0.028, 0, 1.11, 0.016, 0.79, 0xdad3be);
-    for (const e of [-1, 1]) box(x + e * 0.42, -0.039, 0.31, 0.095, 0.01, 0.035, 0x514e48);
+    box(x, -0.012, 0, 1.16, 0.025, 0.84, c.frame, "metal");
+    box(x, -0.028, 0, 1.11, 0.016, 0.79, c.panel);
+    for (const e of [-1, 1]) box(x + e * 0.42, -0.039, 0.31, 0.095, 0.01, 0.035, c.louver);
     const vent = x + 1.5;
-    b.rod(vent, -0.019, -1, 0.24, 0.04, 0xebe7dc);
-    b.rod(vent, -0.041, -1, 0.21, 0.01, 0x34363a);
+    b.rod(vent, -0.019, -1, 0.24, 0.04, c.vent);
+    b.rod(vent, -0.041, -1, 0.21, 0.01, c.core);
     for (let i = -3; i <= 3; i++)
-      box(vent, -0.055, -1 + i * 0.05, 2 * Math.sqrt(0.042 - i * i * 0.0025), 0.024, 0.018, 0xb1b0aa, "metal");
+      box(vent, -0.055, -1 + i * 0.05, 2 * Math.sqrt(0.042 - i * i * 0.0025), 0.024, 0.018, c.blade, "metal");
   }
 }
 

@@ -2,7 +2,8 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** The ride itself: a real car interior with an invented, looping city outside. Stops are real; distances are compressed. */
 import * as THREE from "three";
-import { Faces, outward, type Look } from "./city.ts";
+import { Faces, type Look } from "./city.ts";
+import { outward } from "./street.ts";
 import { Kit, lamp, material, seeded, text, type Draw } from "./kit.ts";
 import { Frame, Nav } from "./nav.ts";
 import { LINES, Y, cabDepth, doorOffsets, type LineId } from "./plan.ts";

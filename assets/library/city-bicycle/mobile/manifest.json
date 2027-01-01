@@ -1,0 +1,31 @@
+{
+  "source": "../../../../tools/blender/sculta/city-bicycle/build.py",
+  "source_commit": "adffcdcf4116a34236c37e9cff71501d07102fc7",
+  "license": "CC-BY-4.0 \u2014 original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_city_bicycle",
+      "family": "street_retail",
+      "file": "glb/gteki_city_bicycle.glb",
+      "sha256": "640ef7ea1ad2dfada4ebee044c365bbfba07f8cd0e0bd543dbc4a45425d12de7",
+      "bytes": 61156,
+      "triangles": 2468,
+      "materials": [
+        "bike_parts",
+        "bike_frame"
+      ],
+      "length_depth_height_m": [
+        0.569774,
+        1.848304,
+        1.053859
+      ],
+      "dimension_basis": "synthetic",
+      "placement": "floor",
+      "collision_nodes": []
+    }
+  ]
+}

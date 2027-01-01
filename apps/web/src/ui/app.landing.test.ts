@@ -4,7 +4,7 @@ import { nextRequested } from "../next.ts";
 import { avatarKind } from "../explorer/avatarSelection.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseStationFiles, type StationBundle } from "@gteki/schema";
-import type { StationEntry } from "../registry.ts";
+import type { LoadedStation, StationEntry } from "../registry.ts";
 import ikbStation from "../../../../stations/ikebukuro/gteki/station.json" with { type: "json" };
 import ikbGraph from "../../../../stations/ikebukuro/gteki/graph.json" with { type: "json" };
 import ikbPois from "../../../../stations/ikebukuro/gteki/pois.json" with { type: "json" };
@@ -32,7 +32,7 @@ type Harness = {
   explorer: Record<string, unknown>;
   ui: { minimap: { setStation(): void } };
   layout(previewNext?: boolean): void;
-  openStation(entry: StationEntry, from: null, to: null, fromRide: boolean, jump?: "central", freshOpening?: boolean): Promise<void>;
+  openStation(entry: StationEntry, from: null, to: null, fromRide: LoadedStation | false, jump?: "central", freshOpening?: boolean): Promise<void>;
 };
 
 const originalUrl = location.href;
@@ -551,7 +551,8 @@ it.each([["tokyo", true], ["tokyo", false], ["shibuya", true], ["shibuya", false
     Object.assign(view, { mode: "walk", cancelPendingLoad: explorer.cancelPendingLoad, loadStation: explorer.loadStation });
     app.explorer = view;
     app.s.entry = { ...entries[0]!, key: station };
-    await app.openStation(entries[0]!, null, null, fromRide);
+    const entry = entries[0]!;
+    await app.openStation(entry, null, null, fromRide ? await entry.load(view.previewNext, view.requestedLook) : false);
     Object.assign(view, { station: app.s.entry, phase: "ready" });
     expect(view.station.key).toBe("shinjuku");
     const action = vi.spyOn(view, "catVerb").mockImplementation(() => {});

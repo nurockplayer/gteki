@@ -17,7 +17,7 @@ export const LIVERIES = {
   chuo: { band: 0xf26a21, face_panel: 0xf1f1ee, face_corners: 0xf26a21 },
   // The E235 has no waist band: the colour is on the panel over each door, the fade beside it and the lower face.
   // Yellow-green No. 6 as it reads on the car (about #7bab4f), not the brighter line colour of the signs.
-  yamanote: { accent: 0x7bab4f, accent_fade: 0x9db88a, face_panel: 0x7bab4f },
+  yamanote: { accent: 0x7bab4f, accent_fade: 0x8bb26a, face_panel: 0x7bab4f },
 } as const satisfies Record<string, Livery>;
 export type LiveryId = keyof typeof LIVERIES;
 /** The series each livery is painted on; a line only wears a livery of its own series. */
@@ -37,6 +37,11 @@ const skin = {
   metal: () => material("metal", { metal: 0.85, rough: 0.34, local: true, side: THREE.DoubleSide }),
   paint: () => material("plain", { rough: 0.44, local: true, side: THREE.DoubleSide }),
   lit: () => material("plain", { emit: 1.7, local: true }),
+};
+/** What the bare metal of every body reflects. A scene without an `environment` has to give it one, or stainless steel renders almost black. */
+export const reflect = (env: THREE.Texture) => {
+  // At full strength the sides come out as white as the platform doors beside them.
+  Object.assign(skin.metal(), { envMap: env, envMapIntensity: 0.5 });
 };
 let pane: THREE.MeshPhysicalMaterial | undefined;
 /** Tinted from outside only, so a rider looking out still sees the scenery clearly. */
@@ -61,11 +66,12 @@ function read(scene: THREE.Object3D): Model {
 
 const SERIES: readonly Series[] = ["e233", "e235"];
 const fetched = async (file: string) => (await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}trains/${file}`)).scene as THREE.Object3D;
-/** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them. */
-export async function loadShells(as: Partial<Record<string, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched) {
+/** Load the car bodies before the first train is built. `as` dresses a line in another livery, to compare them.
+ * `series` leaves out the bodies a scene never shows. */
+export async function loadShells(as: Partial<Record<string, LiveryId>> = {}, load: (file: string) => Promise<THREE.Object3D> = fetched, series: readonly Series[] = SERIES) {
   for (const line of Object.keys(wear)) delete wear[line];
   Object.assign(wear, as);
-  await Promise.all(SERIES.flatMap(s => (["lead", "mid"] as const).map(async k => {
+  await Promise.all(series.flatMap(s => (["lead", "mid"] as const).map(async k => {
     const key = `${s}-${k}`;
     if (!models.has(key)) models.set(key, read(await load(`${key}.glb`)));
   })));

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { pick } from "../../../apps/web/src/i18n.ts";
-import { chooseBySearch, heldShot, hooks, imageStats, installBootFrameProbe, labelUiOverlaps, openStation, PROBE_SCRIPT, save, settleFrames, shotPath, stationData, STATIONS, waitBootLift } from "../lib/gteki.ts";
+import { chooseBySearch, heldShot, hooks, imageStats, installBootFrameProbe, labelUiOverlaps, liveShot, openStation, PROBE_SCRIPT, save, settleFrames, shotPath, stationData, STATIONS, waitBootLift } from "../lib/gteki.ts";
 import { anchorSpread, labelBoxes, overlapPairs, settleLabels } from "../lib/overview.ts";
 // Long guided walks: a retained trace would fill the disk (see protocol.md, host limits).
 test.use({ trace: "off" });
@@ -178,7 +178,7 @@ for (const key of STATIONS) {
       console.log(`[overview-draws] ${new Date().toISOString()} ${key}: skipped; no surface-render-only layer`);
     }
 
-    const png = await page.screenshot({ path: shotPath(testInfo, `${key}-11-overview.png`) });
+    const png = await liveShot(page, testInfo, `${key}-11-overview.png`);
     const stats = await imageStats(page, png);
     const smoke = await labelUiOverlaps(page);
     const { view, boxes } = await labelBoxes(page);
@@ -254,7 +254,7 @@ for (const key of STATIONS) {
         // Shinjuku map pills translate source names that the search UI still displays as stored.
         const searchName = key === "shinjuku" && hiddenExit ? pick(exitPois.find((poi) => poi.id === hiddenExit.poiId)!.names, "en") : target;
         const esc = searchName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-        const capture = key === "ikebukuro" ? shotPath(testInfo, "ikebukuro-exit-search.png") : undefined;
+        const capture = key === "ikebukuro" ? { info: testInfo, name: "ikebukuro-exit-search.png" } : undefined;
         await chooseBySearch(page, "to", searchName, new RegExp(`^${esc}$`), capture);
         reach = { label: target, shownAfterSelect: null };
         if (hiddenExit) {

@@ -613,6 +613,11 @@ describe("loadKitCatalog", () => {
     visibility.update(camera);
     expect(mesh.visible).toBe(true); // inside the sphere
     expect(mesh.boundingSphere).toEqual(localBounds); // world transforms never mutate the stored bound
+    // Opening a stairwell (portalCut) clears an instanced mesh's own bounds; the piece beside the camera must still draw.
+    mesh.boundingSphere = null;
+    visibility.update(camera);
+    expect(mesh.visible).toBe(true);
+    mesh.boundingSphere = localBounds.clone();
 
     const vectorCtor = vi.fn(function () { return new THREE.Vector3(); });
     const sphereCtor = vi.fn(function () { return new THREE.Sphere(); });

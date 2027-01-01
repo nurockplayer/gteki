@@ -1,0 +1,14 @@
+{
+  "tier": "mobile",
+  "file": "local-ticket.glb",
+  "bytes": 306460,
+  "triangles": 2132,
+  "dimensions_mm": [
+    500,
+    1010,
+    603
+  ],
+  "front": "+Z",
+  "anchor": "back bottom centre",
+  "materials": 7
+}

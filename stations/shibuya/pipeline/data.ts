@@ -62,7 +62,7 @@ const pois: Poi[] = [
   poi("platform-yamanote-outer", "platform", "山手線 外回り（新宿・池袋方面）", "Yamanote Line, outer loop (Shinjuku, Ikebukuro)", ["やまのてせん"], "platform", "platform-outer", ev([JR, "gteki-shibuya-notes"], "one island for both directions as published; position illustrative"), true),
   poi("platform-yamanote-inner", "platform", "山手線 内回り（品川・東京方面）", "Yamanote Line, inner loop (Shinagawa, Tokyo)", ["やまのてせん"], "platform", "platform-inner", ev([JR, "gteki-shibuya-notes"], "one island for both directions as published; position illustrative"), true),
   poi("underground-b1", "other", "地下通路（上層）", "Underground passage, upper level", ["ちかつうろ"], "b1", "b1-hachi", SURVEY), poi("underground-b2", "other", "地下通路（下層）", "Underground passage, lower level", ["ちかつうろ"], "b2", "b1-n-m", SURVEY),
-  ...STORES.map(([id, ja, en, kana]) => poi(`shop-sby-${id}`, "shop", ja, en, [kana], "street", `door-${id}`, ev([BLDG], "building name and outline in PLATEAU; the point is a street edge, not a surveyed door"))),
+  ...STORES.map(([id, ja, en, kana]) => ({ ...poi(`shop-sby-${id}`, "shop", ja, en, [kana], "street", `door-${id}`, ev([BLDG], "building name and outline in PLATEAU; the point is a street edge, not a surveyed door")), connectorNodeIds: [] })),
 ];
 
 const manifest: StationManifestFile = {
@@ -76,6 +76,28 @@ const manifest: StationManifestFile = {
     { id: BLDG, title: `PLATEAU 2025 建築物モデル (bldg) ${config.tiles.map(t => t.file.split("/").pop()!.split("-")[0]).sort().join("・")} — 渋谷駅周辺`, ...PLATEAU, retrievedAt: "2026-12-26T08:40:12+09:00", sha256: Object.fromEntries(config.tiles.map(t => [t.file.split("/").pop()!, t.sha256])), notes: "Eastern tiles collected on 2026-12-24 JST, western tiles on 2026-12-26 JST. Building shells and base heights, reprojected, triangulated and re-encoded. The station building's own shell is left out: the halls and the island are drawn by GTEki." },
     { id: UBLD, title: "PLATEAU 渋谷区 2025 地下街モデル (ubld) — 渋谷駅周辺", ...PLATEAU, sha256: { "station.glb (GTEki conversion of the ubld file)": config.underground.sha256 }, notes: "Underground passages. Shopfronts drawn on its walls are illustrative." },
     k.source(JR, "渋谷駅 山手線ホームの同一ホーム化（報道）", "乗りものニュース", "https://trafficnews.jp/post/123688", "2026-12-25T05:00:00+09:00", DECISION, "One island for both loops since January 2023, read as a search listing of press coverage on 2026-12-25 JST. Track numbers and platform width were not confirmed and are not shown."),
+    ...["02", "16", "16", "17"].map((second, i) => {
+      const floor = `${i + 1}f`;
+      return k.source(`src-sby-stream-${floor}`, `渋谷ストリーム ショップ一覧 ${floor.toUpperCase()}`, "東急株式会社",
+        `https://shibuyastream.jp/shop/?floor=${floor}`, `2026-12-30T17:04:${second}+09:00`,
+        { url: "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098", date: "2026-10-24" },
+        "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes.");
+    }),
+    k.source("src-sby-square", "渋谷スクランブルスクエア ショップ＆レストラン一覧", "渋谷スクランブルスクエア株式会社", "https://www.shibuya-scramble-square.com/shops_restaurants/", "2027-01-01T10:02:41+09:00",
+      { url: "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098", date: "2026-10-24" },
+      "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."),
+    ...([
+      ["src-sby-shinqs-a", "渋谷ヒカリエ ShinQs ショップ一覧 ア行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%A2", "2027-01-01T10:02:43+09:00"],
+      ["src-sby-shinqs-ka", "渋谷ヒカリエ ShinQs ショップ一覧 カ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%AB", "2027-01-01T10:02:44+09:00"],
+      ["src-sby-shinqs-sa", "渋谷ヒカリエ ShinQs ショップ一覧 サ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%B5", "2027-01-01T10:02:45+09:00"],
+      ["src-sby-shinqs-ta", "渋谷ヒカリエ ShinQs ショップ一覧 タ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%BF", "2027-01-01T10:02:46+09:00"],
+      ["src-sby-shinqs-na", "渋谷ヒカリエ ShinQs ショップ一覧 ナ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%8A", "2027-01-01T10:02:47+09:00"],
+      ["src-sby-shinqs-ha", "渋谷ヒカリエ ShinQs ショップ一覧 ハ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%8F", "2027-01-01T10:02:48+09:00"],
+      ["src-sby-shinqs-ma", "渋谷ヒカリエ ShinQs ショップ一覧 マ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%9E", "2027-01-01T10:02:49+09:00"],
+      ["src-sby-shinqs-ya", "渋谷ヒカリエ ShinQs ショップ一覧 ヤ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%A4", "2027-01-01T10:02:49+09:00"],
+      ["src-sby-shinqs-ra", "渋谷ヒカリエ ShinQs ショップ一覧 ラ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%A9", "2027-01-01T10:02:49+09:00"],
+      ["src-sby-shinqs-wa", "渋谷ヒカリエ ShinQs ショップ一覧 ワ行", "東急百貨店", "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%AF", "2027-01-01T10:02:50+09:00"],
+    ] as const).map(([id, title, publisher, url, retrievedAt]) => k.source(id, title, publisher, url, retrievedAt, DECISION, "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes.")),
     k.notes,
   ],
   floors: [
@@ -85,7 +107,7 @@ const manifest: StationManifestFile = {
     { id: "platform", operatorId: "jr-east", sourceLabels: [{ operatorId: "jr-east", label: "2F", sourceId: "gteki-shibuya-notes" }], ordinal: 1, intermediate: false, elevationM: null, elevationSource: "symbolic", renderElevationM: DECK, displayNames: text("山手線ホーム", "Yamanote platform") },
   ],
   coverage: {
-    summary: text("建物の外形と地下通路はPLATEAUを加工。改札・通路・階段・ホーム・ハチ公前広場・交差点の配置は未測量のイメージで、経路案内には使いません。", "Building shells and underground passages come from PLATEAU. Gates, halls, stairs, the platform, the Hachiko square and the crossing are illustrative and unsurveyed, and are never used for routes."),
+    summary: text("建物の外形と地下通路はPLATEAUを加工。渋谷スクランブルスクエア、渋谷ヒカリエのShinQs、渋谷ストリームの店名と階は公式一覧の事実のみを検索用に載せており、店舗への経路は未確認です。改札・通路・階段・ホーム・ハチ公前広場・交差点の配置は未測量のイメージで、経路案内には使いません。", "Building shells and underground passages come from PLATEAU. Shibuya Scramble Square, ShinQs inside Shibuya Hikarie and Shibuya Stream shop names and printed floors are facts-only search listings; routes to shops are unverified. Gates, halls, stairs, the platform, the Hachiko square and the crossing are illustrative and unsurveyed, and are never used for routes."),
     areas: [
       { id: "underground-lower", floorId: "b2", status: "visual_only", label: text("地下通路（下層）", "Lower underground passages"), sourceIds: [UBLD] }, { id: "underground-upper", floorId: "b1", status: "visual_only", label: text("地下通路（上層）", "Upper underground passages"), sourceIds: [UBLD] },
       { id: "ground", floorId: "street", status: "unverified", label: text("ハチ公改札・広場・交差点", "Hachiko gate, square and crossing"), sourceIds: [BLDG] }, { id: "yamanote", floorId: "platform", status: "unverified", label: text("山手線ホーム", "Yamanote platform"), sourceIds: [JR] },
@@ -93,7 +115,7 @@ const manifest: StationManifestFile = {
     gaps: [
       gap("routes", "street", ["駅全体", "The whole station"], ["歩行経路は未検証です。案内は出ません。", "No walking route is verified, so no guidance is given."], ["現地調査または公開の歩行空間データ", "A field walk, or an open pedestrian network"]),
       gap("track-numbers", "platform", ["山手線ホーム", "Yamanote platform"], ["番線番号を公式ページで確認できていません。", "Track numbers are not confirmed from an official page."], ["JR東日本の公式案内の確認", "Read JR East's own guide"]),
-      gap("shops", null, ["渋谷の各商業施設", "Shibuya's shopping buildings"], ["店舗一覧は掲載条件を未確認のため載せていません。", "Shop lists are left out: their site terms have not been checked."], ["各施設の利用条件の確認", "Check each operator's terms"]),
+      gap("shops", null, ["渋谷の各商業施設", "Shibuya's shopping buildings"], ["渋谷スクランブルスクエア、渋谷ヒカリエのShinQs、渋谷ストリームの店名と階のみ検索できます。店舗への経路は未確認です。", "Only shop names and floors for Shibuya Scramble Square, ShinQs inside Shibuya Hikarie and Shibuya Stream are searchable. Routes to shops are unverified."], ["店舗入口と歩行経路の現地確認", "Survey shop entrances and walking routes"]),
       gap("saikyo", null, ["埼京線・私鉄・地下鉄のホーム", "Saikyo, private railway and subway platforms"], ["ホームは再現していません。", "These platforms are not modelled."], ["公開資料の調査", "Research from open sources"]),
     ],
     freshness: TODAY,

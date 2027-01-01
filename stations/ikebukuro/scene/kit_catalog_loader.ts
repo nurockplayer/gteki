@@ -39,19 +39,22 @@ export const NOSING_CLUSTERS = 8;
 
 /** Separate from render callbacks so invisible dressing also skips the GTAO depth/normal pass. */
 export function catalogVisibility(THREE: ThreeNS) {
-  const meshes: THREE_NS.Mesh[] = [];
+  const meshes: { mesh: THREE_NS.Mesh; bound: THREE_NS.Sphere }[] = [];
   const at = new THREE.Vector3(), sphere = new THREE.Sphere();
   return {
     add(group: THREE_NS.Group) {
-      for (const child of group.children) meshes.push(child as THREE_NS.Mesh);
+      for (const child of group.children) {
+        const mesh = child as THREE_NS.Mesh;
+        // InstancedMesh keeps its own bounds (union of its instances); a merged nosing cluster uses its geometry's.
+        // Copied now: portalCut later clears them and moves cut instances into children. A cut only removes surface.
+        const bound = (mesh as THREE_NS.InstancedMesh).boundingSphere ?? mesh.geometry.boundingSphere;
+        if (bound) meshes.push({ mesh, bound: bound.clone() });
+      }
     },
     update(camera: THREE_NS.Camera) {
       camera.getWorldPosition(at);
       // Reuse both scratch objects; no per-frame arrays, closures, vectors or spheres.
-      for (const mesh of meshes) {
-        // InstancedMesh keeps its own bounds (union of its instances); a merged nosing cluster uses its geometry's.
-        const bound = (mesh as THREE_NS.InstancedMesh).boundingSphere ?? mesh.geometry.boundingSphere;
-        if (!bound) continue;
+      for (const { mesh, bound } of meshes) {
         mesh.updateWorldMatrix(true, false);
         sphere.copy(bound).applyMatrix4(mesh.matrixWorld);
         const reach = CULL_M + sphere.radius;
@@ -203,13 +206,46 @@ function fitX35Dressing(THREE: ThreeNS, scene: THREE_NS.Object3D, anchor: string
         normal.normalize();
         normals.setXYZ(i, normal.x, normal.y, normal.z);
       }
-    } else if (object.name === "VIS_handrails") {
+    } else if (anchor === "stair051" && object.name === "VIS_handrails") {
       // Only the divider-side rail moves. Its tube centre goes from 0.9475 to 0.80 m.
       for (let i = 0; i < positions.count; i++) {
         const x = positions.getX(i);
         if (x > 0) positions.setX(i, x - 0.1475);
       }
-    } else if (object.name === "VIS_rail_supports") {
+    } else if (anchor === "stair041" && object.name === "VIS_handrails") {
+      // The b-side (+x) handrail's horizontal foot return ran 0.78 m past the stair bottom over the Exit 22
+      // landing, where its wall ends, and crossed the walking line (#2387). Drop the return and end the sloped
+      // tube at the stair bottom edge (local z = 0) by sliding its foot ring along the tube axis.
+      const index = geometry.index;
+      if (!index) return;
+      const keep: number[] = [];
+      for (let i = 0; i + 2 < index.count; i += 3) {
+        const tri = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+        if (tri.every((v) => positions.getX(v) > 0) && Math.max(...tri.map((v) => positions.getZ(v))) > 0.4) continue;
+        keep.push(...tri);
+      }
+      const isFootRing = (v: number) => positions.getX(v) > 0 && positions.getZ(v) > 0.2;
+      let ringMaxZ = 0, slopeSum = 0, slopeN = 0;
+      for (const v of keep) if (isFootRing(v)) ringMaxZ = Math.max(ringMaxZ, positions.getZ(v));
+      for (let i = 0; i + 2 < keep.length; i += 3) {
+        const tri = [keep[i]!, keep[i + 1]!, keep[i + 2]!];
+        for (const ring of tri) {
+          if (!isFootRing(ring)) continue;
+          for (const top of tri) {
+            if (positions.getX(top) <= 0 || positions.getZ(top) >= -2.4) continue;
+            slopeSum += (positions.getY(top) - positions.getY(ring)) / (positions.getZ(ring) - positions.getZ(top));
+            slopeN++;
+          }
+        }
+      }
+      const slope = slopeN ? slopeSum / slopeN : 0.547;
+      for (let v = 0; v < positions.count; v++) {
+        if (!isFootRing(v)) continue;
+        positions.setZ(v, positions.getZ(v) - ringMaxZ);
+        positions.setY(v, positions.getY(v) + ringMaxZ * slope);
+      }
+      geometry.setIndex(keep);
+    } else if (anchor === "stair051" && object.name === "VIS_rail_supports") {
       // Keep the opposite posts. The divider side takes wall-mounted returns.
       geometry.setIndex(Array.from(geometry.index!.array).filter(i => positions.getX(i) < 0));
       const supports = [geometry];
@@ -262,7 +298,7 @@ export async function loadKitCatalog(
       const gltf = await host.loadGlb(uri);
       gltfs.push(gltf);
       const anchor = wanted.find(w => w.id === id)!.placement.anchor;
-      if (anchor === "esc01_l2" || anchor === "stair051") fitX35Dressing(THREE, gltf.scene, anchor);
+      if (anchor === "esc01_l2" || anchor === "stair051" || anchor === "stair041") fitX35Dressing(THREE, gltf.scene, anchor);
       const parts = visibleParts(THREE, gltf);
       if (!parts.length) throw new Error(`${uri} has no visible mesh`);
       assets.set(id, parts);

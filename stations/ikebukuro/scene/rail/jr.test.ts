@@ -10,6 +10,7 @@ import { buildRailScene, railBundle } from "../rail.ts";
 import { buildFenceCollider } from "../fences.ts";
 import accessFences from "../access_fences.json";
 import buildJr from "./jr.ts";
+import { IK56 } from "../../../shared/yamanote/graphics.ts";
 import { dressIkebukuroCentral } from "../../../../apps/web/src/explorer/astraIkebukuro.ts";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -379,6 +380,80 @@ it("hangs one merged sheet of bilingual platform boards inside each island face,
     chunk.dispose();
   }
   expect(disposals).toBeGreaterThan(0);
+});
+
+it("puts only the kit's two-case boards over the 5/6 island and keeps the neighbouring islands' boards", () => {
+  const bundle = stationBundle();
+  const written: string[] = [];
+  const ink = new Proxy({}, {
+    get: (_, key) => key === "measureText" ? () => ({ width: 10 })
+      : key === "createRadialGradient" || key === "createLinearGradient" ? () => ({ addColorStop() {} })
+      : key === "fillText" ? (text: string) => { written.push(String(text)); }
+      : () => undefined,
+    set: () => true,
+  });
+  vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
+  // The Explorer's build: previewNext gives the 5/6 island the shared Yamanote kit beside the lane's own island work.
+  const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y], previewNext: true } as SceneContext;
+  const lane = jr as unknown as Parameters<typeof buildJr>[1];
+  const chunk = buildJr(ctx, lane, { root: new THREE.Group(), walkable: [] });
+  try {
+    const sheet = chunk.root.children.find((o): o is THREE.Mesh => o instanceof THREE.Mesh && o.name === "jr-platform-boards");
+    expect(sheet).toBeDefined();
+    const boards = sheet!.userData.boards as { platform: string; number: string; x0: number; x1: number; y: number; bottom: number; top: number; trackWest: boolean }[];
+    const height = bundle.floors.find(floor => floor.id === "jr-1f")!.renderElevationM;
+    const islands = [];
+    for (let i = 0; i < lane.platforms.length; i += 2) {
+      const [west, east] = [lane.platforms[i]!, lane.platforms[i + 1]!];
+      const center = (west.centerline![0][0] + east.centerline![0][0]) / 2;
+      islands.push({ west, east, center, left: center - west.width_m!, right: center + east.width_m!,
+        south: west.centerline![0][1], north: west.centerline![1][1] });
+    }
+    const overIsland = (island: (typeof islands)[number], b: (typeof boards)[number]) => {
+      const x = (b.x0 + b.x1) / 2;
+      return x >= island.left && x <= island.right && b.y >= island.south && b.y <= island.north;
+    };
+    const yamanote = islands.find(i => i.west.number === 5 && i.east.number === 6)!;
+    // The lane hangs no board and no hanger over the 5/6 island: the kit's two-case boards are the only ones there.
+    expect(boards.filter(b => overIsland(yamanote, b))).toEqual([]);
+    // The neighbouring islands keep their lane boards on both platform faces.
+    for (const island of islands.filter(i => i !== yamanote)) {
+      for (const platform of [island.west, island.east]) {
+        expect(boards.some(b => b.platform === platform.id && overIsland(island, b)), platform.id).toBe(true);
+      }
+    }
+    // The kit's two-case boards are built over the island: 5 west and 6 east, a set in view along its whole length.
+    const middle = (yamanote.south + yamanote.north) / 2;
+    const kit = chunk.root.children.find((o): o is THREE.Group => o instanceof THREE.Group
+      && Math.abs(o.position.x - yamanote.center) < 1e-6 && Math.abs(o.position.y - height) < 1e-6
+      && Math.abs(o.position.z + middle) < 1e-6);
+    expect(kit).toBeDefined();
+    chunk.root.updateMatrixWorld(true);
+    const faceYs: number[] = [], faceXs = new Set<number>();
+    kit!.traverse(o => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || !(mesh.material as THREE.MeshBasicMaterial).map) return;
+      if (Math.abs(mesh.scale.x - IK56.screenW) > 1e-6 || Math.abs(mesh.scale.y - IK56.screenH) > 1e-6) return;
+      faceYs.push(-mesh.getWorldPosition(new THREE.Vector3()).z);
+      faceXs.add(mesh.getWorldPosition(new THREE.Vector3()).x - yamanote.center);
+    });
+    expect(faceXs.size).toBe(2);
+    expect(Math.min(...faceXs)).toBeLessThan(0);
+    expect(Math.max(...faceXs)).toBeGreaterThan(0);
+    const sorted = faceYs.sort((a, b) => a - b);
+    const clusters: number[][] = [];
+    for (const y of sorted) {
+      if (!clusters.length || y - clusters[clusters.length - 1]!.at(-1)! > 0.5) clusters.push([y]);
+      else clusters[clusters.length - 1]!.push(y);
+    }
+    const sets = clusters.map(c => c.reduce((a, b) => a + b, 0) / c.length);
+    expect(sets.length).toBe(5);
+    let worst = Math.max(sets[0]! - yamanote.south, yamanote.north - sets[sets.length - 1]!);
+    for (let i = 1; i < sets.length; i++) worst = Math.max(worst, (sets[i]! - sets[i - 1]!) / 2);
+    expect(worst).toBeLessThanOrEqual(9.75);
+  } finally {
+    chunk.dispose();
+  }
 });
 
 type NorthOpening = { from: [number, number]; to: [number, number]; floorZ: number; headZ: number; publicNormal: [number, number] };

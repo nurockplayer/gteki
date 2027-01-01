@@ -1,0 +1,8 @@
+# Metres. Back-bottom anchor, -Y toward passenger.
+def wing(l,r) = extrude2d([(-0.558,0), (0,0), (0,1.03), (-0.25,1.03), (-0.25,0.653), (-0.389,0.316), (-0.55,0.19), (-0.558,0.168)],l,r,plane="yz")
+wings = [wing(-0.518,-0.363),wing(0.363,0.518)] | mat("enamel",color=(0.014,0.225,0.051),metallic=0.22,roughness=0.24)
+def mouth(x,w) = rect2d(w,0.092,at=(x,0.095)) | fillet2d(0.009,segs=4)
+def pocket(x,w) = extrude2d(mouth(x,w),-0.59,-0.476,plane="xz")
+console = extrude2d([(-0.567,0),(0,0),(0,1.03),(-0.249,1.03),(-0.249,0.65),(-0.399,0.32),(-0.567,0.186)],-0.36,0.36,plane="yz")
+ | cut([pocket(-0.218,0.226),pocket(0.012,0.196)])
+ | mat("porcelain",color=(0.65,0.66,0.61),metallic=0.26,roughness=0.32)
