@@ -39,19 +39,22 @@ export const NOSING_CLUSTERS = 8;
 
 /** Separate from render callbacks so invisible dressing also skips the GTAO depth/normal pass. */
 export function catalogVisibility(THREE: ThreeNS) {
-  const meshes: THREE_NS.Mesh[] = [];
+  const meshes: { mesh: THREE_NS.Mesh; bound: THREE_NS.Sphere }[] = [];
   const at = new THREE.Vector3(), sphere = new THREE.Sphere();
   return {
     add(group: THREE_NS.Group) {
-      for (const child of group.children) meshes.push(child as THREE_NS.Mesh);
+      for (const child of group.children) {
+        const mesh = child as THREE_NS.Mesh;
+        // InstancedMesh keeps its own bounds (union of its instances); a merged nosing cluster uses its geometry's.
+        // Copied now: portalCut later clears them and moves cut instances into children. A cut only removes surface.
+        const bound = (mesh as THREE_NS.InstancedMesh).boundingSphere ?? mesh.geometry.boundingSphere;
+        if (bound) meshes.push({ mesh, bound: bound.clone() });
+      }
     },
     update(camera: THREE_NS.Camera) {
       camera.getWorldPosition(at);
       // Reuse both scratch objects; no per-frame arrays, closures, vectors or spheres.
-      for (const mesh of meshes) {
-        // InstancedMesh keeps its own bounds (union of its instances); a merged nosing cluster uses its geometry's.
-        const bound = (mesh as THREE_NS.InstancedMesh).boundingSphere ?? mesh.geometry.boundingSphere;
-        if (!bound) continue;
+      for (const { mesh, bound } of meshes) {
         mesh.updateWorldMatrix(true, false);
         sphere.copy(bound).applyMatrix4(mesh.matrixWorld);
         const reach = CULL_M + sphere.radius;
