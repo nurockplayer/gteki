@@ -182,12 +182,80 @@ export function drawLineGuide(g: Ink, guide: LineGuide, h: number) {
   dotMatrix(g, header, h);
 }
 
+/** Ikebukuro 5/6 B guide: two individually hung dark cases, each screen carrying its numeral on the track side. */
+export const IK56 = {
+  caseW: 1.561,
+  caseH: 0.62,
+  caseD: 0.209,
+  screenW: 1.443,
+  screenH: 0.502,
+  /** Case centres from the board's x: platform 5 west, platform 6 east. */
+  centres: [-0.605, 1.095] as const,
+  hanger: 0.543,
+  top: 3.1,
+  colour: 0x494f59,
+};
+export interface Ik56Panel {
+  number: "5" | "6";
+  cx: number;
+  numeralLeft: boolean;
+}
+/**
+ * The two panels of one face in the viewer's left-to-right order: s > 0 faces south (+z), s < 0 north. Platform 5
+ * stays west and 6 east on both faces, so the reverse view reads 6 then 5; each numeral sits on the outer (track) edge.
+ */
+export function ik56Panels(s: number): Ik56Panel[] {
+  const westFirst: Ik56Panel[] = ["5", "6"].map((number, i) => ({
+    number: number as "5" | "6",
+    cx: IK56.centres[i]!,
+    numeralLeft: (s > 0) === (i === 0),
+  }));
+  return s > 0 ? westFirst : westFirst.reverse();
+}
+const isIk56 = (k: Kit, guide?: LineGuide) =>
+  !!guide &&
+  k.spec.station === "ikebukuro" &&
+  guide.rows.length === 2 &&
+  /池袋|Ikebukuro/.test(guide.station.ja + guide.station.en) &&
+  ["5", "6"].every((n) => guide.rows.some((r) => r.number === n && r.line.ja === "山手線" && (r.code ?? "").includes("JY13")));
+/** One B case face, 1000 × 348 units: the row's own line and direction only, no times, cars or arrival calls. */
+export function drawIk56Panel(g: Ink, row: GuideRow, numeralLeft: boolean) {
+  rect(g, 0, 0, 1000, 348, "#0b1117");
+  const nx = numeralLeft ? 115 : 885,
+    tx = numeralLeft ? 240 : 16;
+  rect(g, nx - 105, 7, 210, 335, "#1a222d");
+  ink(g, row.number, nx, 183, 264, "#f6fcfa", "center", 190, 500);
+  rect(g, tx, 16, 745, 86, "#193652");
+  rect(g, tx, 16, 13, 86, "#83c536");
+  ink(g, row.line.ja, tx + 30, 59, 55, "#fbfffa", "left", 185, 700);
+  ink(g, row.code ? `${row.line.en}  ${row.code}` : row.line.en, tx + 225, 59, 44, "#dcecfb", "left", 492, 600);
+  if (row.direction?.ja) ink(g, row.direction.ja, tx + 16, 181, 104, "#c8ffb1", "left", 708, 700);
+  if (row.direction?.en) ink(g, row.direction.en, tx + 20, 293, 54, "#e7f5ff", "left", 697, 500);
+}
+
 /**
  * The rally's departures board. With a guide it is an honest line guide instead (Explorer platforms built from
- * station data); without one it keeps the rally game's own board. Faces are tagged `userData.lineGuide` (±1, the
- * side they face) so a dresser can find them.
+ * station data); without one it keeps the rally game's own board. The Ikebukuro 5/6 guide hangs as two separate
+ * dark cases per board (B) from the kit alone, so its faces carry no `lineGuide` tag. Other guide faces are tagged
+ * `userData.lineGuide` (±1, the side they face) so a dresser can find them.
  */
 export function departures(k: Kit, x: number, z: number, roof: number, guide?: LineGuide) {
+  if (guide && isIk56(k, guide)) {
+    const rows = (n: string) => guide.rows.find((r) => r.number === n)!;
+    for (let i = 0; i < 2; i++) {
+      const cx = x + IK56.centres[i]!;
+      k.box(cx, 2.79, z, IK56.caseW, IK56.caseH, IK56.caseD, IK56.colour, "paint");
+      for (const h of [-1, 1]) k.rod(cx + h * IK56.hanger, (roof + IK56.top) / 2, z, 0.02, roof - IK56.top, 0x66727b);
+    }
+    for (const s of [-1, 1]) {
+      for (const p of ik56Panels(s)) {
+        const row = rows(p.number);
+        k.face(x + p.cx, 2.79, z + s * 0.109, IK56.screenW, IK56.screenH, s > 0 ? 0 : Math.PI,
+          `ik56:${row.number}:${p.numeralLeft ? "l" : "r"}`, (g) => drawIk56Panel(g, row, p.numeralLeft), 768);
+      }
+    }
+    return;
+  }
   k.box(x, 2.79, z, 2.76, 0.84, 0.19, 0x171e26, "alloy");
   const key = guide ? "guide:" + guide.rows.map((r) => `${r.number}/${r.line.ja}/${r.direction?.ja ?? ""}`).join("|") : "dep";
   for (const s of [-1, 1]) {

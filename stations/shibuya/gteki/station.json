@@ -135,6 +135,276 @@
    "notes": "One island for both loops since January 2023, read as a search listing of press coverage on 2026-12-25 JST. Track numbers and platform width were not confirmed and are not shown."
   },
   {
+   "id": "src-sby-stream-1f",
+   "title": "渋谷ストリーム ショップ一覧 1F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=1f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 1F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:02+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-2f",
+   "title": "渋谷ストリーム ショップ一覧 2F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=2f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 2F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:16+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-3f",
+   "title": "渋谷ストリーム ショップ一覧 3F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=3f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 3F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:16+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-4f",
+   "title": "渋谷ストリーム ショップ一覧 4F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=4f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 4F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:17+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-square",
+   "title": "渋谷スクランブルスクエア ショップ＆レストラン一覧",
+   "publisher": "渋谷スクランブルスクエア株式会社",
+   "url": "https://www.shibuya-scramble-square.com/shops_restaurants/",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷スクランブルスクエア ショップ＆レストラン一覧 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:41+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-a",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ア行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%A2",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ア行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:43+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ka",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 カ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%AB",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 カ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:44+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-sa",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 サ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%B5",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 サ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:45+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ta",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 タ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%82%BF",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 タ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:46+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-na",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ナ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%8A",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ナ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:47+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ha",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ハ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%8F",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ハ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:48+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ma",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 マ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%9E",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 マ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:49+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ya",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ヤ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%A4",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ヤ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:49+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-ra",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ラ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%A9",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ラ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:49+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-shinqs-wa",
+   "title": "渋谷ヒカリエ ShinQs ショップ一覧 ワ行",
+   "publisher": "東急百貨店",
+   "url": "https://www.tokyu-dept.co.jp/shinqs/floor/aiueoorder/index.html?kana=%E3%83%AF",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382878896",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ヒカリエ ShinQs ショップ一覧 ワ行 (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2027-01-01T10:02:50+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
    "id": "gteki-shibuya-notes",
    "title": "GTEki drawing notes",
    "publisher": "GTEki",
@@ -260,11 +530,11 @@
   "summary": [
    {
     "lang": "ja",
-    "text": "建物の外形と地下通路はPLATEAUを加工。改札・通路・階段・ホーム・ハチ公前広場・交差点の配置は未測量のイメージで、経路案内には使いません。"
+    "text": "建物の外形と地下通路はPLATEAUを加工。渋谷スクランブルスクエア、渋谷ヒカリエのShinQs、渋谷ストリームの店名と階は公式一覧の事実のみを検索用に載せており、店舗への経路は未確認です。改札・通路・階段・ホーム・ハチ公前広場・交差点の配置は未測量のイメージで、経路案内には使いません。"
    },
    {
     "lang": "en",
-    "text": "Building shells and underground passages come from PLATEAU. Gates, halls, stairs, the platform, the Hachiko square and the crossing are illustrative and unsurveyed, and are never used for routes."
+    "text": "Building shells and underground passages come from PLATEAU. Shibuya Scramble Square, ShinQs inside Shibuya Hikarie and Shibuya Stream shop names and printed floors are facts-only search listings; routes to shops are unverified. Gates, halls, stairs, the platform, the Hachiko square and the crossing are illustrative and unsurveyed, and are never used for routes."
    }
   ],
   "areas": [
@@ -428,21 +698,21 @@
     "missingFact": [
      {
       "lang": "ja",
-      "text": "店舗一覧は掲載条件を未確認のため載せていません。"
+      "text": "渋谷スクランブルスクエア、渋谷ヒカリエのShinQs、渋谷ストリームの店名と階のみ検索できます。店舗への経路は未確認です。"
      },
      {
       "lang": "en",
-      "text": "Shop lists are left out: their site terms have not been checked."
+      "text": "Only shop names and floors for Shibuya Scramble Square, ShinQs inside Shibuya Hikarie and Shibuya Stream are searchable. Routes to shops are unverified."
      }
     ],
     "fieldWorkNeeded": [
      {
       "lang": "ja",
-      "text": "各施設の利用条件の確認"
+      "text": "店舗入口と歩行経路の現地確認"
      },
      {
       "lang": "en",
-      "text": "Check each operator's terms"
+      "text": "Survey shop entrances and walking routes"
      }
     ],
     "sourceDate": "2026-12-25"

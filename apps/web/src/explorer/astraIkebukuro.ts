@@ -75,6 +75,25 @@ const ZONES: Array<{ rect: HallRect; floor: [number, number]; rows: THREE.Vector
 const SOUTH = new THREE.Vector2(0, 1);
 /** The deep passage from Exit 41's stair foot to Exit 39 runs 35.5° off east. */
 const DEEP = new THREE.Vector2(Math.cos((35.5 * Math.PI) / 180), Math.sin((35.5 * Math.PI) / 180));
+/** The landing at the foot of Exit 40's stair (s40_j__x40): the stair foot cuts into the deep hall's rect, and the
+ * landing floor runs out past it to across ≈ 28.3, so the deep hall's stone also covers this landing. This rect
+ * overlaps the deep hall by 2 × FADE_M (across 29 to 32), like the other B1 hall neighbours, so the stone stays at
+ * full strength across the landing/hall boundary (across 29) and on the step riser, and fades only over the stair
+ * foot at across 26.5. */
+export const X40_FOOT: HallRect = { axis: DEEP, along: [181, 188], across: [26.5, 32] };
+/**
+ * The low step riser at Exit 40's stair foot (s40_j__x40, #2839): the wall mesh's vertical face between the deep-hall
+ * floor (25.93 m) and the landing (26.10 m) at the hall's mouth, a step 0.17 m high at most. A step in the floor,
+ * not a wall: it takes the floor's stone look and no skirt strip.
+ */
+const X40_RISER = { bottom: 25.93, top: 26.1, maxM: 0.2 };
+/** Whether the world triangle `tri` is that step riser: vertical, spanning the step's full height, in the deep hall. */
+function isX40Riser(tri: readonly THREE.Vector3[]): boolean {
+  const lo = Math.min(...tri.map((v) => v.y)), hi = Math.max(...tri.map((v) => v.y));
+  if (hi - lo > X40_RISER.maxM || Math.abs(lo - X40_RISER.bottom) > 0.02 || Math.abs(hi - X40_RISER.top) > 0.02) return false;
+  const c = tri[0]!.clone().add(tri[1]!).add(tri[2]!).multiplyScalar(1 / 3);
+  return inHall(B1_HALLS.find((h) => h.name === "deep")!.rect, c.x, c.z);
+}
 /** A hall dressed by slice 7: its rect, the floor heights it tints, the ceiling heights it panels, the luminaire rows; with
  * `stationLamps` no cased luminaire fits under its ceiling, so the station's own fixtures stay. */
 export type B1Hall = { name: string; rect: HallRect; floor: [number, number]; ceiling: [number, number]; rows: THREE.Vector2; stationLamps?: boolean };
@@ -219,7 +238,7 @@ export function subtractRectXZ(poly: readonly THREE.Vector3[], rect: HallRect): 
  * World triangles of `mesh` that pass `keep` (world normal, mean height), clipped to the rect and
  * fanned back into triangles; positions are world metres.
  */
-export function hallTriangles(mesh: THREE.Mesh, rect: HallRect, keep: (normal: THREE.Vector3, y: number) => boolean): number[] {
+export function hallTriangles(mesh: THREE.Mesh, rect: HallRect, keep: (normal: THREE.Vector3, y: number) => boolean, less: readonly HallRect[] = []): number[] {
   mesh.updateWorldMatrix(true, false);
   const pos = mesh.geometry.attributes.position as THREE.BufferAttribute, index = mesh.geometry.index;
   const count = index ? index.count : pos.count;
@@ -236,8 +255,11 @@ export function hallTriangles(mesh: THREE.Mesh, rect: HallRect, keep: (normal: T
     n.normalize();
     if (!keep(n, (a.y + b.y + c.y) / 3)) continue;
     const poly = clipTriangleXZ(tri, rect);
-    // Keep the source winding: the fan of a clipped polygon turns the same way as its triangle.
-    for (let k = 1; k + 1 < poly.length; k++) for (const v of [poly[0]!, poly[k]!, poly[k + 1]!]) out.push(v.x, v.y, v.z);
+    // `less` rectangles are taken out of the polygon first, so overlapping overlays never lay a triangle twice.
+    for (const piece of less.reduce((ps, r) => ps.flatMap((p) => subtractRectXZ(p, r)), [poly])) {
+      // Keep the source winding: the fan of a clipped polygon turns the same way as its triangle.
+      for (let k = 1; k + 1 < piece.length; k++) for (const v of [piece[0]!, piece[k]!, piece[k + 1]!]) out.push(v.x, v.y, v.z);
+    }
   }
   return out;
 }
@@ -784,13 +806,61 @@ export function dressIkebukuroCentral(root: THREE.Object3D, camera: THREE.Camera
     root.attach(stone);
     added.push(stone);
   }
+  // Exit 40's step riser (#2839): take its faces out of the wall mesh, so no skirt strip is cut for them and no wall
+  // paint shows, and draw them with the floor's own material and up-facing normals instead; the skin then lays the
+  // day tile on them as on the floor beside them, and the hall stone below covers them.
+  const riserStone: number[] = [];
+  const wallStep = byRole.get("wall");
+  if (wallStep && !Array.isArray(wallStep.material)) {
+    wallStep.updateWorldMatrix(true, false);
+    const geometry = wallStep.geometry as THREE.BufferGeometry;
+    const pos = geometry.attributes.position as THREE.BufferAttribute, index = geometry.index;
+    const count = index ? index.count : pos.count;
+    const keep: number[] = [], picks: Array<{ world: THREE.Vector3[]; at: number[] }> = [];
+    for (let i = 0; i + 2 < count; i += 3) {
+      const at = [0, 1, 2].map((k) => (index ? index.getX(i + k) : i + k));
+      const tri = at.map((vi) => new THREE.Vector3().fromBufferAttribute(pos, vi).applyMatrix4(wallStep.matrixWorld));
+      if (isX40Riser(tri)) picks.push({ world: tri, at });
+      else keep.push(...at);
+    }
+    if (picks.length) {
+      geometry.setIndex(new THREE.BufferAttribute(new Uint32Array(keep), 1));
+      undo.push(() => geometry.setIndex(index));
+      const riserGeo = new THREE.BufferGeometry();
+      for (const [name, attr] of Object.entries(geometry.attributes)) {
+        const a = attr as THREE.BufferAttribute, item = a.itemSize, out: number[] = [];
+        for (const { world, at } of picks) for (const k of [0, 1, 2, 0, 2, 1]) {
+          if (name === "position") out.push(world[k]!.x, world[k]!.y, world[k]!.z);
+          else if (name === "normal") out.push(0, 1, 0);
+          else for (let j = 0; j < item; j++) out.push(a.getComponent(at[k]!, j));
+        }
+        riserGeo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(out), item));
+      }
+      if (!riserGeo.attributes.normal) {
+        riserGeo.setAttribute("normal", new THREE.Float32BufferAttribute(picks.flatMap(() => [0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3));
+      }
+      riserGeo.computeBoundingSphere();
+      const riser = new THREE.Mesh(riserGeo, floor.material);
+      riser.name = "astra-ikb-x40-riser";
+      root.attach(riser);
+      added.push(riser);
+      for (const { world } of picks) for (const v of world) riserStone.push(v.x, v.y, v.z);
+    }
+  }
+
   // Slice 7's halls: one stone overlay for all of them, fading on the edge of their union.
   const halls = B1_HALLS.map((h) => h.rect);
   const hallsFade = { glsl: unionFadeGLSL(halls), uniforms: {} };
-  const hallStone = b1HallTriangles(floor, "floor").flat();
+  // The landing at Exit 40's stair foot, where the stair cuts into the deep hall rect: same stone, fading out over
+  // the stair foot on the union edge. The step riser's faces take the same stone as the floor beside them.
+  const stoneRects = [...halls, X40_FOOT];
+  const stoneFade = { glsl: unionFadeGLSL(stoneRects), uniforms: {} };
+  // From the deep hall's own floor range up to the landing (26.10 m): one floor triangle slopes between the two.
+  const footStone = hallTriangles(floor, X40_FOOT, (normal, y) => normal.y > 0.95 && y > 25.8 && y < 26.16, halls);
+  const hallStone = [...b1HallTriangles(floor, "floor").flat(), ...footStone, ...riserStone];
   if (hallStone.length) {
     // Desktop: the vaulted North Link lays its own terrazzo (astraIkebukuroVault.ts), so the stone hands over to it.
-    const material = stoneTint(cutVault ? cutVault(cut(hallsFade)) : cut(hallsFade), gain, null, null);
+    const material = stoneTint(cutVault ? cutVault(cut(stoneFade)) : cut(stoneFade), gain, null, null);
     owned.push(material);
     const stone = overlay(hallStone, material, "astra-ikb-stone", 0.9);
     root.attach(stone);
