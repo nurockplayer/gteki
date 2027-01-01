@@ -135,6 +135,78 @@
    "notes": "One island for both loops since January 2023, read as a search listing of press coverage on 2026-12-25 JST. Track numbers and platform width were not confirmed and are not shown."
   },
   {
+   "id": "src-sby-stream-1f",
+   "title": "渋谷ストリーム ショップ一覧 1F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=1f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 1F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:02+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-2f",
+   "title": "渋谷ストリーム ショップ一覧 2F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=2f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 2F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:16+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-3f",
+   "title": "渋谷ストリーム ショップ一覧 3F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=3f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 3F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:16+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
+   "id": "src-sby-stream-4f",
+   "title": "渋谷ストリーム ショップ一覧 4F",
+   "publisher": "東急株式会社",
+   "url": "https://shibuyastream.jp/shop/?floor=4f",
+   "license": null,
+   "rights": "REFERENCE_ONLY",
+   "decision": {
+    "url": "https://github.com/nurockplayer/gteki/pull/377#issuecomment-6382700098",
+    "date": "2026-10-24"
+   },
+   "attribution": "渋谷ストリーム ショップ一覧 4F (facts only, UNVERIFIED; not reproduced)",
+   "modified": false,
+   "retrievedAt": "2026-12-30T17:04:17+09:00",
+   "datasetDate": null,
+   "usage": "facts-only",
+   "notes": "Shop names and printed floors only. Search only, no surveyed entrances or indoor routes."
+  },
+  {
    "id": "gteki-shibuya-notes",
    "title": "GTEki drawing notes",
    "publisher": "GTEki",
@@ -428,21 +500,21 @@
     "missingFact": [
      {
       "lang": "ja",
-      "text": "店舗一覧は掲載条件を未確認のため載せていません。"
+      "text": "渋谷ストリームの店名と階のみ検索できます。店舗への経路は未確認です。"
      },
      {
       "lang": "en",
-      "text": "Shop lists are left out: their site terms have not been checked."
+      "text": "Only Shibuya Stream shop names and floors are searchable. Routes to shops are unverified."
      }
     ],
     "fieldWorkNeeded": [
      {
       "lang": "ja",
-      "text": "各施設の利用条件の確認"
+      "text": "店舗入口と歩行経路の現地確認"
      },
      {
       "lang": "en",
-      "text": "Check each operator's terms"
+      "text": "Survey shop entrances and walking routes"
      }
     ],
     "sourceDate": "2026-12-25"

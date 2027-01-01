@@ -456,9 +456,7 @@
     "y": -25.34,
     "z": 14.47
    },
-   "connectorNodeIds": [
-    "door-shibuya-scramble-square"
-   ],
+   "connectorNodeIds": [],
    "paid": false,
    "evidence": {
     "sourceIds": [
@@ -493,9 +491,7 @@
     "y": 73.98,
     "z": 17.72
    },
-   "connectorNodeIds": [
-    "door-shibuya-hikarie"
-   ],
+   "connectorNodeIds": [],
    "paid": false,
    "evidence": {
     "sourceIds": [
@@ -530,9 +526,7 @@
     "y": -105.69,
     "z": 13.51
    },
-   "connectorNodeIds": [
-    "door-shibuya-stream"
-   ],
+   "connectorNodeIds": [],
    "paid": false,
    "evidence": {
     "sourceIds": [
