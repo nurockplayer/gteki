@@ -1,7 +1,9 @@
 import type { AcousticZone } from "@gteki/scene-api";
-// Procedural station ambience (WebAudio only, no recordings, so no licensing questions):
-// an HVAC/concourse bed, a distant crowd murmur and footsteps whose density follows the
-// number of pedestrians near the listener. Chimes and announcements now live in
+import type { VoicePlayer } from "../../shared/voice.ts";
+// Procedural station ambience (WebAudio noise plus original recorded crowd fragments): an
+// HVAC/concourse bed and footsteps whose density follows the number of pedestrians near the
+// listener. Occasional quiet spatial crowd fragments replace the old constant white-noise
+// murmur and only play while pedestrians are nearby. Chimes and announcements live in
 // station-sound.ts under the #858 ruling (original chime, own sentences, no recordings).
 
 export interface AmbienceInput {
@@ -10,6 +12,14 @@ export interface AmbienceInput {
   zone?: AcousticZone;
   /** 0..1 openness of the space around the listener (wide hall = 1). */
   openness: number;
+  /** Listener position in renderer space, for placing spatial crowd fragments nearby. */
+  listener?: { x: number; y: number; z: number };
+}
+
+export interface AmbienceOptions {
+  voice?: VoicePlayer | null;
+  isMuted?: () => boolean;
+  random?: () => number;
 }
 
 export function noiseBuffer(ctx: AudioContext, seconds: number, brown: boolean) {
@@ -29,30 +39,58 @@ export function noiseBuffer(ctx: AudioContext, seconds: number, brown: boolean) 
   return buf;
 }
 
-export function createAmbience(ctx: AudioContext, destination: AudioNode, recorded?: { concourse: AudioBuffer; platform: AudioBuffer }) {
+const CROWD_MIN_INTERVAL_S = 8;
+const CROWD_MAX_INTERVAL_S = 18;
+const CROWD_RADIUS_MIN_M = 2;
+const CROWD_RADIUS_MAX_M = 7;
+const CROWD_GAIN = 0.28;
+/** Recorded beds ease down while a spatial PA clip is speaking, then return. */
+const RECORDED_DUCK = 0.45;
+
+export function createAmbience(ctx: AudioContext, destination: AudioNode, recorded?: { concourse: AudioBuffer; platform: AudioBuffer }, options: AmbienceOptions = {}) {
   const master = ctx.createGain();
   master.gain.value = 0;
   master.connect(destination);
   master.gain.linearRampToValueAtTime(0.9, ctx.currentTime + 2.5); // fade in
 
-  // Crowd murmur: band-passed white noise around speech formants, slowly modulated.
-  const mur = ctx.createBufferSource();
-  mur.buffer = noiseBuffer(ctx, 5, false);
-  mur.loop = true;
-  const murBp = ctx.createBiquadFilter();
-  murBp.type = "bandpass";
-  murBp.frequency.value = 520;
-  murBp.Q.value = 0.8;
-  const murGain = ctx.createGain();
-  murGain.gain.value = 0.0;
-  const lfo = ctx.createOscillator();
-  lfo.frequency.value = 0.13;
-  const lfoGain = ctx.createGain();
-  lfoGain.gain.value = 0.012;
-  lfo.connect(lfoGain).connect(murGain.gain);
-  mur.connect(murBp).connect(murGain).connect(master);
-  mur.start();
-  lfo.start();
+  const voice = options.voice ?? null;
+  const isMuted = options.isMuted ?? (() => false);
+  const random = options.random ?? Math.random;
+  let crowdNextAt = Infinity;
+  let crowdLevel = 0;
+
+  function scheduleCrowd(now: number, nearby: number) {
+    const density = Math.max(0, Math.min(1, (nearby - 1) / 5));
+    const base = CROWD_MAX_INTERVAL_S + (CROWD_MIN_INTERVAL_S - CROWD_MAX_INTERVAL_S) * density;
+    crowdNextAt = now + base * (0.8 + 0.4 * random());
+  }
+
+  function updateCrowd(input: AmbienceInput) {
+    if (!voice) return;
+    if (isMuted() || input.nearby <= 0) {
+      if (crowdLevel > 0) voice.cancel("crowd");
+      crowdNextAt = Infinity;
+      crowdLevel = 0;
+      return;
+    }
+    if (!Number.isFinite(crowdNextAt)) {
+      scheduleCrowd(ctx.currentTime, input.nearby);
+      return;
+    }
+    if (ctx.currentTime >= crowdNextAt && !crowdLevel && !voice.isPaActive()) {
+      const listener = input.listener ?? { x: 0, y: 0, z: 0 };
+      const angle = random() * Math.PI * 2;
+      const radius = CROWD_RADIUS_MIN_M + random() * (CROWD_RADIUS_MAX_M - CROWD_RADIUS_MIN_M);
+      const gain = CROWD_GAIN * (0.7 + 0.3 * input.openness);
+      const accepted = voice.play("crowd", {
+        at: { x: listener.x + Math.cos(angle) * radius, y: listener.y, z: listener.z + Math.sin(angle) * radius },
+        gain,
+        onDone: () => { crowdLevel = 0; },
+      });
+      crowdLevel = accepted ? gain : 0;
+      crowdNextAt = ctx.currentTime + 20 + 20 * random();
+    }
+  }
 
   if (recorded) {
     const layers = [recorded.concourse, recorded.platform].map((buffer) => {
@@ -62,14 +100,15 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
       return { source, gain };
     });
     return {
-      info: () => ({ bedGain: layers[0]!.gain.gain.value + layers[1]!.gain.gain.value, murmurGain: murGain.gain.value }),
+      info: () => ({ bedGain: layers[0]!.gain.gain.value + layers[1]!.gain.gain.value, murmurGain: crowdLevel }),
       update(input: AmbienceInput) {
-        updateMurmur(input);
-        layers[0]!.gain.gain.setTargetAtTime(input.zone === "concourse" || input.zone === "passage" ? 0.60 : 0, ctx.currentTime, 0.8);
-        layers[1]!.gain.gain.setTargetAtTime(input.zone === "platform" ? 0.65 : 0, ctx.currentTime, 0.8);
+        updateCrowd(input);
+        const duck = voice?.isPaActive() ? RECORDED_DUCK : 1;
+        layers[0]!.gain.gain.setTargetAtTime((input.zone === "concourse" || input.zone === "passage" ? 0.60 : 0) * duck, ctx.currentTime, 0.8);
+        layers[1]!.gain.gain.setTargetAtTime((input.zone === "platform" ? 0.65 : 0) * duck, ctx.currentTime, 0.8);
       },
       dispose() {
-        mur.stop(); lfo.stop(); master.disconnect();
+        master.disconnect();
         for (const { source, gain } of layers) { source.stop(); source.disconnect(); gain.disconnect(); }
       },
     };
@@ -127,12 +166,12 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
 
   return {
     info() {
-      return { bedGain: bedGain.gain.value, murmurGain: murGain.gain.value };
+      return { bedGain: bedGain.gain.value, murmurGain: crowdLevel };
     },
     update(input: AmbienceInput) {
       // each walker ~1.8 steps/s; distant ones are masked by the bed
       rate = Math.min(14, input.nearby * 1.8);
-      updateMurmur(input);
+      updateCrowd(input);
       bedGain.gain.setTargetAtTime(0.13 + 0.06 * input.openness, ctx.currentTime, 2);
       const horizon = ctx.currentTime + 0.25;
       if (nextAt < ctx.currentTime) nextAt = ctx.currentTime;
@@ -146,13 +185,9 @@ export function createAmbience(ctx: AudioContext, destination: AudioNode, record
       master.gain.cancelScheduledValues(ctx.currentTime);
       master.gain.setTargetAtTime(0, ctx.currentTime, 0.2);
       setTimeout(() => {
-        for (const n of [bed, mur, lfo]) n.stop();
+        bed.stop();
         master.disconnect();
       }, 600);
     },
   };
-
-  function updateMurmur(input: AmbienceInput) {
-    murGain.gain.setTargetAtTime(0.02 + Math.min(0.05, input.nearby * 0.006) * (0.6 + 0.4 * input.openness), ctx.currentTime, 1.5);
-  }
 }

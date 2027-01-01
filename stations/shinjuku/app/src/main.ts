@@ -1050,7 +1050,7 @@ $("btn-cov").addEventListener("click", () => {
   const c = bundle.coverage;
   const rows = c.gaps.map((g) => `<tr><td>${esc(covText(g.zone))}</td><td>${esc(covText(g.missingFact))}</td><td>${esc(covText(g.fieldWorkNeeded))}</td></tr>`).join("");
   const srcs = bundle.sources.map((s) => `<li>${esc(s.title)} — ${esc(s.publisher)} · ${esc(covText(s.license?.name ?? ""))} · dataset ${esc(s.datasetDate ?? "?")} ${s.validUntil ? `· 有効期限 ${esc(s.validUntil)}` : ""}${s.notes ? `<br><small>${esc(s.notes)}</small>` : ""}</li>`).join("");
-  $("cov-body").innerHTML = `<h3>データ範囲と未確認事項 Coverage &amp; gaps</h3><p>${esc(c.summary[0]!.text)}<br><small>${esc(c.summary[1]?.text ?? "")}</small></p><table><tr><th>範囲 Zone</th><th>欠落 Missing</th><th>必要な調査 Needed</th></tr>${rows}</table><h4>出典 Sources</h4><ul>${srcs}</ul><p><small>表示用の階高さ・改札機の台数・ホーム柵・案内サインの意匠は GTEki による簡略表現で、実物の再現ではありません。Visual details (heights, gate machine count, platform doors, sign design) are GTEki simplifications, not reproductions.<br>地上の建物・道路は PLATEAU の外形と高さを簡略化したもので、外観・出入口上屋・街路設備は GTEki の表現です。Street buildings and roads are simplified PLATEAU outlines and heights; facades, entrance canopies and street furniture are GTEki's own rendering.</small></p><p>通勤客の動き・列車の発着とドアの開閉は演出であり、実際の混雑や時刻表ではありません。<br><small>Commuters, train arrivals and door cycles are simulated ambience — not real crowd data or timetables.</small></p>`;
+  $("cov-body").innerHTML = `<h3>データ範囲と未確認事項 Coverage &amp; gaps</h3><p>${esc(c.summary[0]!.text)}<br><small>${esc(c.summary[1]?.text ?? "")}</small></p><table><tr><th>範囲 Zone</th><th>欠落 Missing</th><th>必要な調査 Needed</th></tr>${rows}</table><h4>出典 Sources</h4><ul>${srcs}</ul><p><small>表示用の階高さ・改札機の台数・ホーム柵・案内サインの意匠は GTEki による簡略表現で、実物の再現ではありません。Visual details (heights, gate machine count, platform doors, sign design) are GTEki simplifications, not reproductions.<br>地上の建物・道路は PLATEAU の外形と高さを簡略化したもので、外観・出入口上屋・街路設備は GTEki の表現です。Street buildings and roads are simplified PLATEAU outlines and heights; facades, entrance canopies and street furniture are GTEki's own rendering.</small></p><p>通勤客の動き・列車の発着とドアの開閉は演出であり、実際の混雑や時刻表ではありません。<br><small>Commuters, train arrivals and door cycles are simulated ambience — not real crowd data or timetables.</small></p><p>音声合成: VOICEVOX Nemo による合成音声を使用しています。<br><small>Voices synthesized with VOICEVOX Nemo. Terms: <a href="https://voicevox.hiroshiba.jp/nemo/term/" target="_blank" rel="noopener">https://voicevox.hiroshiba.jp/nemo/term/</a></small></p>`;
   $<HTMLDialogElement>("dlg-cov").showModal();
 });
 /** Coverage text is station data: a plain string or localized text (#259). This legacy dialog shows ja first. */
@@ -1106,7 +1106,7 @@ function step(dt: number, render = true) {
   const fl = floorLabel(lv);
   $("floor-label").textContent = fl.short;
   $("floor-sub").textContent = `推定 ${lv.renderElevationM.toFixed(0)} m · est.`;
-  audio.update(dt, { x: player.x, y: player.y, z: player.z, heading: cam.yaw }, { speed: player.carriedByEscalator ? 0 : player.speed, onStairs: Math.abs(player.climbing) > 0.2, onEscalator: player.carriedByEscalator, levelLabel: fl.short, ceilingHeight: 3.2 });
+  audio.update(dt, { x: player.x, y: player.y, z: player.z, heading: cam.yaw }, { speed: player.carriedByEscalator ? 0 : player.speed, onStairs: Math.abs(player.climbing) > 0.2, onEscalator: player.carriedByEscalator, levelLabel: fl.short, ceilingHeight: 3.2, nearby: crowd.nearby });
   if (route) updateNext();
   updateWorldLabels();
   if (performance.now() > toastUntil) $("floor-toast").classList.add("hidden");

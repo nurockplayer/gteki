@@ -1,3 +1,5 @@
+import { createVoicePlayer, type VoicePlayer } from "../../../shared/voice.ts";
+
 type Position = { x: number; y: number; z: number };
 
 export interface StationAudio {
@@ -15,6 +17,8 @@ export interface StationAudio {
       onEscalator: boolean;
       levelLabel: string;
       ceilingHeight: number;
+      /** Active visible commuters within 8 m on the player's level. */
+      nearby: { count: number; at: Position | null };
     },
   ): void;
   addEscalator(id: string, a: Position, b: Position): void;
@@ -47,6 +51,11 @@ export function createStationAudio(): StationAudio {
   let stepPhase = 0;
   let windPhase = Math.random() * 100;
   let windPeriod = 90 + Math.random() * 60;
+  let voice: VoicePlayer | undefined;
+  let crowdBusy = false;
+  let nextCrowdAt = 0;
+  const firstCrowdDelay = () => 6 + Math.random() * 6;
+  const nextCrowdGap = () => 20 + Math.random() * 20;
   const nodes = new Set<AudioNode>();
   const sources = new Set<AudioScheduledSourceNode>();
   const escalators = new Map<string, { a: Position; b: Position; panner?: PannerNode }>();
@@ -235,6 +244,8 @@ export function createStationAudio(): StationAudio {
     compressor.release.value = 0.3;
     bus.connect(master);
     master.connect(compressor).connect(ctx.destination);
+    voice = createVoicePlayer({ context: ctx, destination: bus, isMuted: () => mutePreference });
+    nextCrowdAt = ctx.currentTime + firstCrowdDelay();
     reverbs = [own(ctx.createConvolver()), own(ctx.createConvolver())];
     wet = [gain(0), gain(0)];
     for (let i = 0; i < 2; i++) bus.connect(reverbs[i]!).connect(wet[i]!).connect(master);
@@ -256,12 +267,6 @@ export function createStationAudio(): StationAudio {
       play(tone, ctx.currentTime);
     }
     modulate(hvac.gain, 0.09, 0.003);
-    const crowdFilter = filter("bandpass", 560, 0.7);
-    const crowdLowpass = filter("lowpass", 1400);
-    const crowd = gain(0.025);
-    crowdFilter.connect(crowdLowpass).connect(crowd).connect(bus);
-    loop(white, crowdFilter);
-    modulate(crowd.gain, 0.12, 0.008);
 
     const windHighpass = filter("highpass", 28);
     const windLowpass = filter("lowpass", 210);
@@ -303,6 +308,10 @@ export function createStationAudio(): StationAudio {
     if (reverbs) for (const reverb of reverbs) reverb.buffer = null;
     release([...nodes]);
     white = brown = clatter = undefined;
+    voice?.dispose();
+    voice = undefined;
+    crowdBusy = false;
+    nextCrowdAt = 0;
     for (const entry of escalators.values()) delete entry.panner;
     const ctx = context;
     context = undefined;
@@ -342,7 +351,14 @@ export function createStationAudio(): StationAudio {
       }
     },
     setMuted(m) {
+      const wasMuted = mutePreference;
       mutePreference = m;
+      if (m) {
+        voice?.cancel();
+        crowdBusy = false;
+      } else if (wasMuted && context) {
+        nextCrowdAt = context.currentTime + firstCrowdDelay();
+      }
       if (context && started) smooth(master.gain, m ? 0 : 0.55, 0.04);
       stepPhase = 0;
     },
@@ -363,6 +379,16 @@ export function createStationAudio(): StationAudio {
       } else {
         ear.setPosition(finite(listener.x), finite(listener.z), -finite(listener.y));
         ear.setOrientation(Math.sin(heading), 0, -Math.cos(heading), 0, 1, 0);
+      }
+      const nearby = state.nearby;
+      if (!audible() || nearby.count <= 0 || !nearby.at) {
+        if (crowdBusy) { voice?.cancel(); crowdBusy = false; }
+      } else if (!crowdBusy && voice && context.currentTime >= nextCrowdAt) {
+        const at = { x: finite(nearby.at.x), y: finite(nearby.at.z), z: -finite(nearby.at.y) };
+        if (voice.play("crowd", { at, gain: 0.28, onDone: () => { crowdBusy = false; } })) {
+          crowdBusy = true;
+          nextCrowdAt = context.currentTime + nextCrowdGap();
+        }
       }
       // A long escalator radiates along its length: use its closest point.
       for (const entry of escalators.values()) {

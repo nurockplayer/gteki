@@ -2743,6 +2743,7 @@ export class App {
         inside ?? prompt ?? undefined,
         inside ? true : undefined,
         inside ? true : undefined,
+        this.explorer.rideAudio?.() ?? null,
       );
       this.railRide = ride;
       if (boardsAt(link.from)) this.updateBoard();
@@ -5168,6 +5169,12 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
+      const voiceCredit = el("p", undefined, this.s.lang === "ja" ? "音声合成 · " : "Speech synthesis · ");
+      const nemo = el("a", undefined, "VOICEVOX Nemo");
+      nemo.href = "https://voicevox.hiroshiba.jp/nemo/term/";
+      nemo.target = "_blank";
+      nemo.rel = "noopener noreferrer";
+      voiceCredit.append(nemo);
       if (this.s.entry?.key === "shinjuku") {
         void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
           for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {
@@ -5175,7 +5182,7 @@ export class App {
           }
         });
       }
-      d.append(src);
+      d.append(src, voiceCredit);
       // Third-party 3D model credits (#854): the upstream credit line verbatim with source, author and licence links.
       d.append(el("h3", undefined, this.t.models3d));
       const models = el("ul");
