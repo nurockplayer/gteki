@@ -613,6 +613,11 @@ describe("loadKitCatalog", () => {
     visibility.update(camera);
     expect(mesh.visible).toBe(true); // inside the sphere
     expect(mesh.boundingSphere).toEqual(localBounds); // world transforms never mutate the stored bound
+    // Opening a stairwell (portalCut) clears an instanced mesh's own bounds; the piece beside the camera must still draw.
+    mesh.boundingSphere = null;
+    visibility.update(camera);
+    expect(mesh.visible).toBe(true);
+    mesh.boundingSphere = localBounds.clone();
 
     const vectorCtor = vi.fn(function () { return new THREE.Vector3(); });
     const sphereCtor = vi.fn(function () { return new THREE.Sphere(); });
@@ -926,6 +931,30 @@ describe("loadNosingKit (batch C)", () => {
     expect(texture.userData.gteki_max_isolated_mip).toBe(2); // the Lane E manifest's desktop limit
     expect(texture.channel).toBe(1);
     loaded.dispose();
+  });
+
+  it("bounds the remaining reads at four and releases the whole in-flight batch on departure", async () => {
+    const made = Array.from({ length: 5 }, () => fakeNosing());
+    const frees = made.map(g => vi.spyOn((g.scene.children[0]!.children[0] as THREE.Mesh).geometry, "dispose"));
+    const releases: (() => void)[] = [];
+    const h = nosingHost(undefined, async () => {
+      const index = releases.length;
+      if (index === 0) {
+        releases.push(() => {});
+        return made[0]!;
+      }
+      return new Promise<GLTF>(resolve => releases.push(() => resolve(made[index]!)));
+    });
+    let disposed = false;
+    const pending = loadNosingKit(THREE, h, placements, false, () => disposed);
+    await vi.waitFor(() => expect(h.loadGlb).toHaveBeenCalledTimes(5));
+    disposed = true;
+    for (const release of releases.reverse()) release();
+    const loaded = await pending;
+    expect(h.loadGlb).toHaveBeenCalledTimes(5);
+    expect(loaded.placements).toEqual([]);
+    loaded.dispose();
+    for (const free of frees) expect(free).toHaveBeenCalledTimes(1);
   });
 
   it("stops before the next GLB once disposed and frees what it had loaded", async () => {

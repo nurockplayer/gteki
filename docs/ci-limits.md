@@ -34,7 +34,7 @@ What limits the GitHub checks and the review bots put on a PR, and how to work w
 - **`e2e-smoke` runs WebGL on SwiftShader (software GL, about 7 fps).**
   - Under `CI=1` the desktop project uses 960×600, which puts the explorer on its low-quality path, and records no video.
   - Guided walks run flow-only (`GTEKI_GUIDE_FLOW_ONLY=1`): no screenshots or image statistics inside the walk loop (#118). Screenshots under SwiftShader time out at 15 s.
-  - Arrival, distance and visual checks belong to GPU runs (local Brave/WebKit), not CI.
+  - Arrival, distance and visual checks belong to GPU runs (local ego-lite/WebKit), not CI.
   - Its result reaches the PR as the required status `e2e-full`.
 
 ## Which browser jobs run

@@ -11,8 +11,8 @@ test.use({ trace: "off" });
  *
  * Distances are horizontal, along the routed polyline, from the walker's projection onto it to the sign node's.
  * Skipped unless GTEKI_SIGN_READ=1; run on phone-chromium (low tier) one invocation at a time. The minimap-yield
- * check at sign 453ea111 (#838 shots 21, 23) is desktop only and on platform-exit2, where the sign sits under
- * the minimap; run --project=desktop-chromium for it.
+ * check at sign 453ea111 (#838 shots 21, 23) is desktop only and on platform-exit2, where the sign passes under
+ * the minimap as the camera turns; run --project=desktop-chromium for it.
  */
 test.skip(process.env.GTEKI_SIGN_READ !== "1", "set GTEKI_SIGN_READ=1 to run the Shinjuku sign readability probe");
 
@@ -92,6 +92,7 @@ for (const r of routes) {
       await page.setViewportSize(view);
       await page.waitForTimeout(500);
     }
+    const yieldChecks: Promise<void>[] = [];
     const t0 = Date.now();
     while (pending.length && Date.now() - t0 < 360_000 && (await guideMode(page)) === "guide") {
       const av = await hooks.avatar(page);
@@ -101,7 +102,8 @@ for (const r of routes) {
         if (s >= p.at) {
           const file = shotPath(testInfo, `sign-${r.label}-${p.sign.slice(0, 8)}-${p.d}m.png`);
           if (!phone && r.label === "platform-exit2" && p.sign === "453ea111f1524cef8f3ac139bbf2e26b" && (p.d === 10 || p.d === 6)) {
-            await expect.soft(page.locator(".minimap"), `${r.label} ${p.sign} ${p.d}m: minimap yields`).toHaveAttribute("data-yield", "sign");
+            // The guide keeps moving while the camera turns. Waiting here at 10 m misses the 6 m shot.
+            yieldChecks.push(expect.soft(page.locator(".minimap"), `${r.label} ${p.sign} ${p.d}m: minimap yields`).toHaveAttribute("data-yield", "sign"));
           }
           await page.screenshot({ path: file });
           const sign = onRoute.find((x) => x.id === p.sign)!;
@@ -111,6 +113,7 @@ for (const r of routes) {
       }
       await page.waitForTimeout(150);
     }
+    await Promise.all(yieldChecks);
     const tier = await page.evaluate(() => (window as any).__gteki?.quality?.() ?? (window as any).__gteki?.sceneInfo?.()?.quality ?? null);
     save(testInfo, `sign-read-${r.label}.json`, { project: testInfo.project.name, viewport: page.viewportSize(), tier, routeLengthM: Math.round(total), targets: onRoute, notOnRoute: offRoute, missed: pending, shots });
     // Readability is judged on the frames; this only guards against a run that shot nothing it was asked for.

@@ -10,11 +10,11 @@ export interface RailLane {
   lineCode: string;
   status: "evidence" | "representative" | "sourced";
   levels: { id: string; label: string; z_m: number; source: string }[];
-  gates: { id: string; poiId?: string | null; side: "public" | "paid"; level?: string; position: XYZ | null; source: string }[];
+  gates: { id: string; poiId?: string | null; side: "public" | "paid"; level?: string; positionId?: string; position: XYZ | null; source: string }[];
   platforms: { id: string; poiId?: string; number: number | string | null; track: number | string | null; services: string[]; level: string; centerline: [XY, XY] | null; width_m: number | null; length_m: number | null; source: string }[];
   waypoints?: { id: string; level: string; position: XYZ; source: string }[];
   paidConcourseNodes?: { id: string; level: string; position: XY }[];
-  connectors: { from: string; to: string; kind: "walk" | "stairs" | "escalator" | "lift" | "gate"; via?: XYZ[]; source: string }[];
+  connectors: { from: string; to: string; kind: "walk" | "stairs" | "escalator" | "lift" | "gate"; via?: XYZ[]; access?: "illustrative" | "sourced"; direction?: "from-to" | "both"; source: string }[];
   openings?: { position: XYZ; along: XY; width_m: number; depth_m: number; height_m: number }[];
   sources: { id: string; url?: string; path?: string; read_date: string; terms_ref: string }[];
   gaps: string[];
@@ -38,6 +38,9 @@ export function mountRailChunks(
   distanceM: number,
 ): StationScene {
   const chunks: RailChunk[] = [];
+  const loading = new Map<typeof queued[number], Promise<void>>();
+  const nearby = (entry: typeof queued[number], position: Vector3) =>
+    entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true;
   let disposed = false;
   return {
     ...scene,
@@ -58,12 +61,18 @@ export function mountRailChunks(
       return (scene.carryWalker?.(position, dt, guided) ?? false) ||
         chunks.some(chunk => chunk.carryWalker?.(position, dt, guided));
     },
+    railLoadingAt(position) {
+      const pieces = [...loading].filter(([entry]) => nearby(entry, position)).map(([, piece]) => piece);
+      const inner = scene.railLoadingAt?.(position);
+      if (inner) pieces.unshift(inner);
+      if (pieces.length) return Promise.all(pieces).then(() => {});
+    },
     approach(position) {
       scene.approach?.(position);
-      const index = queued.findIndex(entry =>
-        entry.anchors.some(anchor => anchor.distanceToSquared(position) <= distanceM ** 2) || entry.onWalk?.(position) === true);
+      const index = queued.findIndex(entry => nearby(entry, position));
       if (index < 0) return;
-      const { lane, load } = queued.splice(index, 1)[0]!;
+      const entry = queued.splice(index, 1)[0]!;
+      const { lane, load } = entry;
       const piece = load().then(async build => {
         if (disposed) return;
         const chunk = await build(ctx, lane, scene);
@@ -72,7 +81,8 @@ export function mountRailChunks(
         scene.root.add(chunk.root);
         chunk.root.updateWorldMatrix(true, true);
         ctx.mountChunk?.(chunk);
-      });
+      }).finally(() => loading.delete(entry));
+      loading.set(entry, piece);
       ctx.holdLift?.(piece);
     },
     dispose() {

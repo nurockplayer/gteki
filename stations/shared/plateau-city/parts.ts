@@ -6,6 +6,7 @@
  * group's own local metres (Y up). Nothing is a survey, and no sign shows a logo.
  */
 import type * as THREE from "three";
+import { GATE_CABINET_ENVELOPE, GATE_CABINET_PARTS, gateCabinetTemplate } from "../gate-cabinet.ts";
 import { gateLayout } from "./plan.ts";
 
 type Three = typeof THREE;
@@ -26,6 +27,7 @@ export function rng(seed: number) {
 export class Blocks {
   readonly root: THREE.Group;
   private readonly items = new Map<string, Item[]>();
+  private readonly cabinets: Item[] = [];
   private readonly o: THREE.Object3D;
   /** Frame applied to every later piece: a shopfront or gate is authored around its own origin. */
   private frame: THREE.Matrix4;
@@ -51,8 +53,39 @@ export class Blocks {
   box(x: number, y: number, z: number, w: number, h: number, d: number, color: number, finish: Finish = "paint", rx = 0, ry = 0, rz = 0) { this.put("box", finish, color, x, y, z, w, h, d, rx, ry, rz); }
   rod(x: number, y: number, z: number, r: number, h: number, color: number, finish: Finish = "metal", rx = 0, rz = 0) { this.put("rod", finish, color, x, y, z, r * 2, h, r * 2, rx, 0, rz); }
   ball(x: number, y: number, z: number, w: number, h: number, d: number, color: number, finish: Finish = "paint") { this.put("ball", finish, color, x, y, z, w, h, d); }
+  /** Every piece placed so far, in world space, before build() moves them into instanced meshes. */
+  placed(): { shape: string; finish: Finish; m: THREE.Matrix4; c: THREE.Color }[] {
+    const out: { shape: string; finish: Finish; m: THREE.Matrix4; c: THREE.Color }[] = [];
+    for (const [key, list] of this.items) {
+      const [shape, finish] = key.split(":") as [string, Finish];
+      for (const { m, c } of list) out.push({ shape, finish, m, c });
+    }
+    return out;
+  }
+  cabinet(x: number, y: number, z: number, width: number, reverse: boolean, light: number) {
+    // Template X follows passenger flow. Rotate the far end cabinet so its service door faces out.
+    const { halfLength, halfWidth } = GATE_CABINET_ENVELOPE;
+    const m = new this.T.Matrix4().makeRotationY(reverse ? -Math.PI / 2 : Math.PI / 2);
+    m.scale(new this.T.Vector3(0.95 / halfLength, 1, width / (2 * halfWidth))).setPosition(x, y, z);
+    this.cabinets.push({ m: m.premultiply(this.frame), c: new this.T.Color(light) });
+  }
   build(): THREE.Group {
     const { T } = this;
+    if (this.cabinets.length) {
+      const template = gateCabinetTemplate(1, "bySurface");
+      const colors = { body: 0xb2bcc1, top: 0x273039, ic: 0x308fe5 };
+      for (const part of GATE_CABINET_PARTS) {
+        const finish = part === "body" ? "stone" : part === "top" ? "metal" : "lit";
+        const mesh = new T.InstancedMesh(template[part], finishMaterial(T, finish), this.cabinets.length);
+        mesh.name = `gate-cabinet:${part}`;
+        this.cabinets.forEach(({ m, c }, i) => {
+          mesh.setMatrixAt(i, m);
+          mesh.setColorAt(i, part === "ok" ? c : new T.Color(colors[part]));
+        });
+        this.root.add(mesh);
+      }
+      this.cabinets.length = 0;
+    }
     const shapes: Record<string, () => THREE.BufferGeometry> = {
       box: () => new T.BoxGeometry(), rod: () => new T.CylinderGeometry(0.5, 0.5, 1, 12), ball: () => new T.IcosahedronGeometry(0.5, 1),
     };
@@ -275,11 +308,7 @@ export function gateLine(b: Blocks, s: Signs, x0: number, x1: number, y: number,
   const solid: [number, number][] = [];
   for (let i = 0; i <= n; i++) {
     const x = left + i * pitch;
-    b.box(x, y + 0.5, z, cab, 1, 1.9, 0xdfe3e6, "stone"); b.box(x, y + 1.01, z, cab + 0.02, 0.03, 1.92, 0x2d3338, "metal");
-    for (const e of [-1, 1]) {
-      b.box(x, y + 1.04, z + e * 0.62, 0.15, 0.03, 0.24, 0x3d8fd1, "lit"); b.box(x, y + 0.62, z + e * 0.956, 0.12, 0.12, 0.012, i % 4 === 3 ? 0xd04437 : 0x44b865, "lit");
-      if (i < n) b.box(x + e * 0.01 + (e > 0 ? cab / 2 + 0.05 : pitch - cab / 2 - 0.05), y + 0.78, z + 0.35, 0.05, 0.34, 0.22, 0x5bbfd8, "paint");
-    }
+    b.cabinet(x, y, z, cab, i === n, i % 4 === 3 ? 0xd04437 : 0x44b865);
     solid.push([x - cab / 2, x + cab / 2]);
   }
   if (fence) for (const [a, c] of [[x0, left - cab / 2], [left + n * pitch + cab / 2, x1]] as const) if (c - a > 0.05) {
@@ -336,23 +365,36 @@ export function guideBoard(b: Blocks, s: Signs, x: number, y: number, z: number,
     for (const side of [0, Math.PI]) s.add(`guide:${key}`, w, h, 0, 1.35, side ? -0.056 : 0.056, side, 380, (g, W, H) => {
       g.fillStyle = "#f7f5ef"; g.fillRect(0, 0, W, H); g.fillStyle = "#1f2a33"; g.fillRect(0, 0, W, H * 0.12);
       text(g, title.ja, W * 0.02, H * 0.06, H * 0.066, "#fff", "left", W * 0.62, 800); text(g, title.en, W * 0.98, H * 0.064, H * 0.036, "#cfd8de", "right", W * 0.34);
-      // Fit every name: the type size shrinks until all floors fit the board.
-      const top = H * 0.145, bottom = H * 0.945;
-      for (let size = H * 0.034; size > 5; size *= 0.95) {
+      // Search the same 5% size steps. A smaller font fits at least as many
+      // names per line and needs less height. Small directories usually fit at once.
+      const top = H * 0.145, bottom = H * 0.945, sizes: number[] = [];
+      for (let size = H * 0.034; size > 5; size *= 0.95) sizes.push(size);
+      function layout(size: number) {
         const line = size * 1.34; let yy = top; const out: [string, number, number, boolean][] = [];
+        g.font = `600 ${size}px ${FONT}`;
         for (const row of rows) {
           out.push([row.floor, W * 0.02, yy, true]);
-          let cur = ""; g.font = `600 ${size}px ${FONT}`;
+          let cur = "";
           for (const name of row.names) {
             const next = cur ? `${cur}　${name}` : name;
             if (g.measureText(next).width > W * 0.84 && cur) { out.push([cur, W * 0.13, yy, false]); yy += line; cur = name; } else cur = next;
           }
           out.push([cur, W * 0.13, yy, false]); yy += line * 1.3;
         }
-        if (yy > bottom && size * 0.95 > 5) continue;
-        for (const [t, px, py, head] of out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
-        break;
+        return { out, fits: yy <= bottom };
       }
+      let i = 0, result = layout(sizes[0]!);
+      if (!result.fits) {
+        let lo = 1, hi = sizes.length - 1;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1, trial = layout(sizes[mid]!);
+          if (trial.fits) { hi = mid; result = trial; } else lo = mid + 1;
+        }
+        i = lo;
+        if (!result.fits) result = layout(sizes[i]!);
+      }
+      const size = sizes[i]!;
+      for (const [t, px, py, head] of result.out) text(g, t, px, py + size / 2, head ? size * 1.15 : size, head ? "#b5452c" : "#20272c", "left", head ? W * 0.1 : W * 0.86, head ? 800 : 600);
       text(g, note, W * 0.02, H * 0.972, H * 0.02, "#6a6f73", "left", W * 0.96, 500);
     });
   });

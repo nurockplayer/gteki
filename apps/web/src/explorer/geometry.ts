@@ -133,7 +133,7 @@ export function ribbonGeometry(points: readonly THREE.Vector3[], width: number, 
       const ax = p.x - prev.x, az = p.z - prev.z, bx = next.x - p.x, bz = next.z - p.z;
       const la = Math.hypot(ax, az) || 1, lb = Math.hypot(bx, bz) || 1;
       const cos = (ax * bx + az * bz) / (la * lb);
-      scale = Math.min(2, 1 / Math.max(0.5, Math.sqrt((1 + cos) / 2)));
+      scale = Math.min(2, 1 / Math.max(0.5, Math.sqrt(Math.max(0, (1 + cos) / 2))));
     }
     const nx = -tz * (width / 2) * scale;
     const nz = tx * (width / 2) * scale;

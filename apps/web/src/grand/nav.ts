@@ -93,7 +93,7 @@ export class Nav {
     }
     return best;
   }
-  private near(x: number, z: number) { return this.wallGrid.get(cell(x, z)) ?? []; }
+  near(x: number, z: number) { return this.wallGrid.get(cell(x, z)) ?? []; }
   clear(x: number, z: number, y: number, r = BODY): boolean {
     for (const w of this.near(x, z)) {
       if (w.y1 < y + 0.35 || w.y0 > y + 1.6 || (w.on && !w.on())) continue;

@@ -4,7 +4,7 @@ import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources 
 import footprintData from "../../data/depato-footprint.json";
 import floorData from "../../data/depato-floors.json";
 import rolloutData from "../../data/depato-rollout.json";
-import { depatoBundle, depatoLayout, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
+import { PARCO_EXIT22, depatoBundle, depatoLayout, parcoExit22Planes, readDepatoFloors, type DepatoInput, type PlanPoint } from "./layout.ts";
 import { seibuLink } from "./seibuLink.ts";
 import { buildDepatoInterior } from "./interior.ts";
 import { removeLandmarkContext } from "../landmarks.ts";
@@ -466,9 +466,16 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
       cut.planes=[v=>v.y-minY,v=>maxY-v.y,...tri.map((a,i)=>{
         const b=tri[(i+1)%3]!;return (v:import("three").Vector3)=>sign*cross(a,b,v.x,v.z);
       })];
-      if (storeId !== "ikebukuro-parco" || cut.bounds.max.x < 69.9 || cut.bounds.min.x > 86.4 ||
-        cut.bounds.max.z < -116.7 || cut.bounds.min.z > -104.6) return [cut];
-      return passage.map((plane, i) => ({ ...cut, key: {}, planes: [...cut.planes, ...passage.slice(0, i), (v: import("three").Vector3) => -plane(v)] }));
+      if (storeId !== "ikebukuro-parco") return [cut];
+      const meets = (left: number, right: number, front: number, back: number) => cut.bounds.max.x >= left && cut.bounds.min.x <= right &&
+        cut.bounds.max.z >= front && cut.bounds.min.z <= back;
+      // Leave the public passage and the Exit 22 stairwell out of the cut.
+      const kept = [
+        ...(meets(69.9, 86.4, -116.7, -104.6) ? [passage] : []),
+        ...(meets(PARCO_EXIT22.left, PARCO_EXIT22.right, PARCO_EXIT22.front, PARCO_EXIT22.back) ? [parcoExit22Planes] : []),
+      ];
+      return kept.reduce((cuts, planes) => cuts.flatMap(c => planes.map((plane, i) =>
+        ({ ...c, key: {}, planes: [...c.planes, ...planes.slice(0, i), (v: import("three").Vector3) => -plane(v)] }))), [cut]);
     });
   };
   // Esola and P’PARCO have separate entrance cuts in the context and landmark assets.

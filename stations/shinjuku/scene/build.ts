@@ -1599,6 +1599,8 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     for (const node of bundle.nodes) {
       if (degree.get(node.id) !== 1 || node.inOut !== "inside") continue;
       if (node.kind !== "junction" && node.kind !== "exit") continue;
+      // The illustrative passage to the JR South Gate opens here (rail-registry.ts).
+      if (opts.previewNext && node.id === "n:c01041e096fe4f6c8ed23520375ef2fd") continue;
       const e = bundle.edges.find((x) => x.from === node.id || x.to === node.id)!;
       const other = nodeById.get(e.from === node.id ? e.to : e.from)!;
       const d = { x: node.position.x - other.position.x, y: node.position.y - other.position.y };
@@ -1976,7 +1978,7 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
     if (tt < 54) return tr.stopS + tr.dirSign * tr.far * ((tt - 40) / 14) ** 2; // accelerate out
     return null;
   }
-  function update(_dt: number, t: number) {
+  function update(dt: number, t: number) {
     trainClock.value = t;
     for (const tr of platformTracks) {
       const tt = (t + tr.phase) % headway;
@@ -2021,9 +2023,10 @@ export function buildStation(bundle: StationBundle, plan: Plan, opts: BuildOptio
         mesh.computeBoundingSphere();
       }
     }
-    stepTime = t;
+    // The rider advances by capped simulation time. Trains keep elapsed time.
+    stepTime += dt;
     if (!sharedSteps) for (const esc of escalators) {
-      writeSteps(esc, t);
+      writeSteps(esc, stepTime);
       esc.steps.instanceMatrix.needsUpdate = true;
     }
   }

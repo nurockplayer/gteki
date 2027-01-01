@@ -10,7 +10,7 @@ One slice (a route, a store, a train) goes through five gates in order. A gate i
 | **2. Greybox** | The whole route walks both ways, guided and by hand. No hole, no camera inside geometry, no walking through walls. **No materials or props before this passes** | Named tests, plus frames at every decision point | Project lead |
 | **3. Sample** | The hardest 20–30 m of the slice looks and moves at final quality, on desktop and phone. **No roll-out before this passes** | One clip per device, beside the reference | Owner, after the art director |
 | **4. Roll-out** | Every PR shows the same cameras before and after, matches the sample, and is not slower than the baseline | Frames of the PR head; `perf-replay` when the PR can affect speed | Reviewer who did not write it; art director for looks |
-| **5. Delivery** | Every acceptance case passes at one commit. No open P0 or P1 on the slice. Played on a physical phone | Clip from first open to arrival, results table with the commit | Owner |
+| **5. Delivery** | Every acceptance case passes at one commit. No open P0 or P1 on the slice. Played in the mobile version in ego-lite | Clip from first open to arrival, results table with the commit | Owner |
 
 A small fix to a slice that already passed enters at gate 4.
 
@@ -48,7 +48,7 @@ For another station, import `walkClips` with its `station` and `legs` (label, Th
 | Station change, until the visitor can move | first visit ≤ 3 s, repeat ≤ 1 s (proposed in #2165) |
 | Longest freeze while walking or changing station | ≤ 0.5 s |
 
-Measured with `tools/qa/perf-replay.mjs` on a real GPU, median of at least three runs. On 2026-12-25 JST a station change took 3.9–4.9 s, repeat visits included, so the targets are far off. In the pilot a miss is recorded and does not fail a gate. The Owner sets binding limits from the pilot's measurements. Physical phones are recorded separately. Emulation is never reported as a phone result.
+Measured with `tools/qa/perf-replay.mjs` on a real GPU, median of at least three runs. On 2026-12-25 JST a station change took 3.9–4.9 s, repeat visits included, so the targets are far off. In the pilot a miss is recorded and does not fail a gate. The Owner sets binding limits from the pilot's measurements. Phone checks use the mobile version in ego-lite; no physical phone is needed (Owner, 2026-12-31 JST). Results name ego-lite and are never reported as a physical-phone result.
 
 ## If the Owner keeps the gates after the pilot
 

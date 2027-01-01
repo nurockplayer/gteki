@@ -1,19 +1,21 @@
 {
   "files": [
-    { "file": "apps/web/public/trains/e233-lead.glb", "sha256": "201781da37461ab6ba8acde5e205012b1c4b3afbcb99cdf2241e301dc20c3f13", "bytes": 144164, "triangles": 5383, "materials": 18 },
-    { "file": "apps/web/public/trains/e233-mid.glb", "sha256": "d7d0811504ee663ca12f3c3f70a04248e4047a7ed26022fb8d3c2f3256f3dcce", "bytes": 118624, "triangles": 4772, "materials": 9 }
+    { "file": "apps/web/public/trains/e233-lead.glb", "sha256": "0a39b27b6950fe9acef3d3fc664f1111fe9ab30166daaf62569b569cc6723c7f", "bytes": 155916, "triangles": 5358, "materials": 20 },
+    { "file": "apps/web/public/trains/e233-mid.glb", "sha256": "17c75c87435f7d7708a6a3713943346868c1237db769294dae22ffe4c067e809", "bytes": 117244, "triangles": 4294, "materials": 10 }
   ],
   "subject": "JR East E233 series commuter car: lead car and middle car with pantograph, outer shell only",
   "license_spdx": "CC-BY-4.0",
   "attribution": "GTEki contributors",
   "base_mesh": "none",
-  "made": "2026-12-27 JST",
+  "made": "2026-12-28 JST",
   "edits": [
     "Every solid comes from GTEki's own parametric CAD model of the car (built from boxes, extrusions and cuts); no downloaded mesh, texture or drawing is in the files",
     "Sizes were measured by eye from published flat side-view and front photographs of three formations (door pitch 4.94 m, door 1.3 m wide, window and band heights, about 30 mm accuracy); the photographs were looked at only and are not reproduced",
     "Exported by a script to glTF 2.0: metres, Y up, origin on the rail top at the midpoint between the bogie centres, cab toward +Z; door positions, cab depth, band and display positions are recorded in the root node's extras.gteki.train",
-    "Left out on purpose: passenger door leaves and gangway doors (the game draws its own), faces that are never seen, the view into the cab (the windscreen is opaque black)",
+    "Left out on purpose: passenger door leaves and gangway doors (the game draws its own), faces that are never seen, the wall behind the cab and the cab floor (the game draws them)",
+    "2026-12-28 JST re-export: lead car body 19.6 m (from a side photograph, about 30 mm accuracy), upper face leaning 225 mm over 1.6 m, wing-shaped skirt, four roof antennas as on the Saikyo cars (positions along the roof from photographs, sideways positions by eye); faces not seen from 363 outside directions are dropped",
+    "2026-12-28 JST second re-export: the windscreen is one glass pane with the black surround kept; a driver's desk, instrument hood and seat stand behind it (role cab); a pleated bellows ring surrounds the gangway at each coupled end and reaches the car pitch boundary (role gangway). The windscreen outline, cab furniture and bellows sizes are by eye",
     "Wheels are redrawn as 24-sided discs and axles as 8-sided bars",
-    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in apps/web/src/grand/rolling.ts"
+    "No textures, logos, lettering or line names: materials are named by role (gteki_train_<role>) and a livery is a table of colours applied at run time in stations/shared/rolling-stock/bodies.ts"
   ]
 }

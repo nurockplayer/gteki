@@ -13,7 +13,7 @@ interface P3 { x: number; y: number; z: number | null }
 interface Edge { id: string; from: string; to: string; verification: string; geometry: P3[]; steps?: boolean; mode?: string }
 
 /** cum: 3D arc length (walking speed); hcum: horizontal distance, the axis crowd_lanes.json is sampled on. */
-interface Path { pts: THREE_NS.Vector3[]; cum: number[]; hcum: number[]; length: number; from: string; to: string; lane?: Lane }
+interface Path { pts: THREE_NS.Vector3[]; cum: number[]; hcum: number[]; length: number; from: string; to: string; lane?: Lane; aisle?: Aisle }
 /** Safe lateral extent (m) over each stepM interval of horizontal distance along an edge (the last ends at the end node), from pipeline/build_station.py. */
 export interface Lane {
   stepM: number; left: number[]; right: number[];
@@ -41,6 +41,30 @@ const LANE_PINCH_EASE = 0.8, CORNER_EASE = 0.8, CORNER_JUMP_M = 0.06;
  * tighten, which they do at LANE_PINCH_EASE / CORNER_EASE per metre, so a relaxing bound, a cap that stops applying, a turn
  * back or a sidestep moves a walker sideways at most this fast instead of in one frame. */
 const LANE_SLEW_MPS = 1.2;
+/**
+ * Stairs whose guided walk follows the middle (2026-12-30 JST, #2736): people keep at least AISLE_M to their own left of the
+ * line, both ways, so the walk between them stays open. The keep-left rule eases in between `from` and `to` metres along the
+ * edge. From interval `at` on, left/right replace the lane's clearance. The walkable grid the lanes come from loses the
+ * flight between its cells and reads 0 there, which put everyone on the middle line.
+ */
+interface Aisle { from: number; to: number; at: number; left: number[]; right: number[] }
+const AISLE_M = 0.5;
+const AISLES: Record<string, Aisle> = {
+  // Exit 35, from e_low up. Drawn wall (left, less 0.17 m for its handrail) and parapet (right), less 0.07 m so that a 0.27 m
+  // half body fits inside LANE_SHOULDER_M. Intervals 19 to 31; the flight starts at 21.5 m.
+  e_low__x35: {
+    from: 4, to: 12, at: 19,
+    left: [0.94, 0.9, 0.9, 0.91, 0.89, 0.88, 0.86, 0.84, 0.83, 0.81, 0.79, 0.77, 0.76],
+    right: [0.56, 0.63, 0.61, 0.62, 0.64, 0.66, 0.69, 0.71, 0.74, 0.76, 0.79, 0.81, 0.84],
+  },
+};
+/** The lane walkers use on an edge: the generated one, with an aisle's drawn clearance in place of its flight. */
+export function walkedLane(id: string, lanes: Record<string, Lane>): Lane | undefined {
+  const lane = lanes[id], aisle = AISLES[id];
+  return lane && aisle ? { ...lane, left: [...lane.left.slice(0, aisle.at), ...aisle.left], right: [...lane.right.slice(0, aisle.at), ...aisle.right] } : lane;
+}
+/** Aisle corners: half the length (m) of the chord a walker's direction is read from, so a bend never shifts their side at once. */
+const AISLE_CHORD_M = 0.6;
 /** A polyline segment is level when it rises no more than the graph's 1 mm z precision (plus rounding) at under 0.5 %. */
 const LEVEL_RISE_M = 1.5e-3;
 const cornerCap = (ax: number, az: number, bx: number, bz: number) => {
@@ -957,13 +981,16 @@ export function buildCrowd(
       cum.push(cum[i - 1]! + b.distanceTo(a));
       hcum.push(hcum[i - 1]! + Math.hypot(b.x - a.x, b.z - a.z));
     }
-    const lane = lanes[e.id], h = (k: number) => hcum[k + 1]! - hcum[k]!;
-    const caps = pts.map((b, k) => k && k < pts.length - 1 && h(k - 1) > 1e-6 && h(k) > 1e-6 ? cornerCap((b.x - pts[k - 1]!.x) / h(k - 1), (b.z - pts[k - 1]!.z) / h(k - 1),
+    const aisle = lanes[e.id] && AISLES[e.id];
+    const lane = walkedLane(e.id, lanes);
+    const h = (k: number) => hcum[k + 1]! - hcum[k]!;
+    const caps = pts.map((b, k) => (!aisle || hcum[k]! < aisle.from) && k && k < pts.length - 1 && h(k - 1) > 1e-6 && h(k) > 1e-6 ? cornerCap((b.x - pts[k - 1]!.x) / h(k - 1), (b.z - pts[k - 1]!.z) / h(k - 1),
       (pts[k + 1]!.x - b.x) / h(k), (pts[k + 1]!.z - b.z) / h(k)) : Infinity);
-    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane,
+    if (cum[cum.length - 1]! > 1) paths.push({ id: e.id, pts, cum, hcum, flatAbove: pts[0]!.y > 0 && pts.every(pt => pt.y === pts[0]!.y), length: cum[cum.length - 1]!, from: e.from, to: e.to, lane, aisle,
       // A gate approach also meets a corner at its public end. Stair
-      // flights retain their own single-file yielding at narrow landings.
-      measured: !!lane && !lane.signed && lane.left.length > 1 && pts.every(pt => pt.y > 0) && !e.steps,
+      // flights retain their own single-file yielding at narrow landings,
+      // except an aisle, where both directions have room to pass.
+      measured: !!lane && !lane.signed && lane.left.length > 1 && pts.every(pt => pt.y > 0) && (!e.steps || !!aisle),
       level: pts.slice(1).map((b, k) => Math.abs(b.y - pts[k]!.y) <= Math.min(LEVEL_RISE_M, 0.005 * h(k))), caps,
       sloped: (e.mode === "walk" || e.mode === "ramp") && pts.some((b, k) => k > 0 && h(k - 1) > 1e-6 && b.y !== pts[k - 1]!.y) });
   }
@@ -1702,7 +1729,15 @@ export function buildCrowd(
     const t = Math.min(1, Math.max(0, (s - p.cum[i - 1]!) / Math.max(1e-6, p.cum[i]! - p.cum[i - 1]!)));
     pos.lerpVectors(p.pts[i - 1]!, p.pts[i]!, t);
     along = p.hcum[i - 1]! + t * (p.hcum[i]! - p.hcum[i - 1]!);
-    dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
+    if (p.aisle && along > p.aisle.from) dir.subVectors(pointAt(p, s + AISLE_CHORD_M, chordA), pointAt(p, s - AISLE_CHORD_M, chordB)).setY(0).normalize();
+    else dir.subVectors(p.pts[i]!, p.pts[i - 1]!).setY(0).normalize();
+  }
+
+  const chordA = new THREE.Vector3(), chordB = new THREE.Vector3();
+  function pointAt(p: Path, s: number, out: THREE_NS.Vector3) {
+    let i = 1;
+    while (i < p.cum.length - 1 && p.cum[i]! < s) i++;
+    return out.lerpVectors(p.pts[i - 1]!, p.pts[i]!, clamp((s - p.cum[i - 1]!) / Math.max(1e-6, p.cum[i]! - p.cum[i - 1]!), 0, 1));
   }
 
   function levelAt(p: (typeof paths)[number], s: number) {
@@ -1748,6 +1783,10 @@ export function buildCrowd(
         if (a.bend?.path === pathIndex) cap = Math.min(cap, a.bend.cap + CORNER_EASE * (a.bend.forward ? along : end - along));
         min = Math.max(min, -cap);
         max = Math.min(max, cap);
+      }
+      if (p.aisle) {
+        const keep = smoothstep(p.aisle.from, p.aisle.to, along);
+        if (keep > 0) max = Math.max(min, Math.min(max, lerp(max, -AISLE_M, keep)));
       }
     }
     // The spare side of a gate spur can change along a queue

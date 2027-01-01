@@ -11,9 +11,11 @@ import { castAll, explorerTargets } from "../../../apps/web/src/explorer/raycast
 import { acceptGround, DEFAULT_GROUND, resolveWalls, wallToRenderer } from "../../../apps/web/src/explorer/walker.ts";
 import * as crowd from "../../ikebukuro/scene/crowd.ts";
 import { buildScene as shibuya } from "../../shibuya/gteki/scene.ts";
-import { DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
+import { GATES as shibuyaGates, DECK as SHIBUYA_DECK, FLOOR as SHIBUYA_FLOOR, ISLAND, STAIR_RUN as SHIBUYA_RUN, STAIR_W as SHIBUYA_W } from "../../shibuya/scene/layout.ts";
+import { Blocks, guideBoard, Signs, SignSheet } from "./parts.ts";
 import { buildScene as tokyo } from "../../tokyo/gteki/scene.ts";
-import { DECK, DOMES, FLOOR, PLATFORMS, STAIR_RUN, STAIR_W } from "../../tokyo/scene/layout.ts";
+import { gateLayout } from "./plan.ts";
+import { GATES as tokyoGates, DECK, DOMES, FLOOR, PLATFORMS, STAIR_RUN, STAIR_W } from "../../tokyo/scene/layout.ts";
 
 /** A line along x in the station's axis, walked both ways. */
 interface Line { name: string; x: [from: number, to: number]; z: number }
@@ -45,7 +47,7 @@ const stations = {
 const context = new Proxy({}, { get: () => () => ({ width: 0, addColorStop() {} }) });
 class Environment { fromScene() { return { texture: new THREE.Texture(), dispose() {} }; } dispose() {} }
 
-async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean) {
+async function load(id: keyof typeof stations, quality: "low" | "high" = "low", previewNext?: boolean, renderer: Partial<THREE.WebGLRenderer> = {}) {
   vi.stubGlobal("self", globalThis);
   vi.stubGlobal("createImageBitmap", async () => ({ width: 1, height: 1, close() {} }));
   const file = (f: string) => new URL(`../../${id}/gteki/${f}`, import.meta.url), json = (f: string): unknown => JSON.parse(fs.readFileSync(file(f), "utf8"));
@@ -53,7 +55,7 @@ async function load(id: keyof typeof stations, quality: "low" | "high" = "low", 
   const loaded: string[] = [];
   const scene = await stations[id].build({
     THREE: { ...THREE, PMREMGenerator: Environment }, bundle,
-    quality, previewNext, renderer: {}, assetUrl: () => null,
+    quality, previewNext, renderer, assetUrl: () => null,
     enuToRenderer: p => [p.x, p.z, -p.y],
     loadTexture: () => Promise.resolve(new THREE.Texture()),
     loadGlb: uri => { loaded.push(uri); const b = fs.readFileSync(file(uri)); return new GLTFLoader().parseAsync(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, ""); },
@@ -89,6 +91,111 @@ function e5Profile(model: THREE.Object3D) {
   expect(section(24.88).y).toBeCloseTo(3.6, 2);
   return bill.x;
 }
+
+it("fits the largest guide lettering without measuring every name at every size", () => {
+  const rows = Array.from({ length: 14 }, (_, i) => ({
+    floor: String(i + 1), names: Array.from({ length: 40 }, (_, j) => String(1000 + 40 * i + j)),
+  }));
+  const lines: string[] = [], sizes = new Set<number>();
+  let measured = 0;
+  const canvas = {
+    font: "", save() {}, translate() {}, beginPath() {}, rect() {}, clip() {}, restore() {}, fillRect() {},
+    measureText(value: string) { measured++; return { width: value.length * parseFloat(this.font.split(" ")[1]!) }; },
+    fillText(value: string) {
+      if (this.font.startsWith("600 ")) { lines.push(value); sizes.add(parseFloat(this.font.split(" ")[1]!)); }
+    },
+  };
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => canvas }) });
+  const blocks = new Blocks(THREE, "street"), sheet = new SignSheet(THREE, 1024, 1);
+  try {
+    guideBoard(blocks, new Signs(sheet, blocks), 0, 0, 0, 0, "test", { ja: "店", en: "Store" }, rows, "note");
+    expect(lines).toEqual(rows.flatMap(({ names }) => [0, 18, 36].map(i => names.slice(i, i + 18).join("　"))));
+    expect([...sizes]).toEqual([expect.closeTo(9.263276, 5)]);
+    expect(measured).toBeLessThanOrEqual(7 * 14 * 40);
+  } finally { sheet.dispose(); vi.unstubAllGlobals(); }
+});
+
+it("Tokyo prioritizes the city and avoids train requests when the city fails", async () => {
+  const pending = new Promise<never>(() => {});
+  const requests: string[] = [];
+  const failed = new Error("city unavailable");
+  const building = tokyo({
+    THREE, quality: "low",
+    loadTexture: () => pending,
+    loadGlb: (uri: string) => {
+      requests.push(uri);
+      return uri === "assets/city.glb" ? Promise.reject(failed) : pending;
+    },
+  } as unknown as SceneContext);
+  await expect(building).rejects.toBe(failed);
+  expect(requests).toEqual(["assets/city.glb", "assets/under.glb"]);
+});
+
+it.each([false, true])("Tokyo warms shared phone resources and restores the previous cube face on render failure=%s", async fail => {
+  vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
+  const previous = new THREE.WebGLCubeRenderTarget(16);
+  const setRenderTarget = vi.fn(), initTexture = vi.fn();
+  const geometries = new Set<THREE.BufferGeometry>();
+  const instances = new Set<THREE.InstancedBufferAttribute>();
+  const disposeTarget = vi.fn(), disposeMaterial = vi.fn();
+  const render = vi.fn((upload: THREE.Scene) => {
+    const target = setRenderTarget.mock.calls[0]![0] as THREE.WebGLRenderTarget;
+    expect([target.width, target.height]).toEqual([1, 1]);
+    target.addEventListener("dispose", disposeTarget);
+    const meshes = upload.children as THREE.Mesh<THREE.BufferGeometry, THREE.Material>[];
+    meshes[0]!.material.addEventListener("dispose", disposeMaterial);
+    for (const mesh of meshes) {
+      expect(mesh.frustumCulled).toBe(false);
+      expect(mesh.geometry.drawRange).toEqual({ start: 0, count: 3 });
+      geometries.add(mesh.geometry);
+      if (mesh instanceof THREE.InstancedMesh) {
+        expect(mesh.count).toBe(1);
+        instances.add(mesh.instanceMatrix);
+        if (mesh.instanceColor) instances.add(mesh.instanceColor);
+      }
+    }
+    expect(geometries.size).toBe(meshes.length);
+    if (fail) throw new Error("upload failed");
+  });
+  const renderer = Object.assign(Object.create(THREE.WebGLRenderer.prototype), {
+    getRenderTarget: () => previous, getActiveCubeFace: () => 4, getActiveMipmapLevel: () => 2,
+    setRenderTarget, render, initTexture,
+  });
+  let scene: StationScene | undefined;
+  try {
+    const building = load("tokyo", "low", false, renderer);
+    if (fail) await expect(building).rejects.toThrow("upload failed");
+    else scene = (await building).scene;
+    expect(render).toHaveBeenCalledTimes(1);
+    expect(setRenderTarget).toHaveBeenLastCalledWith(previous, 4, 2);
+    expect(disposeTarget).toHaveBeenCalledTimes(1);
+    expect(disposeMaterial).toHaveBeenCalledTimes(1);
+    for (const g of geometries) expect(g.drawRange).toEqual({ start: 0, count: Infinity });
+    if (scene) {
+      const structure = scene.root.getObjectByName("tokyo-structure")!;
+      expect(structure.children.length).toBeGreaterThan(0);
+      for (const batch of structure.children as THREE.InstancedMesh[]) {
+        expect(instances.has(batch.instanceMatrix)).toBe(true);
+        expect(instances.has(batch.instanceColor!)).toBe(true);
+      }
+      const cab = scene.root.getObjectByName("E5-10") as THREE.LOD;
+      for (const level of cab.levels) {
+        const paint = e5Mesh(level.object, "E5 pearl + trim");
+        expect(geometries.has(paint.geometry)).toBe(true);
+        expect(initTexture).toHaveBeenCalledWith(paint.material.map);
+      }
+      const e7 = scene.root.getObjectByName("E7-12") as THREE.LOD;
+      e7.levels.forEach(({ object }, i) => object.traverse(o => {
+        if (o instanceof THREE.Mesh) expect(geometries.has(o.geometry)).toBe(i === 1);
+      }));
+      expect(e7.children.map(o => o.visible)).toEqual([true, false]);
+      expect(geometries.has((scene.root.getObjectByName("dome-hall") as THREE.Mesh).geometry)).toBe(true);
+      const textures = initTexture.mock.calls.map(([t]) => t as THREE.Texture);
+      expect(textures.some(t => t.isRenderTargetTexture)).toBe(false);
+      expect(new Set(textures).size).toBe(textures.length);
+    }
+  } finally { scene?.dispose(); previous.dispose(); vi.unstubAllGlobals(); }
+}, 60_000);
 
 it("Tokyo phone prepares the two dome finishes once each for walking and overview, before they enter the frustum", async () => {
   vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => context }) });
@@ -359,6 +466,22 @@ describe.each(["tokyo", "shibuya"] as const)("%s, as a walker meets it", id => {
     const a = local(x0, spec.floor, z), b = local(x1, spec.floor, z);
     return [walk(a, b), walk(b, a)].map(r => { const p = frame.worldToLocal(r.at.clone()); return r.stop && `${r.stop} at x ${p.x.toFixed(2)}`; });
   };
+
+  it("fits the detailed cabinets to every blocked span and leaves every aisle open both ways", () => {
+    const gates = id === "tokyo" ? tokyoGates : shibuyaGates;
+    let count = 0;
+    for (const gate of gates) {
+      const { pitch, n } = gateLayout(gate.half * 2);
+      const cross = (i: number) => stops({ name: gate.id, x: [gate.x - 1.6, gate.x + 1.6], z: gate.z + (i - n / 2) * pitch });
+      for (let i = 0; i <= n; i++) {
+        expect.soft(cross(i), `${gate.id} cabinet ${i}`).toEqual([expect.any(String), expect.any(String)]);
+        if (i < n) expect.soft(cross(i + 0.5), `${gate.id} aisle ${i}`).toEqual([null, null]);
+      }
+      count += n + 1;
+    }
+    const body = scene.root.getObjectByName("gate-cabinet:body") as THREE.InstancedMesh;
+    expect(body?.count).toBe(count);
+  });
 
   it("lets a walker in and out of every drawn street entrance", () => {
     for (const line of spec.entrances) expect.soft(stops(line), `${line.name}, z ${line.z}`).toEqual([null, null]);

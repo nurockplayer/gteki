@@ -34,6 +34,22 @@ it("clips the flat segment of a cross-level ribbon and keeps the rise", () => {
   expect(hits(9, 5.7)).toBeGreaterThan(0);
 });
 
+it("keeps the capped ribbon miter finite at a near reversal", () => {
+  const geometry = ribbonGeometry([
+    new THREE.Vector3(-63.815000000000005, -7.8, -182.410625),
+    new THREE.Vector3(-64.26, -7.8, -182.25),
+    new THREE.Vector3(-63.78969960905145, -7.8, -182.4197573040362),
+  ], 0.12, 0.15);
+  const positions = geometry.getAttribute("position");
+  expect(positions.count).toBe(6);
+  expect(positions.array.every(Number.isFinite)).toBe(true);
+  geometry.computeBoundingSphere();
+  expect(Number.isFinite(geometry.boundingSphere!.radius)).toBe(true);
+  const left = new THREE.Vector3().fromBufferAttribute(positions, 2);
+  const right = new THREE.Vector3().fromBufferAttribute(positions, 3);
+  expect(Math.abs(left.distanceTo(right) - 0.24)).toBeLessThanOrEqual(0.0001);
+});
+
 it("draws the walking ribbon 0.40 m wide and the overview ribbon 1.1 m wide", () => {
   const points = [new THREE.Vector3(0, 0, 0), new THREE.Vector3(10, 0, 0)];
   const width = (w: number) => {

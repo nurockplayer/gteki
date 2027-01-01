@@ -39,6 +39,24 @@ it("keeps the expanded minimap out of the desktop verb column at 1280 × 720", (
   }
 });
 
+it("lets pointer events pass through the walking hint but not the minimap", () => {
+  const stylesheet = document.createElement("style");
+  stylesheet.textContent = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../styles.css"), "utf8");
+  document.head.append(stylesheet);
+  const hint = document.createElement("div");
+  hint.className = "hint";
+  const minimap = new Minimap(() => null);
+  document.body.append(hint, minimap.el);
+  try {
+    expect(getComputedStyle(hint).pointerEvents).toBe("none");
+    expect(getComputedStyle(minimap.el).pointerEvents).not.toBe("none");
+  } finally {
+    minimap.dispose();
+    hint.remove();
+    stylesheet.remove();
+  }
+});
+
 it("keeps phone verb controls on the same side as the cat crosses the screen", () => {
   const host = document.createElement("div");
   const avatar = new THREE.Group();

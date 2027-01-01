@@ -10,7 +10,7 @@ import { hooks, openStation, stationData } from "../lib/gteki.ts";
  * views are unchanged and that street views cost no more than the context's own meshes.
  *
  * Not part of CI (e2e-smoke.yml names its specs) and skipped unless GTEKI_BUDGET=1. Needs a real GPU: run it
- * on the dev Mac in Brave, one project per tier, each against a built candidate (see README, "Context budget").
+ * on the dev Mac in ego-lite, one project per tier, each against a built candidate (see README, "Context budget").
  *
  *   GTEKI_BUDGET=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/10-ikebukuro-context-budget.spec.ts --project=desktop-chromium   # high
  *   GTEKI_BUDGET=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/10-ikebukuro-context-budget.spec.ts --project=phone-chromium     # low

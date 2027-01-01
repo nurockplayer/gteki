@@ -192,7 +192,7 @@ export type FullDigest = { protect: ProtectDigest; station: StationDigest; scene
 /** Stub the canvas the texture code draws on (geometry only), run `fn`, restore. When `fn` returns a promise
  * (buildScene is async while the kit swap is on, which is the default) the stub stays until it settles. */
 export function withCanvasStub<T>(fn: () => T): T {
-  const context = new Proxy({}, { get: (_t, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop() {} }) : () => undefined });
+  const context = new Proxy({}, { get: (_t, key) => key === "createLinearGradient" || key === "createRadialGradient" ? () => ({ addColorStop() {} }) : key === "measureText" ? () => ({ width: 0 }) : () => undefined });
   const g = globalThis as { document?: unknown };
   const before = g.document;
   g.document = { createElement: () => ({ width: 1, height: 1, getContext: () => context }) };

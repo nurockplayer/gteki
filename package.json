@@ -9,6 +9,7 @@
     "map:gen": "node tools/map/gen-symbols.mjs",
     "prepush": "node tools/prepush.mjs",
     "measure:gpu-fps": "pnpm build && pnpm --dir tests/e2e exec playwright test --config=playwright.gpu-fps.config.ts",
+    "qa:scene": "node tools/qa/scene-quality.mjs",
     "scan:geometry": "tsx tools/qa/geometry-scan.ts",
     "scan:stairs": "tsx tools/qa/stair-scan.ts",
     "replay:trip": "tsx tools/qa/station-trip.ts",

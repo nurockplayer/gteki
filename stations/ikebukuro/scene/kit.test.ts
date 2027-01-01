@@ -575,6 +575,54 @@ describe("representative gate arrays: what loadKit builds", () => {
   const gateGroup = (g: THREE.Group) => g.children.find((c) => c.name === "ikebukuro_kit_gate_arrays") as THREE.Group | undefined;
   const meshesOf = (g: THREE.Group) => gateGroup(g)!.children as THREE.InstancedMesh[];
 
+  it.each([false, true])("only Central 2 uses the silver-green bank and keeps both aisles clear (low=%s)", async (low) => {
+    const url = new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url);
+    const loaded = await loadKit(THREE, host(), kit, [], low, graph, url);
+    const { group, cameraGateAisles } = loaded.build(THREE, env, toRenderer);
+    const all = meshesOf(group);
+    const bank = all.filter(m => m.userData.gteki_nodes.includes("g_jr_c2"));
+    expect(bank.map(m => (m.material as THREE.Material).name).sort()).toEqual(["gteki_gate_accent", "gteki_gate_body", "gteki_gate_display"]);
+    expect(cameraGateAisles.map(g => g.node).sort()).toEqual([...GATE_NODES].sort());
+    const central = cameraGateAisles.find(g => g.node === "g_jr_c2")!;
+    for (const m of bank) {
+      expect(m.userData.gteki_nodes).toEqual(["g_jr_c2"]);
+      expect(m.userData.gteki_label).toEqual(GATE_ARRAY_LABEL);
+      const frame = new THREE.Matrix4();
+      m.getMatrixAt(0, frame);
+      expect(frame.invert().elements).toEqual(central.worldToLocal.elements);
+      // Every triangle above the floor plate stays in a single cabinet envelope.
+      const p = m.geometry.getAttribute("position"), index = m.geometry.index!;
+      let clear = true;
+      for (let i = 0; i < index.count; i += 3) {
+        const ids = [index.getX(i), index.getX(i + 1), index.getX(i + 2)];
+        if (ids.every(j => p.getY(j) < .007)) continue;
+        clear &&= [-.82, 0, .82].some(x => ids.every(j => Math.abs(p.getX(j) - x) <= .11 &&
+          p.getY(j) <= .92 && Math.abs(p.getZ(j) + .95) <= .65001));
+      }
+      expect(clear, m.name).toBe(true);
+    }
+    // The walk graph follows x=-0.41 in both directions. Check the baked display
+    // faces in world-facing order, including the end unit rotated through 180°.
+    const display = bank.find(m => (m.material as THREE.Material).name === "gteki_gate_display")!.geometry;
+    const pos = display.getAttribute("position"), uv = display.getAttribute("uv");
+    for (const front of [true, false]) {
+      const cases = front ? [-.82, 0, .82] : [.82, 0, -.82];
+      const faces = cases.map(x => {
+        const marks = new Set<string>();
+        for (let i = 0; i < pos.count; i++) {
+          if (Math.abs(pos.getX(i) - x) > .1 || pos.getY(i) > .7 || (pos.getZ(i) > -.95) !== front) continue;
+          // Each artwork occupies its own non-overlapping atlas column.
+          marks.add(uv.getX(i) < .22 ? "arrow" : uv.getX(i) < .65 ? "reader" : "IC");
+        }
+        return [...marks];
+      });
+      expect(faces).toEqual(front ? [["reader"], ["arrow"], ["IC"]] : [["reader"], ["IC"], ["arrow"]]);
+    }
+    const released = vi.spyOn(bank[0]!.geometry, "dispose");
+    loaded.dispose();
+    expect(released).toHaveBeenCalledOnce();
+  });
+
   it("dispose() frees every InstancedMesh it built (rail tiles and gate arrays), not only geometries and materials", async () => {
     const loaded = await loadKit(THREE, host(), kit, fences.marks, false, graph);
     const { group } = loaded.build(THREE, env, toRenderer);

@@ -1777,6 +1777,13 @@ const dataFiles: DataFile[] = [
     derivation: "tools/bake-surface.ts (bake:surface): generated street-layer polygon derivations (streets, paving, kerbs, lamp rails, building footprints, pad/canopy walls, columns) for exactly this surface.json + bundle + plan, used only when inputKey matches, otherwise the same functions run at load; render-only, not routing.",
   },
   {
+    id: "west-street-walks",
+    path: "data/west-street-walks.json",
+    sourceIds: [...new Set([SRC_NWD, SRC_MAP, "plateau-13104-shinjuku-ku-2025"])].sort(),
+    modified: true,
+    derivation: "data/west-street-walks.json: the walks the Explorer planned on 2026-12-31 JST between Exit 1, the west plaza and the south front, over surface.json, the bundle and the grand street plan; only keeps illustrative kerbs and guard rails out of the way, not routing.",
+  },
+  {
     id: "fare-restricted",
     path: "scene/fare-restricted.generated.json",
     sourceIds: [SRC_NWD, SRC_MAP].sort(),

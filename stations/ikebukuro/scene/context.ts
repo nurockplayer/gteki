@@ -9,6 +9,7 @@ import { kioskLining } from "./kiosk-lining.ts";
 import { EXIT_KIOSKS } from "./exitKiosks.ts";
 import { X25_MOUTH } from "./exit25_mouth.ts";
 import { ringSides, X32_MOUTH } from "./exit32_mouth.ts";
+import { EXIT35_FRAME } from "./exit35-finish.ts";
 
 type ThreeNS = typeof THREE_NS;
 type Corners = readonly { point: THREE_NS.Vector3 }[];
@@ -367,8 +368,9 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
   const openings: Opening[] = wells.flatMap(well => {
     const legacyRoadLid = well.edgeId === "se_j__x42" || well.edgeId === "se_j__x43";
     const x35 = well.edgeId === "e_low__x35";
-    // These four graph openings overlap road triangles above their stair tops in both shipped GLBs.
-    const roadLid = legacyRoadLid || x35 || well.edgeId === "s41_f__x41";
+    // These five graph openings overlap road triangles above their stair tops in both shipped GLBs.
+    const x22 = well.edgeId === "n_c__x22";
+    const roadLid = legacyRoadLid || x35 || x22 || well.edgeId === "s41_f__x41";
     const margin = legacyRoadLid ? 0.2 : 0;
     // Exit 18 (2026-12-16 JST): the graph flight runs under the surveyed street slab and does not follow the surveyed
     // lower flights, so it keeps #1592's 3 m pad round the whole flight, but only below the slab's underside (TP 32.77,
@@ -391,17 +393,17 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       : kiosk ? Math.min(well.upperY, kiosk.lowerCeiling) : well.upperY;
     const rects = [...well.rects];
     if (x35) {
-      // Match the authored canopy landing in scene.ts, from its mouth to the stair threshold, then clear the stair
-      // and escalators from the top plate to the canopy foot, right up to the inner wall.
-      const along = new THREE.Vector3(-0.792, 0, -0.611);
-      const across = new THREE.Vector3(0.611, 0, -0.792);
-      for (const [from, to, left, right] of [[-3.4, 0.05, -4.15, 1.7], [-0.4, 10.4, -3.52, 1.7]] as const) {
-        const center = well.arrival.clone()
-          .addScaledVector(along, (from + to) / 2).addScaledVector(across, (left + right) / 2);
-        const halfLength = (to - from) * along.length() / 2;
-        const halfWidth = (right - left) * across.length() / 2;
-        rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(), halfLength, halfWidth, rise: 0 });
-      }
+      // Both the road and the city backing can show above the sloping stair roof.
+      // Cut to the same inner walls all the way from the entrance to the rear return.
+      const { mouth, left, right, along: a, across: b } = EXIT35_FRAME;
+      const end = 10.4;
+      const along = new THREE.Vector3(a[0], 0, -a[1]);
+      const across = new THREE.Vector3(b[0], 0, -b[1]);
+      const center = well.arrival.clone()
+        .addScaledVector(along, (mouth + end) / 2).addScaledVector(across, (left + right) / 2);
+      const halfLength = (end - mouth) * along.length() / 2;
+      const halfWidth = (right - left) * across.length() / 2;
+      rects.push({ center, along: along.normalize(), across: across.normalize(), halfLength, halfWidth, rise: 0 });
     }
     if (well.edgeId === "s41_f__x41") {
       // The shipped x41 tread mesh is 2.94 m wide, wider than the graph's 2.2 m flight: cut its corners
@@ -411,6 +413,13 @@ export async function cutContextStairOpenings(THREE: ThreeNS, root: THREE_NS.Obj
       const center = foot.clone().addScaledVector(along, 0.5).addScaledVector(across, 0.5);
       rects.push({ center, along: along.clone().normalize(), across: across.clone().normalize(),
         halfLength: along.length() / 2, halfWidth: across.length() / 2, rise: 0 });
+    }
+    if (x22) {
+      // The surveyed flight is 8.4 m wide and the graph runs near its east edge. The city ground (31 m) and the PARCO
+      // block's base would otherwise lid the rest of it: open to both side walls, from the foot to past the landing.
+      const along = new THREE.Vector3(0.9062, 0, 0.4229), across = new THREE.Vector3(0.4229, 0, -0.9062);
+      const center = new THREE.Vector3(72.5, 0, -118).addScaledVector(along, 3.7).addScaledVector(across, 3.65);
+      rects.push({ center, along, across, halfLength: 4.9, halfWidth: 4.6, rise: 0 });
     }
     return rects.map(rect => {
       const halfWidth = x18 ? 2.741 / 2 + 3 : rect.halfWidth + margin;

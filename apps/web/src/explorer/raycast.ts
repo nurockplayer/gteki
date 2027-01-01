@@ -78,7 +78,7 @@ export function explorerTargets(walkable: readonly THREE.Object3D[], colliders: 
   const sky = [...new Set([...collider, ...ground])];
   const blockers = castTargets(cameraBlockers, [...walkable, ...colliders]).filter((o) => !o.userData.gtekiStairWalkSupport);
   // A mesh listed both as a wall and as a camera blocker is tested once.
-  const camera = [...new Set([...sky, ...blockers])].filter((o) => !o.userData.gtekiStairWalkSupport);
+  const camera = [...new Set([...sky, ...blockers])].filter((o) => !o.userData.gtekiStairWalkSupport && !o.userData.gtekiMovementOnly);
   for (const targets of [ground, collider, sky, camera]) indexStores(targets);
   // Ordinary camera-only surfaces reuse this list but retain the normal boom minimum.
   return { ground, collider, sky, camera, blockers: new Set(blockers.filter((o) => !o.userData.gtekiCameraTargetOnly)) };

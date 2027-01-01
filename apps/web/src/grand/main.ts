@@ -3,9 +3,10 @@
 import * as THREE from "three";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import type { City } from "./city.ts";
+import { dragLook } from "./dragLook.ts";
 import { clock, dispose } from "./kit.ts";
 import { Frame, GUIDE_REACH, Nav, type Floor, type Spot } from "./nav.ts";
-import { ISLANDS, LINES, S, TRACKS, buildNav, places, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
+import { ISLANDS, LINES, S, TRACKS, buildNav, places, seesB1, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
 import { crowd } from "./crowd.ts";
 import { People, view } from "./people.ts";
 import { RIDES, Ride, type RideId } from "./ride.ts";
@@ -14,7 +15,7 @@ import { buildStation, type Station } from "./station.ts";
 import type { Interior } from "./store.ts";
 import { THEMES } from "./themes.ts";
 import { arrival, rideOf, tokyoHref } from "./links.ts";
-import { isLivery, loadShells } from "./rolling.ts";
+import { isLivery, loadShells } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { Traffic } from "./trains.ts";
 import "./grand.css";
 
@@ -69,23 +70,25 @@ async function buildShinjuku() {
   traffic = new Traffic(low ? 8 : 16); await progress(0.75); city = buildCity(blocks, doors, low); await progress(0.92);
   station.b1.add(city.passageDoors);
   walkers = new People(crowd(low, nav, doors), low, 11); root.add(station.group, traffic.group, city.group, walkers.group);
-  traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); if (t.dest) say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以上車`); } };
-  traffic.closing = t => { if (world !== shinjuku) return; if (aboard === t) depart(t); else if (t.island === islandHere() && floor?.zone === "platform") tone(CHIME.doors, 0.045); };
+  // A train with no ride yet can be boarded while it stands. Put the passenger back on the platform before it leaves.
+  const alight = (t: Track) => { put(spots.find(p => p.id === `track-${t.no}`)!.at); say(`${t.no} 番線的班車目前沒有可以前往的車站，已請你回到月台。`); };
+  traffic.arrived = t => { if (world === shinjuku && floor?.zone === "platform" && t.island === islandHere()) { tone(CHIME.arrive); say(`${t.no} 番線　${LINES[t.line].ja}　${t.ja}　到站，可以${t.dest ? "上車" : "上車參觀"}`); } };
+  traffic.closing = t => { if (world !== shinjuku) return; if (aboard === t) { if (t.dest) depart(t); else alight(t); } else if (t.island === islandHere() && floor?.zone === "platform") tone(CHIME.doors, 0.045); };
   let clockBoards = 0, inGate = false;
   shinjuku = {
     id: "shinjuku", root, nav, frame: S,
     mood: f => f?.zone === "transfer" ? "hall" : f?.zone === "b1" ? (me.y > -1.2 ? "street" : "b1") : f?.zone === "south" ? "hall" : f?.zone === "platform" || f?.zone.startsWith("train") ? "platform" : "street",
-    name: f => { const z = f?.zone ?? ""; if (z === "transfer") return [f!.id === "south-b1" ? "B1" : f!.id.startsWith("odakyu") ? "2F" : "↑↓", f!.id.startsWith("odakyu") ? "小田急改札前" : "南口連絡通路", "JR 南改札方面・3D 示意"]; if (z.startsWith("train-")) { const t = trackNo(+z.slice(6)); return [`${t.no} 番線`, `${LINES[t.line].ja}　${t.ja}`, "車內・門關閉後發車"]; } if (z === "platform") { const i = islandHere(), [a, b] = ISLANDS[i]!.faces; return ["月台", `${b.no}・${a.no} 番線`, `${LINES[b.line].ja}／${LINES[a.line].ja}`]; } if (z === "b1") return ["B1", f!.id === "concourse" ? "改札內大廳" : "東西自由通路", f!.id === "concourse" ? "往 1–16 番線" : "東口、西口、ルミネエスト、京王"]; if (z === "south") return ["2F", "南口大廳", "南改札・甲州街道"]; return ["地上", me.x > 80 ? "東口側" : "西口側", nearestStore()]; },
+    name: f => { const z = f?.zone ?? ""; if (z === "transfer") return [f!.id === "south-b1" ? "B1" : f!.id.startsWith("odakyu") ? "2F" : "↑↓", f!.id.startsWith("odakyu") ? "小田急改札前" : "南口連絡通路", "JR 南改札方面・3D 示意"]; if (z.startsWith("train-")) { const t = trackNo(+z.slice(6)); return [`${t.no} 番線`, `${LINES[t.line].ja}　${t.ja}`, t.dest ? "車內・門關閉後發車" : "車內參觀"]; } if (z === "platform") { const i = islandHere(), [a, b] = ISLANDS[i]!.faces; return ["月台", `${b.no}・${a.no} 番線`, `${LINES[b.line].ja}／${LINES[a.line].ja}`]; } if (z === "b1") return ["B1", f!.id === "concourse" ? "改札內大廳" : "東西自由通路", f!.id === "concourse" ? "往 1–16 番線" : "東口、西口、ルミネエスト、京王"]; if (z === "south") return ["2F", "南口大廳", "南改札・甲州街道"]; return ["地上", me.x > 80 ? "東口側" : "西口側", nearestStore()]; },
     tick(dt, f) {
       traffic.update(dt); city.update(dt); walkers.update(dt);
-      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under && f?.zone !== "transfer"; station.b1.visible = me.y < 0.6;
+      const under = f?.zone === "b1" && me.y < -3 && Math.abs(S.from(me.x, me.z)[0]) < 96; city.group.visible = !under && f?.zone !== "transfer"; station.b1.visible = seesB1(me.x, me.y, me.z);
       const gate = !!f?.id.startsWith("gate-"); if (gate && !inGate) tone(CHIME.gate); inGate = gate;
-      const z = f?.zone ?? "", now = z.startsWith("train-") ? trackNo(+z.slice(6)) : null; if (now !== aboard && leaving < 0) { aboard = now; if (now) say(`已上車：${LINES[now.line].ja}　往${now.dest === "tokyo" ? "東京" : "池袋"}。車門關閉後發車。`); }
+      const z = f?.zone ?? "", now = z.startsWith("train-") ? trackNo(+z.slice(6)) : null; if (now !== aboard && leaving < 0) { aboard = now; if (now) say(`已上車：${LINES[now.line].ja}　${now.dest ? `往${now.dest === "tokyo" ? "東京" : "池袋"}。車門關閉後發車。` : "這班車目前只能上車參觀，關門前會請你回到月台。"}`); }
       if (leaving >= 0 && aboard) { leaving += dt; traffic.door(aboard, Math.max(0, 1 - leaving / 1.3)); aboard.state.open = true; if (leaving > 1.7) { const t = aboard; leaving = -1; aboard = null; void goRide(rideOf(t)).then(() => traffic.release(t)); } }
       if ((clockBoards -= dt) < 0) { clockBoards = 1; const rows = rideTracks.map(t => { const w = traffic.wait(t); return { no: t.no, line: LINES[t.line].ja, color: LINES[t.line].color, ja: t.ja, wait: w ? `${Math.ceil(w)} 秒` : "停車中" }; }); for (const b of station.boards) b.draw(rows); }
     },
     options(f) {
-      if (aboard) { const t = aboard; return leaving < 0 && t.state.open ? [{ label: `現在發車　往${t.dest === "tokyo" ? "東京" : "池袋"}`, run: () => depart(t) }] : []; }
+      if (aboard) { const t = aboard; return t.dest && leaving < 0 && t.state.open ? [{ label: `現在發車　往${t.dest === "tokyo" ? "東京" : "池袋"}`, run: () => depart(t) }] : []; }
       if (f?.zone === "platform") {
         const island = ISLANDS[islandHere()]!;
         const t = trackNo(island.faces[S.from(me.x, me.z)[0] < island.u ? 0 : 1].no);
@@ -266,7 +269,7 @@ addEventListener("keydown", e => { if ((e.target as HTMLElement).tagName === "IN
 addEventListener("keyup", e => keys.delete(e.code)); addEventListener("blur", () => keys.clear());
 let drag = -1, px = 0, py = 0; const canvas = stage.renderer.domElement;
 canvas.addEventListener("pointerdown", e => { if (drag >= 0) return; drag = e.pointerId; px = e.clientX; py = e.clientY; canvas.setPointerCapture(e.pointerId); canvas.focus({ preventScroll: true }); });
-canvas.addEventListener("pointermove", e => { if (e.pointerId !== drag) return; const k = e.pointerType === "touch" ? 0.0052 : 0.0034; me.yaw += (e.clientX - px) * k; me.pitch = Math.max(-1.25, Math.min(1.3, me.pitch + (e.clientY - py) * k)); px = e.clientX; py = e.clientY; });
+canvas.addEventListener("pointermove", e => { if (e.pointerId !== drag) return; dragLook(me, e.clientX - px, e.clientY - py, e.pointerType === "touch"); px = e.clientX; py = e.clientY; });
 for (const n of ["pointerup", "pointercancel"] as const) canvas.addEventListener(n, e => { if (e.pointerId === drag) drag = -1; });
 const knob = (e: PointerEvent | null) => { if (!e) { pad.x = pad.y = 0; } else { const r = stick.getBoundingClientRect(), x = (e.clientX - r.left - 58) / 50, y = (e.clientY - r.top - 58) / 50, l = Math.max(1, Math.hypot(x, y)); pad.x = x / l; pad.y = y / l; } stick.style.setProperty("--x", `${pad.x * 38}px`); stick.style.setProperty("--y", `${pad.y * 38}px`); };
 stick.addEventListener("pointerdown", e => { stick.setPointerCapture(e.pointerId); knob(e); }); stick.addEventListener("pointermove", e => { if (stick.hasPointerCapture(e.pointerId)) knob(e); }); for (const n of ["pointerup", "pointercancel"] as const) stick.addEventListener(n, () => knob(null));

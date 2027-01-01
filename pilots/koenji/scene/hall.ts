@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { rng, shopfront, tree } from "../../../stations/shared/plateau-city/parts.ts";
-import { gateReader, platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
+import { rng, shopfront, text, tree, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
+import { platformBay } from "../../../stations/shared/plateau-city/platform-finish.ts";
 import type { Drawing } from "../gteki/scene.ts";
+import { southPal } from "./south-pal.ts";
 
 const pi = Math.PI, east = pi / 2, west = -east, green = 0x138143, yellow = 0xffcf24;
 const silver = 0xb8bfc0, charcoal = 0x37414a, porcelain = 0xe5e1d7;
@@ -65,19 +66,6 @@ export function hall(stage: Drawing) {
   wall(4.89, 1.9, 0, 1.1, 3.8, 32);
   if (typeof document !== "undefined") for (let j = 0; j < 6; j++)
     shopfront(b, signs, { x: 5, y: 0, z: (j - 2.5) * 32 / 6, yaw: west, w: 32 / 6 }, [9, 5, 14, 8, 12, 7][j]!, 2.7);
-  // Gate array faces down local Z. Widen across the lanes only, preserving the reader pitch along the walk.
-  put("gate", -5.95, 0, 0.005, west, 1.5);
-  for (const [i, c] of [-1.79, -0.97, -0.15, 0.67, 1.79].entries()) {
-    const z = 0.005 + c * 1.5;
-    b.at(-5, 0, z, east, () => {
-      gateReader(b, i === 0 || i === 4);
-      for (const s of [-1, 1]) {
-        box(0, 0.505, 0.655 * s, 0.35, 0.792, 0.015, 0x12864b);
-        box(0, 0.39, 0.668 * s, 0.218, 0.11, 0.012, 0x85c34b);
-        box(0.17 * s, 0.49, 0, 0.018, 0.68, 1.21, 0x30383a, "metal");
-      }
-    });
-  }
   box(-5, 0.002, 0, 1.46, 0.004, 5.8, 0x4c5354, "stone");
   put("fence", -5, 0, -3.93, east, 2.14 / 3.6);
   wall(-5, 0.59, -3.93, 0.16, 1.18, 2.16);
@@ -85,28 +73,116 @@ export function hall(stage: Drawing) {
   board(-4.96, 2.78, 0, east, 5.9, 0.6, "JR", "改札口　 ↑　中央線・総武線", "Ticket gates   /   Chuo & Sobu Lines", green, "#087039");
   board(-5.06, 2.78, 0, west, 5.9, 0.6, "↑", "出口　 左 北口　 右 南口", "Exit   /   North left   ·   South right", yellow, "#ffda48");
   // South end of the bank has a staffed window, lit reveal and counter.
-  wall(-5.18, 1.8, 3.93, 1.56, 3.6, 2.14);
+  wall(-5.133, 1.8, 3.93, 1.654, 3.6, 2.14);
   b.at(-4.53, 0, 3.93, east, () => {
     box(0, 1.8, -1.42, 2.13, 3.6, 0.12, 0x9badae);
     box(0, 0.48, -0.48, 2.12, 0.96, 1, silver, "metal");
-    box(0, 0.98, -0.2, 2.12, 0.08, 0.64, charcoal, "stone");
     box(0, 2.95, -0.64, 2.13, 1.5, 1.37, porcelain);
     box(0, 2.18, -0.56, 1.8, 0.036, 0.44, 0xfff7db, "lit");
     box(0, 1.69, 0, 2, 1, 0.02, 0x9fc6cd, "glass");
     for (const e of [-1, 1]) box(e, 1.6, -0.65, 0.105, 1.2, 1.41, silver, "metal");
     box(0.53, 1.19, -0.32, 0.42, 0.34, 0.05, charcoal, "metal", -0.18);
-    board(0, 2.51, 0.105, 0, 1.93, 0.38, "i", "駅員窓口", "Information", green, "#fafaf6");
   });
-  for (let i = 0; i < 6; i++) {
-    const z = 6.4 + i * 0.8, tone = i < 2 ? green : i === 2 ? 0x1873aa : 0xe9dbb8;
-    put("kiosk", -4.985, 0, z, east);
-    box(-4.7, 1.88, z, 0.55, 0.24, 0.795, tone);
-    for (const side of [-1, 1]) box(-4.68, 0.94, z + side * 0.372, 0.62, 1.64, 0.04, tone);
-    box(-4.37, 0.66, z, 0.075, 0.035, 0.795, silver, "metal");
-  }
-  board(-4.91, 2.4, 8.4, east, 4.78, 0.78, "券", "きっぷ　　指定席券売機", "Tickets    /    Reserved seats", green, "#f7faf5");
-  for (const z of [-14, -13, 13, 14]) put("drink", -4.99, 0, z, east);
-  for (const z of [-10.5, -9.45, -8.4, 11.7]) put("poster", -4.98, 0, z, east);
+  // Ticket wall, left to right for a player facing west: reserved seats, one ATM, ordinary machines.
+  // Local x runs north along the wall from its south end, local z comes out of the wall.
+  const cladding = 0x15803f, atm = 0x1466c6, white = 0xf3f2ed, frame = 0x8b9094;
+  const dark = 0x14191e;
+  const px = stage.quality === "low" ? 144 : 216;
+  const face = (key: string, w: number, h: number, x: number, y: number, z: number, draw: Draw) => {
+    if (typeof document !== "undefined") signs.add("ticket wall " + key, w, h, x, y, z, 0, px, draw);
+  };
+  // 0.45 m of bare wall separates the drinks machines from the south end of the bank.
+  b.at(-5, 0, 12.05, east, () => {
+    // One counter line at waist height is the skeleton. It stops only at the ATM.
+    for (const [from, to] of [[0, 2.4], [3.55, 6.95]] as const) {
+      const w = to - from, x = from + w / 2;
+      box(x, 0.47, 0.29, w, 0.94, 0.58, white);
+      box(x, 0.955, 0.31, w, 0.035, 0.62, silver, "metal");
+      b.rod(x, 0.955, 0.62, 0.028, w, silver, "metal", 0, east);
+    }
+    // Shared inserts mount on the counter. Keep the end returns and backing here.
+    for (const edge of [0.08, 2.32]) box(edge, 1.485, 0.124, 0.16, 1.03, 0.248, cladding);
+    box(1.2, 1.485, -0.01, 2.4, 1.03, 0.02, cladding);
+    // The ATM kiosk stands on the floor. Its wings pass the counter line. The machine fills the booth to the floor:
+    // dark grey hood and screen, operating ledge, white cabinet.
+    box(2.975, 1.015, 0.06, 1.15, 2.03, 0.12, atm);
+    box(2.975, 1.905, 0.3, 1.15, 0.25, 0.6, atm);
+    for (const x of [2.49, 3.46]) {
+      box(x, 1.045, 0.425, 0.18, 1.97, 0.85, atm);
+      box(x, 0.03, 0.425, 0.2, 0.06, 0.87, silver, "metal");
+    }
+    box(2.975, 0.45, 0.37, 0.74, 0.9, 0.5, 0xecece7);
+    box(2.975, 0.05, 0.622, 0.74, 0.1, 0.006, 0x9aa0a4);
+    box(2.975, 0.74, 0.622, 0.34, 0.035, 0.006, dark);
+    box(2.975, 0.715, 0.63, 0.36, 0.012, 0.02, silver, "metal");
+    box(2.975, 0.99, 0.39, 0.74, 0.18, 0.54, 0x33383e);
+    box(2.975, 1.0, 0.662, 0.42, 0.05, 0.006, dark);
+    box(2.975, 0.965, 0.668, 0.44, 0.012, 0.02, silver, "metal");
+    box(3.2, 1.083, 0.54, 0.16, 0.006, 0.14, 0x8a9096, "metal");
+    box(2.72, 1.083, 0.56, 0.12, 0.006, 0.04, dark);
+    box(2.72, 1.084, 0.56, 0.08, 0.007, 0.012, 0x52e08a, "lit");
+    box(2.975, 1.4, 0.31, 0.74, 0.64, 0.38, 0x3a4047);
+    box(2.975, 1.36, 0.54, 0.54, 0.38, 0.02, dark, "paint", -0.2);
+    box(2.975, 1.362, 0.552, 0.46, 0.3, 0.004, 0x7f9db4, "lit", -0.2);
+    box(2.975, 1.65, 0.502, 0.62, 0.06, 0.006, 0xecece7);
+    face("atm head", 0.72, 0.17, 2.975, 1.905, 0.602, (g, W, H) => {
+      g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H);
+      text(g, "ATM", W / 2, H * 0.52, H * 0.72, "#fff", "center", W * 0.9, 850);
+    });
+    // Small sloped machines on a quiet white wall, with plain zone plates and one yellow panel at the end.
+    box(5.25, 1.485, 0.025, 3.4, 1.03, 0.05, white);
+    box(6.75, 1.5, 0.065, 0.3, 0.5, 0.03, yellow);
+    // Four lightboxes of unequal width in one grey frame lean out over the machines.
+    b.at(0, 2, 0.05, 0, () => {
+      b.matrix().multiply(new T.Matrix4().makeRotationX(0.24));
+      box(3.475, 0.55, -0.15, 6.95, 1.1, 0.4, frame, "metal");
+      const art: Draw[] = [(g, W, H) => {
+        g.fillStyle = "#17994a"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#f6f6ee"; g.fillRect(0, H * 0.17, W, H * 0.58);
+        g.fillStyle = "#17994a"; g.fillRect(H * 0.09, H * 0.25, H * 0.42, H * 0.42);
+        g.fillStyle = "#f6f6ee"; g.beginPath(); g.arc(H * 0.3, H * 0.46, H * 0.14, 0, 7); g.fill();
+        text(g, "指定席券売機", H * 0.6, H * 0.4, H * 0.25, "#20261f", "left", W - H * 0.7, 800);
+        text(g, "Reserved seats", H * 0.61, H * 0.63, H * 0.11, "#20261f", "left", W - H * 0.7, 500);
+      }, (g, W, H) => {
+        g.fillStyle = "#2590dc"; g.fillRect(0, 0, W, H);
+        g.fillStyle = "#1466c6"; g.fillRect(0, 0, W, H * 0.38);
+        text(g, "ATM", W / 2, H * 0.2, H * 0.26, "#fff", "center", W * 0.86, 850);
+      }, (g, W, H) => {
+        g.fillStyle = "#f8f8f3"; g.fillRect(0, 0, W, H);
+      }, (g, W, H) => {
+        // An invented network: random 45 degree runs, no real line or station.
+        const r = rng(77);
+        g.fillStyle = "#f8f8f3"; g.fillRect(0, 0, W, H);
+        g.lineWidth = H * 0.014; g.lineJoin = "round";
+        for (const c of ["#e0662a", "#2f8fd0", "#7a57b8", "#3aa860", "#d0a020", "#c8487c", "#55606a"]) {
+          let x = W * 0.04, y = H * (0.26 + r() * 0.62);
+          const stops = [[x, y]];
+          g.strokeStyle = c; g.beginPath(); g.moveTo(x, y);
+          while (x < W * 0.94) {
+            const dx = W * (0.05 + r() * 0.09), turn = r();
+            x = Math.min(W * 0.96, x + dx);
+            y = Math.max(H * 0.22, Math.min(H * 0.92, y + (turn < 0.45 ? 0 : turn < 0.72 ? -1 : 1) * Math.min(dx, H * 0.16)));
+            g.lineTo(x, y); stops.push([x, y]);
+          }
+          g.stroke();
+          g.fillStyle = "#fff";
+          for (const [sx, sy] of stops) { g.beginPath(); g.arc(sx!, sy!, H * 0.013, 0, 7); g.fill(); g.stroke(); }
+        }
+        text(g, "きっぷ　Tickets", W * 0.04, H * 0.11, H * 0.09, "#26302c", "left", W * 0.6, 700);
+      }];
+      let x = 0;
+      for (const [i, w] of [2.4, 1.25, 1.2, 2.1].entries()) {
+        box(x + w / 2, 0.55, 0.052, w - 0.07, 1.03, 0.012, [0x17994a, 0x2590dc, 0xf8f8f3, 0xf8f8f3][i]!, "lit");
+        face("light " + i, w - 0.07, 1.03, x + w / 2, 0.55, 0.062, art[i]!);
+        x += w;
+      }
+    });
+  });
+  // The player stops at the counter line, and at the ATM wings where they reach further out.
+  wall(-4.685, 1, 8.575, 0.63, 2, 6.95);
+  wall(-4.575, 1.02, 9.075, 0.85, 2.04, 1.15);
+  for (const z of [-14, -13, 13, 14]) wall(-4.604, 0.915, z, 0.772, 1.83, 1);
+  for (const z of [-10.5, -9.45, -8.4, 15.2]) put("poster", -4.98, 0, z, east);
   for (const s of [-1, 1]) {
     hang(0, 2.82, s * 4.55, 5.3, 3.71);
     board(0, 2.82, s * 4.55, s > 0 ? 0 : pi, 5.3, 0.56, s > 0 ? "←" : "→", s > 0 ? "改札口　　　北口 ↑" : "改札口　　　南口 ↑",
@@ -183,13 +259,28 @@ function squares(stage: Drawing, { b, box, board, signs }: Pick<ReturnType<Drawi
       if (typeof document !== "undefined") for (const x of [7, 11, 15, 19])
         shopfront(b, signs, { x: x * e, y: -0.01, z: s * 16.01, yaw, w: 4 }, x + e + (south ? 4 : 0));
       wall(e * 8.5, 1.55, s * 16.34, 7, 3.1, 0.68);
-      for (let j = 0; j < 6; j++) put("rail", e * 11.93, 0, s * (33 - 2.83 * j), yaw, 1, 2.83 / 3);
+      const pal = south && e < 0;
+      for (let j = 0; j < 6; j++) {
+        if (pal && (j === 2 || j === 3)) continue;
+        put("rail", e * 11.93, 0, s * (33 - 2.83 * j), yaw, 1, 2.83 / 3);
+      }
       for (const x of [4.36, 10.78]) {
         const z = s * (south ? 19.25 : 21.25);
         put("column", e * x, 0, z, 0, 1, 1, 3.73 / 2.8);
         box(e * x, 0.52, z, 0.64, 1.04, 0.64, charcoal, "metal");
       }
       put("light", e * 7.7, 0, s * 30.6, yaw);
+      if (pal) {
+        put("planter", -9.75, 0, 31.8);
+        put("bench", -7.8, 0, 29.8, yaw);
+        const palTrees = rng(2713);
+        for (const x of [-35, -41]) tree(b, x, -0.12, 26, palTrees);
+        // Preserve the southeast trees and north hotel sequence. The old corner
+        // drew 21 values per tree plus a position for each of five street trees.
+        for (let i = 0; i < 2 * 21 + 5 * (1 + 21); i++) rand();
+        southPal(stage, b, signs);
+        continue;
+      }
       put("bench", e * 7.8, 0, s * 25.2, yaw);
       for (const z of [23, 28.3, 31.8]) put("planter", e * 9.75, 0, s * z);
       for (const z of [23, 28.3]) {

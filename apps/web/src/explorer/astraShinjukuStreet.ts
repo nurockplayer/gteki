@@ -75,7 +75,7 @@ const lightGLSL = /* glsl */ `
     return mix(c, vec3(${HAZE.r},${HAZE.g},${HAZE.b}), smoothstep(near,far,dist)*amount);
   }`;
 
-/** Clipping chunks compile to nothing unless a material opts in (streetFinish `clip`). */
+/** Clipping chunks compile to nothing unless a material opts in (streetFinish `clip`, the west street area). */
 const vertexShader = /* glsl */ `
   #include <clipping_planes_pars_vertex>
   varying vec3 col, n, world;
@@ -248,10 +248,12 @@ function groundMaterial(road: boolean, shared: Uniforms, sheen: boolean) {
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         vec2 p = vec2(world.x, -world.z);
         float dist = distance(world,cameraPosition);
         vec3 V = normalize(cameraPosition-world);
@@ -295,11 +297,13 @@ function facadeMaterial(style: number, shared: Uniforms) {
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       vec3 pick3(float h, vec3 a, vec3 b, vec3 c){ return h < .34 ? a : h < .67 ? b : c; }
       void main(){
+        #include <clipping_planes_fragment>
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world), R = reflect(-V,N);
@@ -437,11 +441,13 @@ function depatoMaterial(color: THREE.Color, glazed: boolean, shared: Uniforms) {
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform vec3 body;
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world);
@@ -487,11 +493,13 @@ function shutFrontMaterial(map: THREE.Texture | null, shared: Uniforms, phone: b
     vertexShader,
     side: THREE.DoubleSide,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform sampler2D map;
       varying vec3 col, n, world;
       varying vec2 vUv;
       ${lightGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         vec3 N = normalize(n);
         if (!gl_FrontFacing) N = -N;
         vec3 V = normalize(cameraPosition-world);
@@ -557,6 +565,7 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
   const shader = {
     uniforms: { color: { value: null }, tDiffuse: { value: null }, textureMatrix: { value: new THREE.Matrix4() }, strength: { value: 1 } },
     vertexShader: /* glsl */ `
+      #include <clipping_planes_pars_vertex>
       uniform mat4 textureMatrix;
       attribute float road;
       varying vec4 vMirror;
@@ -566,9 +575,12 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
         world = (modelMatrix*vec4(position,1.)).xyz;
         vRoad = road;
         vMirror = textureMatrix*vec4(position,1.);
-        gl_Position = projectionMatrix*viewMatrix*vec4(world,1.);
+        vec4 mvPosition = viewMatrix*vec4(world,1.);
+        gl_Position = projectionMatrix*mvPosition;
+        #include <clipping_planes_vertex>
       }`,
     fragmentShader: /* glsl */ `
+      #include <clipping_planes_pars_fragment>
       uniform sampler2D tDiffuse;
       uniform float strength;
       varying vec4 vMirror;
@@ -576,6 +588,7 @@ function streetMirror(meshes: Array<[THREE.Mesh, number]>, planeY: number) {
       varying float vRoad;
       ${astraNoiseGLSL}
       void main(){
+        #include <clipping_planes_fragment>
         // From below grade the Reflector skips its update but would still draw a stale reflection over the slab's
         // underside; with this blend (One, SrcAlpha) black at alpha 1 leaves the pixel unchanged.
         if (!gl_FrontFacing) { gl_FragColor = vec4(0.,0.,0.,1.); return; }

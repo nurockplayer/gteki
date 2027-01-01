@@ -1669,6 +1669,18 @@
     {
      "lang": "ja-Latn",
      "text": "Chuo ni kaisatsu"
+    },
+    {
+     "lang": "en",
+     "text": "Central 2 Gate"
+    },
+    {
+     "lang": "en",
+     "text": "Outside JR Central 2"
+    },
+    {
+     "lang": "ja",
+     "text": "JR 中央2改札外"
     }
    ],
    "floorId": "b1",

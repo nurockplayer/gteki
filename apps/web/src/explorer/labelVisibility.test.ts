@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import * as THREE from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Explorer } from "./explorer.ts";
 import { FLOOR_BAND_M, OCCLUDED_FADE_MAX_M, OcclusionSweep, labelState, onFocusFloor, type LabelOcclusion } from "./labelVisibility.ts";
 
 describe("label visibility", () => {
@@ -96,5 +98,88 @@ describe("occlusion sweep", () => {
     expect(drain(sweep, 3)).toEqual([1, 2, 0]);
     sweep.invalidate(0);
     expect(drain(sweep, 0)).toEqual([]);
+  });
+});
+
+describe("goldenFrame label sweep", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  /** Ten labels last checked from another camera, with the earlier sweep finished just now or still under way. */
+  const stand = (held: boolean, earlier: "finished" | "under way") => {
+    let clock = 1000;
+    vi.spyOn(performance, "now").mockImplementation(() => clock);
+    const labelSweep = new OcclusionSweep();
+    labelSweep.invalidate(10);
+    for (let i = 0; i < (earlier === "finished" ? 10 : 7); i++) labelSweep.take(10);
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 10);
+    const poiLabels = Array.from({ length: 10 }, () => ({
+      obj: { matrixWorld: new THREE.Matrix4(), visible: true, element: { textContent: "", classList: { toggle: () => {} } } },
+      groundY: 0, floorId: null, occluded: "none", state: "shown", selected: false, decluttered: false,
+      size: { w: 10, h: 10 }, identityHidden: false, identityOffsetY: 0, reshownUntil: 0,
+    }));
+    const seenByDeclutter: string[][] = [];
+    const frame = vi.fn(() => explorer.updateLabels(1 / 60));
+    const rays = vi.fn(() => { clock += 1; return "geometry"; }); // each ray alone overruns the frame budget
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      framesHeld: held, mode: "walk", labelMode: "walk", quality: "low", camera, poiLabels, labelSweep, labelSweepDoneAt: clock,
+      labelCamPos: new THREE.Vector3(), labelCamQuat: new THREE.Quaternion(), labelAt: new THREE.Vector3(),
+      pos: new THREE.Vector3(), viewSize: { w: 100, h: 100 }, goldenRenderState: () => null, frame,
+      refreshOccluders: () => {}, updateIdentityLabels: () => {}, labelOccluded: rays,
+      updateDeclutter: () => { seenByDeclutter.push(poiLabels.map((l) => l.state)); },
+    });
+    return { explorer, frame, rays, seenByDeclutter };
+  };
+
+  it.each(["finished", "under way"] as const)("rechecks every label before declutter in one held frame, with the earlier sweep %s", (earlier) => {
+    const { explorer, frame, rays, seenByDeclutter } = stand(true, earlier);
+    explorer.goldenFrame();
+    expect(frame).toHaveBeenCalledOnce();
+    expect(rays).toHaveBeenCalledTimes(10);
+    expect(seenByDeclutter).toEqual([Array(10).fill("faded")]);
+  });
+
+  it("keeps the frame budget when frames are not held, and after a held frame", () => {
+    const running = stand(false, "under way");
+    running.explorer.goldenFrame();
+    expect(running.rays).toHaveBeenCalledTimes(1);
+    const held = stand(true, "finished");
+    held.explorer.goldenFrame();
+    held.explorer.updateLabels(1 / 60);
+    expect(held.rays).toHaveBeenCalledTimes(10);
+  });
+});
+
+describe("Yoyogi opposite platform label", () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("hides the unselected platform label of the other side in walk mode only", () => {
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const label = (poiId: string, x: number, selected = false) => ({
+      poiId, obj: { matrixWorld: new THREE.Matrix4().setPosition(x, 0, 0), visible: true, element: { textContent: "", classList: { toggle: () => {} } } },
+      groundY: 0, floorId: "platforms", occluded: "none", state: "shown", selected, decluttered: false,
+      size: { w: 10, h: 10 }, identityHidden: false, identityOffsetY: 0, reshownUntil: 0,
+    });
+    const poiLabels = [label("poi-platform-1", -5), label("poi-platform-2", 5), label("poi-west-gate", 4)];
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, 0, 10);
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      station: { key: "yoyogi" }, mode: "walk", labelMode: "walk", quality: "low", camera, poiLabels, labelSweep: new OcclusionSweep(), labelSweepDoneAt: 1000,
+      labelCamPos: new THREE.Vector3(), labelCamQuat: new THREE.Quaternion(), labelAt: new THREE.Vector3(),
+      pos: new THREE.Vector3(-4, 0, 0), viewSize: { w: 100, h: 100 },
+      refreshOccluders: () => {}, updateIdentityLabels: () => {}, labelOccluded: () => "none", updateDeclutter: () => {},
+    });
+    const states = () => { explorer.updateLabels(1 / 60); return poiLabels.map((l) => l.state); };
+    expect(states()).toEqual(["shown", "hidden", "shown"]);
+    explorer.pos.set(4, 0, 0);
+    expect(states()).toEqual(["hidden", "shown", "shown"]);
+    poiLabels[0]!.selected = true;
+    expect(states()).toEqual(["shown", "shown", "shown"]);
+    poiLabels[0]!.selected = false;
+    explorer.mode = "overview";
+    expect(states()).toEqual(["shown", "shown", "shown"]);
+    explorer.mode = "walk";
+    explorer.station = { key: "shinjuku" };
+    expect(states()).toEqual(["shown", "shown", "shown"]);
   });
 });

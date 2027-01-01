@@ -93,6 +93,49 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
   const stud = new T.CylinderGeometry(0.013, 0.018, 0.008, quality === "high" ? 7 : 5);
   const rib = new T.BoxGeometry(0.032, 0.007, 0.278);
   const yellow = new T.MeshStandardMaterial({ color: 0xffd11e, emissive: 0x9c6900 });
+  const tactileCell = [0.09375, 0.21875] as const;
+  function subset(g: InstanceType<typeof T.BufferGeometry>, idx: number[]) {
+    const out = new T.BufferGeometry();
+    for (const name of Object.keys(g.attributes)) {
+      const attr = g.getAttribute(name) as InstanceType<typeof T.BufferAttribute>, size = attr.itemSize, array = new Float32Array(idx.length * size);
+      idx.forEach((v, i) => {
+        for (let k = 0; k < size; k++) array[i * size + k] = k === 0 ? attr.getX(v) : k === 1 ? attr.getY(v) : k === 2 ? attr.getZ(v) : attr.getW(v);
+      });
+      out.setAttribute(name, new T.BufferAttribute(array, size));
+    }
+    return out;
+  }
+  // The phone edge folds coping, safety line and paving into one palette mesh. Each face is constant
+  // on its palette swatch, so pull the paving swatch (the tactile cell) into its own mesh for the yellow.
+  function splitPaving(source: InstanceType<typeof T.Group>) {
+    const palette: [InstanceType<typeof T.Mesh>, InstanceType<typeof T.MeshStandardMaterial>][] = [];
+    source.traverse(node => {
+      if (node instanceof T.Mesh && node.material instanceof T.MeshStandardMaterial && node.material.name === "gteki_palette")
+        palette.push([node, node.material]);
+    });
+    for (const [mesh, base] of palette) {
+      const g = mesh.geometry, uv = g.getAttribute("uv"), index = g.getIndex(), pos = g.getAttribute("position");
+      const count = index ? index.count : pos.count;
+      const paving: number[] = [], rest: number[] = [];
+      for (let i = 0; i < count; i += 3) {
+        const verts = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+        const on = verts.every(v => Math.abs(uv.getX(v) - tactileCell[0]) < 1e-3 && Math.abs(uv.getY(v) - tactileCell[1]) < 1e-3);
+        (on ? paving : rest).push(...verts);
+      }
+      if (!paving.length) continue;
+      const material = base.clone();
+      material.color.setRGB(1.4, 1.2, 0.18);
+      material.emissive.setHex(0xd6a500);
+      material.emissiveMap = null;
+      material.emissiveIntensity = 1;
+      const pavingMesh = new T.Mesh(subset(g, paving), material);
+      pavingMesh.name = "VIS_tactile";
+      const restMesh = new T.Mesh(subset(g, rest), base);
+      restMesh.name = mesh.name;
+      mesh.parent!.add(pavingMesh, restMesh);
+      mesh.parent!.remove(mesh);
+    }
+  }
   async function build() {
     const sources = new Map<keyof typeof assets, ReturnType<typeof catalogPart>>();
     for (const part of placements.keys()) {
@@ -100,6 +143,7 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
       if (sources.has(key)) continue;
       sources.set(key, catalogPart(assets[key][quality]).then(source => {
         if (key === "doors") slitCabinets(source);
+        if (key === "edge") splitPaving(source);
         source.traverse(node => {
           if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return;
           const m = node.material;
@@ -118,7 +162,11 @@ export function stationKit({ THREE: T, quality }: SceneContext) {
       const group = new T.Group();
       group.name = "kit " + part;
       placeCatalogPart(group, await sources.get(key)!, matrices);
-      for (const child of [...group.children]) if (child.userData.gteki_role) root.add(child);
+      for (const child of [...group.children]) if (child.userData.gteki_role) {
+        // At the end of LOOK street keep the view level, so the way back and its JR sign stay in frame.
+        if (key === "rail" && child.position.setFromMatrixPosition(child.matrix).z > 110) child.userData.gtekiCameraLevel = true;
+        root.add(child);
+      }
       root.add(group);
       if (key !== "bars" && key !== "edge" && key !== "dots") continue;
       const edge = key === "edge", bars = key === "bars", rows = edge ? 80 : bars ? 10 : 40;

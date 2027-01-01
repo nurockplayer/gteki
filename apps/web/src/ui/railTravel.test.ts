@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railDemoLink, railRides } from "./railRoutes.ts";
+import { chuoKoenjiRide, railDemoLink, railRides, southPlatformRide, yoyogiOnwardRide, yoyogiReturnRide } from "./railRoutes.ts";
 import { hasRailRides, platformRide, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
@@ -74,4 +74,80 @@ describe("four-station rides", () => {
       expect(JSON.stringify(r)).not.toMatch(/\d+\s*(?:分|min)/u);
     }
   });
+});
+
+it("boards the Yamanote service at the chosen Shinjuku South platform", () => {
+  const inner = southPlatformRide(14), outer = southPlatformRide(15);
+  expect(inner).toMatchObject({ lineId: "jr-yamanote", to: "tokyo", arrivalNode: "platform-4" });
+  expect(inner.platformJa).toContain("14 番線");
+  expect(inner.via?.map(s => s.ja)).toEqual(["代々木","原宿","渋谷","恵比寿","目黒","五反田","大崎","品川","高輪ゲートウェイ","田町","浜松町","新橋","有楽町"]);
+  expect(outer).toMatchObject({ lineId: "jr-yamanote", to: "ikebukuro", arrivalNode: "jr-island-7-8" });
+  expect(outer.platformJa).toContain("15 番線");
+  expect(outer.via?.map(s => s.ja)).toEqual(["新大久保","高田馬場","目白"]);
+});
+
+it("marks only the actual inner-loop Yoyogi stop on the two Shinjuku services", () => {
+  const rides = railRides("shinjuku");
+  for (const ride of [rides.find(r => r.to === "shibuya")!, southPlatformRide(14)]) {
+    expect(ride.via?.[0]).toMatchObject({ ja: "代々木", en: "Yoyogi", alight: { to: "yoyogi", arrivalNode: "platform-2" } });
+    expect(ride.via?.slice(1).some(s => s.alight)).toBe(false);
+  }
+  expect(rides.find(r => r.to === "tokyo")).toMatchObject({ lineId: "jr-chuo-rapid", arrivalNode: "west-c" });
+  for (const ride of [...rides.filter(r => r.to !== "shibuya"), ...railRides("shibuya"), southPlatformRide(15)])
+    expect(ride.via?.some(s => s.alight)).toBeFalsy();
+});
+
+it("continues the Shinjuku 14 inner loop only from Yoyogi 2", () => {
+  const ride = yoyogiOnwardRide("platform-2");
+  expect(ride).toMatchObject({
+    from: "yoyogi", to: "tokyo", arrivalNode: "platform-4", lineId: "jr-yamanote",
+    lineJa: "JR 山手線内回り", lineEn: "JR Yamanote Line · Inner loop",
+  });
+  expect(ride?.platformJa).toContain("代々木駅 2 番線（渋谷・品川方面）");
+  expect(ride?.platformEn).toContain("Yoyogi Station track 2 (toward Shibuya and Shinagawa)");
+  expect(ride?.via?.[0]).toMatchObject({ ja: "原宿", en: "Harajuku" });
+  expect(ride?.via).toEqual(southPlatformRide(14).via!.slice(1));
+  expect(ride?.via?.map(s => s.en)).not.toContain("Yoyogi");
+  expect(yoyogiOnwardRide("platform-1")).toBeNull();
+  expect(yoyogiOnwardRide("west-exit")).toBeNull();
+});
+
+it("rides from Koenji through Nakano to Shinjuku platform 8, and the reverse uses the same builder", () => {
+  const ride = chuoKoenjiRide("koenji", "shinjuku", "4", "platform-8");
+  expect(ride).toMatchObject({ from: "koenji", to: "shinjuku", lineId: "jr-chuo-rapid", lineJa: "JR 中央線快速", lineEn: "JR Chuo Line Rapid", arrivalNode: "platform-8" });
+  expect(ride.via?.map(s => [s.ja, s.en])).toEqual([["中野", "Nakano"]]);
+  expect(ride.via?.some(s => s.alight)).toBeFalsy();
+  expect(ride.platformJa).toContain("JR 高円寺駅 4 番線（新宿方面）、JR 東日本公表（未調査）");
+  expect(ride.platformEn).toContain("JR Koenji Station track 4 (toward Shinjuku), per JR East, not surveyed");
+  expect(JSON.stringify(ride)).not.toMatch(/\d+\s*(?:分|min)/u);
+  const back = chuoKoenjiRide("shinjuku", "koenji", "12", "platform-3");
+  expect(back).toMatchObject({ from: "shinjuku", to: "koenji", lineId: "jr-chuo-rapid", arrivalNode: "platform-3" });
+  expect(back.via?.map(s => s.en)).toEqual(["Nakano"]);
+  expect(back.platformJa).toContain("JR 新宿駅 12 番線（高円寺方面）");
+  expect(back.platformEn).toContain("JR Shinjuku Station track 12 (toward Koenji), per JR East, not surveyed");
+});
+
+it("names Koenji but keeps it off the station-wide picker, leaving the other rides as they were", () => {
+  expect(railStationName("koenji", "ja")).toBe("高円寺");
+  expect(railStationName("koenji", "en")).toBe("Koenji");
+  expect(hasRailRides("koenji")).toBe(false);
+  expect(railRides("koenji")).toEqual([]);
+  expect(railDemoLink("koenji")).toBeNull();
+  expect(railRides("shinjuku").map(r => r.to)).toEqual(["ikebukuro", "shibuya", "tokyo"]);
+  expect(railRides("tokyo").find(r => r.to === "shinjuku")).toMatchObject({ lineId: "jr-chuo-rapid" });
+  expect(railRides("tokyo").find(r => r.to === "shinjuku")!.arrivalNode).toBeUndefined();
+  expect(yoyogiReturnRide("platform-1")?.arrivalNode).toBe("platform-15");
+  expect(southPlatformRide(14).arrivalNode).toBe("platform-4");
+});
+
+it("boards the return only at Yoyogi 1, with no generic station ride or default spawn", () => {
+  const back = yoyogiReturnRide("platform-1");
+  expect(back).toMatchObject({ from: "yoyogi", to: "shinjuku", lineId: "jr-yamanote", arrivalNode: "platform-15", via: [] });
+  expect(back?.platformJa).toContain("代々木駅 1 番線");
+  expect(back?.lineEn).toContain("Outer loop");
+  expect(yoyogiReturnRide("platform-2")).toBeNull();
+  for (const key of ["yoyogi", "harajuku", "toei-oedo", "_synthetic-demo"]) {
+    expect(hasRailRides(key)).toBe(false);
+    expect(railRides(key)).toEqual([]);
+  }
 });

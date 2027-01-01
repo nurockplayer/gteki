@@ -14,15 +14,15 @@ import { hooks, openStation, stationData } from "../lib/gteki.ts";
  * before its screenshot: requestAnimationFrame in the page for that long, recording the performance.now() gap
  * between consecutive frames (p50, p95, max and the frame count, in ms). No drag, key or pointer event is sent
  * during that window, and it runs after the draw-call sample so the two never share a frame loop's work.
- * Caveat: requestAnimationFrame is throttled when Brave's window is occluded, minimised or in a background tab (and
+ * Caveat: requestAnimationFrame is throttled when ego-lite's window is occluded, minimised or in a background tab (and
  * the OS can lower the display's refresh rate in low-power mode), so a run against a hidden window reports
- * inflated, unusable frame times. Keep the Brave window foreground and leave the pointer alone during a run: no
+ * inflated, unusable frame times. Keep the ego-lite window foreground and leave the pointer alone during a run: no
  * drag or hover moves the camera between the settle and the screenshot. Every report
  * records document.visibilityState and document.hasFocus() per view, and any view that is not visible is flagged
  * in the table and in a report-level warning, so a throttled run cannot be mistaken for a slow build.
  *
  * Not part of CI (e2e-smoke.yml names its specs) and skipped unless GTEKI_VANTAGE=1. Needs a real GPU: run it on
- * the dev Mac in Brave against a built candidate (`pnpm build` in apps/web first; the config serves it with
+ * the dev Mac in ego-lite against a built candidate (`pnpm build` in apps/web first; the config serves it with
  * `vite preview`). Run from tests/e2e, one pass at a time:
  *
  *   GTEKI_VANTAGE=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/13-ikebukuro-vantage-shots.spec.ts --project=desktop-chromium   # high tier

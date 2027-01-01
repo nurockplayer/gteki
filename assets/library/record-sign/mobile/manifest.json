@@ -1,0 +1,31 @@
+{
+  "source": "../../../../tools/blender/sculta/record-sign/build.py",
+  "source_commit": "a78f02a25d249757ede1e021af41de6ff3c7a83e",
+  "license": "CC-BY-4.0 — original GTEki work; attribution: GTEki contributors",
+  "license_spdx": "CC-BY-4.0",
+  "rights_class": "original",
+  "attribution": "GTEki contributors",
+  "profile": "mobile",
+  "assets": [
+    {
+      "id": "gteki_record_sign",
+      "family": "street_retail",
+      "file": "glb/gteki_record_sign.glb",
+      "sha256": "42bf4fb65629c19082749b74978e9446c7865d1bb8e0e05ffab9f7662bf050b0",
+      "bytes": 411124,
+      "triangles": 5952,
+      "materials": [
+        "body",
+        "glow"
+      ],
+      "length_depth_height_m": [
+        0.5,
+        0.668,
+        2.87
+      ],
+      "dimension_basis": "synthetic",
+      "placement": "floor",
+      "collision_nodes": []
+    }
+  ]
+}

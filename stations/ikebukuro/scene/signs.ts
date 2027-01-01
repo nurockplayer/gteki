@@ -6,7 +6,8 @@ import type * as THREE_NS from "three";
 import type { IdentityBoardTag } from "@gteki/scene-api";
 import { cutRuns, faceSpans, leadCut, leadSlotKey, packShelves, runCanvasPx, sharePaddedRuns, splitSpan, type Run, type Slot, type Span } from "./sign-atlas.ts";
 
-type Arrow = "up" | "left" | "right";
+/** "none": a confirmation plate, the exit number on yellow with no direction (Ikebukuro Exit 35 fork, #2676). */
+type Arrow = "up" | "left" | "right" | "none";
 
 interface SignContent {
   /** Direction to take at the junction for everything in this block (default straight on). */
@@ -164,6 +165,8 @@ type Part = { w: number; draw: (g: CanvasRenderingContext2D, x: number) => void 
 type Theme = { panel: string; rule: string; divider: string };
 const THEME_DIRECTION: Theme = { panel: "#1c222b", rule: "#2b3340", divider: "#4a5361" };
 const THEME_PLACE: Theme = { panel: "#124a68", rule: "#2f7fa6", divider: "#5b93b3" };
+/** The yellow of the exit badges, as a whole plate. */
+const THEME_PLATE: Theme = { panel: "#ffd200", rule: "#ffd200", divider: "#151515" };
 
 /** Original GTEki layout: two name columns above plain JR and Metro transfer rows.
  *  No operator colour, ring, badge, pictogram or copied sign composition. */
@@ -241,6 +244,9 @@ function paintIdentity(board: IdentityBoard, pxPerM: number, nameScale: number, 
 const distLabel = (m: number) => `~${m} m`;
 
 const FACE_H = Math.round(H * PX_PER_M), FACE_PAD = 22;
+/** E5 fork (#2665): this board faces walkers from Central 2 before they turn, and a pillar hides its middle.
+ *  Its front shows the right turn to Exit 35 first, from the board's left end, then Exit 34 straight on. */
+const E5_APPROACH_SIGN = "sign-e_low-e_low__x34";
 type FaceRun = Run & { lead: number; parts: Part[]; theme: Theme; head: { key: string; s: number } };
 
 /** Lay out one sign face (one or more arrow blocks) without painting it: its runs (sign-atlas.ts), its width in
@@ -249,7 +255,7 @@ function layoutFace(blocks: SignContent[], theme: Theme): { runs: FaceRun[]; px:
   const h = FACE_H, pad = FACE_PAD;
   const perBlock = blocks.map((b, i) => [
     ...(i > 0 ? [{ w: 34, draw: (g: CanvasRenderingContext2D, x: number) => { g.fillStyle = theme.divider; g.fillRect(x + 15, 18, 4, h - 36); } }] : []),
-    ...blockParts(b, h, pad),
+    ...(b.arrow === "none" ? plateParts(b, h) : blockParts(b, h, pad)),
   ]);
   const px = Math.min(ATLAS_W - 2 * GUTTER, Math.ceil(perBlock.flat().reduce((s, p) => s + p.w, 0) + pad * 2));
   // The key is everything a run paints (what blockParts reads, after fitting), its theme and its place (edge pad or
@@ -259,7 +265,8 @@ function layoutFace(blocks: SignContent[], theme: Theme): { runs: FaceRun[]; px:
     .map((r, i) => {
       // The head (pad or divider, arrow, 出口 / Exit caption) paints the same pixels on every run that starts this way.
       const b = blocks[i]!, lead = i ? 0 : pad, caption = b.exits.length > 0;
-      const s = leadCut(lead + perBlock[i]!.slice(0, (i ? 2 : 1) + (caption ? 1 : 0)).reduce((sum, p) => sum + p.w, 0), caption);
+      // A plate has no head to share, so it is never cut.
+      const s = b.arrow === "none" ? Infinity : leadCut(lead + perBlock[i]!.slice(0, (i ? 2 : 1) + (caption ? 1 : 0)).reduce((sum, p) => sum + p.w, 0), caption);
       return { ...r, lead, parts: perBlock[i]!, theme, head: { key: leadSlotKey(JSON.stringify([theme, lead, b.arrow ?? "up", caption, s]), r.w), s } };
     });
   return { runs, px, widthM: px / PX_PER_M };
@@ -310,6 +317,23 @@ function layoutFitted(blocks: SignContent[], maxW: number, theme: Theme = THEME_
   let result: ReturnType<typeof layoutFace>;
   fitSignBlocks(blocks, (b) => (result = layoutFace(b, theme)).widthM, maxW);
   return result!;
+}
+
+/** A confirmation plate: the exit numbers alone, dark on the yellow panel, without an arrow or a caption. */
+function plateParts(spec: SignContent, h: number): Part[] {
+  const measure = document.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+  const font = `700 ${Math.round(h * 0.66)}px ${FONT}`;
+  measure.font = font;
+  return spec.exits.map((e) => ({
+    w: measure.measureText(e.label).width,
+    draw: (g, x) => {
+      g.fillStyle = "#151515";
+      g.font = font;
+      g.textAlign = "left";
+      g.textBaseline = "middle";
+      g.fillText(e.label, x, h / 2 + 3);
+    },
+  }));
 }
 
 function blockParts(spec: SignContent, h: number, pad: number): Part[] {
@@ -576,7 +600,11 @@ export function buildSigns(
     const artScale = s.identity ? Math.min(s.identity.widthM / IDENTITY_ART.widthM, s.identity.heightM / identityArt(s.identity).heightM) : 1;
     const identityFront = s.identity && art ? { ...art, px: { w: art.canvas.width, h: art.canvas.height }, widthM: s.identity.widthM, h: s.identity.heightM,
       nameRegion: { min: art.nameRegion.min.map((v) => v*artScale), max: art.nameRegion.max.map((v) => v*artScale) } } : null;
-    const front = identityFront ?? face([s], maxW, theme);
+    const approach = s.id === E5_APPROACH_SIGN;
+    // The back already names Exit 35 as a left turn; from the front the same turn is to the right.
+    const turn: SignContent[] = approach ? s.back!.filter((b) => b.arrow === "left").map((b) => ({ ...b, arrow: "right" })) : [];
+    const plate = s.arrow === "none";
+    const front = identityFront ?? face([...turn, s], maxW, plate ? THEME_PLATE : theme);
     const backBlocks = (s.back ?? []).filter((b) => b.exits.length > 0 || b.gates.length > 0 || (b.places?.length ?? 0) > 0);
     const back = backBlocks.length ? face(backBlocks, maxW, theme) : null;
     const width = Math.max(front.widthM, back?.widthM ?? 0);
@@ -647,7 +675,7 @@ export function buildSigns(
           matrix: new THREE.Matrix4().makeRotationY(yaw).setPosition(anchor.x, anchor.y + top + drop / 2, anchor.z) });
       }
     }
-    const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(0, 0, faceZ), sign: signM };
+    const frontFace: Face = { ...front, id: s.id, side: "front", scale, local: new THREE.Matrix4().makeTranslation(approach || plate ? (front.widthM - width) / 2 : 0, 0, faceZ), sign: signM };
     if (art) {
       identityFaces.push({ ...frontFace, solid: true });
       identityFaces.push({ ...frontFace, widthM: art.widthM*artScale, h: art.h*artScale, local: new THREE.Matrix4().makeTranslation(0, art.centerY*artScale, faceZ+0.001) });

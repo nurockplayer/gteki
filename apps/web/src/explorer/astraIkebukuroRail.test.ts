@@ -8,6 +8,7 @@ import jr from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { railBundle } from "../../../../stations/ikebukuro/scene/rail.ts";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { AstraSkin } from "./astraSkin.ts";
+import { collectIdentityBoards } from "./identityBoards.ts";
 import { buildPlatform } from "../../../../stations/shared/yamanote/platform.ts";
 import {
   BOARD, canopyTruss, dressIkebukuroRail, findIslands, guideSpot, islandRows, JR_FLAT, lightRowX, readBoxes, TRUSS_CLEAR, type Slab,
@@ -137,7 +138,7 @@ describe("Ikebukuro JR canopy truss and line guides", () => {
     printed.length = 0;
     buildPlatform(spec, true, false).dispose();
     expect(printed.filter((t) => FAKE.test(t))).toEqual([]);
-    expect(printed).toEqual(expect.arrayContaining(["6", "山手線", "Yamanote Line  JY13"]));
+    expect(printed).toEqual(expect.arrayContaining(["5", "6", "山手線", "Yamanote Line  JY13", "内回り・新宿方面", "Inner loop toward Shinjuku"]));
   });
 });
 
@@ -153,7 +154,9 @@ describe("Ikebukuro JR lane in the rally look", () => {
 
   for (const previewNext of [true, false]) {
     it(`dresses islands 1–8, the paid halls, stairs and lifts once, look only (previewNext ${previewNext})`, () => {
+      printed.length = 0;
       const { station, chunk } = lane(previewNext);
+      const built = [...printed];
       const before = digest([...chunk.walkable, ...(chunk.colliders ?? [])]);
       const lists = [chunk.walkable.length, chunk.colliders?.length ?? 0];
       const children = chunk.root.children.length;
@@ -169,14 +172,16 @@ describe("Ikebukuro JR lane in the rally look", () => {
       printed.length = 0;
       const restore = dressIkebukuroRail(station);
       expect(restore).toBeTypeOf("function");
-      // Trusses and guides on every island but the rally's; the rally's own boards redrawn from the same data.
+      // The 5/6 panel faces keep their protect-only tag into the dressed lane the explorer reads.
+      expect(collectIdentityBoards(station).filter((b) => b.protectOnly)).toHaveLength(previewNext ? 20 : 0);
+      // Trusses and guides on every island but the rally's; the rally's 5/6 island keeps the kit's own B guide.
       const stats = chunk.root.userData.astraIkebukuroRail as { trusses: number; guides: number; rallyBoards: number };
       expect([stats.trusses, stats.guides]).toEqual(previewNext ? [3, 3] : [4, 4]);
-      expect(stats.rallyBoards).toBe(previewNext ? 8 : 0);
+      expect(stats.rallyBoards).toBe(0);
       // Truthful: every direction and line in the data is printed, no clock times, waits, car counts or calls.
-      expect(printed.filter((t) => FAKE.test(t))).toEqual([]);
+      expect([...built, ...printed].filter((t) => FAKE.test(t))).toEqual([]);
       expect(printed).toEqual(expect.arrayContaining(["埼京線", "湘南新宿ライン", "山手線", "新宿方面", "赤羽・大宮方面", "外回り・上野方面", "Toward Akabane and Ōmiya"]));
-      if (previewNext) expect(printed).toEqual(expect.arrayContaining(["内回り・新宿方面", "5", "6"]));
+      if (previewNext) expect(built).toEqual(expect.arrayContaining(["内回り・新宿方面", "5", "6"]));
       const guide = chunk.root.children.find((o) => o.name === "jr-line-guide") as THREE.Mesh;
       expect(guide.userData.astraSkin).toBe(false);
       expect(guide.geometry.attributes.position!.count).toBe(4 * 2 * stats.guides);

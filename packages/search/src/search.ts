@@ -110,11 +110,11 @@ function stationPrefixes(names: readonly string[]): string[] {
 }
 
 /** Drop a leading station name from the query; null when it is not there or nothing else is left. */
-function stripStation(prefixes: readonly string[], normalized: string, latinTokens: string[]): QueryForm | null {
+function stripStation(prefixes: readonly string[], normalized: string, latinTokens: string[], minChars = MIN_REMAINDER_CHARS): QueryForm | null {
   for (const prefix of prefixes) {
     if (!normalized.startsWith(prefix)) continue;
     const rest = normalized.slice(prefix.length).replace(STATION_WORD, "");
-    if ([...rest].length < MIN_REMAINDER_CHARS) return null;
+    if ([...rest].length < minChars) return null;
     // Latin tokens: drop the words that spell the station name (and a following "station" / "eki").
     let tokens: string[] = [];
     if (latinTokens.length > 1) {
@@ -277,10 +277,11 @@ function betterText(current: BestText, score: number, matched: string, quality: 
 }
 
 // Split before folding punctuation and spaces. Only Japanese text can run into the floor.
-function shopFloorQuery(query: string, brands: Set<string>) {
+function shopFloorQuery(query: string, brands: Set<string>, prefixes: readonly string[]) {
   const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
   if (!suffix) return null;
-  const brand = searchKey(query.slice(0, suffix.index));
+  const key = searchKey(query.slice(0, suffix.index));
+  const brand = brands.has(key) ? key : stripStation(prefixes, key, [], 1)?.normalized;
   if (!brand || !brands.has(brand)) return null;
   return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
@@ -313,9 +314,10 @@ const brandAliases = new Map<string, string[]>([
   ["サンリオ", ["Sanrio"]],
   ["ユザワヤ", ["Yuzawaya"]],
   ["伊東屋", ["Itoya"]],
-  ["スターバックス", ["Starbucks", "Starbucks Coffee"]],
+  ["スターバックス", ["スターバックス コーヒー", "Starbucks", "Starbucks Coffee"]],
   ["スターバックス コーヒー", ["Starbucks", "Starbucks Coffee"]],
   ["スターバックスコーヒー", ["Starbucks", "Starbucks Coffee"]],
+  ["スターバックス コーヒー 丸の内オアゾ店", ["スターバックス", "スターバックス コーヒー", "Starbucks", "Starbucks Coffee"]],
   ["タリーズコーヒー", ["Tully's", "Tully's Coffee"]],
   ["ゴディバ", ["Godiva"]],
   ["ヨックモック", ["Yoku Moku"]],
@@ -376,7 +378,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
       if (!normalized) return [];
       const typed = query.trim();
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
-      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands);
+      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands, prefixes);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
         ? latinQuery.split(/[\s\p{P}]+/u).filter(Boolean) : [];
       const forms = [makeForm(shop?.brand ?? normalized, shop ? [] : tokens, 0)];

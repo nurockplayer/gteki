@@ -1,9 +1,41 @@
 import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
-import { expect, it } from "vitest";
+import { discoverRailLanes } from "@gteki/scene-api/rail-registry";
+import { expect, it, vi } from "vitest";
 import { loadShinjukuBundle } from "../data/bundle.ts";
+import { positions } from "../data/rail/positions.ts";
 import { previewBundle } from "../gteki/scene.ts";
 
+vi.mock("@gteki/scene-api/rail-registry", { spy: true });
+// Building the whole preview bundle takes over 5 s on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
+it("discovers only Shinjuku railway lanes", async () => {
+  await import("../scene/rail-registry.ts");
+  const lanes: ReturnType<typeof discoverRailLanes> = vi.mocked(discoverRailLanes).mock.results[0]!.value;
+  expect(lanes.map(({ prefix }) => prefix).sort()).toEqual(["metro-m08", "odakyu"]);
+});
+
 const rail = (id: string) => id.startsWith("rail:");
+
+it("places the illustrative M08 gates on Metro B1 without any navigation connection", async () => {
+  const preview = await previewBundle(loadShinjukuBundle().bundle);
+  const prefix = "rail:metro-m08:";
+  const metro = preview.nodes.filter(n => n.id.startsWith(prefix));
+  for (const end of ["east", "west"]) {
+    const gate = positions.find(p => p.id === `m08-${end}-gate`)!;
+    const [x, y, renderZ] = gate.enu!;
+    for (const side of ["public", "paid"]) {
+      expect(metro.find(n => n.id === `${prefix}metro-m08-${end}-${side}`)).toMatchObject({
+        floorId: prefix + gate.levelId, position: { x, y }, renderZ,
+      });
+    }
+  }
+  expect(preview.edges.filter(e => e.from.startsWith(prefix) || e.to.startsWith(prefix))).toEqual([]);
+  const router = createRouter(preview);
+  for (const exit of preview.pois.filter(p => p.id.startsWith("poi:exit:"))) {
+    expect(router.route(exit.connectorNodeIds, metro.map(n => n.id), DEFAULT_PROFILE).ok).toBe(false);
+  }
+});
 
 it("closes the sourceless JR and Odakyu preview attachments as unverified (#2255 A5–A7, A9)", async () => {
   const { bundle } = loadShinjukuBundle();
@@ -11,7 +43,7 @@ it("closes the sourceless JR and Odakyu preview attachments as unverified (#2255
   const exits = [1, 2, 3, 4, 5, 6].map(n => preview.pois.find(p => p.id === `poi:exit:${n}`)!);
   const oedo = preview.pois.find(p => p.id === "poi:platform:oedo")!;
   const platforms = preview.nodes.filter(n => rail(n.id) && n.kind === "platform").map(n => n.id);
-  expect(platforms).toEqual(["rail:jr-yamanote:14", ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `rail:odakyu:p${n}`)]);
+  expect(platforms).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `rail:odakyu:p${n}`));
 
   // Attach walks to the nearest E27 node, long gate edges, transfer gates and preview connectors have no public source.
   const laneEdges = preview.edges.filter(e => rail(e.from) || rail(e.to));

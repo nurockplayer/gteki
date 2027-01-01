@@ -56,6 +56,7 @@ export function tokyoAccess(hit: SearchHit, origin: string, lang: Lang) {
       : t("1Fはテイクアウト専用カウンターです。客席は2Fにあります。", "The 1F counter is takeaway only. Seating is on 2F."),
     accessUrl: west ? office + (origin === "metro" ? "/guide/access.jsp" : "/guide/") : avenue + "/tokyogiftpalette/index.html",
     shopUrl: west ? office + "/shop/floor/floor-1f.jsp" : avenue + "/shop/detail/index_cd-000162.html",
-    question: `すみません。${mall}のスターバックスへは、どう行けばいいですか？`,
+    question: `すみません。${mall}のスターバックスへは、どう行けばいいですか？`
+      + (origin === "train" ? "乗り換えの予定です。このきっぷで一度改札を出て、また入れますか？" : ""),
   };
 }
