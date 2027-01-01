@@ -467,3 +467,45 @@ it("constrains both final foreleg offsets to 30 mm across the ascent", async () 
   expect(contactFailures, "contact failures across the ascent").toBe(0);
   expect(worst * 1000, `worst foreleg offset at ${where}`).toBeLessThanOrEqual(30);
 }, 180_000);
+
+// At 60 Hz the unmodified stride moves a hind paw up to 30.9 mm and a knee up to 20.9 mm relative to
+// the body. Allow a larger step across the lip, but never an entire 160 mm riser in one frame.
+// The old climb moved a hind paw 157.6 mm in one frame and dipped before the second flight.
+it("spreads each hind step up both flights and keeps the body climbing over the landing", async () => {
+  const { rig, body, p, flight } = await catOnStairs();
+  const hind = ["hindpaw_L", "hindpaw_R"].map(name => {
+    const paw = rig.root.getObjectByName(name)!;
+    return { paw, knee: paw.parent!.parent! };
+  });
+  const world = new THREE.Vector3();
+  let localPaw: THREE.Vector3[] = [], localKnee: THREE.Vector3[] = [], lastY: number | undefined;
+  let worstPaw = 0, worstKnee = 0, worstDrop = 0, wherePaw = "", whereKnee = "", whereDrop = "";
+  body.rotation.y = Math.PI;
+  for (let i = 0; i < 409; i++) {
+    const d = 0.3 + (i + 1) * 1.45 / 60;
+    p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
+    const stair = flight(p)!;
+    updateCatRig(rig, 1 / 60, 1.45, stair, p, Math.PI);
+    fitCatToTreads(rig.root, stair, p, Math.PI);
+    body.updateMatrixWorld(true);
+    const paws = hind.map(({ paw }) => rig.root.worldToLocal(paw.getWorldPosition(world).clone()));
+    const knees = hind.map(({ knee }) => rig.root.worldToLocal(knee.getWorldPosition(world).clone()));
+    const at = `frame ${i}, run ${d.toFixed(3)}`;
+    if (localPaw.length) for (let k = 0; k < 2; k++) {
+      const pawMove = paws[k]!.distanceTo(localPaw[k]!), kneeMove = knees[k]!.distanceTo(localKnee[k]!);
+      if (pawMove > worstPaw) worstPaw = pawMove, wherePaw = `${at}, ${k ? "right" : "left"} paw`;
+      if (kneeMove > worstKnee) worstKnee = kneeMove, whereKnee = `${at}, ${k ? "right" : "left"} knee`;
+    }
+    localPaw = paws, localKnee = knees;
+    const y = p.y + rig.root.position.y;
+    if (lastY !== undefined && d >= 0.8) {
+      const dy = y - lastY;
+      if (dy < worstDrop) worstDrop = dy, whereDrop = at;
+    }
+    lastY = y;
+  }
+  rig.dispose();
+  expect(worstPaw * 1000, `worst hind paw move at ${wherePaw}`).toBeLessThanOrEqual(110);
+  expect(worstKnee * 1000, `worst hind knee move at ${whereKnee}`).toBeLessThanOrEqual(110);
+  expect(worstDrop * 1000, `worst body drop at ${whereDrop}`).toBeGreaterThanOrEqual(-12);
+}, 60_000);
