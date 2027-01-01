@@ -3,7 +3,7 @@
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { disposePlacement } from "../../shared/catalog-placement.ts";
 import { Blocks, Signs, SignSheet, text } from "../../shared/plateau-city/parts.ts";
-import { gateReader, platformBay } from "../../shared/plateau-city/platform-finish.ts";
+import { platformBay } from "../../shared/plateau-city/platform-finish.ts";
 import { stationSky } from "../../shared/yamanote/city.ts";
 import { library } from "../scene/library.ts";
 import { railway } from "../scene/railway.ts";
@@ -77,20 +77,26 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
 
   }
   for (let x = 8; x > -25; x -= 3) put("line", x, 0.005, 8.5, pi / 2);
-  put("gate", -13.05, 0, 8.89, pi / 2, 1.5);
+  // Original 4w1 centres, 1.5 transverse pitch. The single cabinets already
+  // have the final width. Keep the original collision, including the wide lane.
+  box(-14, 0.002, 8.98, 1.86, 0.004, 5.88, 0x444644, "stone");
   for (const c of [-1.79, -0.97, -0.15, 0.67, 1.79]) {
-    b.at(-14, 0, 8.89 - 1.5 * c, pi / 2, () => {
-      gateReader(b, Math.abs(c) > 1.7);
-      for (const e of [-1, 1]) box(e * 0.182, 0.6, 0, 0.018, 0.16, 1.24, green, "metal");
-    });
+    const z = 8.89 - 1.5 * c;
+    wall(-14, 0.46, z, 1.3, 0.92, 0.354);
+    put(Math.abs(c) > 1.7 ? "paper" : "ic", -14, 0, z, -pi / 2);
+    box(-14, 0.006, z, 1.38, 0.008, 0.39, 0x232725, "stone");
   }
-  // Green ticket window at one end and a short glazed return at the other.
+  // Fit the service insert inside the existing 1.94 m green booth.
   wall(-14, 1.42, 5.56, 1.94, 2.84, 1.12);
-  box(-14, 0.48, 5.56, 1.94, 0.96, 1.12, green);
-  box(-14, 1.61, 5.56, 1.91, 1.32, 1.08, 0x698480, "glass");
-  box(-14, 2.54, 5.56, 1.94, 0.6, 1.12, green);
-  for (const x of [-14.94, -14, -13.06]) box(x, 1.6, 6.08, 0.07, 1.34, 0.08, 0xb8c6bc, "metal");
-  box(-14, 0.96, 5.95, 2, 0.07, 0.53, 0x383e3a);
+  box(-14, 0.48, 5.36, 1.94, 0.96, 0.72, green);
+  box(-14, 1.6, 5.73, 1.8, 1.28, 0.018, 0x98b8b2, "glass");
+  box(-14, 2.52, 5.4, 1.94, 0.64, 0.8, green);
+  for (const x of [-14.93, -13.07]) box(x, 1.57, 5.44, 0.08, 1.3, 0.88, green);
+  box(-14, 1.56, 5.15, 1.8, 1.26, 0.04, 0xb1beb2);
+  box(-14, 2.19, 5.64, 1.45, 0.03, 0.28, 0xfff3d4, "lit");
+  box(-14.35, 1.27, 5.62, 0.46, 0.31, 0.06, 0x293635);
+  box(-14.35, 1.08, 5.62, 0.06, 0.18, 0.06, 0x46514e, "metal");
+  put("window", -14, 0, 5.74, 0, 0.9);
   wall(-14, 0.61, 11.8, 0.14, 1.22, 0.4);
   box(-14, 0.61, 11.8, 0.14, 1.22, 0.4, green);
   for (const x of [-10.49, 4]) board(x, 2.47, 8.5, pi / 2, 4.2, 0.54, "↑　西口　改札", "West Exit    /    Gates", "exit");
@@ -98,8 +104,22 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
   board(-10.6, 2.49, 8.5, -pi / 2, 4.8, 0.54, "← 1 新宿・池袋　 ↑ 2・3", "Shinjuku & Ikebukuro    /    Shibuya & Local");
   board(-14.79, 2.45, 8.8, pi / 2, 5.3, 0.62, "↑　西口", "West Exit", "exit");
   board(3.89, 2.47, 8.5, -pi / 2, 4.2, 0.54, "←　2・3 番線", "Yamanote    /    Chuo–Sobu");
-  for (const x of [-19, -18.15, -17.3]) put("kiosk", x, 0, 5.15);
-  board(-18.15, 2.12, 5.2, 0, 2.74, 0.46, "きっぷ", "Tickets");
+  // One continuous recessed counter, with the original three collision boxes.
+  box(-18.15, 0.09, 5.41, 2.36, 0.18, 0.48, 0x252c2b);
+  box(-18.15, 0.957, 5.46, 2.42, 0.032, 0.67, 0x939f9e, "metal");
+  box(-18.15, 1.49, 5.14, 2.4, 1.04, 0.05, 0x34403f);
+  for (const x of [-19, -18.15, -17.3]) {
+    wall(x, 0.875, 5.47665, 0.7, 1.75, 0.6533);
+    box(x, 0.55, 5.43, 0.69, 0.8, 0.55, 0x9da9a7, "metal");
+    put(x === -17.3 ? "charge" : "ticket", x, 0.973, 5.17);
+  }
+  for (const dx of [-1.15, -0.425, 0.425, 1.15]) {
+    box(-18.15 + dx, 1.49, 5.33, Math.abs(dx) > 1 ? 0.1 : 0.34, 1.04, 0.37, 0x899794, "metal");
+    box(-18.15 + dx, 0.55, 5.42, 0.15, 0.8, 0.51, 0x455551);
+  }
+  box(-18.15, 2.04, 5.48, 2.46, 0.1, 0.7, green);
+  box(-18.15, 1.985, 5.68, 2.32, 0.012, 0.13, 0xfff4d9, "lit");
+  board(-18.15, 2.37, 5.76, 0, 2.46, 0.54, "きっぷ・チャージ", "Tickets / IC Recharge");
 }
 
 export const openingPose: OpeningPose = {
