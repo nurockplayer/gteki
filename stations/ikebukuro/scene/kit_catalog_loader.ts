@@ -583,52 +583,63 @@ export async function loadNosingKit(
     try {
       // AO is data, not colour: no sRGB transfer; the strips' TEXCOORD_1 already addresses the atlas top-down.
       atlas = await host.loadTexture(atlasUri, { colorSpace: "linear", flipY: false });
+      owned.push(atlas);
       if (isDisposed()) return abandoned();
       prepareAtlas(THREE, atlas, atlasUri, "nosing", low);
-      owned.push(atlas);
     } catch (err) {
       atlas = null;
       skipAll();
       console.warn(`[ikebukuro] kit catalog: nosing atlas ${atlasUri}: ${err instanceof Error ? err.message : String(err)}; skipping`);
     }
   }
-  if (atlas) for (const id of [...new Set(wanted.map((w) => w.id))].sort()) {
+  // Keep the first read cancellable on its own. Then overlap four reads at a time,
+  // consuming results in ID order so network timing never selects the shared material.
+  const ids = [...new Set(wanted.map(w => w.id))].sort();
+  for (let start = 0; atlas && start < ids.length;) {
     if (isDisposed()) return abandoned();
-    const uri = catalogUri(id, low);
-    if (host.assetUrl(uri) === null) {
-      skipped.add(id); // not part of this batch: the station ships other catalog ids only
-      continue;
+    const batch = ids.slice(start, start + (start === 0 ? 1 : 4));
+    start += batch.length;
+    const results = await Promise.allSettled(batch.map(async id => {
+      const uri = catalogUri(id, low);
+      return host.assetUrl(uri) === null ? null : host.loadGlb(uri);
+    }));
+    for (const [index, result] of results.entries()) {
+      const id = batch[index]!;
+      const uri = catalogUri(id, low);
+      try {
+        if (result.status === "rejected") throw result.reason;
+        const gltf = result.value;
+        if (!gltf) { skipped.add(id); continue; }
+        gltfs.push(gltf);
+        const parts = visibleParts(THREE, gltf).filter((p) => {
+          // One merged material: a part with a different look would be wrong under it, so leave that part out.
+          const material = p.material as THREE_NS.MeshStandardMaterial;
+          if (!material.isMeshStandardMaterial) {
+            console.warn(`[ikebukuro] kit catalog: ${id}: a part is not MeshStandardMaterial; skipping that part`);
+            return false;
+          }
+          // The merge needs these on every input. uv is batch C's base-colour map: optional, and a cluster drops it
+          // only when one of its parts lacks it.
+          const missing = ["position", "normal", "uv1"].filter((name) => !p.geometry.getAttribute(name));
+          if (missing.length) {
+            console.warn(`[ikebukuro] kit catalog: ${id}: a part lacks ${missing.join("/")}; skipping that part`);
+            return false;
+          }
+          if (source && !sameLook(source, material)) {
+            console.warn(`[ikebukuro] kit catalog: ${id}: material ${material.name} differs from ${source.name}; skipping that part`);
+            return false;
+          }
+          if (!source) source = material; // the first accepted part of the first GLB sets the look
+          return true;
+        });
+        if (!parts.length) throw new Error(`${uri} has no visible mesh`);
+        assets.set(id, parts);
+      } catch (err) {
+        skipped.add(id);
+        console.warn(`[ikebukuro] kit catalog: ${id}: ${err instanceof Error ? err.message : String(err)}; skipping`);
+      }
     }
-    try {
-      const gltf = await host.loadGlb(uri);
-      gltfs.push(gltf);
-      const parts = visibleParts(THREE, gltf).filter((p) => {
-        // One merged material: a part with a different look would be wrong under it, so leave that part out.
-        const material = p.material as THREE_NS.MeshStandardMaterial;
-        if (!material.isMeshStandardMaterial) {
-          console.warn(`[ikebukuro] kit catalog: ${id}: a part is not MeshStandardMaterial; skipping that part`);
-          return false;
-        }
-        // The merge needs these on every input. uv is batch C's base-colour map: optional, and a cluster drops it
-        // only when one of its parts lacks it.
-        const missing = ["position", "normal", "uv1"].filter((name) => !p.geometry.getAttribute(name));
-        if (missing.length) {
-          console.warn(`[ikebukuro] kit catalog: ${id}: a part lacks ${missing.join("/")}; skipping that part`);
-          return false;
-        }
-        if (source && !sameLook(source, material)) {
-          console.warn(`[ikebukuro] kit catalog: ${id}: material ${material.name} differs from ${source.name}; skipping that part`);
-          return false;
-        }
-        if (!source) source = material; // the first accepted part of the first GLB sets the look
-        return true;
-      });
-      if (!parts.length) throw new Error(`${uri} has no visible mesh`);
-      assets.set(id, parts);
-    } catch (err) {
-      skipped.add(id);
-      console.warn(`[ikebukuro] kit catalog: ${id}: ${err instanceof Error ? err.message : String(err)}; skipping`);
-    }
+    if (isDisposed()) return abandoned();
   }
   const drawn = wanted.filter((w) => assets.has(w.id));
   if (wanted.length)
@@ -701,8 +712,8 @@ export async function loadNosingKit(
   };
 }
 
-/** Start from the attached scene's first update. The next task runs after that frame has rendered; GLBs then
- * load serially (one in flight) and attach individually, without holding up buildScene or the explorer's ready. */
+/** Start from the attached scene's first update. The next task runs after that frame has rendered; Instanced
+ * kits attach individually, followed by the merged strips. Hosts can await settled() before cutting openings. */
 export function lazyKitCatalog(
   THREE: ThreeNS,
   host: Host,
