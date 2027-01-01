@@ -6,6 +6,8 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { doorMaterial } from "../../../../stations/shared/rolling-stock/doors.ts";
+import { releaseSceneTextures } from "../explorer/releaseTextures.ts";
 import { HALF, S, SOUTH_TRACKS, Y, southFlight, type SouthTrack } from "./plan.ts";
 import { southBodies, southWalk } from "./southWalk.ts";
 
@@ -238,4 +240,14 @@ it("keeps car, platform edge and platform doors apart, within the draw budget", 
   expect(yamDraws).toBeLessThanOrEqual(24);
   expect(rapDraws).toBeLessThanOrEqual(16);
   leg.dispose();
+});
+
+it("paints the closed car doors after leaving a station that freed the shared door canvas", () => {
+  const old = new THREE.Mesh(new THREE.BoxGeometry(), doorMaterial({ value: 0 }));
+  releaseSceneTextures(old, { freeCanvases: true });
+  expect(old.material.map!.image).toMatchObject({ width: 0, height: 0 });
+  const next = doorMaterial({ value: 1 });
+  const canvas = next.map!.image as HTMLCanvasElement;
+  expect(canvas.width).toBeGreaterThan(0);
+  expect(canvas.height).toBeGreaterThan(0);
 });

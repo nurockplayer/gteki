@@ -34,7 +34,11 @@ export type LeafSkin = "car" | "plain" | "band";
 export function doorMaterial(open: { value: number }, skin: LeafSkin = "car"): THREE.MeshStandardMaterial {
   const car = skin === "car";
   const m = new THREE.MeshStandardMaterial(skin === "band" ? { metalness: 0, roughness: 0.44 } : { metalness: car ? 0.35 : 0.6, roughness: 0.38 });
-  if (car) m.map = (doorSkin ??= carDoor());
+  if (car) {
+    // Leaving a station can free the shared canvas while the texture is still cached.
+    if (!doorSkin?.image.width) doorSkin = carDoor();
+    m.map = doorSkin;
+  }
   m.onBeforeCompile = s => {
     s.uniforms.uOpen = open;
     s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nattribute float aSlide;uniform float uOpen;")

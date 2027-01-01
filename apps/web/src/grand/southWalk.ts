@@ -30,6 +30,8 @@ export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235", "
 export function southWalk(index: number, ja: boolean) {
   const nav = new Nav();
   let standing: SouthTrain[] = [];
+  /** Identity of the train now standing at the doors: a new one each time it appears or is replaced. */
+  let service: symbol | null = null;
   southLinkNav(nav);
   southApproach(nav, true, ESCALATOR_MPS, EXPLORER_SOUTH);
   // The hall floor overlaps the gate bay and the apron by 0.1 m, so the seam between them is a floor too.
@@ -108,6 +110,7 @@ export function southWalk(index: number, ja: boolean) {
       barrier.geometry = new THREE.BufferGeometry().setAttribute("position",new THREE.Float32BufferAttribute(vertices,3));
     }
     standing = [];
+    service = null;
     fence();
     // A ride back from Yoyogi lands on the platform with the files already here.
     let e235: boolean | undefined = loaded || undefined, asked = loaded;
@@ -122,7 +125,8 @@ export function southWalk(index: number, ja: boolean) {
       const rapidNext: "simple" | "body" | null = rapid === "simple" && inView ? "simple"
         : shell("chuo") ? "body" : rapid || inView ? "simple" : null;
       if (jyNext === jy && rapidNext === rapid) return;
-      jy = jyNext; rapid = rapidNext;
+      if (jyNext !== jy) { jy = jyNext; service = jy ? Symbol(jy) : null; }
+      rapid = rapidNext;
       standing = [...(jy ? [jy] : []), ...(rapid ? ["e233" as const] : [])];
       standSouthTrains(trains, standing, rapid === "simple");
       trains.updateMatrixWorld(true);
@@ -144,7 +148,36 @@ export function southWalk(index: number, ja: boolean) {
       get inside() { return inside; },
       /** The passage's own walls bound the camera from the wall opening on. Before it the station's targets do. */
       get walled() { return walled; },
+      /** Identity of the standing Yamanote train at the doors, or null between trains. */
+      get service() { return service; },
       group, camera: [barrier],
+      /** A manual step from the platform through one open doorway into the standing car on track 15. */
+      enter(prev: THREE.Vector3, next: THREE.Vector3): { track: 15; door: number; service: symbol } | null {
+        const kind = southStanding(15, standing);
+        if (!inside || !service || !kind) return null;
+        if (Math.abs(prev.y-Y.platform) > .15 || Math.abs(next.y-Y.train) > .15) return null;
+        const before = nav.at(prev.x,prev.z,prev.y)?.floor, after = nav.at(next.x,next.z,next.y)?.floor;
+        if (before?.zone !== "platform" || after?.id !== "train-15") return null;
+        const { t, island } = southFlight(15), [pu,pw] = S.from(prev.x,prev.z), [nu,nw] = S.from(next.x,next.z);
+        const pa = (pu-island.u)*t.side, na = (nu-island.u)*t.side;
+        // Only across the platform edge, towards the car and through the same doorway. The nav floor
+        // already changes from platform to car; any forward step across that lip boards, however short.
+        if (pa < HALF-.5 || pa > HALF + 1e-6 || na < HALF - 1e-6 || na <= pa) return null;
+        const doors = southDoors(15, kind);
+        const door = doors.findIndex(d => Math.abs(pw-d) <= .65 && Math.abs(nw-d) <= .65);
+        return door >= 0 ? { track: 15, door, service } : null;
+      },
+      /** The platform deck beside the open door a rider boarded through on track 15, facing the aisle. */
+      stepOff(boarded: StationBoarding): { x: number; y: number; z: number; headingDeg: number } | null {
+        const kind = southStanding(15, standing);
+        if (!kind || boarded.track !== 15) return null;
+        const w = southDoors(15, kind)[boarded.door];
+        if (w === undefined) return null;
+        const { t, island } = southFlight(15), stair = island.u + (STAIR[0] + STAIR[1]) / 2;
+        const door = S.to(island.u + t.side*2.6, w), aisle = S.to(stair, w);
+        return { x: door[0], y: -door[1], z: Y.platform,
+          headingDeg: THREE.MathUtils.radToDeg(Math.atan2(aisle[0] - door[0], door[1] - aisle[1])) };
+      },
       boarding(pos: THREE.Vector3): 14 | 15 | null {
         if (!inside || Math.abs(pos.y-Y.platform) > .15) return null;
         const aboard = nav.at(pos.x,pos.z,pos.y)?.floor.id;
