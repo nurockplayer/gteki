@@ -1359,3 +1359,32 @@ button.ghost:hover { background: #ffffff1c; }
 @media (max-height: 650px) {
   .cold-open:has(.central-choices) { grid-template-columns: 1fr 1fr; }
 }
+
+/* Keep the Koenji equipment faces clear in portrait free walk. */
+@media (max-width: 720px) and (min-height: 680px) {
+  .app[data-mode="walk"]:has(.station-switch-link[data-station="koenji"][aria-current="page"]) {
+    & .minimap:not([data-collapsed="true"]) { --minimap-size: 112px; }
+    & .minimap-floor { max-width: 84px; }
+    & .minimap[data-yield="sign"] { opacity: .05; }
+    & .minimap-label span { display: none; }
+    /* Keep zoom and orientation together, clear of the equipment at eye level. */
+    & .minimap-body { gap: 1px; }
+    @media (min-height: 780px) {
+      & .minimap-controls {
+        position: absolute;
+        right: 0;
+        top: calc(100dvh - var(--top-clear) - 184px - env(safe-area-inset-bottom));
+        padding: 4px;
+        border-radius: 0 16px 16px 0;
+        background: var(--glass-strong);
+      }
+      & .minimap-zoom { right: 100%; border-radius: 16px 0 0 16px; }
+      & .minimap-controls:not(.minimap-zoom) { width: 100%; }
+      & .minimap-orientation { white-space: nowrap; }
+    }
+    &:has(.minimap:not([hidden])) .hint {
+      top: auto;
+      bottom: calc(106px + env(safe-area-inset-bottom));
+    }
+  }
+}

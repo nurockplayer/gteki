@@ -29,12 +29,22 @@ export function placeEquipmentBank(root: THREE.Group, variants: [THREE.Group, TH
     piece.applyMatrix4(matrixWorld);
     const count = piece.getAttribute("position").count;
     const colors = new Float32Array(count * 3), uv = new Float32Array(count * 2);
+    // Bake the falloff below the ceiling strips into the shared finish.
+    // Keep the printed atlas and illuminated controls at their authored values.
+    const steel = material.name === "brushed";
+    const shell = steel || material.name === "enamel" || material.name === "lacquer" || material.name === "graphite";
+    const position = piece.getAttribute("position");
     for (let j = 0; j < count; j++) {
       material.color.toArray(colors, j * 3);
+      if (shell) {
+        const h = Math.min(1, Math.max(0, position.getY(j) / 1.1));
+        const light = 0.46 + 0.64 * h;
+        for (let k = 0; k < 3; k++) colors[j * 3 + k] = colors[j * 3 + k]! * light;
+      }
       uv[j * 2] = (i + 0.5) / solids.length;
       uv[j * 2 + 1] = 0.5;
     }
-    palette.set([0, Math.round(material.roughness * 255), Math.round(material.metalness * 255), 255], i * 4);
+    palette.set([0, Math.round((steel ? 0.29 : material.roughness) * 255), Math.round((steel ? 0.8 : material.metalness) * 255), 255], i * 4);
     piece.setAttribute("color", new THREE.BufferAttribute(colors, 3));
     piece.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
     return matrices.map((matrix, j) => (j === matrices.length - 1 ? piece : piece.clone()).applyMatrix4(matrix));
