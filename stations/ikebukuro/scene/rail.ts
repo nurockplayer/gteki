@@ -126,6 +126,13 @@ export function railBundle(bundle: StationBundle): StationBundle {
 
 /** Load each lane's geometry once its public gate or platform is within approach distance. */
 export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promise<StationScene> {
+  // Start the import before the first station frame competes with the landing.
+  // Building and attaching the deck still require Explorer's live collision targets.
+  const arrival = ctx.railArrivalNode === "jr-island-7-8"
+    ? entries.find(entry => entry.prefix === "jr")?.load?.() : undefined;
+  // Observe early rejection during the build. The original promise still rejects
+  // at railLoadingAt, so a failed import cannot orphan the in-progress base scene.
+  if (arrival) void Promise.allSettled([arrival]);
   const scene = await base(ctx);
   // North's public POI aliases the surveyed g_jr_n. The approach-loaded JR deck meets the
   // survey at the gate edge's via, so the base scene needs no independent public floor patch.
@@ -139,7 +146,7 @@ export async function buildRailScene(ctx: SceneContext, base: BuildScene): Promi
     const segments = walkSegments(ctx.bundle.edges, prefix).map(([a, b]) => [
       ctx.enuToRenderer({ x: a[0], y: a[1], z: a[2] }), ctx.enuToRenderer({ x: b[0], y: b[1], z: b[2] }),
     ] as ApproachSegment);
-    return [{ anchors, onWalk: walkProximity(ctx.THREE, segments), lane, load }];
+    return [{ anchors, onWalk: walkProximity(ctx.THREE, segments), lane, load: arrival ? () => arrival : load }];
   });
   const mounted = mountRailChunks(ctx, scene, queued, 12);
   // On the JR stairs both B1 and platform labels are valid. Keep incidental

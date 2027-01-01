@@ -1213,6 +1213,7 @@ export class App {
     this.previewPoi = null;
     this.onPreview = false;
     this.southThrough = null;
+    this.railDoorPrev = null;
     this.freePreview = jump === "sunshine";
     this.s.search = null;
     this.s.origin = null;
@@ -2558,6 +2559,7 @@ export class App {
 
   /** Sets a rider down on the platform deck beside the door they boarded, on the station's own ground. */
   private stepOffRide(boarded: StationBoarding): void {
+    if (this.s.entry?.key === "shinjuku" && this.explorer.stepOffSouth(boarded)) return;
     const spot = this.explorer.stepOff?.(boarded);
     if (spot) this.explorer.walkFrom(spot, spot.headingDeg, "platform");
   }
@@ -2573,14 +2575,15 @@ export class App {
       let link = walk ? platformRide(face ?? "") : chosen;
       const prompt = this.boardPrompt;
       const stop = this.s.entry?.key;
-      const yoyogi = stop === "yoyogi", koenji = stop === "koenji";
+      const yoyogi = stop === "yoyogi", koenji = stop === "koenji", shinjuku = stop === "shinjuku";
       const stillInside = () => {
         if (!inside) return true;
+        if (shinjuku) return inside.track === 15 && inside.service === this.explorer.southDoorService;
         const now = koenji ? this.explorer.aboard?.(this.explorer.avatarEnu) : null;
         return !!now && now.track === inside.track && now.door === inside.door && now.service === inside.service;
       };
       if (inside) {
-        if (!koenji || inside.track !== 4 || !stillInside()) return;
+        if (!((koenji && inside.track === 4) || (shinjuku && inside.track === 15)) || !stillInside()) return;
         this.boarded = inside;
         this.autoRideService = inside.service;
       } else if ((yoyogi || koenji) && (!prompt || this.updateBoard() !== prompt)) return;
@@ -2612,7 +2615,8 @@ export class App {
         return this.trainLoadError();
       }
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
-      if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
+      if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack
+        || (inside && stop === "shinjuku" && (inside.track !== 15 || inside.service !== this.explorer.southDoorService)))) return;
       if ((link.from === "yoyogi" || link.from === "koenji") && !inside) {
         if (!prompt || this.updateBoard() !== prompt) return;
       }
@@ -2663,7 +2667,7 @@ export class App {
             if (this.railRide !== ride) return false;
             if (loaded.sceneImportError) return failed("scene import threw", loaded.sceneImportError);
             step = "openStation";
-            await this.openStation(destination, undefined, undefined, loaded);
+            await this.openStation(destination, undefined, undefined, arrivalNode ? { ...loaded, railArrivalNode: arrivalNode } : loaded);
             if (this.railRide !== ride) return false;
             if (!this.stationReady || this.s.entry !== destination || !this.s.loaded) return failed("loadStation returned false");
             if (this.explorer.sceneError) return failed("scene build threw", this.explorer.sceneError);
@@ -3804,6 +3808,8 @@ export class App {
   }
 
   private southThrough: ReturnType<typeof import("../grand/southWalk.ts").southWalk> | null = null;
+  /** Last published walk position in ENU, for detecting a deliberate step through an open train door. */
+  private railDoorPrev: { x: number; y: number; z: number } | null = null;
   private readonly southBoard = el("button", "primary south-board");
   /** Whether the HUD on screen is the hall's. */
   private southHud = false;
@@ -3920,6 +3926,13 @@ export class App {
 
   private onWalkPosition(x: number, y: number, z: number): void {
     this.exitWalk?.update();
+    const prev = this.railDoorPrev;
+    this.railDoorPrev = { x, y, z };
+    if (prev && this.s.entry?.key === "shinjuku" && !this.railRide && !this.railRideLoading
+      && this.explorer.currentMode === "walk") {
+      const door = this.explorer.railDoorCross(R(prev.x, prev.y, prev.z), R(x, y, z));
+      if (door) void this.startRailRide(undefined, undefined, door.track, door);
+    }
     const hall = this.inSouthHall;
     if (hall !== this.southHud) {
       // The opening card stays up for a first walk; the hall's note and boarding button are in the HUD it covers.
