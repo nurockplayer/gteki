@@ -1031,13 +1031,16 @@ City	interface	apps/web/src/grand/city.ts
 City street ground	asset	apps/web/src/grand/city.ts
 Faces	class	apps/web/src/grand/city.ts
 Look	interface	apps/web/src/grand/city.ts
+bigScreen	function	apps/web/src/grand/city.ts
 buildCity	function	apps/web/src/grand/city.ts
 buildingFaces	function	apps/web/src/grand/city.ts
+buildingSigns	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
 crosswalk	asset	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
 hoarding	asset	apps/web/src/grand/city.ts
 night	const	apps/web/src/grand/city.ts
+screenSite	function	apps/web/src/grand/city.ts
 street tree	asset	apps/web/src/grand/city.ts
 歩道	asset	apps/web/src/grand/city.ts
 街路	asset	apps/web/src/grand/city.ts

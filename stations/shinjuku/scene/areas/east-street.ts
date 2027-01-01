@@ -2,8 +2,8 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { AreaDrawing, AreaGround } from "@gteki/scene-api/areas";
 import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
-import { buildingFaces, Faces } from "../../../../apps/web/src/grand/city.ts";
-import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
+import { bigScreen, buildingFaces, buildingSigns, Faces, screenSite } from "../../../../apps/web/src/grand/city.ts";
+import { clock, Kit, seeded, Signs } from "../../../../apps/web/src/grand/kit.ts";
 import { Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { EXITS, EXIT_W, type Block, S } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
@@ -90,6 +90,19 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   for (const b of blocks) buildingFaces(faces, b);
   root.add(faces.mesh());
   root.add(kit.build());
+  // Upright shop signs on this area's own blocks only, and the plaza's cat screen, both from the code Grand uses.
+  const low = ctx.quality === "low", signs = new THREE.Group(), signKit = new Kit("east-street-signs", new Signs(signs, low ? 1024 : 2048));
+  signs.name = "east-street-signs";
+  for (const b of blocks) buildingSigns(signKit, b);
+  signs.add(signKit.build());
+  root.add(signs);
+  const site = screenSite(blocks);
+  if (site) {
+    const screen = bigScreen(Math.min(18, site.l - 0.6), 0.8);
+    screen.position.set(site.m[0] + site.n[0] * 0.7, 9.4, site.m[1] + site.n[1] * 0.7);
+    screen.rotation.y = Math.atan2(site.n[0], site.n[1]);
+    root.add(screen);
+  }
   const dress = (o: THREE.Object3D) => o.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.astraSkin = false;
@@ -103,8 +116,9 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   });
   dress(root);
   const own = takeOver(scene);
-  const update = () => {
+  const update = (dt = 0) => {
     own.update();
+    if (dt > 0) clock.value += dt;
     root.visible = own.root?.visible ?? true;
   };
   update();
