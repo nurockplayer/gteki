@@ -14,7 +14,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, OpeningPose, SceneContext, StationBoarding, StationLook, StationScene } from "@gteki/scene-api";
+import type { CatStair, NavmeshPaths, OpeningPose, SceneContext, StationBoarding, StationLook, StationScene } from "@gteki/scene-api";
 import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
@@ -55,7 +55,7 @@ import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
-import { avatarMotion, fitCatToTreads, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
+import { avatarMotion, fitCatToTreads, CAT_TURN_RATE, stepCatBodyPitch, updateCatRig } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
@@ -5024,7 +5024,9 @@ export class Explorer {
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.stepAvatarRig(dt, motion.speed);
+    const stair = this.catAvatar && this.mode === "walk" && !this.catRidingEscalator()
+      ? this.stationScene?.catStairAt?.(this.pos) ?? null : null;
+    this.stepAvatarRig(dt, motion.speed, stair);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -5036,15 +5038,14 @@ export class Explorer {
         bar.classList.toggle("cat-verbs-covered", overlaps);
       }
     } else this.catVerbCoverageAt = -Infinity;
-    const stair = this.catAvatar && this.mode === "walk" && !this.catRidingEscalator()
-      ? this.stationScene?.catStairAt?.(this.pos) : null;
+    let contacts: ReturnType<typeof fitCatToTreads>;
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
       const rig = this.avatarRig.root;
       rig.rotation.set(this.catBodyPitch, 0, 0);
       rig.position.y = 0;
-      if (stair) fitCatToTreads(rig, stair, this.pos, this.bodyYaw);
+      if (stair) contacts = fitCatToTreads(rig, stair, this.pos, this.bodyYaw);
     }
     const state = this.interactionController.state;
     if (state.phase === "active" && state.nearId) {
@@ -5052,7 +5053,7 @@ export class Explorer {
       if (target) this.avatar.rotation.y = Math.atan2(this.pos.x - target.position.x, this.pos.z - target.position.z);
     }
     if (this.pawShadows.length && this.avatarRig) {
-      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y, stair?.height);
+      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y, stair?.height, contacts);
     }
     const shadow = this.avatarMarker?.[0];
     // The flat marker disc would cut through the next riser.
@@ -5333,8 +5334,11 @@ export class Explorer {
   }
 
   /** The rig's own clock (idle clip, 4 s to the sit) starts at the lift: nobody sees it under the loading card. */
-  private stepAvatarRig(dt: number, speed: number): void {
-    this.avatarRig?.update(this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed);
+  private stepAvatarRig(dt: number, speed: number, stair: CatStair | null = null): void {
+    if (!this.avatarRig) return;
+    const interaction = stair && this.interactionController.state;
+    const posed = !!this.catPose || (!!interaction && interaction.phase === "active" && interaction.step !== "look");
+    updateCatRig(this.avatarRig, this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed, stair, this.pos, this.bodyYaw, posed);
   }
 
   private publishInteraction(state: InteractionState): void {

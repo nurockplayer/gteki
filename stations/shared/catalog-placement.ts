@@ -15,6 +15,7 @@ export async function catalogPart(url: URL) {
 /** Keep individual authored collision volumes for Explorer, instance each visual primitive. */
 export function placeCatalogPart(root: THREE.Group, part: THREE.Group, placements: THREE.Matrix4[]) {
   part.updateMatrixWorld(true);
+  const landingStair = part.getObjectByName("COL_flight_1-colonly");
   part.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return;
     const transforms = placements.map(m => m.clone().multiply(node.matrixWorld));
@@ -29,6 +30,12 @@ export function placeCatalogPart(root: THREE.Group, part: THREE.Group, placement
         root.add(volume);
       }
     } else {
+      if (landingStair && node.material instanceof THREE.MeshStandardMaterial && !node.material.transparent) {
+        // Closed slabs meet back to back at the landing. The mobile atlas also bakes
+        // near-black occlusion from the inset tread into the exposed steel lip.
+        node.material.side = THREE.FrontSide;
+        if (node.material.name === "gteki_palette") node.material.aoMapIntensity = 0.4;
+      }
       const mesh = new THREE.InstancedMesh(node.geometry, node.material, transforms.length);
       mesh.name = node.name;
       transforms.forEach((m, i) => mesh.setMatrixAt(i, m));
