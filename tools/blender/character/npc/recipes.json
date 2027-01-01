@@ -1,0 +1,246 @@
+[
+  {
+    "id": "sora",
+    "file": "kenji_formal.glb",
+    "avatar": "Business_Male_02",
+    "sha256": "7246b4e2c7d1579fce6b53f223d133109a98c0243fda619a983f069460ecfe53",
+    "cut": "original",
+    "outfit": "濃紺スーツ",
+    "height": 1.76,
+    "tint": "#e4edff",
+    "hair": "#211e1c",
+    "face": [
+      2,
+      3,
+      -2,
+      1,
+      0,
+      -1
+    ],
+    "motion": "commute-a"
+  },
+  {
+    "id": "mio",
+    "file": "mei_casual.glb",
+    "avatar": "Female_Adult_03",
+    "sha256": "8f4a07abd526c5bbd06ecedeea939ef493d513deeb49861d26b59a6ab5ae4e36",
+    "cut": "formal",
+    "outfit": "紺のジャケット・パンツ",
+    "height": 1.62,
+    "tint": "#566680",
+    "hair": "#221d1b",
+    "face": [
+      1,
+      2,
+      -3,
+      2,
+      1,
+      -1
+    ],
+    "motion": "commute-b",
+    "wardrobe": "Business_Female_04"
+  },
+  {
+    "id": "naoto",
+    "file": "arjun_smart.glb",
+    "avatar": "Business_Male_06",
+    "sha256": "1112221255e1da4da05b5200f314694c98e37988f00937048a5cea1327debd32",
+    "cut": "original",
+    "outfit": "白シャツ・革靴",
+    "height": 1.73,
+    "tint": "#e6f1fc",
+    "hair": "#262322",
+    "face": [
+      0,
+      4,
+      -4,
+      2,
+      -1,
+      1
+    ],
+    "head": {
+      "Adults/Male_Adult_09/Export/Male_Adult_09_facial.fbx": "4f2c074dde9e8fe7628e497e24f97557209c1997209a5004001660dded9ed142",
+      "Adults/Male_Adult_09/Textures/m017_head_color.tga": "5e4b4af1dc24660607fb96cebdafacae649f36d4a7bc8af99178634126664cb8",
+      "Adults/Male_Adult_09/Textures/m017_head_normal.tga": "0198600cca68ce2fd7390593d547bb4b7c51cbbaaaca7f33599ba4750d351e53",
+      "Adults/Male_Adult_09/Textures/m017_opacity_color.tga": "510c4b20b534a1b3d488638a33319968c4108f1aac887ab50188a77980cf1bc0"
+    },
+    "motion": "commute-a"
+  },
+  {
+    "id": "kaede",
+    "file": "mia_smart.glb",
+    "avatar": "Female_Adult_05",
+    "sha256": "3abfa3aa9916171b711fcef9012ecf849e9ee93e7cfa030eb669492f8a5cf674",
+    "cut": "original",
+    "outfit": "グレージュのジャケット",
+    "height": 1.64,
+    "tint": "#d6c4ae",
+    "hair": "#342522",
+    "face": [
+      -2,
+      2,
+      -2,
+      1,
+      2,
+      1
+    ],
+    "head": {
+      "Adults/Female_Adult_11/Export/Female_Adult_11_facial.fbx": "7ddb77aedb39fa1dd17dc3b5beffaf260769f39cbace52e9e6cc62cd93ee1af9",
+      "Adults/Female_Adult_11/Textures/f011_head_color.tga": "f2439ebb800708c467f3cf0147568d3e9c3c61ac76977363fc992d16e8b38efe",
+      "Adults/Female_Adult_11/Textures/f011_head_normal.tga": "3271569db6b47df4d388d92cd622ab194a84f222109b4910e5376c72b12d328a",
+      "Adults/Female_Adult_11/Textures/f011_opacity_color.tga": "07d5e246c49b95a15c336e4135d1d9a5cebfe2e3cb68b6041346ddf8c61b12f0"
+    },
+    "motion": "commute-b"
+  },
+  {
+    "id": "haru",
+    "file": "ryan_smart.glb",
+    "avatar": "Male_Adult_08",
+    "sha256": "f7eaa4c7f9f1131ada9d3f3cad968d1b573437a7336ef721b0872fcc07b3f986",
+    "cut": "original",
+    "outfit": "ブルーシャツ",
+    "height": 1.79,
+    "tint": "#d9e6ed",
+    "hair": "#231d1b",
+    "face": [
+      3,
+      3,
+      -4,
+      3,
+      1,
+      -2
+    ],
+    "head": {
+      "Adults/Male_Adult_10/Export/Male_Adult_10_facial.fbx": "e62c3c1345150d4cfebf454fbcb906d3cc8f4c846f4ee63e06d6928438b409a3",
+      "Adults/Male_Adult_10/Textures/m024_head_color.tga": "60e12ea8f638ddeb99f315a805b907c7ddbb5ea048234b0b1e58c5bfb8bc1dd3",
+      "Adults/Male_Adult_10/Textures/m024_head_normal.tga": "42a8eeecd5c552b1052e5a9d2f4ced23b67fa78df4c6854ad95f21cb5e490393",
+      "Adults/Male_Adult_10/Textures/m024_opacity_color.tga": "801be5b63549f6ca46c405a4d86c723735a7c4edcbb042c453bdb6fed31bfbdb"
+    },
+    "motion": "commute-a"
+  },
+  {
+    "id": "rin",
+    "file": "sophia_formal.glb",
+    "avatar": "Business_Female_04",
+    "sha256": "329af2fbc680355ac09488a4eedae15650ad0a6b48e71aef304129aed2e170a3",
+    "cut": "original",
+    "outfit": "ストライプスーツ",
+    "height": 1.68,
+    "tint": "#ececf2",
+    "hair": "#211c1c",
+    "face": [
+      -1,
+      3,
+      -3,
+      2,
+      0,
+      1
+    ],
+    "head": {
+      "Adults/Female_Adult_12/Export/Female_Adult_12_facial.fbx": "0dd67a4fd3f9d9b3a73d17e0862742ebb3197016387915b41f4815d50308c7ef",
+      "Adults/Female_Adult_12/Textures/f012_head_color.tga": "1ae65738cd3660055236357a525c3dc8edda56e64a5275f5a083e8c7c356d941",
+      "Adults/Female_Adult_12/Textures/f012_head_normal.tga": "1b0ccfdd8d3751e2906194fa630b8e440aa30b584a2126d98e42bfbb7c1c8c2e",
+      "Adults/Female_Adult_12/Textures/f012_opacity_color.tga": "6a8ef2b5554b504a298a17856de12bdee7fee5a87265726ee0b373f0752a95c7"
+    },
+    "motion": "commute-b"
+  },
+  {
+    "id": "kei",
+    "file": "noah_smart.glb",
+    "avatar": "Male_Adult_02",
+    "sha256": "e4e5770de6fea962cfc5929d6c13e9f403e9ff5f5868fff6868c3693128af696",
+    "cut": "original",
+    "outfit": "グレーのニット",
+    "height": 1.7,
+    "tint": "#a2acbc",
+    "hair": "#292421",
+    "face": [
+      1,
+      4,
+      -4,
+      1,
+      2,
+      -1
+    ],
+    "motion": "commute-a"
+  },
+  {
+    "id": "yui",
+    "file": "hannah_casual.glb",
+    "avatar": "Female_Adult_17",
+    "sha256": "e3e12496b3f50a45d67e36e0e20e5f3c8891249381f2905f0b3e0582af39fa69",
+    "cut": "formal",
+    "outfit": "チャコールジャケット",
+    "height": 1.59,
+    "tint": "#8a8384",
+    "hair": "#261f21",
+    "face": [
+      3,
+      2,
+      -3,
+      3,
+      -1,
+      -2
+    ],
+    "head": {
+      "Adults/Female_Party_02/Export/Female_Party_02_facial.fbx": "f4fa6b2287b61c55fbe47d57c762cd26323de42825ba8b5e008f7efdfa4d6e3a",
+      "Adults/Female_Party_02/Textures/f022_head_color.tga": "223acc647b67d74b23a1736727703acffe15a038c95ccd2843999639993c44e6",
+      "Adults/Female_Party_02/Textures/f022_head_normal.tga": "825fbec5166c3cdf1a45d719c4ca0270070305dc896ac3b23ead608ef5f976b9",
+      "Adults/Female_Party_02/Textures/f022_opacity_color.tga": "9ef9f2e4612be753d65290e8a7388cad8c792b0fcb8c4f1c24c4297aa2ee448b"
+    },
+    "motion": "commute-b",
+    "wardrobe": "Business_Female_01"
+  },
+  {
+    "id": "takumi",
+    "file": "james_formal.glb",
+    "avatar": "Business_Male_01",
+    "sha256": "fd83451d515bec36c37d708bda48ef794e0bc31e47dfe5d2769837e0df29c30e",
+    "cut": "original",
+    "outfit": "チャコールスーツ",
+    "height": 1.75,
+    "tint": "#e7ebf1",
+    "hair": "#26221f",
+    "face": [
+      -1,
+      4,
+      -4,
+      2,
+      1,
+      0
+    ],
+    "head": {
+      "Professions/Business_Male_03/Export/Business_Male_03_facial.fbx": "f6fa4873d9f4a923fef7e6174556cbc0b9c7e70f214779fd93cfa8674614970d",
+      "Professions/Business_Male_03/Textures/m020_head_color.tga": "a2991d6c6a313ed9e8483ba94e0d5fc16c981a09873a792adebde5b8736bc3c5",
+      "Professions/Business_Male_03/Textures/m020_head_normal.tga": "d8285d5ea2ad747a3d8659f4c33a7283926f853d0b427f5e5f12d076318f6270",
+      "Professions/Business_Male_03/Textures/m020_opacity_color.tga": "bdf589201336169ca659fac8652fc2b4105fc1634363a5cc461c8a8fa32679a2"
+    },
+    "motion": "commute-a"
+  },
+  {
+    "id": "aki",
+    "file": "olivia_smart.glb",
+    "avatar": "Female_Adult_15",
+    "sha256": "fbb6e8319d4a6eb04f152b6d51fc10870222490ed78ceb67d63ab2e2425097f5",
+    "cut": "original",
+    "outfit": "ブラウス・スカート",
+    "height": 1.66,
+    "tint": "#ccd6e6",
+    "hair": "#352a22",
+    "face": [
+      2,
+      1,
+      -3,
+      1,
+      0,
+      -2
+    ],
+    "head": {
+      "Professions/Sports_Female_02/Export/Sports_Female_02_facial.fbx": "fd210811a60683342573b75a51bcd4e152ae023bab073bc78c70286c88863aa5",
+      "Professions/Sports_Female_02/Textures/f013_head_color.tga": "192d496753a7e6de81aea9fa804b140d64e5d8276e296ea39978632d7aa0dd3e",
+      "Professions/Sports_Female_02/Textures/f013_head_normal.tga": "011913a80c1022ab4eee3c5802afbdce32326ffdee5418490384400d57e13790",
+      "Professions/Sports_Female_02/Textures/f013_opacity_color.tga": "c193db582c2fd9fd7bb4a402c87adaa7cfaa3ebd74d586cba785faa0ea350bd2"
+    },
+    "motion": "commute-b"
+  }
+]

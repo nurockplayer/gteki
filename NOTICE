@@ -449,6 +449,17 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
        Statue names and search terms use Wikidata Q62124995 and Q186486
        (structured data, CC0 1.0). No map, artwork or directions are copied.
 
+   4.17 Japanese commuter pack (2027-01-02 JST) - MIT
+       Character GLBs and Walk / Idle banks in apps/web/public/avatars/jp01/
+       and portraits in assets/library/npc/ adapt Rocketbox, Copyright (c) 2020
+       Microsoft, and Avatar Studio, Copyright (c) 2026 Rohit Biradar.
+       https://github.com/microsoft/Microsoft-Rocketbox
+       https://github.com/memoriesrohit/avatar-studio
+       GTEki adapted heads, clothing, LOD, materials, rig bindings and motion.
+       The complete notices accompany the files in apps/web/public/avatars/jp01/LICENSES.txt
+       and are embedded in each character and motion GLB.
+       The two original bags are by GTEki contributors, CC BY 4.0.
+
 5. NOTO SANS JP - SIL Open Font License 1.1 (OFL-1.1)
    © 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'.
    Upstream: https://github.com/notofonts/noto-cjk/tree/Sans2.004

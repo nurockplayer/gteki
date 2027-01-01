@@ -1700,7 +1700,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const linkPeople = baked ? (await northCast)?.northLinkPeople(THREE, crowdBand) : null;
   const crowd = buildCrowd(THREE, (graph as { edges: Parameters<typeof buildCrowd>[1] }).edges, toRenderer, low ? 56 : 150, env, (crowdLanes as { lanes: Record<string, Lane> }).lanes, crowdBand, gateIds,
     crowdContact, linkPeople?.dressing,
-    undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low));
+    undefined, undefined, undefined, undefined, centralArrivals(globalThis.location?.search, ctx.previewNext, crowdBand, low),
+    { station: "ikebukuro", gates: new Set(gateIds) });
   if (linkPeople) crowd.group.add(linkPeople.mesh);
   root.add(crowd.group);
 

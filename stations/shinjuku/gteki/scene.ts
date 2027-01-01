@@ -919,7 +919,8 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
       crowdSeed !== null && /^\d+$/.test(crowdSeed) && Number(crowdSeed) <= 0xffffffff ? Number(crowdSeed) : undefined,
       source => { forEachCommuterUpperBody = source; },
       ctx.previewNext ? EXIT_1_OPENING_WALK : undefined,
-      timeBand && !ctx.previewNext && crowdSeed === null ? gtArrivals(timeBand, low) : undefined)
+      timeBand && !ctx.previewNext && crowdSeed === null ? gtArrivals(timeBand, low) : undefined,
+      { station: "shinjuku", gates: new Set(ctx.bundle.nodes.filter(n => n.kind === "ticket_gate").map(n => n.id)) })
     : null;
   if (crowd) {
     if (crowdInterior) {

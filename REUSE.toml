@@ -674,3 +674,16 @@ path = ["stations/tokyo/gteki/assets/E5-near.glb", "stations/tokyo/gteki/assets/
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+# Japanese commuter pack. The two hand props are original Sculta solids.
+[[annotations]]
+path = ["apps/web/public/avatars/jp01/briefcase.glb", "apps/web/public/avatars/jp01/tote.glb"]
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors"
+SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["apps/web/public/avatars/jp01/*-full.glb", "apps/web/public/avatars/jp01/*-mobile.glb", "apps/web/public/avatars/jp01/commute-*.glb", "assets/library/npc/portraits/*.jpg", "apps/web/public/avatars/jp01/LICENSES.txt"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 Microsoft", "2026 Rohit Biradar", "GTEki contributors"]
+SPDX-License-Identifier = "MIT"

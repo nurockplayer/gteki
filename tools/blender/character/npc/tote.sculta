@@ -1,0 +1,18 @@
+# SPDX-FileCopyrightText: GTEki contributors
+# SPDX-License-Identifier: Apache-2.0
+# Natural canvas with a bound base, inside pocket and two flat carry straps.
+units("mm")
+def plan(w,d) = rect2d(w,d,r=18,segs=3)
+def canvas(p) = mat(p,"canvas",color=(0.78,0.71,0.59),roughness=0.92)
+def twill(p) = mat(p,"twill",color=(0.14,0.21,0.22),roughness=0.82)
+def trim(p) = mat(p,"tan",color=(0.35,0.21,0.096),roughness=0.69)
+shell = loft([(-416,plan(278,108)),(-356,plan(315,116)),(-209,plan(346,97)),(-131,plan(362,76))]) | canvas()
+bottom = loft([(-419,plan(279,109)),(-356,plan(318,119))]) | twill()
+binding = loft([(-150,plan(361,86)),(-129,plan(365,79))]) | trim()
+opening = extrude2d(plan(352,67),-131,-128) | mat("lining",color=(0.065,0.047,0.032),roughness=0.96)
+def strap(y) = sweep(rect2d(23,5),[(-83,y*7,-353),(-83,y*6,-227),(-83,y*5,-131),(-78,y*3,-60),(-62,y*2,-17),(-36,y,0),(36,y,0),(62,y*2,-17),(78,y*3,-60),(83,y*5,-131),(83,y*6,-227),(83,y*7,-353)],up=(0,1,0))
+strap_front = strap(-8.6) | twill()
+strap_back = strap(8.6) | twill()
+patch = extrude2d(rect2d(53,26,r=3,at=(0,-224),segs=2),-55,-51,plane="xz") | trim()
+_rivet = cyl(4,4,segs=8) | rot(90,0,0) | mat("brass",color=(0.55,0.36,0.14),roughness=0.5,metallic=0.53)
+studs = inst(_rivet,at=[(x,y,-142) for x in [-83,83] for y in [-47,47]])

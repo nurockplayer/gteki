@@ -1,3 +1,4 @@
+import { modelDir, saveSettings } from './scripts/npc-settings.mjs';
 import { defineConfig } from 'vite';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,7 +17,8 @@ function serveLibrary() {
   return {
     name: 'gteki-library-files',
     configureServer(server) {
-      const mounts = [['/library', libraryDir], ['/showcase', showcaseDir], ['/bundles', bundleDir], ['/basis', basisDir]];
+      server.middlewares.use('/__npc/save', saveSettings(libraryDir));
+      const mounts = [['/library/npc/glb', modelDir(libraryDir)], ['/library', libraryDir], ['/showcase', showcaseDir], ['/bundles', bundleDir], ['/basis', basisDir]];
       if (compareDir) mounts.push(['/library-compare', compareDir]);
       for (const [mount, root] of mounts) server.middlewares.use(mount, serveDir(root));
     },
@@ -44,7 +46,7 @@ function serveDir(root) {
         return response.end('Not found');
       }
       const ext = path.extname(target).toLowerCase();
-      const types = { '.json': 'application/json', '.glb': 'model/gltf-binary', '.js': 'text/javascript', '.wasm': 'application/wasm' };
+      const types = { '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.js': 'text/javascript', '.wasm': 'application/wasm' };
       response.setHeader('Content-Type', types[ext] || 'application/octet-stream');
       response.setHeader('Content-Length', stat.size);
       if (request.method === 'HEAD') return response.end();
@@ -55,10 +57,11 @@ function serveDir(root) {
 
 export default defineConfig({
   plugins: [serveLibrary()],
+  resolve: { dedupe: ['three'] },
   server: {
     fs: { allow: [previewDir, repositoryRoot, libraryDir] },
   },
   build: {
-    rollupOptions: { input: { main: path.join(previewDir, 'index.html'), bench: path.join(previewDir, 'bench.html') } },
+    rollupOptions: { input: { npc: path.join(previewDir, 'npc.html'), main: path.join(previewDir, 'index.html'), bench: path.join(previewDir, 'bench.html') } },
   },
 });

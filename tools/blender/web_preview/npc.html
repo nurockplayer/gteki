@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b1018'/%3E%3Cpath d='M8 22 L16 8 L24 22' stroke='%235ef0ff' stroke-width='3.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <title>日本通勤者 · GTEki Workbench</title>
+  <link rel="stylesheet" href="./src/npc.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="./index.html" aria-label="返回資產庫"><b>GT<span>Eki</span></b> Workbench</a>
+    <div class="crumb">資產庫 <span>／</span> 人物與人群</div>
+    <div class="actions">
+      <button id="revert" disabled>還原</button>
+      <button id="import">匯入</button><input hidden type="file" id="file" accept=".json,application/json">
+      <button id="export">匯出 JSON</button>
+      <button id="save" class="primary" disabled>儲存至資產庫</button>
+    </div>
+  </header>
+  <div id="status" role="status" aria-live="polite">正在讀取人物庫…</div>
+  <main>
+    <aside class="library">
+      <div class="label">COMMUTER PACK &nbsp; / &nbsp; JP–01</div>
+      <h1>日本通勤者 <small id="total"></small></h1>
+      <input type="search" placeholder="搜尋人物、穿搭、來源" aria-label="搜尋人物、穿搭、來源" id="filter">
+      <nav id="roster" aria-label="通勤者"></nav>
+      <div class="source">Microsoft Rocketbox · MIT<br>Avatar Studio · GTEki</div>
+    </aside>
+    <section class="studio" aria-label="3D 預覽">
+      <div id="viewer"></div>
+      <div class="stageHead">
+        <div><div class="label" id="code"></div><h2 id="title"></h2></div>
+        <div class="switch" id="views" aria-label="預覽範圍">
+          <button data-value="body" aria-pressed="true">全身</button>
+          <button data-value="face">臉部</button>
+          <button data-value="group">人群</button>
+        </div>
+      </div>
+      <div class="stageFoot">
+        <div class="controls">
+          <button id="play" aria-label="暫停">Ⅱ</button>
+          <div class="switch" id="motion" aria-label="動作">
+            <button data-value="walk" aria-pressed="true">行走</button><button data-value="idle">站立</button>
+          </div>
+          <div class="switch" id="tier" aria-label="模型精度">
+            <button data-value="full" aria-pressed="true">精細</button><button data-value="mobile">輕量</button>
+          </div>
+          <button id="reset">正面</button>
+        </div>
+        <div id="metrics"></div>
+      </div>
+    </section>
+    <aside class="inspector">
+      <div class="switch" id="tabs" aria-label="編輯項目">
+        <button data-value="person" aria-pressed="true">人物</button>
+        <button data-value="mix">人群組成</button><button data-value="lod">LOD</button>
+      </div>
+      <section id="person">
+        <h3>人物設定</h3>
+        <label>顯示名稱<input id="name" type="text" maxlength="36"></label>
+        <label>穿搭分類<select id="style"></select></label>
+        <label>手持配件<select id="accessory"></select></label>
+        <label class="check"><input id="enabled" type="checkbox">加入車站人群</label>
+        <h3>模型資料</h3>
+        <dl id="specs"></dl>
+      </section>
+      <section id="mix" hidden>
+        <h3>套用範圍</h3>
+        <label>車站<select id="station"></select></label>
+        <div class="two">
+          <label>區域<select id="area"></select></label>
+          <label>時段<select id="band"></select></label>
+        </div>
+        <p id="origin"></p>
+        <h3>穿搭比例</h3>
+        <div class="bar" id="bar"></div>
+        <div id="weights"></div>
+        <button id="inherit">移除此範圍設定</button>
+        <p>調整比例會建立此範圍的設定。選擇全站或全部時段可設定共用值。人群預覽顯示依比例抽出的樣本。</p>
+      </section>
+      <section id="lod" hidden>
+        <h3>模型切換距離</h3>
+        <div class="switch" id="device">
+          <button data-value="desktop" aria-pressed="true">桌面</button><button data-value="phone">手機</button>
+        </div>
+        <label>精細模型最遠距離（公尺）<input type="number" id="full" min="0" step="0.5"></label>
+        <label>輕量模型最遠距離（公尺）<input type="number" id="mobile" min="0.5" step="0.5"></label>
+        <label>同時播放骨架的人數上限<input type="number" id="limit" min="1" step="1"></label>
+        <label>模擬觀察距離<input type="range" id="distance" min="0" max="20" value="4" step="0.5"></label>
+        <output id="result"></output>
+        <p>精細距離設為 0 可只載入輕量模型。超出範圍或名額時，車站會沿用遠景人群。此處保留近照，方便檢查兩級細節。</p>
+      </section>
+    </aside>
+  </main>
+  <script type="module" src="./src/npc.js"></script>
+</body>
+</html>

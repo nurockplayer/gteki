@@ -1803,6 +1803,15 @@ parked bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
 ママチャリ	asset	assets/library/city-bicycle/mobile/manifest.json
 自転車	asset	assets/library/city-bicycle/mobile/manifest.json
 駐輪	asset	assets/library/city-bicycle/mobile/manifest.json
+NPC	asset	assets/library/npc/catalog.json
+Rocketbox	asset	assets/library/npc/catalog.json
+briefcase	asset	assets/library/npc/catalog.json
+commuter	asset	assets/library/npc/catalog.json
+crowd	asset	assets/library/npc/catalog.json
+tote	asset	assets/library/npc/catalog.json
+乗客	asset	assets/library/npc/catalog.json
+群衆	asset	assets/library/npc/catalog.json
+通勤者	asset	assets/library/npc/catalog.json
 Street retail	asset	assets/library/pub-noren/full/manifest.json
 bar counter	asset	assets/library/pub-noren/full/manifest.json
 izakaya	asset	assets/library/pub-noren/full/manifest.json
@@ -2964,6 +2973,35 @@ VramTierBudget	interface	stations/shared/ktx2-budget.ts
 auditTextureBudget	function	stations/shared/ktx2-budget.ts
 estimateGpuTextureBytes	function	stations/shared/ktx2-budget.ts
 planZoneTextureStreaming	function	stations/shared/ktx2-budget.ts
+Dress	type	stations/shared/npc/actor.ts
+NpcActor	type	stations/shared/npc/actor.ts
+NpcLibrary	class	stations/shared/npc/actor.ts
+NpcModel	interface	stations/shared/npc/actor.ts
+Area	type	stations/shared/npc/profiles.ts
+Band	type	stations/shared/npc/profiles.ts
+Commuter	interface	stations/shared/npc/profiles.ts
+Detail	interface	stations/shared/npc/profiles.ts
+Profile	interface	stations/shared/npc/profiles.ts
+Settings	interface	stations/shared/npc/profiles.ts
+Tier	type	stations/shared/npc/profiles.ts
+areas	const	stations/shared/npc/profiles.ts
+assign	function	stations/shared/npc/profiles.ts
+bands	const	stations/shared/npc/profiles.ts
+checkSettings	function	stations/shared/npc/profiles.ts
+chooseTier	function	stations/shared/npc/profiles.ts
+profileFor	function	stations/shared/npc/profiles.ts
+styles	const	stations/shared/npc/profiles.ts
+NPC	asset	stations/shared/npc/runtime.ts
+NpcStation	interface	stations/shared/npc/runtime.ts
+Rocketbox	asset	stations/shared/npc/runtime.ts
+briefcase	asset	stations/shared/npc/runtime.ts
+commuter	asset	stations/shared/npc/runtime.ts
+createNpcCast	function	stations/shared/npc/runtime.ts
+crowd	asset	stations/shared/npc/runtime.ts
+tote	asset	stations/shared/npc/runtime.ts
+乗客	asset	stations/shared/npc/runtime.ts
+群衆	asset	stations/shared/npc/runtime.ts
+通勤者	asset	stations/shared/npc/runtime.ts
 shopChunks	function	stations/shared/plateau-city/chunks.ts
 CityOptions	interface	stations/shared/plateau-city/city.ts
 StationFrame	type	stations/shared/plateau-city/city.ts
@@ -3964,6 +4002,15 @@ coin inlet	asset	tools/blender/catalog/kit_v0_1.json
 ticket machine	asset	tools/blender/catalog/kit_v0_1.json
 券売機	asset	tools/blender/catalog/kit_v0_1.json
 改札機	asset	tools/blender/catalog/kit_v0_1.json
+NPC	asset	tools/blender/character/npc/README.md
+Rocketbox	asset	tools/blender/character/npc/README.md
+briefcase	asset	tools/blender/character/npc/README.md
+commuter	asset	tools/blender/character/npc/README.md
+crowd	asset	tools/blender/character/npc/README.md
+tote	asset	tools/blender/character/npc/README.md
+乗客	asset	tools/blender/character/npc/README.md
+群衆	asset	tools/blender/character/npc/README.md
+通勤者	asset	tools/blender/character/npc/README.md
 Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
 ticket machine	asset	tools/blender/gteki_assets/families/props.py
@@ -4032,6 +4079,10 @@ vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py
 gteki-asset-web-preview:build	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:dev	script	tools/blender/web_preview/package.json
 gteki-asset-web-preview:load-test	script	tools/blender/web_preview/package.json
+modelDir	function	tools/blender/web_preview/scripts/npc-settings.mjs
+saveSettings	function	tools/blender/web_preview/scripts/npc-settings.mjs
+update	function	tools/blender/web_preview/scripts/npc-settings.mjs
+studio	function	tools/blender/web_preview/src/npc-stage.js
 DEFAULT_IDLE_IGNORE	const	tools/box-idle.mjs
 activeContainerNames	function	tools/box-idle.mjs
 blockingContainers	function	tools/box-idle.mjs
