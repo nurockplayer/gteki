@@ -417,3 +417,53 @@ it.each([[0.3 + 1.45 / 60, 60, 12, 18], [0.3 + 1.45 / 60, 60, 222, 228]])(
     }
     rig.dispose();
   });
+// All ten starting phases at 30 and 60 Hz over the ascent: both final foreleg offsets stay within 50 mm
+// of their shoulders sideways, with the skin, soles and body height held on the treads.
+it("constrains both final foreleg offsets to 50 mm across the ascent", async () => {
+  const { rig, body, p, v, cat, flight } = await catOnStairs();
+  body.rotation.y = Math.PI;
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(body.quaternion).normalize();
+  const forelegs = ["forepaw_L", "forepaw_R"].map(name => {
+    const paw = rig.root.getObjectByName(name)!;
+    const elbow = paw.parent!.parent!;
+    return { shoulder: elbow.parent!, elbow };
+  });
+  const index = cat.geometry.getAttribute("skinIndex"), weight = cat.geometry.getAttribute("skinWeight");
+  const sole = Array.from({ length: index.count }, (_, i) => {
+    const main = [0, 1, 2, 3].reduce((a, b) => weight.getComponent(i, b) > weight.getComponent(i, a) ? b : a);
+    return /^(fore|hind)paw_/.test(cat.skeleton.bones[index.getComponent(i, main)]!.name);
+  });
+  const shoulder = new THREE.Vector3(), elbow = new THREE.Vector3();
+  let worst = 0, where = "", contactFailures = 0;
+  for (const hz of [30, 60]) for (let phase = 0; phase < 10; phase++) {
+    const start = 0.3 + phase * 1.45 / 30 / 10;
+    const frames = Math.floor(9.9 * hz / 1.45);
+    let height: number | undefined;
+    for (let i = 0; i < frames; i++) {
+      const d = start + i * 1.45 / hz;
+      p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
+      const stair = flight(p)!;
+      updateCatRig(rig, 1 / hz, 1.45, stair, p, Math.PI);
+      fitCatToTreads(rig.root, stair, p, Math.PI);
+      const y = p.y + rig.root.position.y, moved = Math.abs(y - (height ?? y));
+      height = y;
+      body.updateMatrixWorld(true);
+      const at = `${hz} Hz phase ${phase} frame ${i}, run ${d.toFixed(3)}`;
+      for (const { shoulder: sh, elbow: el } of forelegs) {
+        const offset = Math.abs(el.getWorldPosition(elbow).sub(sh.getWorldPosition(shoulder)).dot(side));
+        if (offset > worst) worst = offset, where = at;
+      }
+      let low = Infinity, nearest = Infinity;
+      for (let j = 0; j < index.count; j++) {
+        cat.getVertexPosition(j, v).applyMatrix4(cat.matrixWorld);
+        const gap = v.y - stair.height(v.x, v.z);
+        low = Math.min(low, gap);
+        if (sole[j]) nearest = Math.min(nearest, gap);
+      }
+      if (!(low > -0.002 && nearest < 0.015 && moved < 0.06)) contactFailures++;
+    }
+  }
+  rig.dispose();
+  expect(contactFailures, "contact failures across the ascent").toBe(0);
+  expect(worst * 1000, `worst foreleg offset at ${where}`).toBeLessThanOrEqual(50);
+}, 180_000);

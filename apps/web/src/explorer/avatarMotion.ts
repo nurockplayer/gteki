@@ -85,6 +85,31 @@ function swingBack({ shoulder, elbow, paw }: ReturnType<typeof stairLegs>[number
   return Math.atan2(swivelAxis.crossVectors(bendNow, bendLast).dot(bendAxis), bendNow.dot(bendLast));
 }
 
+const elbowTurn = new THREE.Quaternion(), elbowShoulder = new THREE.Vector3(), elbowPoint = new THREE.Vector3(), boundAxis = new THREE.Vector3();
+const tiltAxis = new THREE.Vector3(), tiltGoal = new THREE.Vector3(), tiltTurn = new THREE.Quaternion(), tiltParent = new THREE.Quaternion();
+/** Turn a shoulder a little about a level axis that brings its upper joint in from the side, then put the paw back on its tread. */
+function tiltShoulder(leg: ReturnType<typeof stairLegs>[number], side: THREE.Vector3, step: number): void {
+  const { shoulder, elbow, paw } = leg;
+  shoulder.getWorldPosition(swivelFrom);
+  elbow.getWorldPosition(tiltAxis).sub(swivelFrom);
+  paw.getWorldPosition(tiltGoal);
+  const lateral = tiltAxis.dot(side);
+  tiltAxis.cross(side);
+  if (tiltAxis.lengthSq() < 1e-12) return;
+  tiltTurn.setFromAxisAngle(tiltAxis.normalize(), lateral >= 0 ? -step : step);
+  shoulder.parent!.getWorldQuaternion(tiltParent);
+  shoulder.quaternion.premultiply(tiltParent).premultiply(tiltTurn).premultiply(tiltParent.invert());
+  shoulder.updateMatrixWorld(true);
+  reachPaw(shoulder, elbow, paw, tiltGoal, 1);
+  paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(leg.orientation);
+}
+/** How far an elbow stands out sideways from its shoulder along `side`. */
+function elbowSide(shoulder: THREE.Object3D, elbow: THREE.Object3D, side: THREE.Vector3): number {
+  shoulder.getWorldPosition(elbowShoulder);
+  elbow.getWorldPosition(elbowPoint);
+  return Math.abs(elbowPoint.sub(elbowShoulder).dot(side));
+}
+
 function stairLegs(root: THREE.Object3D) {
   return ["forepaw_L", "forepaw_R", "hindpaw_L", "hindpaw_R"].map(name => {
     const paw = root.getObjectByName(name)!;
@@ -119,6 +144,8 @@ const HAND_BACK_SECONDS = 0.2;
 const SWIVEL = { rate: 10, max: Math.PI / 3 };
 /** How far a leg still caught on a lip draws up its paw at a time, and at most in the ordinary climb, metres. */
 const TUCK = { step: 0.02, max: 0.06 };
+/** Furthest a front elbow may stand out sideways from its shoulder in the ordinary uphill walk, metres. */
+const ELBOW_SIDE_MAX = 0.045;
 /** Half width and half length of the cat below the height of a riser, metres. */
 const LOW_BODY = { width: 0.065, length: 0.14 };
 interface StairStop {
@@ -274,7 +301,7 @@ function skinPoint(skin: THREE.SkinnedMesh, matrices: THREE.Matrix4[], i: number
  * is still low, and a forepaw going over the lip turns its elbow down into the step: carry the elbow over where it was,
  * then ease it back. Returns whether a leg moved.
  */
-function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, stop: StairStop, support: number, entering: boolean): boolean {
+function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, stop: StairStop, support: number, entering: boolean, side: THREE.Vector3 | null): boolean {
   const { matrices, limb, legs: skins } = samples.get(skin)!;
   const { bones, boneInverses } = skin.skeleton;
   // A cat standing on the climb keeps its paws down.
@@ -295,14 +322,105 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
     };
     const from = stop.swivels[k]!;
     leg.tuck = 0;
-    const carried = leg.front && stop.elbows[k]!.lengthSq() && (entering || stop.held[k]) ? from + swingBack(leg, stop.elbows[k]!) : null;
+    const carriedRaw = leg.front && stop.elbows[k]!.lengthSq() && (entering || stop.held[k]) ? from + swingBack(leg, stop.elbows[k]!) : null;
+    const carried = carriedRaw === null || !side || !leg.front ? carriedRaw : Math.atan2(Math.sin(carriedRaw), Math.cos(carriedRaw));
     let at = from, best = from, deep = depth();
-    const caught = deep > support + 0.002;
     const swing = (angle: number) => {
       swivelLeg(leg, angle - at);
       at = angle;
       return depth();
     };
+    // Ordinary uphill forelegs: keep the bend inside the sideways bound, with the paw tuck as the last resort.
+    if (side && leg.front) {
+      const limit = ELBOW_SIDE_MAX + 1e-4, clear = support + 0.002, step = stop.swivel;
+      const offFrom = elbowSide(leg.shoulder, leg.elbow, side);
+      const test = (angle: number) => ({ angle, d: swing(angle), off: elbowSide(leg.shoulder, leg.elbow, side) });
+      // Keep the original bend whenever it clears the lip within the bound.
+      const zero = test(0);
+      if (zero.off <= limit && zero.d <= clear) {
+        best = 0;
+        stop.held[k] = false;
+      } else {
+        const candidates: { angle: number; d: number; off: number }[] = [], seen: number[] = [];
+        const tryAngle = (angle: number | null, capped: boolean) => {
+          if (angle === null || (capped && Math.abs(angle) > SWIVEL.max)) return;
+          if (seen.some(a => Math.abs(a - angle) < 1e-6)) return;
+          seen.push(angle);
+          candidates.push(test(angle));
+        };
+        tryAngle(carried, false);
+        tryAngle(from + step, true);
+        tryAngle(from - step, true);
+        if (stop.held[k] && carried !== null) tryAngle(Math.sign(carried) * Math.max(0, Math.abs(carried) - step), false);
+        const valid = candidates.filter(c => c.off <= limit);
+        const clearing = valid.filter(c => c.d <= clear);
+        const nearest = (list: typeof valid) => list.reduce((a, b) => Math.abs(b.angle) < Math.abs(a.angle) - 1e-9 ? b : a);
+        if (clearing.length) {
+          const pick = nearest(clearing);
+          best = pick.angle;
+          stop.held[k] = pick.angle !== 0 && pick.angle === carried;
+        } else if (valid.length) {
+          const lowest = Math.min(...valid.map(c => c.d));
+          if (lowest < deep - 0.001 || offFrom > limit) {
+            const pick = nearest(valid.filter(c => c.d <= lowest + 1e-9));
+            best = pick.angle;
+            stop.held[k] = pick.angle !== 0 && pick.angle === carried;
+          }
+        } else if (offFrom > limit && candidates.length) {
+          const least = candidates.reduce((a, b) => b.off < a.off - 1e-9 || (Math.abs(b.off - a.off) <= 1e-9 && Math.abs(b.angle) < Math.abs(a.angle)) ? b : a);
+          if (least.off < offFrom) {
+            best = least.angle;
+            stop.held[k] = false;
+          }
+        }
+      }
+      // Measure the pose that stays, so the next leg does not meet this one's last trial.
+      if (at !== best) deep = swing(best);
+      stop.swivels[k] = best;
+      moved ||= best !== from;
+      let off = elbowSide(leg.shoulder, leg.elbow, side);
+      // Draw the paw up when that helps.
+      if (deep > clear || off > limit) {
+        const { shoulder, elbow, paw, orientation, saved, lifted } = leg;
+        const goal = paw.getWorldPosition(new THREE.Vector3());
+        for (let up = TUCK.step; up <= highest && (deep > clear || off > limit); up += TUCK.step) {
+          for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
+          goal.y += TUCK.step;
+          reachPaw(shoulder, elbow, paw, goal, 1);
+          paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+          const d = depth(), o = elbowSide(shoulder, elbow, side);
+          if (!((o <= limit && d < deep - 0.001) || (d <= clear && o < off - 1e-7) || (off > limit && o < off - 1e-7 && d <= deep))) {
+            for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+            depth();
+            break;
+          }
+          deep = d;
+          off = o;
+          if (highest === TUCK.max) leg.tuck = up;
+          moved = stop.tucked = true;
+        }
+      }
+      // When the shoulder joint lies on the line to its paw a swivel cannot turn it aside; tilt it a little instead.
+      if (off > limit) {
+        const { saved, lifted } = leg;
+        for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
+        for (let n = 0; n < 150 && off > limit; n++) {
+          tiltShoulder(leg, side, 0.15);
+          const d = depth(), o = elbowSide(leg.shoulder, leg.elbow, side);
+          if (o < off - 1e-7) {
+            off = o;
+            deep = d;
+            moved = true;
+          } else {
+            for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+            depth();
+            break;
+          }
+        }
+      }
+      continue;
+    }
+    const caught = deep > support + 0.002;
     if (caught) {
       for (const angle of [carried, from + stop.swivel, from - stop.swivel]) {
         if (angle === null || (angle !== carried && Math.abs(angle) > SWIVEL.max)) continue;
@@ -352,12 +470,13 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
  * One leg over a lip lifts the whole cat, and a leg caught on one draws its paw up in coarse steps. Stretch each leg
  * from that clear pose back toward its own tread, as far as its skin stays out of the steps. The body keeps its height. Returns the furthest a paw went down.
  */
-function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, lift: number): number {
+function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, stair: CatStair, lift: number, side: THREE.Vector3 | null): number {
   const { matrices, foot, contacts, legs: skins } = samples.get(skin)!;
   const { bones, boneInverses } = skin.skeleton;
   const wrist = new THREE.Vector3(), goal = new THREE.Vector3();
   let furthest = 0;
-  for (const [k, { shoulder, elbow, paw, orientation, saved, lifted, tuck }] of legs.entries()) {
+  for (const [k, leg] of legs.entries()) {
+    const { shoulder, elbow, paw, orientation, saved, lifted, tuck, front } = leg;
     const contact = contacts[k]!, { chain, vertices } = skins[k]!;
     const full = Math.min(lift + tuck, contact.gap);
     if (full < 0.001) continue;
@@ -366,9 +485,12 @@ function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
     const clear = (drop: number) => {
       for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
       shoulder.updateMatrixWorld(true);
-      reachPaw(shoulder, elbow, paw, goal.copy(wrist).setY(wrist.y - drop), 1);
-      paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+      if (drop > 0) {
+        reachPaw(shoulder, elbow, paw, goal.copy(wrist).setY(wrist.y - drop), 1);
+        paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
+      }
       shoulder.updateMatrixWorld(true);
+      const bounded = side && front && elbowSide(shoulder, elbow, side) > ELBOW_SIDE_MAX + 1e-4;
       for (const i of chain) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
       contact.gap = Infinity;
       let low = Infinity;
@@ -381,7 +503,7 @@ function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
           contact.point.copy(point);
         }
       }
-      return low > -0.0005;
+      return low > -0.0005 && !bounded;
     };
     let drop = full;
     if (!clear(full)) {
@@ -408,6 +530,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
   // The ordinary walk up the flight, not a stand or the turn out of a sideways rest.
   const ascending = climbing && grade > 0 && !!stop && !stop.stopped && !stop.stepping && stop.turned === Infinity;
+  let boundSide: THREE.Vector3 | null = null;
   const rest = stop?.rest ?? 0;
   const slide = THREE.MathUtils.smoothstep(rest, 0, SIDE_REST_SECONDS / 2);
   root.rotation.set(0, 0, -0.72 * Math.atan(side) * (1 - slide));
@@ -435,6 +558,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       supports.set(root, state);
     }
     root.updateMatrixWorld(true);
+    if (ascending) boundSide = boundAxis.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(elbowTurn));
     const uphill = Math.sign(grade);
     // Where a paw looks for the next riser. A walking stride meets it with the toe or heel, along the body.
     let along = 1, upX = uphill * dx, upZ = uphill * dz;
@@ -530,7 +654,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   // Uphill, or turning out of a sideways rest, a leg that meets a lip clears it by itself instead of lifting the cat.
   const fitting = climbing && stop && (grade > 0 || stop.stepping || stop.turned < Infinity) ? stop : null;
   if (stop && !fitting) stop.swivels.fill(0);
-  if (fitting && swingLegs(supports.get(root)!.legs, skin, stair, fitting, support, ahead > grade + 0.01)) {
+  if (fitting && swingLegs(supports.get(root)!.legs, skin, stair, fitting, support, ahead > grade + 0.01, boundSide)) {
     root.updateMatrixWorld(true);
     measure();
   }
@@ -552,11 +676,28 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
   if (fitting) {
     root.updateMatrixWorld(true);
     for (let i = 0; i < bones.length; i++) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
-    const lowered = lowerPaws(supports.get(root)!.legs, skin, stair, correction);
+    const lowered = lowerPaws(supports.get(root)!.legs, skin, stair, correction, boundSide);
     // Facing the slope, the turn ends on a frame that the ordinary walk would draw the same.
     if (fitting.follow === 1 && Math.abs(side) < Math.abs(grade) * 0.05 && lowered < 0.004 && !fitting.tucked && fitting.swivels.every(angle => !angle)) {
       fitting.turned = Infinity;
     }
+  }
+  // The lowered pose can bring a straight foreleg back to its line; turn it in from the side once more.
+  if (boundSide) for (const leg of supports.get(root)!.legs) {
+    if (!leg.front) continue;
+    let off = elbowSide(leg.shoulder, leg.elbow, boundSide);
+    const { saved, lifted } = leg;
+    for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
+    for (let n = 0; n < 150 && off > ELBOW_SIDE_MAX + 1e-4; n++) {
+      const before = off;
+      tiltShoulder(leg, boundSide, 0.15);
+      off = elbowSide(leg.shoulder, leg.elbow, boundSide);
+      if (!(off < before - 1e-7)) {
+        for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
+        break;
+      }
+    }
+    leg.shoulder.updateMatrixWorld(true);
   }
   if (stop) for (const [k, last] of stop.elbows.entries()) {
     if (ascending) {
