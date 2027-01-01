@@ -181,6 +181,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   }
   for (const z of [-2.68, -1.45, -0.22, 1.01, 2.69]) foot(-5, z, 1.3, 0.35, 0.006);
   foot(-5.01, 3.93, 1, 2.12);
+  // Ticket counter bases flanking the ATM booth, the booth itself, one base per
+  // drinks pair, the coin locker and the fare adjustment machine.
+  foot(-4.71, 10.85, 0.58, 2.4);
+  foot(-4.575, 9.075, 0.85, 1.15);
+  foot(-4.71, 6.8, 0.58, 3.4);
+  foot(-4.6045, -13.5, 0.771, 1.996);
+  foot(-4.6045, 13.5, 0.771, 1.996);
+  foot(-6.28, -4.662, 1.52, 0.616);
+  foot(-5.43, -3.64, 0.62, 0.63);
   const contact = new T.BufferGeometry();
   contact.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   contact.setAttribute("color", new T.Float32BufferAttribute(shades, 4));
