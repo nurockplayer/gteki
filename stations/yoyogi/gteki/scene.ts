@@ -84,6 +84,16 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
     const z = 8.89 - 1.5 * c;
     wall(-14, 0.46, z, 1.3, 0.92, 0.354);
     put(Math.abs(c) > 1.7 ? "paper" : "ic", -14, 0, z, -pi / 2);
+    // Backlit direction panels on both approaches. Keep the reader pad clear.
+    for (const side of [-1, 1]) {
+      const face = -14 + side * 0.66, mid = z + side * 0.034;
+      box(face, 0.597, mid, 0.006, 0.23, 0.22, 0x06181c);
+      box(face + side * 0.005, 0.581, mid, 0.006, 0.14, 0.04, 0x29ffce, "lit");
+      for (const arm of [-1, 1]) {
+        box(face + side * 0.005, 0.628, mid + arm * 0.034, 0.006, 0.11, 0.04, 0x29ffce, "lit", -arm * pi / 4);
+      }
+      if (Math.abs(c) < 1.7) box(-14 + side * 0.16, 0.986, z, 0.12, 0.012, 0.33, 0xe01c85, "lit");
+    }
     box(-14, 0.006, z, 1.38, 0.008, 0.39, 0x232725, "stone");
   }
   // Fit the service insert inside the existing 1.94 m green booth.
