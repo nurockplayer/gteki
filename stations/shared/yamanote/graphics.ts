@@ -236,8 +236,9 @@ export function drawIk56Panel(g: Ink, row: GuideRow, numeralLeft: boolean) {
 /**
  * The rally's departures board. With a guide it is an honest line guide instead (Explorer platforms built from
  * station data); without one it keeps the rally game's own board. The Ikebukuro 5/6 guide hangs as two separate
- * dark cases per board (B) from the kit alone, so its faces carry no `lineGuide` tag. Other guide faces are tagged
- * `userData.lineGuide` (±1, the side they face) so a dresser can find them.
+ * dark cases per board (B) from the kit alone, so its faces carry no `lineGuide` tag; they carry a protect-only
+ * `gteki_identity` tag so floating labels stay clear of their printed numbers and directions. Other guide faces
+ * are tagged `userData.lineGuide` (±1, the side they face) so a dresser can find them.
  */
 export function departures(k: Kit, x: number, z: number, roof: number, guide?: LineGuide) {
   if (guide && isIk56(k, guide)) {
@@ -250,8 +251,10 @@ export function departures(k: Kit, x: number, z: number, roof: number, guide?: L
     for (const s of [-1, 1]) {
       for (const p of ik56Panels(s)) {
         const row = rows(p.number);
-        k.face(x + p.cx, 2.79, z + s * 0.109, IK56.screenW, IK56.screenH, s > 0 ? 0 : Math.PI,
+        const face = k.face(x + p.cx, 2.79, z + s * 0.109, IK56.screenW, IK56.screenH, s > 0 ? 0 : Math.PI,
           `ik56:${row.number}:${p.numeralLeft ? "l" : "r"}`, (g) => drawIk56Panel(g, row, p.numeralLeft), 768);
+        // Kit faces use the unit plane scaled to the screen, so the tag's region is the unit face in local space.
+        face.userData.gteki_identity = { front: [0, 0, 1], protectOnly: true, regions: [{ kind: "name", min: [-0.5, -0.5, 0], max: [0.5, 0.5, 0] }] };
       }
     }
     return;

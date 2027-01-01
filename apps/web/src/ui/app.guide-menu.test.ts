@@ -328,7 +328,7 @@ it("hides only the destination world label on a truncated Isetan preview guide",
       previewNext, camera, poiGroup, station: { key: "shinjuku" },
       mode: "walk", pos: new Vector3(), lastAvatarPos: new Vector3(), identityPlaced: true,
       routeGroup: new Group(), orbit: {}, avatar: new Group(), input: {}, events: {}, overviewLook: { set() {} },
-      arrivalBeaconTime: null, poiLabels: [], occluders: [], identityBoards: [], quality: "low",
+      arrivalBeaconTime: null, poiLabels: [], occluders: [], identityBoards: [], identityProtectBoards: [], platformPanels: [], quality: "low",
       labelAt: new Vector3(), labelCamPos: new Vector3(), labelCamQuat: new Quaternion(),
       labelSweep: new OcclusionSweep(), viewSize: { w: 1280, h: 720 },
     }) as Explorer;
