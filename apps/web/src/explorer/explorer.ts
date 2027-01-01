@@ -2361,6 +2361,7 @@ export class Explorer {
       this.world.remove(this.stationScene.root);
       if (leaving) this.releasedTextures = releaseSceneTextures(this.stationScene.root, { freeCanvases: true });
       this.stationScene.dispose();
+      this.platformPanels.length = 0;
       this.stationScene = null;
     }
     if (this.graph) { this.world.remove(this.graph.root); this.overlays.remove(this.graph.overlay); this.graph.dispose(); this.graph = null; }
@@ -4645,6 +4646,8 @@ export class Explorer {
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
+          // The JR platform can arrive after the station, with its own double-sided guides.
+          if (station === "ikebukuro" && o.userData.gteki_identity?.protectOnly) this.platformPanels.push(o);
           o.addEventListener("childadded", this.onAstraChild);
         });
       }
@@ -4687,6 +4690,45 @@ export class Explorer {
     return (this.levelRouteHidden === this.loadGeneration && this.mode === "overview") || (cutY !== null && this.routeCrossesSection(cutY));
   }
 
+  private readonly platformPanels: THREE.Object3D[] = [];
+  private panelShift = 0;
+
+  /** Reframe the walk without moving the camera or the controls. Always measure in the unshifted view. */
+  private clearPlatformPanels(): void {
+    const cam = this.camera;
+    const { w, h } = this.viewSize;
+    let shift = 0;
+    if (this.mode !== "overview" && this.platformPanels.length && w && h) {
+      cam.updateMatrixWorld();
+      const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
+      const p = new THREE.Vector3(), normal = new THREE.Vector3();
+      for (const panel of this.platformPanels) {
+        // Kit faces are unit planes with their dimensions in the world matrix.
+        const m = panel.matrixWorld;
+        p.setFromMatrixPosition(m).sub(cam.position);
+        if (p.lengthSq() > 24 ** 2 || p.dot(normal.setFromMatrixColumn(m, 2)) >= 0) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+          p.set(x, y, 0).applyMatrix4(m).project(cam);
+          if (p.z < -1 || p.z > 1) { x0 = NaN; continue; }
+          const u = (1 + p.x) * w / 2, v = (1 - p.y) * h / 2 - this.panelShift;
+          x0 = Math.min(x0, u); x1 = Math.max(x1, u);
+          y0 = Math.min(y0, v); y1 = Math.max(y1, v);
+        }
+        if (!(x0 < w && x1 > 0 && y0 < h && y1 > -inset)) continue;
+        // Ease out at the edges as the sign passes overhead or leaves the frame.
+        const edge = Math.min(1, x1 / 48, (w - x0) / 48, (y1 + inset) / inset);
+        shift = Math.max(shift, Math.min(inset - y0, h * 0.16) * edge);
+      }
+    }
+    if (shift !== this.panelShift || (shift && (cam.view?.fullWidth !== w || cam.view.fullHeight !== h))) {
+      if (shift) cam.setViewOffset(w, h, 0, -shift, w, h);
+      else cam.clearViewOffset();
+      this.panelShift = shift;
+      this.declutterDirty = true;
+    }
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4702,6 +4744,7 @@ export class Explorer {
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
+    this.clearPlatformPanels();
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
