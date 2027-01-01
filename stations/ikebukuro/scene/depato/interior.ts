@@ -5,7 +5,7 @@ import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/g
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import type { buildCrowd } from "../crowd.ts";
 import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
-import { PARCO_EXIT22, clearsParcoExit22, depatoDirectories, depatoFrontages, parcoExit22Planes, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { PARCO_EXIT22, PARCO_EXIT22_GUARDS, clearsParcoExit22, depatoDirectories, depatoFrontages, parcoExit22Opening, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { galleryDining } from "./gallery-dining.ts";
@@ -157,7 +157,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (!parcoMain || !over) return g;
     const mesh = new THREE.Mesh(g), { left, right, front, back, bottom, top } = PARCO_EXIT22;
     const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
-    cutRegions(mesh, [{ key: {}, clip: null, accepts: () => true, planes: parcoExit22Planes,
+    cutRegions(mesh, [{ key: {}, clip: null, accepts: () => true, planes: parcoExit22Opening,
       bounds: new THREE.Box3(new THREE.Vector3(left, bottom, front), new THREE.Vector3(right, top, back)) }], resources, new Set(), false);
     if (mesh.geometry !== g) g.dispose();
     return mesh.geometry;
@@ -279,6 +279,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         pieces.push(cube(deck.edgeX,y+clear/2,(a!+b!)/2,0.16,clear,b!-a!));
       }
     }
+    if(parcoMain && level==="1F")for(const g of PARCO_EXIT22_GUARDS)pieces.push(cube(g.x,y+0.55,g.z,g.length,1.1,g.depth,g.yaw));
     const merged=mergeGeometries(pieces); pieces.forEach(g=>g.dispose()); return {wallG:merged,rails};
   };
   const levels=plan.floors.map((floor,index)=>{
