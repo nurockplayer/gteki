@@ -1333,6 +1333,31 @@ export class Explorer {
     return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
   }
 
+  /** The open door the walker can board through at this station (track, door and service), or null. */
+  get boarding(): StationScene["boardingAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as (StationScene & { yoyogi?: YoyogiScene["yoyogi"] }) | null;
+    if (scene?.boardingAt) return scene.boardingAt.bind(scene);
+    const yoyogi = scene?.yoyogi;
+    return yoyogi
+      ? p => { const at = yoyogi.boardingAt(p); return at && { track: at.platform, door: at.door, service: at.service }; }
+      : null;
+  }
+
+  /** The closed train door the walker is inside at this station, or null. */
+  get aboard(): StationScene["aboardAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.aboardAt ? scene.aboardAt.bind(scene) : null;
+  }
+
+  /** The platform deck beside the door a rider boarded at this station, or null. */
+  get stepOff(): StationScene["stepOffAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.stepOffAt ? scene.stepOffAt.bind(scene) : null;
+  }
+
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
   getPose(): ExplorerPose | null {
     if (!this.station) return null;
@@ -3494,6 +3519,20 @@ export class Explorer {
     leg.update(this.pos, 0, true);
     this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
     return this.southBoardingTrack === 15;
+  }
+
+  /** Step off at a door on a South walk platform floor (`{ x, y: north, z: height }`), looking in along the aisle. */
+  walkFromSouthFloor(
+    walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>,
+    door: { x: number; y: number; z: number },
+    aisle: { x: number; y: number; z: number },
+  ): boolean {
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated platforms, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return leg.inside;
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.

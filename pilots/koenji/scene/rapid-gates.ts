@@ -9,7 +9,7 @@
  */
 import { WALKER_BODY, type SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { neutral } from "../../../stations/shared/plateau-city/parts.ts";
-import { rapidDoors, type RapidTrack } from "./rapid-line.ts";
+import { rapidDoors, RAPID_CAR_CLEAR, type RapidTrack } from "./rapid-line.ts";
 
 type Three = SceneContext["THREE"];
 type Mesh = InstanceType<Three["Mesh"]>;
@@ -149,9 +149,17 @@ export function rapidGates(stage: Stage): RapidGates {
     const radius = WALKER_BODY.radiusM;
     for (const d of rapidDoors) {
       const gap = halfGap[d.track], x = Math.abs(p.x - d.x);
-      if (gap === 1 || x > 1 || Math.abs(p.y - d.stepOff.y) > 0.01) continue;
-      const inward = d.stepOff.facing.z, depth = (p.z - d.z) * inward;
-      if (depth < -0.005) continue; // The walkable slab extends 5 mm beyond the edge.
+      if (gap === 1 || x > 1) continue;
+      const inward = d.stepOff.facing.z, depth = (p.z - d.z) * inward, dy = Math.abs(p.y - d.stepOff.y);
+      if (depth < -0.005) {
+        // Inside a doorway on the car side: as the door closes, settle the walker inside the car, not over the gap.
+        // Only track 4's car is walkable, and the step up onto its floor tells a walker inside from the platform.
+        if (d.track !== 4 || dy > 0.2 || p.y <= d.stepOff.y + 0.005 || depth <= RAPID_CAR_CLEAR) continue;
+        p.z = d.z + inward * RAPID_CAR_CLEAR;
+        break;
+      }
+      // The walkable slab extends 5 mm beyond the edge.
+      if (dy > 0.01) continue;
       const dx = Math.max(0, gap - x), dz = Math.max(0, Math.abs(depth - INSET) - DEPTH / 2);
       if (dx * dx + dz * dz >= radius * radius) continue;
       p.z = d.z + inward * (INSET + DEPTH / 2 + radius + 1e-4);

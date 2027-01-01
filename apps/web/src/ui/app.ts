@@ -1,4 +1,4 @@
-import { ESCALATOR_MPS } from "@gteki/scene-api";
+import { ESCALATOR_MPS, type StationBoarding } from "@gteki/scene-api";
 import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
@@ -45,12 +45,11 @@ import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, printedFloor
 import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
 import { watchReducedMotion } from "./motion.ts";
-import { hasRailRides, platformRide, type RailDemoLink } from "./railTravel.ts";
+import { hasRailRides, platformRide, type RailBoarding, type RailDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
 import { spawnHeading } from "./spawnHeading.ts";
 import { StationIdentityView } from "./identityCard.ts";
-import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
 import type { SeibuWing } from "./seibuAnnex.ts";
 import type { AtlasGate, StoreAtlasPanel, TenantHit } from "./storeAtlasPanel.ts";
@@ -75,13 +74,52 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
-import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
+import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, SWITCH_TRIAL_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
 
 /** Public dead end on E27's B1 where the illustrative passage to the JR South Gate starts. */
 const SOUTH_PASSAGE = "n:c01041e096fe4f6c8ed23520375ef2fd";
+
+/** The station each boardable track's train is bound for, and the train button's wording for it. */
+type BoardOffer = { to: string; ja: string; en: string };
+const BOARDINGS: Partial<Record<string, Record<number, BoardOffer>>> = {
+  yoyogi: {
+    1: { to: "shinjuku", ja: "1番線 新宿・池袋方面に乗る", en: "Board 1 · Shinjuku & Ikebukuro" },
+    2: { to: "tokyo", ja: "2番線 渋谷・品川方面に乗る", en: "Board 2 · Shibuya & Shinagawa" },
+  },
+  koenji: {
+    4: { to: "shinjuku", ja: "4番線 新宿方面に乗る", en: "Board 4 · Shinjuku" },
+  },
+};
+const boardsAt = (key: string | undefined): boolean => key !== undefined && Object.hasOwn(BOARDINGS, key);
+const boardOffer = (key: string | undefined, track: number): BoardOffer | undefined => key === undefined ? undefined : BOARDINGS[key]?.[track];
+
+/**
+ * The platform floor beside the door the rider boarded, on Shinjuku platform 8 (Chuo Rapid E233).
+ * Koenji and Shinjuku number the same 40 doors west to east, so the door index maps onto the plan's
+ * door positions. An E233 stands there with the same six open doors as the South segment; a door outside
+ * it lands beside the nearest modelled platform door.
+ */
+function southPlatformPlace(plan: typeof import("../grand/plan.ts"), boarded: RailBoarding | undefined) {
+  if (!boarded || !Number.isInteger(boarded.door)) return null;
+  const t = plan.trackNo(8);
+  const doors = plan.carCentres(t).flatMap((c, i, all) =>
+    plan.doorOffsets(t.line, plan.carEnd(i, all.length)).map(d => c + d));
+  const mapped = doors[boarded.door];
+  if (mapped === undefined) return null;
+  const flight = plan.southFlight(8);
+  const w = flight.doors.includes(mapped) ? mapped
+    : flight.doors.reduce((a, b) => Math.abs(b - mapped) < Math.abs(a - mapped) ? b : a);
+  const across = flight.island.u + flight.t.side * 2.6;
+  const stair = flight.island.u + (plan.STAIR[0] + plan.STAIR[1]) / 2;
+  const at = (u: number, at: number) => { const [x, z] = plan.S.to(u, at); return { x, y: -z, z: plan.Y.platform }; };
+  // Face the foot of the platform's south stairs (flight.w0), not the island across. Doors beside the
+  // flight (past its foot along +w) reach it back along the platform, not through the stair well's side.
+  const foot = flight.flight.w0;
+  return { door: at(across, w), aisle: w >= foot ? at(across, foot) : at(stair, foot) };
+}
 
 /** The open store floor directory (2026-12-15 JST); its modules load on the click that opens it. */
 type AtlasSession = {
@@ -308,7 +346,12 @@ export class App {
   private readonly identityView = new StationIdentityView();
   private book: WalkBook | null = null;
   private railRide: RailRideDemo | null = null;
-  private yoyogiPrompt: ReturnType<YoyogiScene["yoyogi"]["boardingAt"]> = null;
+  /** The open door offered right now; unchanged frames keep the same object so a click validates against it. */
+  private boardPrompt: StationBoarding | null = null;
+  /** The track, door and service of the last valid press, for the ride that follows. */
+  private boarded: StationBoarding | null = null;
+  /** The closed-train stop an automatic ride started from, so leaving that ride does not start it again. */
+  private autoRideService: string | symbol | null = null;
   /** The ride scene's code loads on the click that starts it, never with the cold open. */
   private railRideLoading = false;
   private loadRailRoutes = () => import("./railRoutes.ts");
@@ -383,6 +426,8 @@ export class App {
   private coldOpen = false;
   /** Which landing this page opened on; Shinjuku owns the poster, Exit 1 street and guide. */
   private coldStation: LandingStation | null = null;
+  /** Whether the loaded station list carries Koenji's trial entry, so the switch can offer it. */
+  private hasKoenji = false;
   private shopRowApproach: Omit<Instruction, "text"> | undefined;
   private seibuGuide = false;
   private exitGuide?: typeof Exit35Walk;
@@ -407,7 +452,8 @@ export class App {
   dispose(): void {
     this.openGeneration++;
     this.stationReady = false;
-    this.yoyogiPrompt = null;
+    this.boardPrompt = null;
+    this.boarded = null;
     this.railRide?.dispose();
     this.railRide = null;
     this.closeLevels({ focus: false, reframe: false });
@@ -530,6 +576,7 @@ export class App {
     });
     this.exposeTestHooks();
     const stations = await listStations();
+    this.hasKoenji = stations.some((e) => e.key === "koenji");
     this.s.entries = stations.filter((e) => !e.trial);
     this.setBootStage("stations");
     this.renderStationSelect();
@@ -580,14 +627,6 @@ export class App {
     });
     // Each landing is a full page load: the same clean start as a fresh visit, and Back returns to the last one.
     const switcher = el("nav", "station-switch");
-    for (const key of SWITCH_STATIONS) {
-      const link = el("a", "station-switch-link");
-      link.dataset.station = key;
-      const line = el("span", "station-switch-line");
-      line.setAttribute("aria-hidden", "true");
-      link.append(line, el("span", "station-switch-name"));
-      switcher.append(link);
-    }
     const layer = el("a", "layer-preview");
     const knob = el("span", "layer-preview-state");
     knob.setAttribute("aria-hidden", "true");
@@ -1053,13 +1092,21 @@ export class App {
     const current = this.s.entry?.key ?? this.coldStation;
     const hash = rallyFragment();
     nav.setAttribute("aria-label", t.stationSwitch.label);
-    for (const link of nav.querySelectorAll<HTMLAnchorElement>(".station-switch-link")) {
-      const key = link.dataset.station as SwitchStation;
+    const keys: readonly SwitchStation[] = this.hasKoenji ? [...SWITCH_STATIONS, ...SWITCH_TRIAL_STATIONS] : SWITCH_STATIONS;
+    nav.replaceChildren(...keys.map((key) => {
+      const link = el("a", "station-switch-link");
+      link.dataset.station = key;
+      const line = el("span", "station-switch-line");
+      line.setAttribute("aria-hidden", "true");
+      link.append(line, el("span", "station-switch-name"));
+      if (key === "koenji") link.append(el("span", "station-switch-short", t.stationSwitch.koenjiShort));
       link.href = stationHref(key, this.s.lang, preview, hash);
       link.querySelector<HTMLElement>(".station-switch-name")!.textContent = t.stationSwitch[key];
+      // The phone form may shorten the visible name; the accessible name always keeps the whole one.
+      link.setAttribute("aria-label", t.stationSwitch[key]);
       if (key === current) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
-    }
+      return link;
+    }));
     // The preview's JR and store floors are never verified: the control always says so, on and off.
     layer.hidden = !isLandingStation(current);
     if (isLandingStation(current)) layer.href = landingHref(current, this.s.lang, !preview, hash);
@@ -1117,8 +1164,9 @@ export class App {
     this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
-    if (this.s.entry?.key === "yoyogi") {
-      this.yoyogiPrompt = null;
+    if (boardsAt(this.s.entry?.key)) {
+      this.boardPrompt = null;
+      this.boarded = null;
       this.labelRailButton();
     }
     this.southBoard.hidden = true;
@@ -2437,11 +2485,9 @@ export class App {
     this.root.querySelectorAll(".journal-link").forEach(link => { link.textContent = journalLabel(this.s.lang, book); });
   }
 
-  private labelRailButton(platform?: 1 | 2): void {
-    if (platform) {
-      const label = this.s.lang === "ja"
-        ? platform === 1 ? "1番線 新宿・池袋方面に乗る" : "2番線 渋谷・品川方面に乗る"
-        : platform === 1 ? "Board 1 · Shinjuku & Ikebukuro" : "Board 2 · Shibuya & Shinagawa";
+  private labelRailButton(offer?: BoardOffer): void {
+    if (offer) {
+      const label = this.s.lang === "ja" ? offer.ja : offer.en;
       if (this.ui.railBtn.textContent !== label) {
         this.ui.railBtn.classList.remove("ghost");
         this.ui.railBtn.textContent = this.ui.railBtn.title = label;
@@ -2453,18 +2499,26 @@ export class App {
     this.ui.railBtn.title = this.s.lang === "ja" ? "JR 乗車デモ（行き先を選ぶ）" : "JR ride demo (choose a destination)";
   }
 
-  private updateYoyogiBoard() {
-    const at = this.stationReady && !this.railRide && this.explorer.currentMode === "walk"
-      ? this.explorer.yoyogi?.boardingAt(this.explorer.avatarEnu) : null;
-    const next = at && this.s.entries.some(e => e.key === (at.platform === 1 ? "shinjuku" : "tokyo")) ? at : null;
-    // Keep one prompt through unchanged frames. Leaving and returning must invalidate an in-flight click.
-    const old = this.yoyogiPrompt;
-    if (!next || old?.platform !== next.platform || old.door !== next.door || old.service !== next.service) {
-      this.yoyogiPrompt = next;
+  /** Offers the train button at an open door of the station's boardable track: one path for every station. */
+  private updateBoard() {
+    const station = this.s.entry?.key;
+    const idle = this.stationReady && !this.railRide && this.explorer.currentMode === "walk";
+    const at = idle ? this.explorer.boarding?.(this.explorer.avatarEnu) : null;
+    const offer = at ? boardOffer(station, at.track) : undefined;
+    const next = at && offer && this.s.entries.some(e => e.key === offer.to) ? at : null;
+    // Inside the platform-4 train once its doors have closed: the ride starts on its own, already under way.
+    if (idle && !next && !this.railRideLoading && boardsAt(station)) {
+      const inside = this.explorer.aboard?.(this.explorer.avatarEnu);
+      if (inside && inside.track === 4 && inside.service !== this.autoRideService) void this.startRailRide(undefined, undefined, undefined, inside);
     }
-    if (next) this.labelRailButton(next.platform);
+    // Keep one prompt through unchanged frames. Leaving and returning must invalidate an in-flight click.
+    const old = this.boardPrompt;
+    if (!next || old?.track !== next.track || old.door !== next.door || old.service !== next.service) {
+      this.boardPrompt = next;
+    }
+    if (next && offer) this.labelRailButton(offer);
     if (this.ui.railBtn.hidden === !!next) this.ui.railBtn.hidden = !next;
-    return this.yoyogiPrompt;
+    return this.boardPrompt;
   }
 
   // Use only this build's alternate import on the next click if the browser cached a rejection.
@@ -2483,7 +2537,7 @@ export class App {
   private async chooseRailRide(): Promise<void> {
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const from = this.s.entry?.key ?? "", generation = this.openGeneration;
-    if (from === "yoyogi") return this.startRailRide();
+    if (from === "yoyogi" || from === "koenji") return this.startRailRide();
     // Retry only the failed chunk on the next click, with a fresh URL for browsers that cache the rejection.
     const [routes, picker] = await Promise.all([
       this.railRoutes(),
@@ -2502,8 +2556,14 @@ export class App {
     });
   }
 
+  /** Sets a rider down on the platform deck beside the door they boarded, on the station's own ground. */
+  private stepOffRide(boarded: StationBoarding): void {
+    const spot = this.explorer.stepOff?.(boarded);
+    if (spot) this.explorer.walkFrom(spot, spot.headingDeg, "platform");
+  }
+
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
-  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15): Promise<void> {
+  private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15, inside?: StationBoarding): Promise<void> {
     const generation = this.openGeneration;
     if (!this.stationReady || this.railRide || this.railRideLoading) return;
     const face = walk?.location?.poiId;
@@ -2511,18 +2571,35 @@ export class App {
     try {
       this.railRideLoading = true;
       let link = walk ? platformRide(face ?? "") : chosen;
-      const prompt = this.yoyogiPrompt;
-      const yoyogi = this.s.entry?.key === "yoyogi";
-      if (yoyogi && (!prompt || this.updateYoyogiBoard() !== prompt)) return;
-      if (yoyogi || track) {
+      const prompt = this.boardPrompt;
+      const stop = this.s.entry?.key;
+      const yoyogi = stop === "yoyogi", koenji = stop === "koenji";
+      const stillInside = () => {
+        if (!inside) return true;
+        const now = koenji ? this.explorer.aboard?.(this.explorer.avatarEnu) : null;
+        return !!now && now.track === inside.track && now.door === inside.door && now.service === inside.service;
+      };
+      if (inside) {
+        if (!koenji || inside.track !== 4 || !stillInside()) return;
+        this.boarded = inside;
+        this.autoRideService = inside.service;
+      } else if ((yoyogi || koenji) && (!prompt || this.updateBoard() !== prompt)) return;
+      if (koenji && prompt && !inside) this.boarded = prompt;
+      if (yoyogi || koenji || track) {
         const routes = await this.railRoutes();
         if (generation !== this.openGeneration) return;
-        if (!routes) return this.trainLoadError();
+        if (!routes) {
+          if (inside) this.stepOffRide(inside);
+          return this.trainLoadError();
+        }
         if (track) {
           link = routes.southPlatformRide(track);
           if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
-        } else if (prompt && this.updateYoyogiBoard() === prompt) {
-          link = prompt.platform === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
+        } else if (inside) {
+          link = routes.chuoKoenjiRide("koenji", "shinjuku", String(inside.track), "platform-8");
+        } else if (prompt && this.updateBoard() === prompt) {
+          link = koenji ? routes.chuoKoenjiRide("koenji", "shinjuku", String(prompt.track), "platform-8")
+            : prompt.track === 1 ? routes.yoyogiReturnRide("platform-1") : routes.yoyogiOnwardRide("platform-2");
         } else return;
       }
       if (!link || !this.s.entries.some(e => e.key === link.to)) return;
@@ -2530,17 +2607,22 @@ export class App {
         this.loadRailRideDemo = import.meta.glob<typeof import("./railRideDemo.ts")>("./railRideDemo.ts", { query: "?retry" })["./railRideDemo.ts"]!;
       });
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
-      if (!demo) return this.trainLoadError();
+      if (!demo) {
+        if (inside) this.stepOffRide(inside);
+        return this.trainLoadError();
+      }
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
-      if (link.from === "yoyogi" && (!prompt || this.updateYoyogiBoard() !== prompt)) return;
+      if ((link.from === "yoyogi" || link.from === "koenji") && !inside) {
+        if (!prompt || this.updateBoard() !== prompt) return;
+      }
       this.closeLevels({ focus: false, reframe: false });
       let landing: Explorer["yoyogi"] = null;
       const { entry: departure, loaded: boarded, origin, destination: goal } = this.s;
       const pose = this.explorer.getPose();
       const ride: RailRideDemo = new demo.RailRideDemo(
         this.root, link, this.s.lang,
-        async (to, arrivalNode) => {
+        async (to, arrivalNode, boardedDoor) => {
           // A retry owns the same ride, but opening a station advances openGeneration.
           // A normal station selection disposes the ride and must win over either load.
           if (this.railRide !== ride) return false;
@@ -2572,7 +2654,7 @@ export class App {
           };
           const destination = this.s.entries.find(e => e.key === to);
           if (!destination) return failed("station missing");
-          if (link.from === "yoyogi" && (to !== link.to || arrivalNode !== link.arrivalNode)) return failed("wrong endpoint");
+          if ((link.from === "yoyogi" || link.from === "koenji") && (to !== link.to || arrivalNode !== link.arrivalNode)) return failed("wrong endpoint");
           if (to === "yoyogi" && arrivalNode !== "platform-2") return failed("wrong platform");
           try {
             // Keep the departure walk intact until the station data and scene module are available.
@@ -2598,6 +2680,27 @@ export class App {
               this.southThrough = southWalk(1, this.s.lang === "ja");
               this.onPreview = true;
               if (!this.explorer.walkFromSouthTrain(this.southThrough)) return failed("returned false");
+              this.panelFold.fold();
+              return true;
+            }
+            if (link.from === "koenji" && to === "shinjuku") {
+              if (!this.crossing) return failed("south crossing missing");
+              step = "southPlatform import";
+              const [plan, { southBodies, southWalk }] = await Promise.all([import("../grand/plan.ts"), import("../grand/southWalk.ts")]);
+              // The E233 has to stand at platform 8 from the first frame.
+              step = "southBodies";
+              await southBodies();
+              if (this.railRide !== ride) return false;
+              step = "southPlatformPlace";
+              // No boarded door means this ride did not start at a platform door: never guess a landing.
+              const boardedAt: RailBoarding | undefined = boardedDoor ?? prompt ?? undefined;
+              if (!boardedAt) return failed("boarding missing");
+              const place = southPlatformPlace(plan, boardedAt);
+              if (!place) return failed("platform door missing");
+              step = "walkFromSouthFloor";
+              this.southThrough = southWalk(1, this.s.lang === "ja");
+              this.onPreview = true;
+              if (!this.explorer.walkFromSouthFloor(this.southThrough, place.door, place.aisle)) return failed("returned false");
               this.panelFold.fold();
               return true;
             }
@@ -2631,13 +2734,18 @@ export class App {
           // The arrived sheet can outlast the stop. Start the dwell only on release.
           if (landing && this.explorer.yoyogi === landing) landing.alight();
           this.railRide = null;
-          if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
+          // Leaving the automatic ride before arrival sets the rider down beside the door they used.
+          if (inside && this.s.entry?.key === link.from) this.stepOffRide(inside);
+          if (boardsAt(this.s.entry?.key)) this.updateBoard();
         },
         this.explorer.qualityLevel === "low",
         (to, node) => to === "yoyogi" && node === "platform-2" && this.s.entries.some(e => e.key === to),
+        inside ?? prompt ?? undefined,
+        inside ? true : undefined,
+        inside ? true : undefined,
       );
       this.railRide = ride;
-      if (link.from === "yoyogi") this.updateYoyogiBoard();
+      if (boardsAt(link.from)) this.updateBoard();
     } catch (error) {
       this.railRide?.dispose();
       this.railRide = null;
@@ -3817,7 +3925,7 @@ export class App {
       if (hall) this.dismissColdOpen();
       this.renderHud();
     } else if (hall) this.updateSouthBoard();
-    if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
+    if (boardsAt(this.s.entry?.key)) this.updateBoard();
     const show = this.crossing?.near({ x, y, z }) ?? false;
     if (this.toRally.hidden === show) this.toRally.hidden = !show;
     if (this.gateNotice?.({ x, y, z }, this.exitWalk?.coversGate ?? false)) this.toast(jrGateText[this.s.lang], 4500);
@@ -4312,7 +4420,7 @@ export class App {
     this.guideCountdown = null;
     hud.append(this.interactionPrompt.el);
     const mode = this.explorer.currentMode;
-    if (this.s.entry?.key === "yoyogi") this.updateYoyogiBoard();
+    if (boardsAt(this.s.entry?.key)) this.updateBoard();
     this.announceInstruction();
     if (mode === "overview") {
       placeRide(hud);

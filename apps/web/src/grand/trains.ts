@@ -6,6 +6,7 @@ import { Kit, glass, lamp, material, text, type Draw, type G } from "./kit.ts";
 import { CAR, DOOR, LINES, S, TRACKS, Y, cabDepth, carCentres, carEnd, doorOffsets, nextStop, type LineId, type Track } from "./plan.ts";
 import { shell } from "../../../../stations/shared/rolling-stock/bodies.ts";
 import { doorMaterial, leaves, pane, type Leaf, type LeafSkin } from "../../../../stations/shared/rolling-stock/doors.ts";
+import { rapidCarSet } from "../../../../stations/shared/rolling-stock/rapid.ts";
 
 const steel = material("metal", { metal: 0.85, rough: 0.34, local: true }), paint = material("plain", { rough: 0.42, local: true }), rubber = material("plain", { rough: 0.9, local: true });
 const cloth = material("plain", { rough: 0.95, local: true }), light = lamp(2.6);
@@ -293,6 +294,18 @@ export function standingYamanote(stands: readonly { t: Track; doors: readonly nu
     return only(group, doors);
   }));
   return { trains, screens: joined(stands.map(({ t, doors }) => only(platformScreens(t, { value: 1 }), doors))) };
+}
+
+/** Chūō Rapid E233 trains standing with their platform doors open at `doors` only, in the platform frame.
+ * Uses the loaded Chūō body, or the simple stand-in when `plain` or the body is not loaded. Several trains cost about the draws of one. */
+export function standingRapid(stands: readonly { t: Track; doors: readonly number[] }[], plain = false): THREE.Group {
+  const body = shell("chuo");
+  return joined(stands.map(({ t, doors }) => {
+    const { group } = rapidCarSet({ side: (-t.side) as 1 | -1, opening: { value: 1 }, open: z => doors.some(d => Math.abs(t.wc + z - d) < 1),
+      body: plain ? undefined : body, plain, name: `rapid-${t.no}` });
+    group.position.set(t.u, 0, t.wc);
+    return group;
+  }));
 }
 
 const EASE = 15, STAY = 26, AWAY = 26, CYCLE = EASE * 2 + STAY + AWAY, FAR = 560;
