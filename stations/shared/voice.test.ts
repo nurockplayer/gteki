@@ -182,8 +182,12 @@ describe("voice player", () => {
     expect(f.gains.at(-1)!.gain.value).toBeCloseTo(VOICE_CLIPS.hall.gain);
     f.starts.at(-1)!.source.onended!();
 
-    player.play("platform", { at });
+    const onStart = vi.fn();
+    player.play("platform", { at, onStart });
+    expect(onStart).not.toHaveBeenCalled();
     await flush();
+    expect(onStart).toHaveBeenCalledOnce();
+    expect(f.panners.at(-1)!.refDistance).toBe(7.5);
     const platformFilter = f.filters.at(-1)!;
     expect([platformFilter.type, platformFilter.frequency.value]).toEqual(["lowpass", 4600]);
     expect([VOICE_TIMBRE.platform[0]!.type, VOICE_TIMBRE.platform[0]!.frequency]).not.toEqual([VOICE_TIMBRE.hall[0]!.type, VOICE_TIMBRE.hall[0]!.frequency]);
@@ -299,12 +303,14 @@ describe("voice player", () => {
     let muted = false;
     const player = createVoicePlayer({ context: f.context, destination, isMuted: () => muted, fetch: f.fetchStub as unknown as typeof fetch });
     const done = vi.fn();
-    expect(player.play("platform", { at, onDone: done })).toBe(true);
+    const onStart = vi.fn();
+    expect(player.play("platform", { at, onStart, onDone: done })).toBe(true);
     await flush();
     muted = true;
     decode.resolve();
     await flush();
     expect(f.starts).toHaveLength(0);
+    expect(onStart).not.toHaveBeenCalled();
     expect(done).toHaveBeenCalledOnce();
     expect(player.isPaActive()).toBe(false);
     muted = false;

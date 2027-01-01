@@ -401,6 +401,7 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
   let trainSound: ReturnType<typeof createTrainSound> | null = null;
   let escalatorSound: ReturnType<typeof createEscalatorSound> | null = null;
   let voice: ReturnType<typeof createVoicePlayer> | null = null;
+  let machinery: GainNode | null = null;
   let disposed = false;
   let retryRecordings: (() => void) | undefined;
   let zone: AcousticZone = "passage";
@@ -432,12 +433,23 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
           chime: [],
         },
       });
+      // At the foot of the escalator the motor masks the announcement. Keep both
+      // mechanical recordings in sync, easing them back only for the spoken line.
+      machinery = audio.context.createGain();
+      machinery.connect(acoustics!.input);
+      const level = machinery.gain;
       trainSound = createTrainSound({
-        context: audio.context, destination: acoustics!.input, isMuted: audio.isMuted,
+        context: audio.context, destination: machinery, isMuted: audio.isMuted,
         chimeAt: stationSound.chimeAt, recorded: recorded.train,
-        onApproach: (at) => { voice?.play("platform", { at }); },
+        onApproach: (at) => {
+          voice?.play("platform", {
+            at,
+            onStart: () => level.setTargetAtTime(0.22, audio.context.currentTime, 0.06),
+            onDone: () => level.setTargetAtTime(1, audio.context.currentTime, 0.45),
+          });
+        },
       });
-      escalatorSound = createEscalatorSound({ context: audio.context, destination: acoustics!.input, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
+      escalatorSound = createEscalatorSound({ context: audio.context, destination: machinery, runs: escalatorRuns, isMuted: audio.isMuted, recorded: recorded.escalator });
     };
     // Each failed load allows one more, at the next zone change or at once if the zone changed meanwhile.
     const loadRecordings = () => {
@@ -483,6 +495,8 @@ function stationAudio({ bundle, enuToRenderer, audio: initialAudio }: Parameters
       streetAmbience?.dispose();
       voice?.dispose();
       voice = null;
+      machinery?.disconnect();
+      machinery = null;
       acoustics?.dispose();
     },
     setAcousticZone: (next: AcousticZone) => {

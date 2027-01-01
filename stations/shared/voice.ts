@@ -76,6 +76,8 @@ export interface PlayVoiceOptions {
   /** Renderer-space position; omit for a centered (in-car) clip. */
   at?: { x: number; y: number; z: number };
   gain?: number;
+  /** Only after decoding and starting a source on the live bus. */
+  onStart?: () => void;
   /** Fires once when the clip ends, fails to start, or is cancelled. */
   onDone?: () => void;
 }
@@ -198,7 +200,8 @@ export function createVoicePlayer(options: VoicePlayerOptions): VoicePlayer {
         const panner = context.createPanner();
         panner.panningModel = "equalpower";
         panner.distanceModel = "inverse";
-        panner.refDistance = 5;
+        // A line of platform speakers covers a wider area than a single hall speaker.
+        panner.refDistance = spec.space === "platform" ? 7.5 : 5;
         panner.positionX.value = opts.at.x;
         panner.positionY.value = opts.at.y;
         panner.positionZ.value = opts.at.z;
@@ -210,6 +213,7 @@ export function createVoicePlayer(options: VoicePlayerOptions): VoicePlayer {
       source.onended = () => finish(playback);
       source.start();
       playback.source = source;
+      opts.onStart?.();
     } catch (error) {
       if (owned.has(playback)) console.warn(`Could not play voice clip ${clip}`, error);
       finish(playback);
