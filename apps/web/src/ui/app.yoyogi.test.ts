@@ -15,6 +15,7 @@ import tkPois from "../../../../stations/tokyo/gteki/pois.json" with { type: "js
 import tkTenants from "../../../../stations/tokyo/gteki/tenants.json" with { type: "json" };
 import { openingPose, type YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { Explorer } from "../explorer/explorer.ts";
+import { HALF, S, STAIR, Y, southFlight } from "../grand/plan.ts";
 import { southWalk } from "../grand/southWalk.ts";
 import type { StationEntry } from "../registry.ts";
 import { App } from "./app.ts";
@@ -23,7 +24,12 @@ import * as routes from "./railRoutes.ts";
 
 vi.mock("../registry.ts", () => ({ PRIVATE_BUILD: false, StationLoadError: class extends Error {} }));
 // Leave the real SouthWalk transform, collision, lights, camera and door checks in place.
-vi.mock("../grand/station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
+// The hall carries an empty train group so the standing train's walk floor and walls are on, without building meshes.
+vi.mock("../grand/station.ts", async original => ({
+  ...await original<object>(),
+  buildSouthHall: () => { const g = new THREE.Group(), trains = new THREE.Group(); trains.name = "south-trains"; g.add(trains); return g; },
+  standSouthTrains: () => {},
+}));
 vi.mock("../explorer/southLink.ts", async original => ({ ...await original<object>(), buildSouthLink: () => new THREE.Group() }));
 // Keep the real south walk but skip fetching the train shells in jsdom.
 vi.mock("../grand/southWalk.ts", async original => ({ ...await original<object>(), southBodies: async () => true }));
@@ -48,9 +54,11 @@ function entry(key: string, bundle: StationBundle): StationEntry {
 type Shell = {
   s: { entries: StationEntry[]; entry: StationEntry; lang: string };
   stationReady: boolean; coldOpen: boolean; explorer: Explorer; southThrough: ReturnType<typeof southWalk>;
+  railRide: unknown; railRideLoading: boolean; boarded: unknown;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   startRailRide(walk?: undefined, chosen?: Ride[1], track?: 14): Promise<void>;
-  chooseRailRide(): Promise<void>; loadRailRoutes(): Promise<typeof routes>;
+  chooseRailRide(): Promise<void>;
+  loadRailRoutes: () => Promise<typeof routes>; loadRailRideDemo: () => Promise<unknown>;
   onWalkPosition(x: number, y: number, z: number): void; computeRoute(): void; dispose(): void;
 };
 
@@ -495,6 +503,189 @@ it.each([
     vi.doMock("./railRideDemo.ts", () => demo);
     vi.doUnmock("./railRideDemo.ts?retry");
   }
+});
+
+/** The guide door on a South track and the unit direction across it towards the car (renderer coordinates). */
+function doorForward(track: 14 | 15) {
+  const path = outward().platform(track).points, door = path.at(-1)!, foot = path.at(-2)!;
+  const dir = { x: door.x - foot.x, z: foot.y - door.y };
+  const m = Math.hypot(dir.x, dir.z);
+  return { door, dir: { x: dir.x / m, z: dir.z / m } };
+}
+
+it("starts the track 15 ride on a step through the open door, under way and staying aboard, with no click", async () => {
+  const { a, ex, button, root } = await atSouthDoor(15);
+  const { leg } = ex.southWalk;
+  const { door, dir } = doorForward(15);
+  const doorW = S.from(door.x, -door.y)[1];
+  const doorIndex = southFlight(15).doors.findIndex(d => Math.abs(d - doorW) < 1e-6);
+  expect(doorIndex).toBeGreaterThanOrEqual(0);
+  const pos = ex.pos.clone();
+  for (let i = 0; i < 40; i++) {
+    expect(leg.move(pos, dir.x * .08, dir.z * .08, 1 / 30)).toBe(true);
+    ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  }
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [host, link, lang, , , , , boarded, underWay, autoBoard] = rides[0]!;
+  expect(host).toBe(root);
+  expect(lang).toBe("en");
+  expect(link).toEqual(routes.southPlatformRide(15));
+  expect(link.to).toBe("ikebukuro");
+  expect(link.via?.map(v => v.en)).toEqual(["Shin-Okubo", "Takadanobaba", "Mejiro"]);
+  expect(link.arrivalNode).toBe("jr-island-7-8");
+  expect(boarded).toEqual({ track: 15, door: doorIndex, service: leg.service });
+  expect(underWay).toBe(true);
+  expect(autoBoard).toBe(true);
+  expect(a.boarded).toEqual(boarded);
+  expect(button.hidden).toBe(false);
+  rides[0]![4]();
+});
+
+it("boards at 15 on very short manual steps across the open door lip, after landing on the lip", async () => {
+  const { ex } = await atSouthDoor(15);
+  const { leg } = ex.southWalk;
+  const { dir } = doorForward(15);
+  const pos = ex.pos.clone();
+  const step = (len: number) => {
+    expect(leg.move(pos, dir.x * len, dir.z * len, 1 / 30)).toBe(true);
+    ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  };
+  // The guide door stands 2.6 m from the island axis and the lip at 4.3 m: 1.7 m to cross.
+  // 138 steps of ~12.3 mm land on the lip before the next step crosses into the car.
+  const lip = 4.3 - 2.6, n = Math.round(lip / .0123), small = lip / n;
+  for (let i = 0; i < n - 1; i++) step(small);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  // Idle and backward then forward on the platform do not board.
+  ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  step(-small);
+  step(small);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  // Land on the lip, then cross with one more short forward step.
+  step(small);
+  step(small);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, link, , , , , , , underWay, autoBoard] = rides[0]!;
+  expect(link).toEqual(routes.southPlatformRide(15));
+  expect(underWay).toBe(true);
+  expect(autoBoard).toBe(true);
+  rides[0]![4]();
+});
+
+it("does not board at 15 beside the door or at the closed car side between doors", async () => {
+  const { ex } = await atSouthDoor(15);
+  const { leg } = ex.southWalk;
+  const { dir } = doorForward(15);
+  const pos = ex.pos.clone();
+  const walk = (dx: number, dz: number, n: number) => {
+    for (let i = 0; i < n; i++) {
+      expect(leg.move(pos, dx, dz, 1 / 30)).toBe(true);
+      ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+    }
+  };
+  // Along the platform beside the train, parallel to it.
+  walk(-dir.z * .08, dir.x * .08, 10);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  // Straight at the closed car side halfway between two open doors.
+  const { t, island, doors } = southFlight(15);
+  const wMid = (doors[0]! + doors[1]!) / 2;
+  const [mx, mz] = S.to(island.u + t.side * 2.6, wMid);
+  pos.set(mx, Y.platform, mz);
+  ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  walk(dir.x * .08, dir.z * .08, 40);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(pos.y).toBeCloseTo(Y.platform, 3);
+  const [u] = S.from(pos.x, pos.z);
+  expect((u - island.u) * t.side).toBeLessThan(HALF + 1e-6);
+  expect(ex.currentMode).toBe("walk");
+});
+
+it("does not board at 15 when the standing train is replaced before the ride starts", async () => {
+  const { a, ex } = await atSouthDoor(15);
+  const { leg } = ex.southWalk;
+  const { dir } = doorForward(15);
+  const pos = ex.pos.clone();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const loadRoutes = a.loadRailRoutes, loadDemo = a.loadRailRideDemo;
+  a.loadRailRoutes = async () => { await gate; return loadRoutes(); };
+  a.loadRailRideDemo = async () => { await gate; return loadDemo(); };
+  for (let i = 0; i < 40; i++) {
+    expect(leg.move(pos, dir.x * .08, dir.z * .08, 1 / 30)).toBe(true);
+    ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  }
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(a.railRideLoading).toBe(true);
+  // The train at the doors is replaced while the ride chunks load.
+  const fresh = ex.mountSouthWalk(outward(), Infinity);
+  fresh.update(ex.pos, 0, true);
+  expect(typeof fresh.service).toBe("symbol");
+  expect(fresh.service).not.toBe(leg.service);
+  expect(ex.southBoardingTrack).toBe(15);
+  release();
+  await vi.dynamicImportSettled();
+  expect(a.railRideLoading).toBe(false);
+  expect(rides).toHaveLength(0);
+  expect(a.railRide).toBeNull();
+});
+
+it("keeps track 14 on its button: a step through the open 14 doorway starts no ride", async () => {
+  const { ex } = await atSouthDoor(14);
+  const { leg } = ex.southWalk;
+  const { dir } = doorForward(14);
+  const pos = ex.pos.clone();
+  for (let i = 0; i < 40; i++) {
+    expect(leg.move(pos, dir.x * .08, dir.z * .08, 1 / 30)).toBe(true);
+    ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  }
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(pos.y).toBeCloseTo(Y.train, 3);
+  expect(ex.southBoardingTrack).toBe(14);
+  expect(ex.currentMode).toBe("walk");
+});
+
+it("sets a rider leaving 15 early beside the same door on the platform and does not board again", async () => {
+  const { a, ex } = await atSouthDoor(15);
+  const { leg } = ex.southWalk;
+  const { door, dir } = doorForward(15);
+  const usedW = S.from(door.x, -door.y)[1];
+  const pos = ex.pos.clone();
+  for (let i = 0; i < 40; i++) {
+    expect(leg.move(pos, dir.x * .08, dir.z * .08, 1 / 30)).toBe(true);
+    ex.events.onWalkPosition(pos.x, -pos.z, pos.y);
+  }
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, , , , close, , , boarded] = rides[0]!;
+  expect(boarded).toMatchObject({ track: 15 });
+  close();
+  await vi.dynamicImportSettled();
+  expect(a.railRide).toBeNull();
+  expect(ex.currentMode).toBe("walk");
+  // Beside the same doorway on the platform, never in the car wall or on the track.
+  const { t, island } = southFlight(15);
+  const enu = ex.avatarEnu;
+  expect(enu.z).toBeCloseTo(Y.platform, 3);
+  const [u, w] = S.from(ex.pos.x, ex.pos.z);
+  expect((u - island.u) * t.side).toBeCloseTo(2.6, 2);
+  expect(Math.abs(w - usedW)).toBeLessThanOrEqual(.3);
+  // Facing in along the aisle towards the stairs.
+  const stair = island.u + (STAIR[0] + STAIR[1]) / 2;
+  const [ax, az] = S.to(stair, w);
+  expect(ex.yaw).toBeCloseTo(-Math.atan2(ax - enu.x, -az - enu.y));
+  // The first frames after being set down do not board again.
+  ex.events.onWalkPosition(enu.x, enu.y, enu.z);
+  ex.events.onWalkPosition(enu.x, enu.y, enu.z);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(a.railRide).toBeNull();
 });
 
 /** The real Explorer's opening-shot state machine, kept by the fake that has no camera. */
