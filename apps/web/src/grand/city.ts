@@ -152,11 +152,79 @@ export function buildingSigns(kit: Kit, b: Pick<Block, "id" | "ring" | "h">, ski
   });
 }
 
-/** The block wall over the plaza that carries the cat screen: the nearest long wall (over 9 m) of a tall block facing the plaza within 130 m. */
-export function screenSite(blocks: readonly Block[], shells?: ReadonlySet<string>): { m: P2; n: P2; l: number; d: number } | null {
-  const plaza = S.to(150, -52); let best: { m: P2; n: P2; l: number; d: number } | null = null;
-  for (const b of blocks) { if (b.h < 15 || shells?.has(b.id)) continue; const ring = outward(b.ring); ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]); if (l > 9 && d < 130 && (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d > 0.55 && (!best || d < best.d)) best = { m, n, l, d }; }); }
-  return best;
+/** Where the cat screen goes: wall midpoint `m`, outward normal `n`, wall length `l`, distance `d` to the plaza and screen width `w`. */
+export interface ScreenSite { m: P2; n: P2; l: number; d: number; w: number }
+/** How a screen wall is judged: `eyes` are viewer points on the ground (0.9 m eye height); `blocks` are every building that can hide it. `clear` keeps its frame this far from the wall ends for the upright signs; `range` and `rise` cap its distance and height above the eye. */
+export interface ScreenView { eyes: readonly P2[]; blocks: readonly Block[]; range?: readonly [number, number]; rise?: number; clear?: number }
+
+/** A block wall that carries the cat screen: a long wall (over 9 m) of a tall block facing the plaza within 130 m, and, given `view`, one seen whole—centre and four corners—past every building in `view.blocks` from the most of its eye points. Ties go to the wall nearest the plaza. */
+export function screenSite(blocks: readonly Block[], shells?: ReadonlySet<string>, view?: ScreenView): ScreenSite | null {
+  const plaza = S.to(150, -52), EYE = 0.9, tanRise = view?.rise ? Math.tan(view.rise * Math.PI / 180) : Infinity;
+  if (!view) {
+    let near: ScreenSite | null = null;
+    for (const b of blocks) {
+      if (b.h < 15 || shells?.has(b.id)) continue;
+      const ring = outward(b.ring);
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l <= 9) continue;
+        const m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]);
+        if (d >= 130 || (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d <= 0.55) continue;
+        if (!near || d < near.d) near = { m, n, l, d, w: Math.min(18, l - 0.6) };
+      }
+    }
+    return near;
+  }
+  let best: (ScreenSite & { seen: number }) | null = null;
+  // Occluder bounds: a ray skips a building whose plan box it misses.
+  const boxes = view.blocks.map(b => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of b.ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return { b, x0, x1, z0, z1 }; });
+  const hits = (ex: number, ez: number, tx: number, ty: number, tz: number) => {
+    const dx = tx - ex, dy = ty - EYE, dz = tz - ez; let tMin = 1e-4, tMax = 1;
+    for (const o of boxes) {
+      let a = tMin, c = tMax;
+      if (Math.abs(dx) < 1e-9) { if (ex < o.x0 || ex > o.x1) continue; } else { const t0 = (o.x0 - ex) / dx, t1 = (o.x1 - ex) / dx; a = Math.max(a, Math.min(t0, t1)); c = Math.min(c, Math.max(t0, t1)); }
+      if (Math.abs(dz) < 1e-9) { if (ez < o.z0 || ez > o.z1) continue; } else { const t0 = (o.z0 - ez) / dz, t1 = (o.z1 - ez) / dz; a = Math.max(a, Math.min(t0, t1)); c = Math.min(c, Math.max(t0, t1)); }
+      if (a > c) continue;
+      const ring = o.b.ring; let enter = Infinity;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, az] = ring[j]!, [bx, bz] = ring[i]!, sx = bx - ax, sz = bz - az, den = dx * sz - dz * sx;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((ax - ex) * sz - (az - ez) * sx) / den, u = ((ax - ex) * dz - (az - ez) * dx) / den;
+        if (t > 0 && t < enter && u >= 0 && u <= 1) enter = t;
+      }
+      if (enter < Infinity && enter < tMax) { const y = EYE + enter * dy; if (y >= 0 && y <= o.b.h) return true; }
+    }
+    return false;
+  };
+  for (const b of blocks) {
+    if (b.h < 15 || shells?.has(b.id)) continue;
+    const ring = outward(b.ring);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l <= 9) continue;
+      const m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]);
+      if (d >= 130 || (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d <= 0.55) continue;
+      const w = view.clear ? Math.min(18, l - 0.5, (b.h - 9.65) / 0.3, l - 2 * view.clear - 0.5) : Math.min(18, l - 0.6);
+      if (w < (view.clear ? 6 : 1)) continue;
+      const h = w * 0.6, t: P2 = [n[1], -n[0]], cx = m[0] + n[0] * 1.02, cz = m[1] + n[1] * 1.02, topY = 9.4 + h / 2 + 0.25;
+      const pts: [number, number, number][] = [[cx, 9.4, cz]];
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) pts.push([cx + t[0] * sx * w / 2, 9.4 + sy * h / 2, cz + t[1] * sx * w / 2]);
+      let seen = 0;
+      for (const e of view.eyes) {
+        const hd = Math.hypot(cx - e[0], cz - e[1]);
+        if (view.range && (hd < view.range[0] || hd > view.range[1])) continue;
+        if ((e[0] - m[0]) * n[0] + (e[1] - m[1]) * n[1] <= 0) continue;
+        if (topY - EYE > hd * tanRise + 1e-6) continue;
+        if (hits(e[0], e[1], pts[0]![0], pts[0]![1], pts[0]![2])) continue;
+        let ok = true;
+        for (let k = 1; k < pts.length && ok; k++) ok = !hits(e[0], e[1], pts[k]![0], pts[k]![1], pts[k]![2]);
+        if (ok) seen++;
+      }
+      if (!seen) continue;
+      if (!best || seen > best.seen || (seen === best.seen && d < best.d)) best = { m, n, l, d, w, seen };
+    }
+  }
+  return best ? { m: best.m, n: best.n, l: best.l, d: best.d, w: best.w } : null;
 }
 
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
@@ -281,8 +349,8 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   for (let i = 0; i < 4; i++) { const [x, z] = S.to(140 + i * 9, -74); if (taken(x, z)) continue; kit.put("cyl", M.stone, 0xb8b4aa, x, 0.3, z, 5, 0.6, 5); tree(x, z, 1.6, 0.3); for (let k = 0; k < 9; k++) kit.put("leaf", M.leaf, 0xb2475a + k * 0x050201, x + Math.cos(k * 0.7) * 1.7, 0.75, z + Math.sin(k * 0.7) * 1.7, 0.7, 0.5, 0.7); }
 
   // A big corner screen over the plaza.
-  const at = screenSite(blocks, new Set(shells.keys())) ?? { m: [240, -500] as P2, n: [-1, 0] as P2, l: 14 };
-  const screen = bigScreen(Math.min(18, at.l - 0.6)); screen.position.set(at.m[0] + at.n[0] * 0.7, 9.4, at.m[1] + at.n[1] * 0.7); screen.rotation.y = Math.atan2(at.n[0], at.n[1]); root.add(screen);
+  const at = screenSite(blocks, new Set(shells.keys()), { eyes: [S.to(150, -52)], blocks }) ?? { m: [240, -500] as P2, n: [-1, 0] as P2, l: 14, w: 13.4 };
+  const screen = bigScreen(at.w); screen.position.set(at.m[0] + at.n[0] * 0.7, 9.4, at.m[1] + at.n[1] * 0.7); screen.rotation.y = Math.atan2(at.n[0], at.n[1]); root.add(screen);
 
   root.add(kit.build());
   // Cars: one merged body, tinted per instance.

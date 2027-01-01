@@ -17,6 +17,7 @@ import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { inside, Nav, type P2, type Spot } from "../../../apps/web/src/grand/nav.ts";
+import { outward } from "../../../apps/web/src/grand/street.ts";
 import { B1_GATES, buildNav, CORRIDOR, deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, WORKS, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
@@ -1561,6 +1562,151 @@ describe("the east side streets in the Explorer", () => {
       const before = t();
       scene.update?.(0.25, 0);
       expect(t() - before).toBeGreaterThan(0.2);
+    } finally { leave(); }
+  });
+
+  it("shows the whole cat screen over the walking street with nothing in front of it, clear of the signs and inside its wall and roof", { timeout: 120_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      root!.updateMatrixWorld(true);
+      const screen = root!.getObjectByName("screen");
+      expect(screen, "the area holds a cat screen").toBeDefined();
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(screen!.matrixWorld).setY(0).normalize();
+      const origin = screen!.position.clone();
+      const m = origin.clone().addScaledVector(facing, -0.7);
+      const drawnIds = new Set(root!.userData.buildings as string[]);
+      const blocks = cityBlocks();
+      let wall: { b: (typeof blocks)[number]; p: P2; q: P2; l: number; t: THREE.Vector3 } | undefined;
+      for (const b of blocks) {
+        if (!drawnIds.has(b.id)) continue;
+        const ring = outward(b.ring);
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (Math.hypot((p[0] + q[0]) / 2 - m.x, (p[1] + q[1]) / 2 - m.z) > 0.1) continue;
+          wall = { b, p, q, l, t: new THREE.Vector3(q[0] - p[0], 0, q[1] - p[1]).divideScalar(l) };
+        }
+      }
+      expect(wall, "the screen hangs on a wall of a block this area draws").toBeDefined();
+      const w = wall!;
+      const wallN = new THREE.Vector3(-w.t.z, 0, w.t.x);
+      expect(wallN.dot(facing), "the screen faces out of its wall").toBeGreaterThan(0.99);
+      let plane: THREE.Mesh | undefined;
+      screen!.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) plane = o; });
+      expect(plane).toBeDefined();
+      plane!.geometry.computeBoundingBox();
+      const pb = plane!.geometry.boundingBox!;
+      // The plane's centre and four corners in the world: what the street has to see.
+      const targets = [
+        new THREE.Vector3((pb.min.x + pb.max.x) / 2, (pb.min.y + pb.max.y) / 2, (pb.min.z + pb.max.z) / 2),
+        new THREE.Vector3(pb.min.x, pb.min.y, pb.min.z), new THREE.Vector3(pb.max.x, pb.min.y, pb.min.z),
+        new THREE.Vector3(pb.max.x, pb.max.y, pb.max.z), new THREE.Vector3(pb.min.x, pb.max.y, pb.max.z),
+      ].map(v => v.applyMatrix4(plane!.matrixWorld));
+      const center = targets[0]!, topY = Math.max(...targets.map(v => v.y));
+      // No part of the screen reaches past the wall's ends or above the block's roof.
+      screen!.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const pos = o.geometry.getAttribute("position");
+        for (let i = 0; i < pos.count; i++) {
+          const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(o.matrixWorld);
+          const along = (v.x - w.p[0]) * w.t.x + (v.z - w.p[1]) * w.t.z;
+          expect(along, `screen reaches past the wall end at ${along.toFixed(2)} m along a ${w.l.toFixed(1)} m wall`).toBeGreaterThanOrEqual(-0.01);
+          expect(along, `screen reaches past the wall end at ${along.toFixed(2)} m along a ${w.l.toFixed(1)} m wall`).toBeLessThanOrEqual(w.l + 0.01);
+          expect(v.y, `screen at ${v.y.toFixed(2)} m rises above the roof at ${w.b.h.toFixed(1)} m`).toBeLessThanOrEqual(w.b.h + 0.01);
+        }
+      });
+      // No upright sign meets the screen: every sign quad on the screen's wall, checked in the screen's own frame.
+      const toScreen = screen!.matrixWorld.clone().invert();
+      const halfW = (pb.max.x - pb.min.x) / 2, halfH = (pb.max.y - pb.min.y) / 2;
+      const signRoot = root!.getObjectByName("east-street-signs")!;
+      signRoot.traverse(o => {
+        if (!(o instanceof THREE.Mesh) || !o.name.startsWith("signs-")) return;
+        const pos = o.geometry.getAttribute("position");
+        for (let i = 0; i + 3 < pos.count; i += 4) {
+          const quad = [0, 1, 2, 3].map(k => new THREE.Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)).applyMatrix4(o.matrixWorld));
+          const c = quad.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(4);
+          const out = c.clone().sub(m).dot(wallN), along = (c.x - w.p[0]) * w.t.x + (c.z - w.p[1]) * w.t.z;
+          if (out < 0 || out > 2.5 || along < 0 || along > w.l) return;
+          const loc = quad.map(v => v.clone().applyMatrix4(toScreen));
+          const xs = loc.map(v => v.x), ys = loc.map(v => v.y), zs = loc.map(v => v.z);
+          const meets = Math.max(...xs) > -halfW - 0.2 && Math.min(...xs) < halfW + 0.2 && Math.max(...ys) > -halfH - 0.2 && Math.min(...ys) < halfH + 0.2 && Math.max(...zs) > -0.4 && Math.min(...zs) < 0.5;
+          expect(meets, `a sign at world ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)} meets the screen`).toBe(false);
+        }
+      });
+      // What apart from the screen itself the area and the Explorer draw in front of it.
+      const carved = new Set<THREE.Object3D>();
+      for (let o: THREE.Object3D | null = screen!; o; o = o.parent) carved.add(o);
+      const drawn = (o: THREE.Object3D) => {
+        for (let p: THREE.Object3D | null = o; p && p !== scene.root; p = p.parent) {
+          if (p.name.startsWith("department-store:") || p.name === "surface-render-only") return true;
+        }
+        return false;
+      };
+      const occluders: THREE.Mesh[] = [];
+      root!.traverse(o => { if (o instanceof THREE.Mesh && !carved.has(o)) occluders.push(o); });
+      scene.root.traverse(o => { if (o instanceof THREE.Mesh && drawn(o)) occluders.push(o); });
+      // The area's own block walls as prisms: a quick test of which street points can see the whole screen.
+      const hitPrism = (eye: THREE.Vector3, target: THREE.Vector3, ring: readonly P2[], h: number) => {
+        const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
+        let bestT = Infinity;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [ax, az] = ring[j]!, [bx, bz] = ring[i]!;
+          const sx = bx - ax, sz = bz - az, den = dx * sz - dz * sx;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((ax - eye.x) * sz - (az - eye.z) * sx) / den, u = ((ax - eye.x) * dz - (az - eye.z) * dx) / den;
+          if (t > 1e-4 && t < 1 && u >= 0 && u <= 1) bestT = Math.min(bestT, t);
+        }
+        if (!isFinite(bestT)) return false;
+        const y = eye.y + bestT * dy;
+        return y >= 0 && y <= h;
+      };
+      const ringDistance = (ring: readonly P2[], x: number, z: number) => {
+        let best = Infinity;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i]!, b = ring[(i + 1) % ring.length]!, dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+          const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
+          best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+        }
+        return best;
+      };
+      const segs = WAY.map(([x, z], i) => ({ a: [x, z] as P2, b: WAY[Math.min(i + 1, WAY.length - 1)]! }));
+      const raycaster = new THREE.Raycaster(), distance = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceTo(b);
+      let seen: { eye: P2; dist: number; rise: number; yaw: number } | undefined, blocked = "";
+      const tried = new Set<string>();
+      const rise = Math.tan(35 * Math.PI / 180);
+      outer: for (const s of segs) {
+        const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = Math.hypot(dx, dz);
+        if (l < 1e-6) continue;
+        const px = -dz / l, pz = dx / l;
+        for (let d = 0; d <= l; d += 1) for (const off of [-3, -2, -1, 0, 1, 2, 3]) {
+          const x = s.a[0] + (dx / l) * d + px * off, z = s.a[1] + (dz / l) * d + pz * off, id = `${x.toFixed(1)},${z.toFixed(1)}`;
+          if (tried.has(id)) continue; tried.add(id);
+          const eye = new THREE.Vector3(x, 0.9, z), hDist = Math.hypot(center.x - x, center.z - z);
+          if (hDist < 15 || hDist > 60) continue;
+          if ((eye.x - m.x) * wallN.x + (eye.z - m.z) * wallN.z <= 0) continue; // in front of the screen
+          if (topY - 0.9 > hDist * rise + 1e-6) continue; // screen no higher than 35° above the eye
+          if (((center.x - x) * dx + (center.z - z) * dz) / (l * hDist) <= 0.25) continue; // ahead of a walker heading toward Isetan, not behind
+          if (blocks.some(b => hitPrism(eye, center, b.ring, b.h))) continue;
+          if (blocks.some(b => inside(b.ring, x, z))) continue;
+          // A point the walker can stand on: clear of every block by its body, with the area's floor under it.
+          if (blocks.some(b => ringDistance(b.ring, x, z) < WALKER_BODY.radiusM)) continue;
+          if (!groundsBelow(x, 0.5, z, 0.6).some(y => Math.abs(y) < 0.05)) continue;
+          let ok = true;
+          for (const target of targets) {
+            const dir = target.clone().sub(eye).normalize(), far = distance(eye, target);
+            raycaster.set(eye, dir); raycaster.near = 0; raycaster.far = far + 0.3;
+            const hit = raycaster.intersectObjects(occluders, false).find(h => h.distance < far - 0.05);
+            if (hit) {
+              ok = false;
+              const name = hit.object.name || hit.object.parent?.name || hit.object.type;
+              blocked ||= `at (${x.toFixed(1)}, ${z.toFixed(1)}) a ray to the screen hits ${name} at ${hit.distance.toFixed(1)} m before ${far.toFixed(1)} m`;
+              break;
+            }
+          }
+          if (ok) { seen = { eye: [x, z], dist: hDist, rise: Math.atan2(topY - 0.9, hDist) * 180 / Math.PI, yaw: Math.atan2(center.x - x, center.z - z) * 180 / Math.PI }; break outer; }
+        }
+      }
+      expect(seen, `no walkable point 15 to 60 m in front sees the whole cat screen past other drawn meshes${blocked ? `; ${blocked}` : ""}`).toBeDefined();
     } finally { leave(); }
   });
 

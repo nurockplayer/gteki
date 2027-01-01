@@ -2,9 +2,9 @@ import type { SceneContext, StationScene } from "@gteki/scene-api";
 import type { AreaDrawing, AreaGround } from "@gteki/scene-api/areas";
 import * as THREE from "three";
 import { blocksFrom } from "../../../../apps/web/src/grand/blocks.ts";
-import { bigScreen, buildingFaces, buildingSigns, Faces, screenSite } from "../../../../apps/web/src/grand/city.ts";
+import { bigScreen, buildingFaces, buildingSigns, cityBlocks, Faces, screenSite } from "../../../../apps/web/src/grand/city.ts";
 import { clock, Kit, seeded, Signs } from "../../../../apps/web/src/grand/kit.ts";
-import { Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
+import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { EXITS, EXIT_W, type Block, S } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
@@ -31,6 +31,30 @@ const IN_CORRIDOR = ([x, z]: P2) => { const [u, w] = S.from(x, z); return u >= 1
 /** Every block in the corridor from the survey and east districts, deduplicated against the department stores and surface the Explorer draws itself. */
 function corridorBlocks(): Block[] {
   return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, []).filter(b => b.ring.some(IN_CORRIDOR));
+}
+
+const EYE_CLEAR = 0.3;
+/** Distance in plan from a point to a block's ring, zero inside it. */
+function ringGap(x: number, z: number, ring: readonly P2[]): number {
+  if (inside(ring, x, z)) return 0;
+  let gap = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i]!, [bx, bz] = ring[(i + 1) % ring.length]!, dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    gap = Math.min(gap, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return gap;
+}
+/** Eye points on the walking ground, on a 3 m grid, clear of every building and the stair opening. */
+function streetEyes(blocks: readonly Block[]): P2[] {
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const [x, z] of PAVED) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; }
+  const eyes: P2[] = [];
+  for (let x = x0 + 1.5; x < x1; x += 3) for (let z = z0 + 1.5; z < z1; z += 3) {
+    if (!inside(PAVED, x, z) || STAIRS.some(h => inside(h, x, z))) continue;
+    if (blocks.some(b => ringGap(x, z, b.ring) < EYE_CLEAR)) continue;
+    eyes.push([x, z]);
+  }
+  return eyes;
 }
 
 export function ground(scene: StationScene): AreaGround {
@@ -72,7 +96,7 @@ function takeOver(scene: StationScene): { root?: THREE.Object3D; update(): void;
 export async function draw(ctx: SceneContext, scene: StationScene): Promise<AreaDrawing> {
   const root = new THREE.Group(), kit = new Kit("east-street");
   root.name = "east-street";
-  const blocks = corridorBlocks().filter(b => !deptIds.has(b.id) && !surfaceIds.has(b.id));
+  const all = corridorBlocks(), blocks = all.filter(b => !deptIds.has(b.id) && !surfaceIds.has(b.id));
   root.userData.buildings = blocks.map(b => b.id);
   const before = new Set(root.children);
   const street = buildStreet(root, kit, blocks, seeded(2026), PAVED, STAIRS);
@@ -96,9 +120,9 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   for (const b of blocks) buildingSigns(signKit, b);
   signs.add(signKit.build());
   root.add(signs);
-  const site = screenSite(blocks);
+  const site = screenSite(blocks, undefined, { eyes: streetEyes(all), blocks: cityBlocks(), range: [15, 60], rise: 35, clear: 3.3 });
   if (site) {
-    const screen = bigScreen(Math.min(18, site.l - 0.6), 0.8);
+    const screen = bigScreen(site.w, 0.8);
     screen.position.set(site.m[0] + site.n[0] * 0.7, 9.4, site.m[1] + site.n[1] * 0.7);
     screen.rotation.y = Math.atan2(site.n[0], site.n[1]);
     root.add(screen);

@@ -1031,6 +1031,8 @@ City	interface	apps/web/src/grand/city.ts
 City street ground	asset	apps/web/src/grand/city.ts
 Faces	class	apps/web/src/grand/city.ts
 Look	interface	apps/web/src/grand/city.ts
+ScreenSite	interface	apps/web/src/grand/city.ts
+ScreenView	interface	apps/web/src/grand/city.ts
 bigScreen	function	apps/web/src/grand/city.ts
 buildCity	function	apps/web/src/grand/city.ts
 buildingFaces	function	apps/web/src/grand/city.ts
