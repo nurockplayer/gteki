@@ -1434,7 +1434,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
-  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low, graph as unknown as KitGraph);
+  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low,
+    graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url));
   const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
   const columns = (columnsFile as unknown as ColumnsFile).columns;
   const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,

@@ -208,6 +208,9 @@ const vertexShader = /* glsl */ `
     #include <clipping_planes_vertex>
   }`;
 
+// Centre of the Central 2 silver-green bank in the B1 render frame.
+const central2XZ = "vec2(-13.59,-78.50)";
+
 function fragmentShader(finish: AstraFinish) {
   const glass = finish === "glass";
   return /* glsl */ `
@@ -493,6 +496,33 @@ function fragmentShader(finish: AstraFinish) {
       #ifdef ASTRA_AOMAP
         c *= mix(1., texture2D(aoMap, vAoUv).r, aoMapIntensity);
       #endif
+      #if defined(ASTRA_GATE_SHELL) || defined(ASTRA_GATE_TRIM)
+        vec3 bank = p-vec3(${central2XZ}.x,27.92,${central2XZ}.y);
+        if (abs(bank.x)<1.2 && abs(bank.z)<1.05 && abs(bank.y)<1.25) {
+          #ifdef ASTRA_GATE_SHELL
+            // The satin face rolls from a dark kick to a broad reflected diffuser.
+            // Filter the horizontal brush across the pixel footprint on approach.
+            float y = bank.y;
+            float hair = noise(vec2(bank.z*2.5,y*172.))-.5;
+            hair *= 1.-smoothstep(.55,1.65,fwidth(y)*172.);
+            float lamp = exp(-abs(R.y+.22)*22.);
+            float stile = exp(-abs(abs(R.x)-.68)*23.);
+            float foot = smoothstep(.035,.26,y);
+            vec3 silver = albedo*(vec3(.105,.11,.12)+.16*foot+.12*hair)
+              + vec3(1.,.96,.90)*(.34*lamp+.12*stile+.14*f);
+            c = mix(c,silver,.86)*(.52+.48*foot)*(1.-.19*smoothstep(.78,.91,y));
+          #else
+            // Cabinet spacing and depth from the existing silver-green kit.
+            if (bank.y<.018 && N.y>.9) {
+              float dx = abs(bank.x-.82*clamp(floor(bank.x/.82+.5),-1.,1.));
+              float gap = length(max(vec2(dx,abs(bank.z))-vec2(.125,.64),0.));
+              c *= (.98+.20*(noise(bank.xz*125.)-.5))*(1.-.58*exp(-gap*15.));
+            } else if (lum<.055) {
+              c = albedo*(.62+.36*max(N.y,0.)) + white*(.009+.065*f+.035*strip);
+            }
+          #endif
+        }
+      #endif
       #ifdef ASTRA_EMISSIVE
         // An atlas's own LEDs and indicators stay lit on top of the shaded surface.
         c += emissiveColor*texture2D(emissiveMap, vEmUv).rgb;
@@ -592,6 +622,8 @@ function convert(material: THREE.Material, finish: AstraFinish, env: Record<stri
   if (/^gteki_(steel_brushed|stainless_polished|gate_body|gate_top)$/.test(m.name)) {
     defines.ASTRA_STAINLESS = 1;
   }
+  if (m.map && m.name === "gteki_gate_body") defines.ASTRA_GATE_SHELL = 1;
+  if (m.map && m.name === "gteki_gate_accent") defines.ASTRA_GATE_TRIM = 1;
   const uniforms: Record<string, THREE.IUniform> = {
     ...env,
     // The source's own colour object: tints the station animates (fades, highlights) carry over.
@@ -842,6 +874,7 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
       frame: { value: view.texture },
       depth: { value: depth },
       pixel: { value: pixel },
+      eyeToWorld: { value: camera.matrixWorld },
       lens: { value: lens }, plane: { value: plane },
       near: { get value() { return camera.near; } },
       far: { get value() { return camera.far; } },
@@ -854,11 +887,13 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
       uniform float near, far;
       uniform vec2 pixel;
       uniform vec4 lens, plane;
+      uniform mat4 eyeToWorld;
       float metres(vec2 uv){
         float d=texture2D(depth,uv).r;
         return near*far/(far-d*(far-near));
       }
       ${day ? `
+      ${astraNoiseGLSL}
       // Ikebukuro's flat B1 datum only. Trace in the current frame's depth
       // buffer: no second camera, no rear views of hidden people or shops.
       vec3 polished(vec3 base, float z, float jitter){
@@ -866,8 +901,13 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
         vec3 origin=z*ray;
         float h=dot(origin,plane.xyz)+plane.w;
         if (plane.w<.18 || plane.w>2.95 || z>18. || abs(h)>.012) return base;
-        vec3 dir=reflect(ray,plane.xyz);
+        vec2 stone=(eyeToWorld*vec4(origin,1.)).xz;
+        float honed=1.-smoothstep(2.4,5.5,length(stone-${central2XZ}));
         float rake=clamp(1.-plane.w/length(origin),0.,1.);
+        float footprint=z*pixel.y*2./lens.y/max(1.-rake,.08);
+        float grain=(noise(stone*96.)-.5)*(1.-smoothstep(.006,.022,footprint));
+        base*=1.+honed*(.10+.30*grain);
+        vec3 dir=reflect(ray,plane.xyz);
         // Quadratic travel samples favour the feet. Do not carry a
         // foreground silhouette across a gap or clamp at the screen edge.
         float travel=0.;
@@ -895,11 +935,15 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
             vec2 margin=min(uv,1.-uv);
             float edge=smoothstep(.0,.065,min(margin.x,margin.y));
             vec2 smear=vec2(.0019,.005)*(.45+min(hi,2.));
+            smear*=1.+2.8*honed;
             uv.y+=(jitter-.5)*smear.y;
             vec3 colour=texture2D(frame,uv).rgb*.5+
               .25*(texture2D(frame,uv+smear).rgb+texture2D(frame,uv-smear).rgb);
             float gloss=(.18+.26*rake*rake)*fit*edge*(1.-smoothstep(10.,18.,z));
             gloss*=1.-smoothstep(4.,7.3,hi/min(1.,.23*z));
+            float light=dot(colour,vec3(.2126,.7152,.0722));
+            colour=mix(colour,vec3(light),.52*honed);
+            gloss*=1.-.62*honed*(1.-smoothstep(.42,1.1,light));
             return mix(base,min(colour,vec3(.95)),gloss);
           }
           travel=nextZ;

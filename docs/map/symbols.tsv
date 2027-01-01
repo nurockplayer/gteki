@@ -1803,6 +1803,12 @@ parked bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
 ママチャリ	asset	assets/library/city-bicycle/mobile/manifest.json
 自転車	asset	assets/library/city-bicycle/mobile/manifest.json
 駐輪	asset	assets/library/city-bicycle/mobile/manifest.json
+Fare control	asset	assets/library/jp-station/README.md
+IC gate	asset	assets/library/jp-station/README.md
+改札機	asset	assets/library/jp-station/README.md
+Fare control	asset	assets/library/jp-station/silver-green.glb
+IC gate	asset	assets/library/jp-station/silver-green.glb
+改札機	asset	assets/library/jp-station/silver-green.glb
 Street retail	asset	assets/library/pub-noren/full/manifest.json
 bar counter	asset	assets/library/pub-noren/full/manifest.json
 izakaya	asset	assets/library/pub-noren/full/manifest.json
