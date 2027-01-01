@@ -27,6 +27,7 @@ import { loadShinjukuBundle } from "../data/bundle.ts";
 import departments from "../data/department-stores.json" with { type: "json" };
 import rollout from "../data/depato-rollout.json" with { type: "json" };
 import surface from "../data/surface.json" with { type: "json" };
+import eastDistrict from "../../../apps/web/src/grand/east-district.json" with { type: "json" };
 import { DECK_RING, PAVED, STAIRS } from "../scene/areas/west-street.ts";
 import type { DressMark, WestStreetDress } from "../scene/areas/west-street-dress.ts";
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
@@ -1266,4 +1267,195 @@ describe("JR B1", () => {
       ({ scene, targets, push } = old);
     }
   }));
+});
+
+describe("the east side streets in the Explorer", () => {
+  let preview: StationScene;
+  const chunks: Parameters<NonNullable<SceneContext["mountChunk"]>>[0][] = [];
+  beforeAll(async () => {
+    const paint = new Proxy({}, { get: (_, key) => (_x: number, _y: number, w: number, h: number) =>
+      key === "getImageData" ? { data: new Uint8ClampedArray(w * h * 4) } : key === "measureText" ? { width: 1 } : { addColorStop() {}, data: [] }, set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ width: 1, height: 1, getContext: () => paint }), fonts: { load: async () => [] }, querySelectorAll: () => [] });
+    class Pmrem { fromScene() { return new THREE.WebGLRenderTarget(1, 1); } dispose() {} }
+    const ctx = {
+      THREE: { ...THREE, PMREMGenerator: Pmrem }, renderer: {}, bundle, baseBundle: loadShinjukuBundle().bundle, previewNext: true, quality: "low",
+      enuToRenderer: ({ x, y, z }: { x: number; y: number; z: number }) => [x, z, -y],
+      mountChunk: (chunk: (typeof chunks)[number]) => { chunks.push(chunk); },
+    } as unknown as SceneContext;
+    const layoutBakeText = gunzipSync(readFileSync(new URL("../data/layout-baked.bin", import.meta.url))).toString("utf8");
+    const base = assembleScene(ctx, undefined, undefined, { layoutBakeText });
+    preview = attachRailScene(ctx, attachDepatoPreview(ctx, base));
+  }, 240_000);
+  afterAll(() => { preview?.dispose(); vi.unstubAllGlobals(); });
+
+  const LANDING = new THREE.Vector3(209.5, 0.02, -478);
+  const ISETAN = { x: 446.14, z: -467.17 };
+  /** Landing, plaza (221,-484), side streets, Shinjuku-dori and Isetan's front: each leg clear of every block and inside the paving. */
+  const WAY: [number, number][] = [
+    [209.5, -478], [221, -484], [240, -479], [267.4, -475.6], [275, -483], [282, -500], [290.2, -511.6],
+    [289, -518], [289, -523], [289, -526.5], [303, -526.5], [320, -518], [340, -510], [370, -495], [410, -473],
+    [ISETAN.x, ISETAN.z],
+  ];
+
+  /** Re-enters the preview at `at` with the Explorer's own globals, then restores them. Call inside withCanvasStub. */
+  const enter = async (at: THREE.Vector3) => {
+    const old = { scene, targets, push };
+    scene = preview;
+    scene.approach!(at);
+    await scene.railLoadingAt!(at);
+    scene.root.updateMatrixWorld(true);
+    scene.update?.(0, 0);
+    targets = replayTargets(explorerTargets(
+      [scene, ...chunks].flatMap(c => c.walkable ?? []),
+      [scene, ...chunks].flatMap(c => c.colliders ?? []),
+    ));
+    push = wallResolver((scene.walls ?? []).map(wallToRenderer));
+    return { root: scene.root.getObjectByName("east-street"), leave: () => ({ scene, targets, push } = old) };
+  };
+
+  it("walks from the landing across the plaza to Isetan's front and back", { timeout: 120_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      // Continuous floor height from the JR B1 landing across the seam onto the area's paving.
+      for (const x of [200, 204, 207, 208.2, 209]) {
+        const ys = groundsBelow(x, 0.5, -478, 1);
+        expect(ys.length, `floor at ${x}`).toBeGreaterThan(0);
+        expect(Math.abs(ys[0]!), `height at ${x}`).toBeLessThan(0.05);
+      }
+      const there = WAY.map(([x, z]) => ({ x, y: 0, z }));
+      const arrived = follow(there, there[0]!);
+      expect(Math.hypot(arrived.x - ISETAN.x, arrived.z - ISETAN.z)).toBeLessThan(0.15);
+      expect(Math.abs(arrived.y)).toBeLessThan(0.05);
+      const back = follow([...there].reverse(), there.at(-1)!);
+      expect(Math.hypot(back.x - 209.5, back.z + 478)).toBeLessThan(0.15);
+      expect(Math.abs(back.y)).toBeLessThan(0.05);
+    } finally { leave(); }
+  });
+
+  it("blocks a straight walk into a street building and leaves both stair openings open", { timeout: 60_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      // Straight north from the open ground at (380,-481) into the block at (380,-478).
+      const block = eastDistrict.buildings.find(b => b.id.startsWith("bldg_bcc5de05"))!;
+      const ring: [number, number][] = block.rings[0]!.map(([x, y]) => [x, -y!] as [number, number]);
+      const inside = (x: number, z: number) => {
+        let c = false;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [xi, zi] = ring[i]!, [xj, zj] = ring[j]!;
+          if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) c = !c;
+        }
+        return c;
+      };
+      const toRing = (x: number, z: number) => Math.min(...ring.map(([ax, az], i) => {
+        const [bx, bz] = ring[(i + 1) % ring.length]!, dx = bx - ax, dz = bz - az;
+        const t = dx || dz ? Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz))) : 0;
+        return Math.hypot(x - ax - dx * t, z - az - dz * t);
+      }));
+      const p = new THREE.Vector3(380, 0, -481);
+      expect(inside(p.x, p.z)).toBe(false);
+      for (let i = 0; i < 360; i++) step(p, { x: 383, z: -470 });
+      expect(inside(p.x, p.z)).toBe(false);
+      expect(toRing(p.x, p.z)).toBeGreaterThan(0.2);
+      expect(Math.hypot(p.x - 383, p.z + 470)).toBeGreaterThan(4);
+      expect(Math.hypot(p.x - 380, p.z + 481)).toBeGreaterThan(0.5);
+      expect(Math.abs(p.y)).toBeLessThan(0.05);
+      // Neither the East Exit nor the West Exit stair opening is paved over.
+      for (const e of EXITS) {
+        for (let u = e.u0 + 0.5; u < e.u1; u += 0.5) for (let w = EXIT_W.hole[0] + 0.5; w < EXIT_W.hole[1]; w += 0.5) {
+          const [x, z] = S.to(u, w);
+          expect(groundsBelow(x, 0.05, z, 0.12), `floor over stair at ${u},${w}`).toEqual([]);
+          const down = new THREE.Raycaster(new THREE.Vector3(x, 0.05, z), new THREE.Vector3(0, -1, 0), 0, 0.12);
+          expect(down.intersectObject(root!, true), `paint over stair at ${u},${w}`).toHaveLength(0);
+        }
+      }
+    } finally { leave(); }
+  });
+
+  it("draws facades on both sides of the corridor, none of them a building the Explorer already draws", { timeout: 60_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      const ids = root!.userData.buildings as string[];
+      expect(ids.length).toBeGreaterThan(10);
+      const stores = new Set(departments.buildings.map(b => b.id));
+      const drawn = new Set(surface.buildings.map(b => b.id));
+      for (const id of ids) {
+        expect(stores.has(id), id).toBe(false);
+        expect(drawn.has(id), id).toBe(false);
+        expect(scene.root.getObjectByName(`department-store:${id}`), id).toBeUndefined();
+      }
+      const facades = root!.children.find(o => o.name === "facades");
+      expect(facades).toBeInstanceOf(THREE.Mesh);
+      const mesh = facades as THREE.Mesh;
+      const pos = mesh.geometry.getAttribute("position");
+      const route = WAY.map(([x, z]) => [x, z] as const);
+      let near = 0, left = 0, right = 0;
+      for (let i = 0; i < pos.count; i += 3) {
+        const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+        const cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+        let best = Infinity, side = 0;
+        for (let s = 0; s + 1 < route.length; s++) {
+          const [ax, az] = route[s]!, [bx, bz] = route[s + 1]!;
+          const dx = bx - ax, dz = bz - az, t = THREE.MathUtils.clamp(((cx - ax) * dx + (cz - az) * dz) / (dx * dx + dz * dz), 0, 1);
+          const d = Math.hypot(cx - ax - dx * t, cz - az - dz * t);
+          if (d < best) { best = d; side = dx * (cz - az) - dz * (cx - ax); }
+        }
+        if (best > 25) continue;
+        near++;
+        if (side > 0.05) left++;
+        else if (side < -0.05) right++;
+      }
+      expect(near).toBeGreaterThan(100);
+      expect(left).toBeGreaterThan(20);
+      expect(right).toBeGreaterThan(20);
+    } finally { leave(); }
+  });
+
+  it("stays within low-tier draw and triangle limits and restores what it hid on release", { timeout: 60_000 }, async () => {
+    const FAR = new THREE.Vector3(2000, 0, 2000);
+    const { root: first, leave } = await enter(LANDING);
+    const live = new Set<THREE.BufferGeometry | THREE.Texture>();
+    const track = (r: THREE.BufferGeometry | THREE.Texture) => { live.add(r); r.addEventListener("dispose", () => live.delete(r)); };
+    try {
+      expect(first).toBeDefined();
+      await vi.waitFor(() => expect(scene.root.getObjectByName("surface-ground")).toBeDefined(), { timeout: 30_000 });
+      const paving = scene.root.getObjectByName("surface-ground") as THREE.Mesh;
+      scene.update?.(0, 0);
+      expect((paving.material as THREE.Material).polygonOffset).toBe(true);
+      // Release once, then take the Explorer's own state as the baseline for a second mount.
+      scene.approach!(FAR); await scene.railLoadingAt!(FAR); scene.root.updateMatrixWorld(true); scene.update?.(0, 0);
+      expect(scene.root.getObjectByName("east-street")).toBeUndefined();
+      const mat = paving.material as THREE.Material;
+      const was = { on: mat.polygonOffset, factor: mat.polygonOffsetFactor, units: mat.polygonOffsetUnits, geometry: paving.geometry.uuid };
+      // Mount again, measure, and release.
+      scene.approach!(LANDING); await scene.railLoadingAt!(LANDING); scene.root.updateMatrixWorld(true); scene.update?.(0, 0);
+      const root = scene.root.getObjectByName("east-street");
+      expect(root).toBeDefined();
+      expect((paving.material as THREE.Material).polygonOffset).toBe(true);
+      let draws = 0, most = 0;
+      root!.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        draws++;
+        track(o.geometry);
+        for (const value of Object.values(o.material)) if (value instanceof THREE.Texture && value !== scene.generatedMeshEnvMap) track(value);
+        const triangles = (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3 * (o instanceof THREE.InstancedMesh ? o.count : 1);
+        most = Math.max(most, triangles);
+        expect(triangles).toBeLessThanOrEqual(60_000);
+      });
+      console.log({ draws, most, resources: live.size, buildings: (root!.userData.buildings as string[]).length });
+      expect(draws).toBeLessThanOrEqual(30);
+      const chunkCount = chunks.length;
+      scene.approach!(FAR); await scene.railLoadingAt!(FAR); scene.root.updateMatrixWorld(true); scene.update?.(0, 0);
+      expect(scene.root.getObjectByName("east-street")).toBeUndefined();
+      expect(live.size).toBe(0);
+      expect(chunks.length).toBe(chunkCount);
+      const after = paving.material as THREE.Material;
+      expect(after.polygonOffset).toBe(was.on);
+      expect(after.polygonOffsetFactor).toBe(was.factor);
+      expect(after.polygonOffsetUnits).toBe(was.units);
+      expect(paving.geometry.uuid).toBe(was.geometry);
+    } finally { leave(); }
+  });
 });

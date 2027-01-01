@@ -123,6 +123,16 @@ export function cityBlocks(): Block[] {
   return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, [maruiMen]);
 }
 
+/** Adds one block's walls and roof to a face batch. */
+export function buildingFaces(faces: Faces, b: Pick<Block, "id" | "ring" | "h">): void {
+  const ring = outward(b.ring), seed = (hash(b.id) % 997) / 997, tall = b.h > 45, k = seed * 7.13 % 1;
+  const tones = tall ? [0x8b969c, 0xa8aeb0, 0x6e7a82, 0xb8b2a6] : [0xb9b1a4, 0xa39a8e, 0xc9c6bf, 0x8e8a86, 0xa98f7c, 0x9aa3a6, 0xd3cbbb, 0x7d7672];
+  const look: Look = STORE_LOOK[code(b.id)] ?? { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
+  ring.forEach((p, i) => faces.wall(p, ring[(i + 1) % ring.length]!, 0, b.h, look, seed, b.h));
+  const v2 = ring.map(p => new THREE.Vector2(p[0], p[1]));
+  for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) { const q = t.map(i => new THREE.Vector3(ring[i]![0], b.h, ring[i]![1])); faces.tri(q, new THREE.Vector3(0, 1, 0), q.map(p => [p.x, p.z]), { ...look, color: 0x85868a }, seed, b.h); }
+}
+
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
   const root = new THREE.Group(); root.name = "city";
   const shells = new Map(departments.buildings.map(b => [b.id, b])), faces = new Faces(), kit = new Kit("street", undefined, 70), rnd = seeded(2026);
@@ -149,11 +159,8 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       }
       continue;
     }
-    const tall = b.h > 45, k = seed * 7.13 % 1, tones = tall ? [0x8b969c, 0xa8aeb0, 0x6e7a82, 0xb8b2a6] : [0xb9b1a4, 0xa39a8e, 0xc9c6bf, 0x8e8a86, 0xa98f7c, 0x9aa3a6, 0xd3cbbb, 0x7d7672];
-    const look: Look = STORE_LOOK[code(b.id)] ?? { color: tones[Math.floor(k * tones.length)]!, p: [3.3 + k * 0.8, tall ? 1.6 : 2 + seed * 1.8, 0.46 + k * 0.3, 0.42 + seed * 0.14], style: tall ? (k > 0.35 ? 1 : 2) : seed < 0.55 ? 0 : seed < 0.8 ? 2 : 1, lit: 0.34 + 0.4 * k, shop: 1 };
-    ring.forEach((p, i) => faces.wall(p, ring[(i + 1) % ring.length]!, 0, b.h, look, seed, b.h));
-    const v2 = ring.map(p => new THREE.Vector2(p[0], p[1]));
-    for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) { const q = t.map(i => new THREE.Vector3(ring[i]![0], b.h, ring[i]![1])); faces.tri(q, new THREE.Vector3(0, 1, 0), q.map(p => [p.x, p.z]), { ...look, color: 0x85868a }, seed, b.h); }
+    const k = seed * 7.13 % 1;
+    buildingFaces(faces, b);
     // Roof plant and street signs.
     const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length, area = Math.abs(sum(ring)) / 2, near = Math.hypot(cx - 200, cz + 440) < 420;
     if (area > 90 && inside(ring, cx, cz)) {
