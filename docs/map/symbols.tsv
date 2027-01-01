@@ -2275,11 +2275,12 @@ createSearchIndex	function	packages/search/src/search.ts
 normalizeJa	function	packages/search/src/search.ts
 scriptRuns	function	packages/search/src/search.ts
 searchKey	function	packages/search/src/search.ts
-ATM kiosk	asset	pilots/koenji/scene/hall.ts
-Ticket wall	asset	pilots/koenji/scene/hall.ts
-tilted header lightbox	asset	pilots/koenji/scene/hall.ts
-券売機コーナー	asset	pilots/koenji/scene/hall.ts
-指定席券売機	asset	pilots/koenji/scene/hall.ts
+ATM kiosk	asset	pilots/koenji/gteki/scene.ts
+Ticket wall	asset	pilots/koenji/gteki/scene.ts
+tilted header lightbox	asset	pilots/koenji/gteki/scene.ts
+券売機コーナー	asset	pilots/koenji/gteki/scene.ts
+指定席券売機	asset	pilots/koenji/gteki/scene.ts
+自動券売機	asset	pilots/koenji/gteki/scene.ts
 Street retail	asset	pilots/koenji/scene/look-izakaya.ts
 bar counter	asset	pilots/koenji/scene/look-izakaya.ts
 izakaya	asset	pilots/koenji/scene/look-izakaya.ts
@@ -2930,6 +2931,7 @@ catalogPart	function	stations/shared/catalog-placement.ts
 disposePlacement	function	stations/shared/catalog-placement.ts
 landingStairs	function	stations/shared/catalog-placement.ts
 placeCatalogPart	function	stations/shared/catalog-placement.ts
+placeEquipmentBank	function	stations/shared/equipment-bank.ts
 FILM_GRADE_PRESETS	const	stations/shared/film-grade.ts
 FilmGradeMood	type	stations/shared/film-grade.ts
 FilmGradeProfile	interface	stations/shared/film-grade.ts
@@ -3946,17 +3948,12 @@ west	function	stations/yoyogi/scene/west.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
-ATM kiosk	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 IC gate	asset	tools/blender/catalog/kit_v0_1.json
-Ticket wall	asset	tools/blender/catalog/kit_v0_1.json
 coin inlet	asset	tools/blender/catalog/kit_v0_1.json
 ticket machine	asset	tools/blender/catalog/kit_v0_1.json
-tilted header lightbox	asset	tools/blender/catalog/kit_v0_1.json
 券売機	asset	tools/blender/catalog/kit_v0_1.json
-券売機コーナー	asset	tools/blender/catalog/kit_v0_1.json
-指定席券売機	asset	tools/blender/catalog/kit_v0_1.json
 改札機	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/gteki_assets/families/props.py
 coin inlet	asset	tools/blender/gteki_assets/families/props.py
@@ -3969,10 +3966,23 @@ parked bicycle	asset	tools/blender/sculta/city-bicycle/build.py
 ママチャリ	asset	tools/blender/sculta/city-bicycle/build.py
 自転車	asset	tools/blender/sculta/city-bicycle/build.py
 駐輪	asset	tools/blender/sculta/city-bicycle/build.py
+Drinks	asset	tools/blender/sculta/drink-bank/README.md
+vending machine	asset	tools/blender/sculta/drink-bank/README.md
+自販機	asset	tools/blender/sculta/drink-bank/README.md
+飲料自動販売機	asset	tools/blender/sculta/drink-bank/README.md
+Fare control	asset	tools/blender/sculta/fare-gate/README.md
+IC gate	asset	tools/blender/sculta/fare-gate/README.md
+改札機	asset	tools/blender/sculta/fare-gate/README.md
 Fare control	asset	tools/blender/sculta/kiosk.json
 coin inlet	asset	tools/blender/sculta/kiosk.json
 ticket machine	asset	tools/blender/sculta/kiosk.json
 券売機	asset	tools/blender/sculta/kiosk.json
+ATM kiosk	asset	tools/blender/sculta/local-ticket/README.md
+Ticket wall	asset	tools/blender/sculta/local-ticket/README.md
+tilted header lightbox	asset	tools/blender/sculta/local-ticket/README.md
+券売機コーナー	asset	tools/blender/sculta/local-ticket/README.md
+指定席券売機	asset	tools/blender/sculta/local-ticket/README.md
+自動券売機	asset	tools/blender/sculta/local-ticket/README.md
 Street retail	asset	tools/blender/sculta/pub-noren/build.py
 bar counter	asset	tools/blender/sculta/pub-noren/build.py
 izakaya	asset	tools/blender/sculta/pub-noren/build.py
@@ -3994,6 +4004,12 @@ record display case	asset	tools/blender/sculta/record-sign/build.py
 record shop	asset	tools/blender/sculta/record-sign/build.py
 upstairs shop lightbox	asset	tools/blender/sculta/record-sign/build.py
 レコード	asset	tools/blender/sculta/record-sign/build.py
+ATM kiosk	asset	tools/blender/sculta/reserved-kiosk/README.md
+Ticket wall	asset	tools/blender/sculta/reserved-kiosk/README.md
+tilted header lightbox	asset	tools/blender/sculta/reserved-kiosk/README.md
+券売機コーナー	asset	tools/blender/sculta/reserved-kiosk/README.md
+指定席券売機	asset	tools/blender/sculta/reserved-kiosk/README.md
+自動券売機	asset	tools/blender/sculta/reserved-kiosk/README.md
 Street retail	asset	tools/blender/sculta/vintage-rack/build.py
 hangers	asset	tools/blender/sculta/vintage-rack/build.py
 vintage clothes rack	asset	tools/blender/sculta/vintage-rack/build.py

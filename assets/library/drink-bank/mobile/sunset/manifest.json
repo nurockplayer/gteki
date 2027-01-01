@@ -1,0 +1,15 @@
+{
+  "tier": "mobile",
+  "file": "drink-bank.glb",
+  "bytes": 486192,
+  "triangles": 6426,
+  "dimensions_mm": [
+    996,
+    1830,
+    771
+  ],
+  "front": "+Z",
+  "anchor": "bottom back",
+  "materials": 8,
+  "variant": "sunset"
+}

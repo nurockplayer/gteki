@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { catalogPart, disposePlacement } from "../../../stations/shared/catalog-placement.ts";
+import { placeEquipmentBank } from "../../../stations/shared/equipment-bank.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
 import { Blocks, Signs, SignSheet, text } from "../../../stations/shared/plateau-city/parts.ts";
 import { buildShopkeepers } from "../../../stations/ikebukuro/scene/crowd.ts";
@@ -12,6 +13,29 @@ import { cutSouthShells } from "../scene/look-south.ts";
 import { railway } from "../scene/railway.ts";
 import { rapidLine } from "../scene/rapid-line.ts";
 import { rapidCarWalk } from "../scene/rapid-car.ts";
+
+const hallEquipment = {
+  high: [
+    new URL("../../../assets/library/reserved-kiosk/full/reserved.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/charge/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/full/black/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/full/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/full/ic/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/full/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/full/sunset/drink-bank.glb", import.meta.url),
+  ],
+  low: [
+    new URL("../../../assets/library/reserved-kiosk/mobile/reserved.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/charge/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/local-ticket/mobile/black/local-ticket.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/mobile/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/fare-gate/mobile/ic/fare-gate.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/mobile/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/drink-bank/mobile/sunset/drink-bank.glb", import.meta.url),
+  ],
+};
 
 const cityBicycle = {
   high: new URL("../../../assets/library/city-bicycle/full/glb/gteki_city_bicycle.glb", import.meta.url),
@@ -100,15 +124,31 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const stage = drawing(ctx), { T, root } = stage;
   root.name = "高円寺 · JB06 / JC07";
   hall(stage);
+
   const bays = railway(stage);
   const gates = root.userData.rapidGates;
   const line = rapidLine(T);
   root.add(line.group);
   root.userData.rapidLine = line;
-  const [catStairAt, city, rack, sign, records, noren, bicycle] = await Promise.all([
+  const [catStairAt, city, rack, sign, records, noren, bicycle, inserts] = await Promise.all([
     stage.build(), loadCityBackdrop(ctx), catalogPart(vintageRack[ctx.quality]),
     catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]), catalogPart(cityBicycle[ctx.quality]),
+    Promise.all(hallEquipment[ctx.quality].map(url => catalogPart(url))),
   ]);
+  const [reserved, ordinary, charge, black, gate, ic, drinks, sunset] = inserts;
+  const bay = (x: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0.973, 12.05 - x);
+  placeEquipmentBank(root, [[reserved!, [bay(0.68), bay(1.72)]]]);
+  placeEquipmentBank(root, [[ordinary!, [bay(3.9)]], [charge!, [bay(4.52), bay(5.14)]], [black!, [bay(5.76), bay(6.38)]]]);
+  // Preserve gteki_gate_array_4w1 COL_cabinet dimensions and the original transverse scale.
+  const cabinet = (c: number) => {
+    const z = 0.005 + c * 1.5;
+    stage.wall(-5, 0.46, z, 1.3, 0.92, 0.236 * 1.5);
+    return new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0, z);
+  };
+  placeEquipmentBank(root, [[gate!, [-1.79, 1.79].map(cabinet)]]);
+  placeEquipmentBank(root, [[ic!, [-0.97, -0.15, 0.67].map(cabinet)]]);
+  const machine = (z: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.99, 0, z);
+  placeEquipmentBank(root, [[drinks!, [-14, 13].map(machine)], [sunset!, [-13, 14].map(machine)]]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;
