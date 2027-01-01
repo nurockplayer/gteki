@@ -111,6 +111,13 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
   for (const x of [-19, -18.15, -17.3]) {
     wall(x, 0.875, 5.47665, 0.7, 1.75, 0.6533);
     box(x, 0.55, 5.43, 0.69, 0.8, 0.55, 0x9da9a7, "metal");
+    // Restrained service door seam, metal lock and low vent on each lower panel.
+    box(x, 0.874, 5.709, 0.54, 0.012, 0.006, 0x5f6d6b);
+    box(x, 0.246, 5.709, 0.54, 0.012, 0.006, 0x5f6d6b);
+    for (const s of [-1, 1]) box(x + 0.264 * s, 0.56, 5.709, 0.012, 0.616, 0.006, 0x5f6d6b);
+    box(x + 0.2, 0.62, 5.715, 0.045, 0.075, 0.018, 0x939f9e, "metal");
+    box(x + 0.2, 0.62, 5.727, 0.016, 0.03, 0.004, 0x34403f);
+    for (const dy of [0.3, 0.34, 0.38]) box(x, dy, 5.709, 0.36, 0.016, 0.006, 0x455551);
     put(x === -17.3 ? "charge" : "ticket", x, 0.973, 5.17);
   }
   for (const dx of [-1.15, -0.425, 0.425, 1.15]) {
