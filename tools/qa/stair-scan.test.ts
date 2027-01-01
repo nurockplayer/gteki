@@ -9,10 +9,7 @@ import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astra
  * These are defects: the change that fixes a stair deletes its line here, and nothing else in this file.
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
-  ["ne_j__x26", 0.31],
   ["n_c__x22", 0.34],
-  ["w_n__x17", 0.38],
-  ["w_nw__x10", 0.38],
 ];
 const BODY_RADIUS_M = 0.3;
 
@@ -63,6 +60,27 @@ function edgeTris(roots: THREE.Object3D[], edgeId: string, box: { x: [number, nu
       let inside = true;
       for (let k = 0; k < 3 && inside; k++) {
         v.fromBufferAttribute(pos, vi(k)).applyMatrix4(m.matrixWorld);
+        inside = v.x >= box.x[0] && v.x <= box.x[1] && v.y >= box.y[0] && v.y <= box.y[1] && v.z >= box.z[0] && v.z <= box.z[1];
+      }
+      if (inside) n++;
+    }
+  });
+  return n;
+}
+
+/** Visible stairwell finish triangles (bands, rails, glass) with every vertex inside the renderer box. */
+function greyboxStairwellTris(roots: THREE.Object3D[], box: { x: [number, number]; y: [number, number]; z: [number, number] }): number {
+  let n = 0;
+  const v = new THREE.Vector3();
+  for (const root of roots) root.traverseVisible((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || !m.geometry?.getAttribute || !m.name.startsWith("greybox-stairwell") || m.name === "greybox-stairwell-seam") return;
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    const index = m.geometry.index, count = index ? index.count : pos.count;
+    for (let i = 0; i + 2 < count; i += 3) {
+      let inside = true;
+      for (let k = 0; k < 3 && inside; k++) {
+        v.fromBufferAttribute(pos, index ? index.getX(i + k) : i + k).applyMatrix4(m.matrixWorld);
         inside = v.x >= box.x[0] && v.x <= box.x[1] && v.y >= box.y[0] && v.y <= box.y[1] && v.z >= box.z[0] && v.z <= box.z[1];
       }
       if (inside) n++;
@@ -188,21 +206,31 @@ describe("Ikebukuro", () => {
     }
   }, 600_000);
 
-  it("draws no loose rail, guard panel or cut floor inside the walking width of n_e__ne_j", async () => {
+  it("draws no loose rail, guard panel or cut floor inside the walking width of the surveyed stairs", async () => {
     const { roots, lines } = await built;
-    // The stair is surveyed (stair010, stair020 and the esc03 escalators) and stays out of NEAR_RAILS.
-    expect(NEAR_RAILS.map(([id]) => id)).not.toContain("n_e__ne_j");
-    const line = lines.find((l) => l.id === "n_e__ne_j")!;
-    const { rows } = scanStairs(roots, [line]);
-    // A connector rail or dark nosing panel, or a stairwell cut band or rail, standing inside the visitor's body.
-    const drawn = rows.filter((r) => r.kind === "obstruction" && r.connector === "n_e__ne_j"
-      && (r.mesh!.path.startsWith("connectors/") || r.mesh!.path.includes("greybox-stairwell")));
-    expect(drawn, JSON.stringify(drawn.map((r) => [r.position, r.mesh?.path]))).toEqual([]);
-    // The graph well cut the floor at the stair's foot and head: no floor is lost along the walking line.
-    const gaps = rows.filter((r) => r.kind === "floor-gap" && r.connector === "n_e__ne_j");
-    expect(gaps, JSON.stringify(gaps.map((r) => [r.position, r.areaM2]))).toEqual([]);
-    // The generated connector draws neither its flights, nor rails nor side panels for this edge.
-    expect(edgeTris(roots, "n_e__ne_j", { x: [101, 110], y: [26.0, 29.6], z: [-113, -108] })).toBe(0);
+    // These stairs are surveyed and stay out of NEAR_RAILS; each box is renderer space around its flight and head.
+    const cases: [id: string, box: { x: [number, number]; y: [number, number]; z: [number, number] }][] = [
+      ["n_e__ne_j", { x: [101, 110], y: [26.0, 29.6], z: [-113, -108] }],
+      ["ne_j__x26", { x: [100, 111], y: [26.0, 34.0], z: [-109, -91] }],
+      ["w_n__x17", { x: [-111, -104], y: [27.5, 34.5], z: [-165, -150] }],
+      ["w_nw__x10", { x: [-158, -150], y: [27.5, 34.5], z: [-167, -151] }],
+    ];
+    for (const [id, box] of cases) {
+      expect(NEAR_RAILS.map(([id]) => id)).not.toContain(id);
+      const line = lines.find((l) => l.id === id)!;
+      const { rows } = scanStairs(roots, [line]);
+      // A connector rail or dark nosing panel, or a stairwell cut band or rail, standing inside the visitor's body.
+      const drawn = rows.filter((r) => r.kind === "obstruction" && r.connector === id
+        && (r.mesh!.path.startsWith("connectors/") || r.mesh!.path.includes("greybox-stairwell")));
+      expect(drawn, JSON.stringify(drawn.map((r) => [r.position, r.mesh?.path]))).toEqual([]);
+      // The graph well cut the floor at the stair's foot and head: no floor is lost along the walking line.
+      const gaps = rows.filter((r) => r.kind === "floor-gap" && r.connector === id);
+      expect(gaps, JSON.stringify(gaps.map((r) => [r.position, r.areaM2]))).toEqual([]);
+      // The generated connector draws neither its flights, nor rails nor side panels for this edge.
+      expect(edgeTris(roots, id, box)).toBe(0);
+      // No stairwell well band, rail or glass is drawn over the stair.
+      expect(greyboxStairwellTris(roots, box), id).toBe(0);
+    }
   }, 600_000);
 
   it("lays the deep-hall stone over the landing at the foot of s40_j__x40, with no seam at the hall rect edge", async () => {
