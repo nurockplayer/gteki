@@ -25,8 +25,8 @@ describe("Shibuya Station data", () => {
     expect(tenants).toHaveLength(31);
     for (const tenant of tenants) {
       const floor = tenant.floorLabel[0]!.text;
-      const hits = index.search(`渋谷駅 ${tenant.names[0]!.text} ${floor}`);
-      expect(hits.some(hit => hit.poi.id === tenant.poiId && hit.tenant?.id === tenant.id && hit.routable === false), tenant.id).toBe(true);
+      const hit = index.search(`渋谷駅 ${tenant.names[0]!.text} ${floor}`)[0];
+      expect(hit).toMatchObject({ poi: { id: "shop-sby-shibuya-stream" }, tenant: { id: tenant.id }, routable: false });
     }
     for (const floor of ["2F", "3F"]) {
       expect(index.search(`スターバックス コーヒー ${floor}`)[0]?.tenant?.id).toBe(`tenant-sby-stream-000050-${floor.toLowerCase()}`);
@@ -36,6 +36,7 @@ describe("Shibuya Station data", () => {
   it("finds every Square and ShinQs listing on its printed floor as search-only", () => {
     const tenants = parsed.bundle!.tenants!;
     expect(tenants).toHaveLength(447);
+    expect(tenants.find(t => t.id === "tenant-sby-shinqs-puppet_sunsun_store-2f")?.names[0]?.text).toBe("PUPPET SUNSUN STORE（パペットスンスンストア）");
     const counts: Record<string, number> = {};
     for (const tenant of tenants) counts[tenant.poiId] = (counts[tenant.poiId] ?? 0) + 1;
     expect(counts).toEqual({
