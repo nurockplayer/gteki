@@ -1514,11 +1514,11 @@ describe("the east side streets in the Explorer", () => {
       const blocks = cityBlocks();
       const mine = new Set(blocks.filter(b => drawn.has(b.id)).map(b => b.id));
       expect(mine.size).toBe(ids.length);
-      const seg = (ring: readonly [number, number][]) => ring.map((a, i) => {
+      const seg = (ring: readonly (readonly [number, number])[]) => ring.map((a, i) => {
         const b = ring[(i + 1) % ring.length]!, dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
         return { a, b, dx, dz, l2 };
       });
-      const distToRing = (ring: readonly [number, number][], x: number, z: number) => {
+      const distToRing = (ring: readonly (readonly [number, number])[], x: number, z: number) => {
         let best = Infinity;
         for (const s of seg(ring)) {
           const t = Math.max(0, Math.min(1, ((x - s.a[0]) * s.dx + (z - s.a[1]) * s.dz) / s.l2));
