@@ -21,6 +21,8 @@ export interface StationEntry {
 }
 
 export interface LoadedStation {
+  /** Confirmed train destination. Allows a lane module to load before the walker approaches. */
+  railArrivalNode?: string;
   key: string;
   bundle: StationBundle;
   baseBundle?: StationBundle;

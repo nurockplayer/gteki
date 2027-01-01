@@ -2667,7 +2667,7 @@ export class App {
             if (this.railRide !== ride) return false;
             if (loaded.sceneImportError) return failed("scene import threw", loaded.sceneImportError);
             step = "openStation";
-            await this.openStation(destination, undefined, undefined, loaded);
+            await this.openStation(destination, undefined, undefined, arrivalNode ? { ...loaded, railArrivalNode: arrivalNode } : loaded);
             if (this.railRide !== ride) return false;
             if (!this.stationReady || this.s.entry !== destination || !this.s.loaded) return failed("loadStation returned false");
             if (this.explorer.sceneError) return failed("scene build threw", this.explorer.sceneError);

@@ -1974,6 +1974,7 @@ export class Explorer {
       THREE,
       bundle,
       baseBundle: station.baseBundle,
+      ...(station.railArrivalNode ? { railArrivalNode: station.railArrivalNode } : {}),
       previewNext: this.previewNext,
       ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}),
       ...(this.look ? { look: this.look } : {}),

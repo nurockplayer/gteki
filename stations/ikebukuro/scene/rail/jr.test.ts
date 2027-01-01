@@ -616,6 +616,29 @@ it("keeps the JR labels through all four decks, southern lifts and flights, excl
   }
 });
 
+it("preloads the JR module while the base scene builds but mounts only on approach", async () => {
+  const imported = vi.fn(), build = vi.fn(() => ({ root: new THREE.Group(), walkable: [], dispose() {} }));
+  vi.doMock("./jr.ts", () => { imported(); return { default: build }; });
+  const bundle = stationBundle();
+  const ctx = { THREE, bundle, railArrivalNode: "jr-island-7-8", enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  try {
+    const scene = await buildRailScene(ctx, async () => {
+      await vi.dynamicImportSettled();
+      expect(imported).toHaveBeenCalledOnce();
+      expect(build).not.toHaveBeenCalled();
+      return { root: new THREE.Group(), walkable: [], dispose() {} };
+    });
+    expect(build).not.toHaveBeenCalled();
+    const here = new THREE.Vector3(-13.65, 32.21, -65);
+    scene.approach!(here);
+    await scene.railLoadingAt!(here);
+    expect(build).toHaveBeenCalledOnce();
+    scene.dispose();
+  } finally {
+    vi.doUnmock("./jr.ts");
+  }
+});
+
 it("mounts on the surveyed North alias with no eager patch on the public concourse", async () => {
   const bundle = stationBundle(), root = new THREE.Group(), dispose = vi.fn();
   const ctx = { THREE, bundle, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
