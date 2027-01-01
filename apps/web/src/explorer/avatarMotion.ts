@@ -407,7 +407,7 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
         for (let n = 0; n < 150 && off > limit; n++) {
           tiltShoulder(leg, side, 0.15);
           const d = depth(), o = elbowSide(leg.shoulder, leg.elbow, side);
-          if (o < off - 1e-7) {
+          if (o < off - 1e-7 && d <= Math.max(deep, 0.003)) {
             off = o;
             deep = d;
             moved = true;
@@ -490,7 +490,7 @@ function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
         paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
       }
       shoulder.updateMatrixWorld(true);
-      const bounded = side && front && elbowSide(shoulder, elbow, side) > ELBOW_SIDE_MAX + 1e-4;
+      const bounded = side && front && elbowSide(shoulder, elbow, side) > ELBOW_SIDE_MAX + 0.006;
       for (const i of chain) matrices[i]!.multiplyMatrices(bones[i]!.matrixWorld, boneInverses[i]!);
       contact.gap = Infinity;
       let low = Infinity;
@@ -698,6 +698,18 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
       }
     }
     leg.shoulder.updateMatrixWorld(true);
+  }
+  measure();
+  let lowest = Infinity;
+  for (let i = 0; i < foot.length; i++) {
+    skinPoint(skin, matrices, i);
+    lowest = Math.min(lowest, point.y - stair.height(point.x, point.z));
+  }
+  if (lowest > 0.0001) {
+    root.position.y -= lowest;
+    root.updateMatrixWorld(true);
+    if (stop && !rest) { stop.y -= lowest; stop.drawnY -= lowest; }
+    measure();
   }
   if (stop) for (const [k, last] of stop.elbows.entries()) {
     if (ascending) {
