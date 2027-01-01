@@ -2556,6 +2556,12 @@ export class App {
     });
   }
 
+  /** Sets a rider down on the platform deck beside the door they boarded, on the station's own ground. */
+  private stepOffRide(boarded: StationBoarding): void {
+    const spot = this.explorer.stepOff?.(boarded);
+    if (spot) this.explorer.walkFrom(spot, spot.headingDeg, "platform");
+  }
+
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
   private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15, inside?: StationBoarding): Promise<void> {
     const generation = this.openGeneration;
@@ -2582,7 +2588,10 @@ export class App {
       if (yoyogi || koenji || track) {
         const routes = await this.railRoutes();
         if (generation !== this.openGeneration) return;
-        if (!routes) return this.trainLoadError();
+        if (!routes) {
+          if (inside) this.stepOffRide(inside);
+          return this.trainLoadError();
+        }
         if (track) {
           link = routes.southPlatformRide(track);
           if (track === 15 && !this.explorer.previewNext) link = { ...link, arrivalNode: undefined };
@@ -2598,11 +2607,14 @@ export class App {
         this.loadRailRideDemo = import.meta.glob<typeof import("./railRideDemo.ts")>("./railRideDemo.ts", { query: "?retry" })["./railRideDemo.ts"]!;
       });
       if (!this.stationReady || this.railRide || this.s.entry?.key !== link.from || generation !== this.openGeneration) return;
-      if (!demo) return this.trainLoadError();
+      if (!demo) {
+        if (inside) this.stepOffRide(inside);
+        return this.trainLoadError();
+      }
       if (walk && (walk !== this.exitWalk || walk.location?.poiId !== face)) return;
       if (track && (south !== this.southThrough || track !== this.explorer.southBoardingTrack)) return;
-      if (link.from === "yoyogi" || link.from === "koenji") {
-        if (inside ? !stillInside() : (!prompt || this.updateBoard() !== prompt)) return;
+      if ((link.from === "yoyogi" || link.from === "koenji") && !inside) {
+        if (!prompt || this.updateBoard() !== prompt) return;
       }
       this.closeLevels({ focus: false, reframe: false });
       let landing: Explorer["yoyogi"] = null;
@@ -2722,6 +2734,8 @@ export class App {
           // The arrived sheet can outlast the stop. Start the dwell only on release.
           if (landing && this.explorer.yoyogi === landing) landing.alight();
           this.railRide = null;
+          // Leaving the automatic ride before arrival sets the rider down beside the door they used.
+          if (inside && this.s.entry?.key === link.from) this.stepOffRide(inside);
           if (boardsAt(this.s.entry?.key)) this.updateBoard();
         },
         this.explorer.qualityLevel === "low",

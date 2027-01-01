@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
-import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationScene } from "../../../packages/scene-api/src/index.ts";
+import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationBoarding, type StationScene } from "../../../packages/scene-api/src/index.ts";
 import { catalogPart, disposePlacement } from "../../../stations/shared/catalog-placement.ts";
 import { placeEquipmentBank } from "../../../stations/shared/equipment-bank.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
@@ -246,6 +246,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     aboardAt(p: { x: number; y: number; z: number }) {
       const hit = line.aboardAt({ x: p.x, y: p.z, z: -p.y });
       return hit && { track: hit.track, door: hit.door.index, car: hit.door.car, service: hit.service };
+    },
+    /** The platform deck beside a boarded door, in station ENU, facing away from the train. */
+    stepOffAt(boarded: StationBoarding) {
+      const door = line.doors.find(d => d.track === boarded.track && d.index === boarded.door);
+      if (!door) return null;
+      const s = door.stepOff;
+      return { x: door.x, y: -s.z, z: s.y, headingDeg: (Math.atan2(s.facing.x, -s.facing.z) * 180 / Math.PI + 360) % 360 };
     },
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "高円寺駅 南口" }],
     environment: { lighting: "scene", envIntensity: 0.38, background: 0xbad9f2, exposure: 1 },

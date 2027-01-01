@@ -43,6 +43,8 @@ type Boarding = { track: number; door: number; car: number; service: string };
 type Shell = {
   s: { entries: StationEntry[]; entry: StationEntry; lang: string };
   stationReady: boolean; explorer: Explorer; railRide: unknown; railRideLoading: boolean; southThrough: unknown;
+  loadRailRoutes: () => Promise<typeof import("./railRoutes.ts")>;
+  loadRailRideDemo: () => Promise<typeof import("./railRideDemo.ts")>;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
   onWalkPosition(x: number, y: number, z: number): void;
   boardPrompt: Boarding | null; boarded: Boarding | null; dispose(): void;
@@ -74,7 +76,13 @@ function mount() {
     const door = rapidDoors.filter(d => d.track === 4).reduce((a, b) => Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a);
     return { track: 4, door: door.index, car: door.car, service: train.service };
   };
-  const built = { root: world, boardingAt, aboardAt };
+  const stepOffAt = ({ track, door }: { track: number; door: number }) => {
+    const hit = rapidDoors.find(d => d.track === track && d.index === door);
+    if (!hit) return null;
+    const s = hit.stepOff;
+    return { x: hit.x, y: -s.z, z: s.y, headingDeg: Math.atan2(s.facing.x, -s.facing.z) * 180 / Math.PI };
+  };
+  const built = { root: world, boardingAt, aboardAt, stepOffAt };
   const ex = Object.assign(Object.create(Explorer.prototype), {
     station: {}, previewNext: true, catAvatar: true, camera: { aspect: .5 }, mode: "overview", tier: "run", bodyYaw: 0,
     pos, lastAvatarPos: pos.clone(), scene, world, cameraTargets: stationCamera, colliders: [], walls: [],
@@ -387,6 +395,92 @@ it("starts no ride from the platform beside the door through a full cycle or whe
   expect(rides).toHaveLength(0);
   expect(a.boarded).toBeNull();
   expect(ex.currentMode).toBe("walk");
+});
+
+it("starts the automatic ride when the chunks arrive after the train has left the closed doors", async () => {
+  const { a, train, stop, inside } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "closed"; train.service = "stop-7";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!; // car 8, on the modelled South platform
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const routes = a.loadRailRoutes, demo = a.loadRailRideDemo;
+  a.loadRailRoutes = async () => { await gate; return routes(); };
+  a.loadRailRideDemo = async () => { await gate; return demo(); };
+  inside(door);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  // Ten seconds later the doors have shut and the train is already leaving.
+  train.phase = "leaving";
+  release();
+  await vi.dynamicImportSettled();
+  expect(a.railRideLoading).toBe(false);
+  expect(rides).toHaveLength(1);
+  const [, link, , , , , , boarded, underWay, autoBoard] = rides[0]!;
+  expect(link).toMatchObject({ from: "koenji", to: "shinjuku", lineId: "jr-chuo-rapid", arrivalNode: "platform-8" });
+  expect(boarded).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-7" });
+  expect(underWay).toBe(true);
+  expect(autoBoard).toBe(true);
+  // One ride for this train.
+  inside(door);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+});
+
+it.each(["routes", "demo"] as const)("gets the load error and stands on platform 4 beside the door when the %s chunk fails", async which => {
+  const { a, ex, root, train, stop, inside } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "closed"; train.service = "stop-7";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
+  if (which === "routes") a.loadRailRoutes = async () => { train.phase = "leaving"; throw new Error("404 railRoutes"); };
+  else a.loadRailRideDemo = async () => { train.phase = "leaving"; throw new Error("404 railRideDemo"); };
+  inside(door);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(0);
+  expect(a.railRideLoading).toBe(false);
+  expect(root.querySelector(".toast.show")?.textContent).toMatch(/load the train demo/i);
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.getPose()).toMatchObject({ east: door.x, north: -door.stepOff.z, up: door.stepOff.y, mode: "walk" });
+});
+
+it.each(["closed", "leaving"] as const)("sets the rider on platform 4 beside the door when the automatic ride closes before arrival (%s)", async phase => {
+  const { a, ex, train, stop, inside } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "closed"; train.service = "stop-7";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
+  inside(door);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  train.phase = phase;
+  rides[0]![4](); // Exit or Escape closes the ride
+  expect(a.railRide).toBeNull();
+  expect(ex.currentMode).toBe("walk");
+  expect(ex.getPose()).toMatchObject({ east: door.x, north: -door.stepOff.z, up: door.stepOff.y, mode: "walk" });
+  // Frames on the platform start no second ride for this train.
+  a.onWalkPosition(door.x, -door.stepOff.z, door.stepOff.y);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+});
+
+it("sets the rider on platform 4 beside the door when the automatic ride closes after a failed Shinjuku load", async () => {
+  const { a, ex, train, stop, inside, home } = mount();
+  await a.openStation(stop);
+  train.ready = true; train.track = 4; train.phase = "closed"; train.service = "stop-7";
+  const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
+  inside(door);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  const [, , , arrive, close] = rides[0]!;
+  train.phase = "leaving";
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
+    expect(await arrive("shinjuku", "platform-8", { track: 4, door: door.index, car: door.car, service: "stop-7" })).toBe(false);
+    close();
+    expect(a.railRide).toBeNull();
+    expect(ex.currentMode).toBe("walk");
+    expect(ex.getPose()).toMatchObject({ east: door.x, north: -door.stepOff.z, up: door.stepOff.y, mode: "walk" });
+  } finally { warn.mockRestore(); }
 });
 
 it.each(["station file", "platform floor"] as const)("returns to Koenji platform 4 when Shinjuku fails (%s), keeps walking and boards the next open train", async failure => {

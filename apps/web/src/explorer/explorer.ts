@@ -1351,6 +1351,13 @@ export class Explorer {
     return scene?.aboardAt ? scene.aboardAt.bind(scene) : null;
   }
 
+  /** The platform deck beside the door a rider boarded at this station, or null. */
+  get stepOff(): StationScene["stepOffAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.stepOffAt ? scene.stepOffAt.bind(scene) : null;
+  }
+
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
   getPose(): ExplorerPose | null {
     if (!this.station) return null;

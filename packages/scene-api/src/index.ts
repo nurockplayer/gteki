@@ -220,6 +220,8 @@ export interface StationScene {
   boardingAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
   /** The door of a standing train whose doors are closed around a walker inside it, at this station-ENU position. */
   aboardAt?(position: { x: number; y: number; z: number }): StationBoarding | null;
+  /** The platform deck beside the door a rider boarded, in station ENU with a heading away from the train, or null. */
+  stepOffAt?(boarding: StationBoarding): { x: number; y: number; z: number; headingDeg: number } | null;
   spawnPoints?: SpawnPoint[];
   /** Fog/background/lighting preferences; the explorer applies sane defaults otherwise. */
   environment?: {
