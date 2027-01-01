@@ -3867,7 +3867,6 @@ DERIVATION_SOURCES	const	stations/shinjuku/tools/bake-surface.ts
 bakeSurfaceFile	function	stations/shinjuku/tools/bake-surface.ts
 bakedText	function	stations/shinjuku/tools/bake-surface.ts
 derivationSourceKey	function	stations/shinjuku/tools/bake-surface.ts
-BRAVE	const	stations/shinjuku/tools/browser.ts
 browserTarget	const	stations/shinjuku/tools/browser.ts
 GeoFeature	interface	stations/shinjuku/tools/e27-raw.ts
 LineG	type	stations/shinjuku/tools/e27-raw.ts
@@ -4040,6 +4039,8 @@ findOnPath	function	tools/box-idle.mjs
 isOrbStackContext	function	tools/box-idle.mjs
 isVmIdle	function	tools/box-idle.mjs
 parseIgnoreList	function	tools/box-idle.mjs
+EGO_LITE	const	tools/browser.ts
+browserExecutable	const	tools/browser.ts
 CHECK	const	tools/ci-scope.mjs
 DRAFT	const	tools/ci-scope.mjs
 FULL_LABEL	const	tools/ci-scope.mjs

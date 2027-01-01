@@ -26,7 +26,7 @@ Phone projects only run tests tagged `@phone`:
 tools/qa/run-candidate.sh "$TMPDIR/gteki-qa" <base> <refs...> -- --project=phone-webkit --project=phone-chromium
 ```
 
-First-time setup is `pnpm install --ignore-workspace` in `tests/e2e`. The harness is deliberately not a workspace member, so Lane F never edits root workspace files owned by Lane C. The `desktop-chromium` and `phone-chromium` projects drive Brave on the dev Mac (the machine's browser policy rules out Chrome), or the executable in `GTEKI_BROWSER`; without either they fall back to Playwright's bundled Chromium. WebKit comes from Playwright's cache. `manifest.json` records the browser used.
+First-time setup is `pnpm install --ignore-workspace` in `tests/e2e`. The harness is deliberately not a workspace member, so Lane F never edits root workspace files owned by Lane C. The `desktop-chromium` and `phone-chromium` projects drive ego-lite on the dev Mac (the machine's browser policy rules out Chrome), or the executable in `GTEKI_BROWSER`; without either they fall back to Playwright's bundled Chromium. WebKit comes from Playwright's cache. `manifest.json` records the browser used.
 
 Outputs go to `tests/e2e/artifacts/`, which is git-ignored:
 
@@ -35,6 +35,13 @@ Outputs go to `tests/e2e/artifacts/`, which is git-ignored:
 - `html/`: the Playwright report.
 
 `tools/qa/contact-sheet.sh` tiles frames for review.
+
+## Browsers and windows
+
+- Walking checks and screenshots done by an agent use the Owner's running ego-lite in the background, in the agent's own task space (the `ego-browser` skill). They start no second browser.
+- Tests and measurements in this repo (`run-candidate.sh`, `l2-pack.sh`, `shinjuku-b-checks.sh`, `pnpm measure:gpu-fps`, `perf-replay.mjs`, `capture-compare.mjs`, `scene-quality.mjs`) start their own ego-lite with a temporary profile, with no visible window (`headless: true`), and close it at the end. GPU runs pass `--use-angle=metal` and stop with a clear message on a software renderer.
+- A visible window opens only when someone asks for it explicitly on the command line: `--headed` on `pnpm --dir tests/e2e exec playwright test --config=playwright.gpu-fps.config.ts --headed` or `node tools/qa/perf-replay.mjs <list> <out> --headed`.
+- Without a window, frames are capped at 60 Hz and read easier than on a 120 Hz screen: on 2026-12-30 JST, at the same commit, the phone whole walk had a p5 of 59.5 fps without a window and 38.2 fps with one. Use runs without a window to compare commits, and compare only runs of the same mode. They do not prove a frame-rate row such as J12: that takes a `--headed` run on an idle host. The limits are the same in both modes.
 
 ## Suites
 
@@ -88,7 +95,7 @@ A row whose evidence is missing says `n/a (not run)`; the script never prints PA
 - Free walk advances the explorer's own deterministic 60 Hz step (`__gteki.simulate`). It uses the same `stepWalk` collision code as real input. Mouse-look is real pointer drags.
 - Elevator rides are not walkable in the explorer. The autopilot jumps to the far node and logs it.
 - Phone projects are Playwright device emulation: an iPhone 15 profile on WebKit and a Pixel 7 profile on Chromium, both with touch. **This is not a physical device.** Physical-device checks stay a GAP until someone runs them on hardware.
-- Headless Brave (Chromium 155) is launched with `--use-angle=metal`. The probe records the WebGL renderer, and any run reporting SwiftShader is invalid for performance.
+- Headless ego-lite (Chromium 160 on 2026-12-30 JST) is launched with `--use-angle=metal`. The probe records the WebGL renderer, and any run reporting SwiftShader is invalid for performance.
 
 ## L2 review (human / independent model)
 

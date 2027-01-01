@@ -2,17 +2,18 @@
 // SPDX-FileCopyrightText: GTEki contributors
 // Shared by capture-compare.mjs and perf-replay.mjs: the commits of a list, each built in a temporary worktree of its own
 // and served one at a time to one browser, and nothing left behind afterwards.
+// The browser has no visible window unless a caller passes the headed option, which opens one; only an explicit CLI opt-in asks for it.
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { browserExecutable } from "../browser.ts";
 
 export const ROOT = path.resolve(import.meta.dirname, "../..");
-const BRAVE = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
 // The explorer picks its tier from touch and the screen size: a 700 px screen without touch keeps the phone viewport on
-// the high tier. Brave reports its own screen size, so only touch gives the low tier there.
+// the high tier. ego-lite and bundled Chromium report the screen size given here.
 export const DEVICES = {
   desktop: { quality: "high", viewport: { width: 1280, height: 800 }, screen: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
   phone: { quality: "high", viewport: { width: 390, height: 844 }, screen: { width: 1280, height: 900 }, deviceScaleFactor: 2 },
@@ -103,11 +104,11 @@ for (const name of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(name, () => {
   process.exit(143); // Playwright kills its browser on exit
 });
 
-/** One browser for `use`. `headed` is for natural frame timing: the settings of tests/e2e/playwright.gpu-fps.config.ts. */
+/** One browser for `use`. `headed` opens a visible browser window for natural frame timing; it is off by default, and only an explicit CLI opt-in (perf-replay --headed, or Playwright --headed on tests/e2e/playwright.gpu-fps.config.ts) asks for it. */
 export async function withBrowser(trial, use, headed = false) {
   const { chromium } = createRequire(path.join(ROOT, "tests/e2e/package.json"))("@playwright/test");
   const browser = await chromium.launch({
-    executablePath: process.env.GTEKI_BROWSER || (fs.existsSync(BRAVE) ? BRAVE : undefined),
+    executablePath: browserExecutable(),
     headless: trial || !headed,
     args: trial ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] : ["--enable-gpu", "--ignore-gpu-blocklist", "--use-angle=metal", ...(headed ? [] : ["--enable-unsafe-webgpu"])],
     handleSIGINT: false, handleSIGTERM: false, handleSIGHUP: false,
@@ -196,7 +197,7 @@ export async function openPage(browser, device, trial) {
 
 // ---- one run of a tool ---------------------------------------------------------------
 
-/** Everything that can be refused before a build: commits, output folder and renderer. Throws; returns the output folder. */
+/** Everything that can be refused before a build: commits, output folder and renderer. Throws; returns the output folder. `headed` opens a visible window for the renderer probe too. */
 export async function prepare(plan, outDir, trial, headed = false) {
   for (const c of plan.commits) {
     try { c.sha = git("rev-parse", "--verify", `${c.ref}^{commit}`); } catch { throw new Error(`commit "${c.ref}" is not in this clone; fetch it first`); }
