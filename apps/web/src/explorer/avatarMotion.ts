@@ -705,7 +705,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     skinPoint(skin, matrices, i);
     lowest = Math.min(lowest, point.y - stair.height(point.x, point.z));
   }
-  if (lowest > 0.0001) {
+  if (ascending && lowest > 0.0001) {
     root.position.y -= lowest;
     root.updateMatrixWorld(true);
     if (stop && !rest) { stop.y -= lowest; stop.drawnY -= lowest; }
