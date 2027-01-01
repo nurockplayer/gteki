@@ -501,12 +501,18 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
     if (probeOnlyEdges?.includes(well.edgeId) && bands.length / 3 > first) probeOnly.push([first, bands.length / 3]);
   }
   // An open surveyed stair has no well cut, so no band supplies its camera seam. A seam nominated for it
-  // still caps the arrival joint of its top piece in the camera probe only (exit27.test.ts pins n_e__ne_j).
+  // still caps the arrival joint of its top piece in the camera probe only, at the upper landing and at
+  // every slab level the well cut would have levelled there (exit27.test.ts pins n_e__ne_j and ne_j__x26).
   for (const well of live) {
     if (!openStairs?.includes(well.edgeId) || !cameraSeams?.includes(well.edgeId) || well.rects.length < 2) continue;
     const last = well.rects.at(-1)!, joint = last.center.clone().addScaledVector(last.along, -last.halfLength);
     const cap: number[] = [];
     addBand(cap, last, well.upperY, well.rects, well.rects.length - 1, false, undefined, underWalk(well.upperY));
+    const upperLevel = levelOf(well.upperY);
+    for (const level of seamLevels(last, well, [root, ...collision])) {
+      if (level === upperLevel) continue;
+      addBand(cap, last, level, well.rects, well.rects.length - 1, false, undefined, underWalk(level));
+    }
     const atJoint = (i: number) => Math.hypot(cap[i]! - joint.x, cap[i + 2]! - joint.z) < .001;
     for (let i = 0; i + 18 <= cap.length; i += 18) {
       if (atJoint(i) || atJoint(i + 3)) cameraBands.push(...cap.slice(i, i + 18));
@@ -743,6 +749,101 @@ function bandLevels(faces: readonly HorizontalFace[], rect: StairwellRect, floor
     if (outsidePlan(c[0]!, c[2]!) || outsidePlan(c[3]!, c[5]!) || outsidePlan(c[6]!, c[8]!)) outside.add(levelOf(y));
   }
   return { all, outside };
+}
+
+/** The part of a horizontal triangle that lies in a piece's plan rectangle, in the rectangle's axes. */
+interface ClippedFace { minAlong: number; maxAlong: number; points: [number, number][] }
+
+function clipFaceToRect(corners: readonly number[], rect: StairwellRect): ClippedFace | null {
+  const local = (x: number, z: number): [number, number] => {
+    const dx = x - rect.center.x, dz = z - rect.center.z;
+    return [dx * rect.along.x + dz * rect.along.z, dx * rect.across.x + dz * rect.across.z];
+  };
+  const clip = (poly: [number, number][], axis: 0 | 1, bound: number, lower: boolean): [number, number][] => {
+    const inside = (p: [number, number]) => lower ? p[axis] >= bound : p[axis] <= bound;
+    const at = (p: [number, number], q: [number, number]): [number, number] => {
+      const t = (bound - p[axis]) / (q[axis] - p[axis]);
+      return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    };
+    const out: [number, number][] = [];
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+      const pin = inside(p), qin = inside(q);
+      if (pin && qin) out.push(q);
+      else if (pin) out.push(at(p, q));
+      else if (qin) { out.push(at(p, q)); out.push(q); }
+    }
+    return out;
+  };
+  let poly: [number, number][] = [local(corners[0]!, corners[2]!), local(corners[3]!, corners[5]!), local(corners[6]!, corners[8]!)];
+  for (const [axis, bound, lower] of [[0, -rect.halfLength, true], [0, rect.halfLength, false], [1, -rect.halfWidth, true], [1, rect.halfWidth, false]] as const) {
+    poly = clip(poly, axis, bound, lower);
+    if (poly.length < 3) return null;
+  }
+  let area = 0;
+  for (let i = 0; i < poly.length; i++) { const p = poly[i]!, q = poly[(i + 1) % poly.length]!; area += p[0] * q[1] - q[0] * p[1]; }
+  if (Math.abs(area) < 1e-6) return null;
+  let minAlong = Infinity, maxAlong = -Infinity;
+  for (const [along] of poly) { minAlong = Math.min(minAlong, along); maxAlong = Math.max(maxAlong, along); }
+  const points = poly.map(([along, across]) => [
+    rect.center.x + rect.along.x * along + rect.across.x * across,
+    rect.center.z + rect.along.z * along + rect.across.z * across,
+  ] as [number, number]);
+  return { minAlong, maxAlong, points };
+}
+
+/**
+ * The slab levels the well cut would have levelled inside `rect`: the horizontal faces of the scene's
+ * cuttable meshes whose plan crosses the rectangle, admitted as the two cut regions admit them — a
+ * `floor` or `ceiling` slab anywhere in the band; any other mesh only above the walking surface plus
+ * WALK_CLEAR_M and inside the headroom, and never a face lying on a walking surface itself.
+ */
+function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly THREE.Object3D[]): Set<number> {
+  const levels = new Set<number>();
+  const floorY = well.upperY - SLAB_BAND_M, topY = well.upperY + UPPER_CLEAR_M;
+  const reach = depthInterval(rect, well.upperY, -Infinity, HOLE_DEPTH_M);
+  const slope = rect.rise / (2 * rect.halfLength);
+  const onWalkingSurfaceOf = (y: number, points: readonly [number, number][]) => y < well.upperY - 0.1 && points.every(([x, z]) => well.rects.some((r) => {
+    const dx = x - r.center.x, dz = z - r.center.z;
+    const along = dx * r.along.x + dz * r.along.z, across = dx * r.across.x + dz * r.across.z;
+    if (Math.abs(along) > r.halfLength + 1e-3 || Math.abs(across) > r.halfWidth + 1e-3) return false;
+    return Math.abs(y - (r.center.y + along * r.rise / (2 * r.halfLength))) <= WALKING_SURFACE_TOLERANCE_M + 1e-6;
+  }));
+  const seen = new Set<THREE.Object3D>(), stack = [...meshes];
+  while (stack.length) {
+    const mesh = stack.pop()!;
+    if (seen.has(mesh)) continue;
+    seen.add(mesh);
+    stack.push(...mesh.children);
+    if (stairModel(mesh)) continue;
+    const faces = horizontalFaces(mesh);
+    if (!faces.length) continue;
+    const role = mesh.userData.gteki_role;
+    const slab = role !== undefined && SLAB_ROLES.has(role);
+    // Band levels cut on an untagged or collider mesh: only a level with a face running past the rectangle.
+    const outside = !slab && (role === undefined || role === "collider") && reach ? bandLevels(faces, rect, floorY, topY).outside : null;
+    for (const face of faces) {
+      const y = face.y;
+      if (y < floorY - 1e-6 || y > topY + 1e-6) continue;
+      const plan = clipFaceToRect(face.corners, rect);
+      if (!plan) continue;
+      const level = levelOf(y);
+      if (reach && (slab || outside?.has(level))) { levels.add(level); continue; }
+      // Region 1: at some point of the piece the face sits WALK_CLEAR_M..HEADROOM_M above the walking surface.
+      if (Math.abs(slope) < 1e-9) {
+        const above = y - rect.center.y;
+        if (above < WALK_CLEAR_M + 1e-6 || above > HEADROOM_M) continue;
+      } else {
+        const a = (y - rect.center.y - HEADROOM_M) / slope, b = (y - rect.center.y - WALK_CLEAR_M - 1e-6) / slope;
+        if (Math.min(plan.maxAlong, Math.max(a, b)) <= Math.max(plan.minAlong, Math.min(a, b)) + 1e-6) continue;
+      }
+      const c = face.corners;
+      const crossY = (c[5]! - c[2]!) * (c[6]! - c[0]!) - (c[3]! - c[0]!) * (c[8]! - c[2]!);
+      if (crossY > 0 && onWalkingSurfaceOf(y, plan.points)) continue;
+      levels.add(level);
+    }
+  }
+  return levels;
 }
 
 /** The first piece's start and last piece's end meet floors, rather than a slab edge. */

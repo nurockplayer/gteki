@@ -1375,7 +1375,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // the foot. Its graph well only cut the floor at the foot and top, hung bands and a rail across the opening and drew
   // the connector's bent legs as extra rails and dark nosing panels over the steps (#2387). Omit both visuals, but keep
   // its connector walk support and colliders as for a guarded edge (not in modelledStairCollisionEdges).
-  const surveyedOpenStairs = [...openStairs, "n_e__ne_j"];
+  // ne_j__x26 (stair057) is surveyed whole too: the 26.24 floor reaches its foot, the PLATEAU stairs_ramps landing at 32.25
+  // meets its head, walls hold both sides and no drawn slab lies over the walking line (the 32.25 portals shell is hidden).
+  // Its graph well cut the visible surveyed nosings (kit_catalog:nosing:3) and the walkable walk_bridges stair, left a floor
+  // gap at the top and hung a band and rails inside the width; the connector's dark nosing strips and rails also stood in
+  // the walking line (#2387). Keep its camera seam pin in the probe: the high tier's top nosing supplies a 32.05 m cap level.
+  const surveyedOpenStairs = [...openStairs, "n_e__ne_j", "ne_j__x26"];
   root.userData.modelledOpenStairEdges = surveyedOpenStairs;
   root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...surveyedOpenStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
