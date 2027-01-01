@@ -92,7 +92,11 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
       for (const arm of [-1, 1]) {
         box(face + side * 0.005, 0.628, mid + arm * 0.034, 0.006, 0.11, 0.04, 0x29ffce, "lit", -arm * pi / 4);
       }
-      if (Math.abs(c) < 1.7) box(-14 + side * 0.16, 0.986, z, 0.12, 0.012, 0.33, 0xe01c85, "lit");
+      const trim = Math.abs(c) < 1.7 ? 0xe01c85 : 0x04bcca;
+      box(-14 + side * 0.54, 0.921, z, 0.105, 0.124, 0.344, trim, "lit");
+      for (const edge of [-1, 1]) {
+        box(-14 + side * 0.36, 0.975, z + edge * 0.151, 0.26, 0.02, 0.035, trim, "lit");
+      }
     }
     box(-14, 0.006, z, 1.38, 0.008, 0.39, 0x232725, "stone");
   }
@@ -131,7 +135,7 @@ function hall({ b, box, wall, floor, put, board }: Drawing) {
     put(x === -17.3 ? "charge" : "ticket", x, 0.973, 5.17);
   }
   for (const dx of [-1.15, -0.425, 0.425, 1.15]) {
-    box(-18.15 + dx, 1.49, 5.33, Math.abs(dx) > 1 ? 0.1 : 0.34, 1.04, 0.37, 0x899794, "metal");
+    box(-18.15 + dx, 1.49, 5.24, Math.abs(dx) > 1 ? 0.1 : 0.34, 1.04, 0.19, 0x899794, "metal");
     box(-18.15 + dx, 0.55, 5.42, 0.15, 0.8, 0.51, 0x455551);
   }
   box(-18.15, 2.04, 5.48, 2.46, 0.1, 0.7, green);
