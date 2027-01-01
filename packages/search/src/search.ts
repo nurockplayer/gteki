@@ -276,14 +276,37 @@ function betterText(current: BestText, score: number, matched: string, quality: 
   return current;
 }
 
+// A printed tenant name may end with its Japanese reading in parentheses, e.g.
+// "PUPPET SUNSUN STORE（パペットスンスンストア）". Floor-qualified search accepts the exact
+// brand before that reading; unqualified search keeps the printed texts only.
+function brandBeforeReading(name: string): string | null {
+  const match = /^(.+?)\s*\(([^()]+)\)$/u.exec(name.normalize("NFKC").trim());
+  if (!match) return null;
+  const brand = match[1]!.trim();
+  const reading = match[2]!;
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(brand)) return null;
+  const katakana = /^[\p{Script=Katakana}ー・\s/]+$/u.test(reading);
+  const hiragana = /^[\p{Script=Hiragana}ー・\s]+$/u.test(reading);
+  const hasHan = /\p{Script=Han}/u.test(brand);
+  if (katakana && (/[a-z]/iu.test(brand) || !hasHan)) return brand;
+  if (hiragana && hasHan) return brand;
+  return null;
+}
+
 // Split before folding punctuation and spaces. Only Japanese text can run into the floor.
-function shopFloorQuery(query: string, brands: Set<string>, prefixes: readonly string[]) {
+function shopFloorQuery(query: string, brands: Set<string>, readingBrands: Map<string, Set<string>>, prefixes: readonly string[]) {
   const suffix = /(?:\s|(?<=[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]))(?:(b|地下)?([1-9]\d*)[f階樓]|(b[1-9]\d*)|(地下一階))$/u.exec(query);
   if (!suffix) return null;
   const key = searchKey(query.slice(0, suffix.index));
-  const brand = brands.has(key) ? key : stripStation(prefixes, key, [], 1)?.normalized;
-  if (!brand || !brands.has(brand)) return null;
-  return { brand, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
+  const known = (candidate: string | undefined): { brand: string; printed?: Set<string> } | null => {
+    if (!candidate) return null;
+    if (brands.has(candidate)) return { brand: candidate };
+    const printed = readingBrands.get(candidate);
+    return printed ? { brand: candidate, printed } : null;
+  };
+  const found = known(key) ?? known(stripStation(prefixes, key, [], 1)?.normalized);
+  if (!found) return null;
+  return { ...found, level: suffix[3] ?? (suffix[4] ? "b1" : (suffix[1] ? "b" : "") + suffix[2]) };
 }
 
 // Match whole labels. Only expand explicit above-ground ranges such as 南館 1F～5F.
@@ -337,6 +360,7 @@ const brandAliases = new Map<string, string[]>([
 export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi) => string[]): SearchIndex {
   const useBrandAliases = ["shinjuku", "ikebukuro", "tokyo"].includes(bundle.station.id);
   const brands = new Set<string>();
+  const readingBrands = new Map<string, Set<string>>();
   const poiNames = new Set<string>();
   const tenantsByPoi = new Map<string, Tenant[]>();
   for (const tenant of bundle.tenants ?? []) {
@@ -354,6 +378,15 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
     for (const { text } of poi.descriptions ?? []) texts.push({ original: text, normalized: searchKey(text) });
     // A store's directory only adds texts to the store itself: one card per store, never one per brand.
     for (const tenant of tenantsByPoi.get(poi.id) ?? []) {
+      for (const { text } of tenant.names) {
+        const brand = brandBeforeReading(text);
+        if (!brand) continue;
+        const key = searchKey(brand);
+        const full = searchKey(text);
+        const printed = readingBrands.get(key);
+        if (printed) printed.add(full);
+        else readingBrands.set(key, new Set([full]));
+      }
       const labels = [...tenant.names, ...tenant.aliases].map(({ text }) => text);
       if (useBrandAliases) {
         for (const { text } of tenant.names) {
@@ -378,7 +411,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
       if (!normalized) return [];
       const typed = query.trim();
       const latinQuery = query.normalize("NFKC").toLowerCase().trim();
-      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands, prefixes);
+      const shop = brands.has(normalized) || poiNames.has(normalized) ? null : shopFloorQuery(latinQuery, brands, readingBrands, prefixes);
       const tokens = /^[\s\p{P}]*[a-z0-9]+(?:[\s\p{P}]+[a-z0-9]+)+[\s\p{P}]*$/u.test(latinQuery)
         ? latinQuery.split(/[\s\p{P}]+/u).filter(Boolean) : [];
       const forms = [makeForm(shop?.brand ?? normalized, shop ? [] : tokens, 0)];
@@ -397,7 +430,7 @@ export function createSearchIndex(bundle: StationBundle, shownLabels?: (poi: Poi
         let viaTenant: (BestText & { tenant: Tenant }) | null = null;
         const matchedTenants = new Set<string>();
         for (const text of entry.texts) {
-          if (shop && (text.normalized !== shop.brand || !text.tenant ||
+          if (shop && (!text.tenant || !(text.normalized === shop.brand || shop.printed?.has(text.normalized)) ||
             !text.tenant.floorLabel.some(({ text }) => matchesPrintedLevel(text, shop.level)))) continue;
           for (const form of forms) {
             let raw = scoreText(form, text.normalized, text.original);
