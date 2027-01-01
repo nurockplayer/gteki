@@ -71,7 +71,10 @@ it("hangs the B guide as two separate dark cases per side, with no lineGuide tag
     -0.605 - IK56.hanger, -0.605 + IK56.hanger, 1.095 - IK56.hanger, 1.095 + IK56.hanger,
   ]);
   expect(meshes).toHaveLength(4);
-  expect(meshes.every((m) => m.userData.lineGuide === undefined)).toBe(true);
+  for (const m of meshes) {
+    expect(m.userData.lineGuide).toBeUndefined();
+    expect(m.userData.gteki_identity).toMatchObject({ protectOnly: true, front: [0, 0, 1] });
+  }
   expect(printed).toEqual(expect.arrayContaining(["5", "6", "山手線", "Yamanote Line  JY13", "内回り・新宿方面", "Inner loop toward Shinjuku"]));
   expect(printed.filter((t) => FAKE.test(t))).toEqual([]);
 });

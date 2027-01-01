@@ -1032,6 +1032,7 @@ City street ground	asset	apps/web/src/grand/city.ts
 Faces	class	apps/web/src/grand/city.ts
 Look	interface	apps/web/src/grand/city.ts
 buildCity	function	apps/web/src/grand/city.ts
+buildingFaces	function	apps/web/src/grand/city.ts
 cityBlocks	function	apps/web/src/grand/city.ts
 crosswalk	asset	apps/web/src/grand/city.ts
 figure	function	apps/web/src/grand/city.ts
@@ -3304,6 +3305,8 @@ trainSoundCues	function	stations/shinjuku/gteki/train-sound.ts
 @gteki/station-shinjuku:shoot	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:shops:bays	script	stations/shinjuku/package.json
 @gteki/station-shinjuku:typecheck	script	stations/shinjuku/package.json
+draw	function	stations/shinjuku/scene/areas/east-street.ts
+ground	function	stations/shinjuku/scene/areas/east-street.ts
 attachAreas	const	stations/shinjuku/scene/areas/index.ts
 jrB1Bounds	const	stations/shinjuku/scene/areas/index.ts
 JR free passage	asset	stations/shinjuku/scene/areas/jr-b1.area.ts

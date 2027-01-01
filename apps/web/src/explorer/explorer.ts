@@ -626,6 +626,8 @@ export class Explorer {
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
   private signMeshes: ReadonlySet<THREE.Object3D> = new Set();
   private identityBoards: IdentityBoard[] = [];
+  /** Protect-only panels (Ikebukuro 5/6 boards): reserve screen for labels, excluded from initial framing and identity checks. */
+  private identityProtectBoards: IdentityBoard[] = [];
   /** Consumed by the first successful walker placement, including when no board qualifies. */
   private identityPlaced = false;
   private identityLabelsDirty = true;
@@ -1278,8 +1280,8 @@ export class Explorer {
    * Whether the camera actually sees the board's name face. Only a visible board reserves room on screen;
    * one behind a wall must not displace POI chips that the user can read (#342).
    */
-  private identityBoardVisible(board: IdentityBoard): boolean {
-    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, this.identityBoards)) === "none";
+  private identityBoardVisible(board: IdentityBoard, boards: readonly IdentityBoard[] = this.identityBoards): boolean {
+    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, boards)) === "none";
   }
 
   /** POI label states for automated visual checks. */
@@ -1978,6 +1980,12 @@ export class Explorer {
         for (const object of targets.collider) this.sceneColliderTargets.add(object);
         this.refreshRayTargets();
         this.rayTrees = prepareRayTrees(this.cameraTargets);
+        // Approach-loaded lanes (Ikebukuro's JR island) arrive after the station scan: collect only their protect boards.
+        const protect = chunk.root ? collectIdentityBoards(chunk.root).filter((board) => board.protectOnly) : [];
+        if (protect.length) {
+          this.identityProtectBoards.push(...protect);
+          this.identityLabelsDirty = true;
+        }
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
@@ -2190,7 +2198,9 @@ export class Explorer {
       const cut = cuttableSigns(cameraCutMeshes(this.stationScene.root), solids);
       this.seeThrough = this.cameraCut.apply(this.stationScene.root, [...signs, ...cut]);
       this.signMeshes = new Set(signs);
-      this.identityBoards = collectIdentityBoards(this.stationScene.root);
+      const boards = collectIdentityBoards(this.stationScene.root);
+      this.identityBoards = boards.filter((board) => !board.protectOnly);
+      this.identityProtectBoards = boards.filter((board) => board.protectOnly);
       this.stationScene.root.traverse((object) => {
         if (!object.name.startsWith("sign-faces:") && !object.name.startsWith("sign-faces-")) return;
         const position = (object as THREE.Mesh).geometry.getAttribute("position");
@@ -2369,6 +2379,7 @@ export class Explorer {
       this.world.remove(this.stationScene.root);
       if (leaving) this.releasedTextures = releaseSceneTextures(this.stationScene.root, { freeCanvases: true });
       this.stationScene.dispose();
+      this.platformPanels.length = 0;
       this.stationScene = null;
     }
     if (this.graph) { this.world.remove(this.graph.root); this.overlays.remove(this.graph.overlay); this.graph.dispose(); this.graph = null; }
@@ -2396,6 +2407,7 @@ export class Explorer {
     this.minimapYieldState = { lastOverlap: -Infinity };
     if (this.minimapEl) delete this.minimapEl.dataset.yield;
     this.identityBoards = [];
+    this.identityProtectBoards = [];
     this.identityPlaced = false;
     this.cameraFocus = null;
     this.cameraAvatar = null;
@@ -3818,19 +3830,23 @@ export class Explorer {
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
-    if (this.identityBoards.length) {
-      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      if (!occludersFresh) this.refreshOccluders();
-      for (const board of this.identityBoards) {
+    const register = (boards: readonly IdentityBoard[]) => {
+      for (const board of boards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
         // A name that faces away is not readable, so it reserves no screen (#400).
         if (identityFront(board).dot(this.camera.position.clone().sub(identityNameCentre(board))) <= 0) continue;
         const rects = board.regions.map((region) => identityRegionRect(region.box, board.object, this.camera, w, h)).filter((r): r is ScreenRect => r !== null);
         // A board no ray reaches still projects a rect, but it protects empty screen: skip it (#342).
-        if (!rects.length || !this.identityBoardVisible(board)) continue;
+        if (!rects.length || !this.identityBoardVisible(board, boards)) continue;
         regions.push(...rects);
       }
+    };
+    if (this.identityBoards.length || this.identityProtectBoards.length) {
+      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
+      if (!occludersFresh) this.refreshOccluders();
+      register(this.identityBoards);
+      register(this.identityProtectBoards);
     }
     regions.sort((a, b) => a.y0 - b.y0);
     this.identityRegions = regions;
@@ -4662,6 +4678,8 @@ export class Explorer {
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
+          // The JR platform can arrive after the station, with its own double-sided guides.
+          if (station === "ikebukuro" && o.userData.gteki_identity?.protectOnly) this.platformPanels.push(o);
           o.addEventListener("childadded", this.onAstraChild);
         });
       }
@@ -4704,6 +4722,46 @@ export class Explorer {
     return (this.levelRouteHidden === this.loadGeneration && this.mode === "overview") || (cutY !== null && this.routeCrossesSection(cutY));
   }
 
+  private readonly platformPanels: THREE.Object3D[] = [];
+  private panelShift = 0;
+
+  /** Reframe the walk without moving the camera or the controls. Always measure in the unshifted view. */
+  private clearPlatformPanels(): void {
+    const cam = this.camera;
+    const { w, h } = this.viewSize;
+    let shift = 0;
+    // Landscape only: in portrait the shift would push the cat behind the bottom panel.
+    if (this.mode !== "overview" && this.platformPanels.length && h && w > h) {
+      cam.updateMatrixWorld();
+      const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
+      const p = new THREE.Vector3(), normal = new THREE.Vector3();
+      for (const panel of this.platformPanels) {
+        // Kit faces are unit planes with their dimensions in the world matrix.
+        const m = panel.matrixWorld;
+        p.setFromMatrixPosition(m).sub(cam.position);
+        if (p.lengthSq() > 24 ** 2 || p.dot(normal.setFromMatrixColumn(m, 2)) >= 0) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+          p.set(x, y, 0).applyMatrix4(m).project(cam);
+          if (p.z < -1 || p.z > 1) { x0 = NaN; continue; }
+          const u = (1 + p.x) * w / 2, v = (1 - p.y) * h / 2 - this.panelShift;
+          x0 = Math.min(x0, u); x1 = Math.max(x1, u);
+          y0 = Math.min(y0, v); y1 = Math.max(y1, v);
+        }
+        if (!(x0 < w && x1 > 0 && y0 < h && y1 > -inset)) continue;
+        // Ease out at the edges as the sign passes overhead or leaves the frame.
+        const edge = Math.min(1, x1 / 48, (w - x0) / 48, (y1 + inset) / inset);
+        shift = Math.max(shift, Math.min(inset - y0, h * 0.16) * edge);
+      }
+    }
+    if (shift !== this.panelShift || (shift && (cam.view?.fullWidth !== w || cam.view.fullHeight !== h))) {
+      if (shift) cam.setViewOffset(w, h, 0, -shift, w, h);
+      else cam.clearViewOffset();
+      this.panelShift = shift;
+      this.declutterDirty = true;
+    }
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4719,6 +4777,7 @@ export class Explorer {
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
+    this.clearPlatformPanels();
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
