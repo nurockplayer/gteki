@@ -276,6 +276,13 @@ function betterText(current: BestText, score: number, matched: string, quality: 
   return current;
 }
 
+// Han brands whose printed katakana reading is verified in the directory; other Han +
+// katakana parentheses are qualifiers such as 化粧品（メンズ） and 補聴器（アイテム）.
+const verifiedKatakanaReadings = new Map<string, string[]>([
+  ["四陸", ["フォールー"]],
+  ["雪梅花", ["シュエメイホァ"]],
+]);
+
 // A printed tenant name may end with its Japanese reading in parentheses, e.g.
 // "PUPPET SUNSUN STORE（パペットスンスンストア）". Floor-qualified search accepts the exact
 // brand before that reading; unqualified search keeps the printed texts only.
@@ -288,7 +295,7 @@ function brandBeforeReading(name: string): string | null {
   const katakana = /^[\p{Script=Katakana}ー・\s/]+$/u.test(reading);
   const hiragana = /^[\p{Script=Hiragana}ー・\s]+$/u.test(reading);
   const hasHan = /\p{Script=Han}/u.test(brand);
-  if (katakana && (/[a-z]/iu.test(brand) || !hasHan)) return brand;
+  if (katakana && (/[a-z]/iu.test(brand) || !hasHan || verifiedKatakanaReadings.get(brand)?.includes(reading))) return brand;
   if (hiragana && hasHan) return brand;
   return null;
 }
@@ -300,8 +307,8 @@ function shopFloorQuery(query: string, brands: Set<string>, readingBrands: Map<s
   const key = searchKey(query.slice(0, suffix.index));
   const known = (candidate: string | undefined): { brand: string; printed?: Set<string> } | null => {
     if (!candidate) return null;
-    if (brands.has(candidate)) return { brand: candidate };
     const printed = readingBrands.get(candidate);
+    if (brands.has(candidate)) return printed ? { brand: candidate, printed } : { brand: candidate };
     return printed ? { brand: candidate, printed } : null;
   };
   const found = known(key) ?? known(stripStation(prefixes, key, [], 1)?.normalized);
