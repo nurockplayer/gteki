@@ -17,6 +17,7 @@ import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { inside, Nav, type P2, type Spot } from "../../../apps/web/src/grand/nav.ts";
+import { outward } from "../../../apps/web/src/grand/street.ts";
 import { B1_GATES, buildNav, CORRIDOR, deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, WORKS, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
@@ -1457,5 +1458,304 @@ describe("the east side streets in the Explorer", () => {
       expect(after.polygonOffsetUnits).toBe(was.units);
       expect(paving.geometry.uuid).toBe(was.geometry);
     } finally { leave(); }
+  });
+
+  it("reads every shop band to the viewer's right from both sides of the wall, first at the wall by x 264.6, z -499.0", { timeout: 60_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      const facades = root!.children.find(o => o.name === "facades") as THREE.Mesh;
+      expect(facades).toBeInstanceOf(THREE.Mesh);
+      // The compiled facade shader is the lettering's only source: a back face mirrors u unless it flips it.
+      const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader } as unknown as THREE.WebGLProgramParametersWithUniforms;
+      (facades.material as THREE.MeshStandardMaterial).onBeforeCompile!(shader, null as never);
+      const flipsBack = /gl_FrontFacing\s*\?\s*fx\s*:\s*1\.\s*-\s*fx/.test(shader.fragmentShader);
+      const g = facades.geometry, pos = g.getAttribute("position"), nor = g.getAttribute("normal"), uv = g.getAttribute("aUv"), q = g.getAttribute("aQ");
+      const LOOK = [264.6, -499.0] as const;
+      const walls: { cx: number; cz: number; n: THREE.Vector3; dir: THREE.Vector3; d: number }[] = [];
+      for (let i = 0; i < pos.count; i += 3) {
+        if (Math.abs((nor.getY(i) + nor.getY(i + 1) + nor.getY(i + 2)) / 3) > 0.5) continue; // roofs
+        if (q.getY(i) < 9) continue; // walls without a shop band
+        let dir: THREE.Vector3 | null = null;
+        for (const [a, b] of [[0, 1], [1, 2], [2, 0]] as const) {
+          const du = uv.getX(i + b) - uv.getX(i + a);
+          if (Math.abs(du) < 1e-4) continue;
+          const dx = (pos.getX(i + b) - pos.getX(i + a)) * Math.sign(du), dz = (pos.getZ(i + b) - pos.getZ(i + a)) * Math.sign(du), len = Math.hypot(dx, dz);
+          if (len > 0.1) { dir = new THREE.Vector3(dx / len, 0, dz / len); break; }
+        }
+        if (!dir) continue;
+        const n = new THREE.Vector3((nor.getX(i) + nor.getX(i + 1) + nor.getX(i + 2)) / 3, 0, (nor.getZ(i) + nor.getZ(i + 1) + nor.getZ(i + 2)) / 3).normalize();
+        const cx = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3, cz = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+        walls.push({ cx, cz, n, dir, d: Math.hypot(cx - LOOK[0], cz - LOOK[1]) });
+      }
+      expect(walls.length).toBeGreaterThan(100);
+      walls.sort((a, b) => a.d - b.d);
+      // The nearest wall to the reported look spot: the west wall of bldg_76ab28f6, whose back side the spot sits against.
+      expect(walls[0]!.d).toBeLessThan(4);
+      const up = new THREE.Vector3(0, 1, 0);
+      const readsRight = (w: (typeof walls)[number], side: 1 | -1) => {
+        const target = new THREE.Vector3(w.cx, 3.5, w.cz), eye = target.clone().addScaledVector(w.n, 5 * side);
+        const view = target.clone().sub(eye).normalize(), right = view.cross(up); // the viewer's right hand
+        const read = side > 0 || !flipsBack ? w.dir : w.dir.clone().negate();
+        return read.dot(right);
+      };
+      const bad = walls.filter(w => readsRight(w, 1) <= 0.5 || readsRight(w, -1) <= 0.5);
+      const first = bad[0];
+      expect(bad.length, first ? `mirrored shop band at wall x ${first.cx.toFixed(1)}, z ${first.cz.toFixed(1)}; nearest to the look spot x 264.6, z -499.0` : "").toBe(0);
+    } finally { leave(); }
+  });
+
+  it("shows upright shop signs on its own blocks and one cat screen facing the plaza, at low quality too", { timeout: 60_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      // The preview runs at quality "low" (see the context above), the tier phones use.
+      const ids = root!.userData.buildings as string[], drawn = new Set(ids);
+      const blocks = cityBlocks();
+      const mine = new Set(blocks.filter(b => drawn.has(b.id)).map(b => b.id));
+      expect(mine.size).toBe(ids.length);
+      const seg = (ring: readonly (readonly [number, number])[]) => ring.map((a, i) => {
+        const b = ring[(i + 1) % ring.length]!, dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+        return { a, b, dx, dz, l2 };
+      });
+      const distToRing = (ring: readonly (readonly [number, number])[], x: number, z: number) => {
+        let best = Infinity;
+        for (const s of seg(ring)) {
+          const t = Math.max(0, Math.min(1, ((x - s.a[0]) * s.dx + (z - s.a[1]) * s.dz) / s.l2));
+          best = Math.min(best, Math.hypot(x - s.a[0] - s.dx * t, z - s.a[1] - s.dz * t));
+        }
+        return best;
+      };
+      const drawnRings = blocks.filter(b => drawn.has(b.id)).map(b => b.ring);
+      const otherRings = blocks.filter(b => !drawn.has(b.id) && (departments.buildings.some(d => d.id === b.id) || surface.buildings.some(s => s.id === b.id))).map(b => b.ring);
+      const signRoot = root!.getObjectByName("east-street-signs");
+      expect(signRoot).toBeDefined();
+      const quads: THREE.Vector3[] = [];
+      signRoot!.traverse(o => {
+        if (!(o instanceof THREE.Mesh) || !o.name.startsWith("signs-")) return;
+        const p = o.geometry.getAttribute("position");
+        for (let i = 0; i + 3 < p.count; i += 4) quads.push(new THREE.Vector3((p.getX(i) + p.getX(i + 1) + p.getX(i + 2) + p.getX(i + 3)) / 4, (p.getY(i) + p.getY(i + 1) + p.getY(i + 2) + p.getY(i + 3)) / 4, (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2) + p.getZ(i + 3)) / 4));
+      });
+      expect(quads.length).toBeGreaterThan(120);
+      for (const p of quads) {
+        const onMine = Math.min(...drawnRings.map(r => distToRing(r, p.x, p.z)));
+        expect(onMine, `sign at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} hangs off this area's own blocks`).toBeLessThan(1.5);
+        for (const r of otherRings) expect(inside(r, p.x, p.z), `sign at ${p.x.toFixed(1)}, ${p.z.toFixed(1)} inside a store the Explorer draws`).toBe(false);
+      }
+      const screens: THREE.Object3D[] = [];
+      root!.traverse(o => { if (o.name === "screen") screens.push(o); });
+      expect(screens).toHaveLength(1);
+      const screen = screens[0]!;
+      root!.updateMatrixWorld(true);
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(screen.matrixWorld);
+      const plaza = S.to(150, -52);
+      const toPlaza = new THREE.Vector3(plaza[0] - screen.position.x, 0, plaza[1] - screen.position.z);
+      expect(facing.dot(toPlaza)).toBeGreaterThan(0);
+      let shader: THREE.ShaderMaterial | undefined;
+      screen.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) shader = o.material; });
+      expect(shader).toBeDefined();
+      const light = shader!.uniforms.uLight!.value as number;
+      expect(light).toBeGreaterThan(0.3);
+      expect(light).toBeLessThan(1.25); // dimmer than Grand's daylight screen so it does not wash out the night street
+      // The cat keeps moving while the area is mounted.
+      const t = () => shader!.uniforms.t!.value as number;
+      const before = t();
+      scene.update?.(0.25, 0);
+      expect(t() - before).toBeGreaterThan(0.2);
+    } finally { leave(); }
+  });
+
+  it("shows the whole cat screen over the walking street with nothing in front of it, clear of the signs and inside its wall and roof", { timeout: 120_000 }, async () => {
+    const { root, leave } = await enter(LANDING);
+    try {
+      expect(root).toBeDefined();
+      root!.updateMatrixWorld(true);
+      const screen = root!.getObjectByName("screen");
+      expect(screen, "the area holds a cat screen").toBeDefined();
+      const facing = new THREE.Vector3(0, 0, 1).transformDirection(screen!.matrixWorld).setY(0).normalize();
+      const origin = screen!.position.clone();
+      const m = origin.clone().addScaledVector(facing, -0.7);
+      const drawnIds = new Set(root!.userData.buildings as string[]);
+      const blocks = cityBlocks();
+      let wall: { b: (typeof blocks)[number]; p: P2; q: P2; l: number; t: THREE.Vector3 } | undefined;
+      for (const b of blocks) {
+        if (!drawnIds.has(b.id)) continue;
+        const ring = outward(b.ring);
+        for (let i = 0; i < ring.length; i++) {
+          const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+          if (Math.hypot((p[0] + q[0]) / 2 - m.x, (p[1] + q[1]) / 2 - m.z) > 0.1) continue;
+          wall = { b, p, q, l, t: new THREE.Vector3(q[0] - p[0], 0, q[1] - p[1]).divideScalar(l) };
+        }
+      }
+      expect(wall, "the screen hangs on a wall of a block this area draws").toBeDefined();
+      const w = wall!;
+      const wallN = new THREE.Vector3(-w.t.z, 0, w.t.x);
+      expect(wallN.dot(facing), "the screen faces out of its wall").toBeGreaterThan(0.99);
+      let plane: THREE.Mesh | undefined;
+      screen!.traverse(o => { if (o instanceof THREE.Mesh && o.material instanceof THREE.ShaderMaterial) plane = o; });
+      expect(plane).toBeDefined();
+      plane!.geometry.computeBoundingBox();
+      const pb = plane!.geometry.boundingBox!;
+      // The plane's centre and four corners in the world: what the street has to see.
+      const targets = [
+        new THREE.Vector3((pb.min.x + pb.max.x) / 2, (pb.min.y + pb.max.y) / 2, (pb.min.z + pb.max.z) / 2),
+        new THREE.Vector3(pb.min.x, pb.min.y, pb.min.z), new THREE.Vector3(pb.max.x, pb.min.y, pb.min.z),
+        new THREE.Vector3(pb.max.x, pb.max.y, pb.max.z), new THREE.Vector3(pb.min.x, pb.max.y, pb.max.z),
+      ].map(v => v.applyMatrix4(plane!.matrixWorld));
+      const center = targets[0]!, topY = Math.max(...targets.map(v => v.y));
+      // No part of the screen reaches past the wall's ends or above the block's roof.
+      screen!.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        const pos = o.geometry.getAttribute("position");
+        for (let i = 0; i < pos.count; i++) {
+          const v = new THREE.Vector3(pos.getX(i), pos.getY(i), pos.getZ(i)).applyMatrix4(o.matrixWorld);
+          const along = (v.x - w.p[0]) * w.t.x + (v.z - w.p[1]) * w.t.z;
+          expect(along, `screen reaches past the wall end at ${along.toFixed(2)} m along a ${w.l.toFixed(1)} m wall`).toBeGreaterThanOrEqual(-0.01);
+          expect(along, `screen reaches past the wall end at ${along.toFixed(2)} m along a ${w.l.toFixed(1)} m wall`).toBeLessThanOrEqual(w.l + 0.01);
+          expect(v.y, `screen at ${v.y.toFixed(2)} m rises above the roof at ${w.b.h.toFixed(1)} m`).toBeLessThanOrEqual(w.b.h + 0.01);
+        }
+      });
+      // No upright sign meets the screen: every sign quad on the screen's wall, checked in the screen's own frame.
+      const toScreen = screen!.matrixWorld.clone().invert();
+      const halfW = (pb.max.x - pb.min.x) / 2, halfH = (pb.max.y - pb.min.y) / 2;
+      const signRoot = root!.getObjectByName("east-street-signs")!;
+      signRoot.traverse(o => {
+        if (!(o instanceof THREE.Mesh) || !o.name.startsWith("signs-")) return;
+        const pos = o.geometry.getAttribute("position");
+        for (let i = 0; i + 3 < pos.count; i += 4) {
+          const quad = [0, 1, 2, 3].map(k => new THREE.Vector3(pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)).applyMatrix4(o.matrixWorld));
+          const c = quad.reduce((a, v) => a.add(v), new THREE.Vector3()).divideScalar(4);
+          const out = c.clone().sub(m).dot(wallN), along = (c.x - w.p[0]) * w.t.x + (c.z - w.p[1]) * w.t.z;
+          if (out < 0 || out > 2.5 || along < 0 || along > w.l) return;
+          const loc = quad.map(v => v.clone().applyMatrix4(toScreen));
+          const xs = loc.map(v => v.x), ys = loc.map(v => v.y), zs = loc.map(v => v.z);
+          const meets = Math.max(...xs) > -halfW - 0.2 && Math.min(...xs) < halfW + 0.2 && Math.max(...ys) > -halfH - 0.2 && Math.min(...ys) < halfH + 0.2 && Math.max(...zs) > -0.4 && Math.min(...zs) < 0.5;
+          expect(meets, `a sign at world ${c.x.toFixed(1)}, ${c.y.toFixed(1)}, ${c.z.toFixed(1)} meets the screen`).toBe(false);
+        }
+      });
+      // What apart from the screen itself the area and the Explorer draw in front of it.
+      const carved = new Set<THREE.Object3D>();
+      for (let o: THREE.Object3D | null = screen!; o; o = o.parent) carved.add(o);
+      const drawn = (o: THREE.Object3D) => {
+        for (let p: THREE.Object3D | null = o; p && p !== scene.root; p = p.parent) {
+          if (p.name.startsWith("department-store:") || p.name === "surface-render-only") return true;
+        }
+        return false;
+      };
+      const occluders: THREE.Mesh[] = [];
+      root!.traverse(o => { if (o instanceof THREE.Mesh && !carved.has(o)) occluders.push(o); });
+      scene.root.traverse(o => { if (o instanceof THREE.Mesh && drawn(o)) occluders.push(o); });
+      // The area's own block walls as prisms: a quick test of which street points can see the whole screen.
+      const hitPrism = (eye: THREE.Vector3, target: THREE.Vector3, ring: readonly P2[], h: number) => {
+        const dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;
+        let bestT = Infinity;
+        for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+          const [ax, az] = ring[j]!, [bx, bz] = ring[i]!;
+          const sx = bx - ax, sz = bz - az, den = dx * sz - dz * sx;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((ax - eye.x) * sz - (az - eye.z) * sx) / den, u = ((ax - eye.x) * dz - (az - eye.z) * dx) / den;
+          if (t > 1e-4 && t < 1 && u >= 0 && u <= 1) bestT = Math.min(bestT, t);
+        }
+        if (!isFinite(bestT)) return false;
+        const y = eye.y + bestT * dy;
+        return y >= 0 && y <= h;
+      };
+      const ringDistance = (ring: readonly P2[], x: number, z: number) => {
+        let best = Infinity;
+        for (let i = 0; i < ring.length; i++) {
+          const a = ring[i]!, b = ring[(i + 1) % ring.length]!, dx = b[0] - a[0], dz = b[1] - a[1], l2 = dx * dx + dz * dz;
+          const t = l2 ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / l2)) : 0;
+          best = Math.min(best, Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t));
+        }
+        return best;
+      };
+      const segs = WAY.map(([x, z], i) => ({ a: [x, z] as P2, b: WAY[Math.min(i + 1, WAY.length - 1)]! }));
+      const raycaster = new THREE.Raycaster(), distance = (a: THREE.Vector3, b: THREE.Vector3) => a.distanceTo(b);
+      let seen: { eye: P2; dist: number; rise: number; yaw: number } | undefined, blocked = "";
+      const tried = new Set<string>();
+      const rise = Math.tan(35 * Math.PI / 180);
+      outer: for (const s of segs) {
+        const dx = s.b[0] - s.a[0], dz = s.b[1] - s.a[1], l = Math.hypot(dx, dz);
+        if (l < 1e-6) continue;
+        const px = -dz / l, pz = dx / l;
+        for (let d = 0; d <= l; d += 1) for (const off of [-3, -2, -1, 0, 1, 2, 3]) {
+          const x = s.a[0] + (dx / l) * d + px * off, z = s.a[1] + (dz / l) * d + pz * off, id = `${x.toFixed(1)},${z.toFixed(1)}`;
+          if (tried.has(id)) continue; tried.add(id);
+          const eye = new THREE.Vector3(x, 0.9, z), hDist = Math.hypot(center.x - x, center.z - z);
+          if (hDist < 15 || hDist > 60) continue;
+          if ((eye.x - m.x) * wallN.x + (eye.z - m.z) * wallN.z <= 0) continue; // in front of the screen
+          if (topY - 0.9 > hDist * rise + 1e-6) continue; // screen no higher than 35° above the eye
+          if (((center.x - x) * dx + (center.z - z) * dz) / (l * hDist) <= 0.25) continue; // ahead of a walker heading toward Isetan, not behind
+          if (blocks.some(b => hitPrism(eye, center, b.ring, b.h))) continue;
+          if (blocks.some(b => inside(b.ring, x, z))) continue;
+          // A point the walker can stand on: clear of every block by its body, with the area's floor under it.
+          if (blocks.some(b => ringDistance(b.ring, x, z) < WALKER_BODY.radiusM)) continue;
+          if (!groundsBelow(x, 0.5, z, 0.6).some(y => Math.abs(y) < 0.05)) continue;
+          let ok = true;
+          for (const target of targets) {
+            const dir = target.clone().sub(eye).normalize(), far = distance(eye, target);
+            raycaster.set(eye, dir); raycaster.near = 0; raycaster.far = far + 0.3;
+            const hit = raycaster.intersectObjects(occluders, false).find(h => h.distance < far - 0.05);
+            if (hit) {
+              ok = false;
+              const name = hit.object.name || hit.object.parent?.name || hit.object.type;
+              blocked ||= `at (${x.toFixed(1)}, ${z.toFixed(1)}) a ray to the screen hits ${name} at ${hit.distance.toFixed(1)} m before ${far.toFixed(1)} m`;
+              break;
+            }
+          }
+          if (ok) { seen = { eye: [x, z], dist: hDist, rise: Math.atan2(topY - 0.9, hDist) * 180 / Math.PI, yaw: Math.atan2(center.x - x, center.z - z) * 180 / Math.PI }; break outer; }
+        }
+      }
+      expect(seen, `no walkable point 15 to 60 m in front sees the whole cat screen past other drawn meshes${blocked ? `; ${blocked}` : ""}`).toBeDefined();
+    } finally { leave(); }
+  });
+
+  it("adds at most 12 draws for its signs and screen and leaves nothing of them after three visits", { timeout: 120_000 }, async () => {
+    const FAR = new THREE.Vector3(2000, 0, 2000);
+    const addedOf = (r: THREE.Object3D) => {
+      const list: THREE.Mesh[] = [];
+      r.traverse(o => {
+        if (!(o instanceof THREE.Mesh)) return;
+        for (let p: THREE.Object3D | null = o; p && p !== r; p = p.parent) if (p.name === "east-street-signs" || p.name === "screen") { list.push(o); break; }
+      });
+      return list;
+    };
+    let firstCount = 0;
+    for (let cycle = 0; cycle < 3; cycle++) {
+      const { root, leave } = await enter(LANDING);
+      const live = new Set<THREE.BufferGeometry | THREE.Texture | THREE.Material>();
+      const track = (v: THREE.BufferGeometry | THREE.Texture | THREE.Material) => { live.add(v); v.addEventListener("dispose", () => live.delete(v)); };
+      try {
+        expect(root).toBeDefined();
+        const added = addedOf(root!);
+        expect(added.length).toBeGreaterThan(0);
+        expect(added.length, `draws added by signs and screen on visit ${cycle + 1}`).toBeLessThanOrEqual(12);
+        if (cycle === 0) firstCount = added.length;
+        expect(added.length).toBe(firstCount);
+        for (const m of added) {
+          track(m.geometry);
+          for (const mat of [m.material].flat() as THREE.Material[]) {
+            track(mat);
+            for (const v of Object.values(mat)) if (v instanceof THREE.Texture && v !== scene.generatedMeshEnvMap) track(v);
+          }
+        }
+        scene.approach!(FAR); await scene.railLoadingAt!(FAR); scene.root.updateMatrixWorld(true); scene.update?.(0, 0);
+        expect(scene.root.getObjectByName("east-street")).toBeUndefined();
+        expect(scene.root.getObjectByName("screen")).toBeUndefined();
+        expect(live.size, `meshes, materials or textures left after visit ${cycle + 1}`).toBe(0);
+      } finally { leave(); }
+    }
+  });
+
+  it("keeps the area's drawing code out of the first load", () => {
+    const area = readFileSync(new URL("../scene/areas/east-street.area.ts", import.meta.url), "utf8");
+    // The registry sees only the bounds; the drawing module and Grand's code arrive on approach.
+    expect(area).not.toMatch(/from\s+"\.\/east-street\.ts"/);
+    const staticImports = [...area.matchAll(/^import[^;]*?from\s+"([^"]+)"/gm)].map(m => m[1]).sort();
+    expect(staticImports).toEqual(["@gteki/scene-api/areas", "three"]);
+    expect(area).toMatch(/await import\("\.\/east-street\.ts"\)/);
+    const index = readFileSync(new URL("../scene/areas/index.ts", import.meta.url), "utf8");
+    expect(index).toMatch(/import\.meta\.glob\("\.\/\*\.area\.ts"/);
+    expect(index).not.toMatch(/from\s+"\.\/east-street/);
   });
 });

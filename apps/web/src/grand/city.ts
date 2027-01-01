@@ -79,7 +79,7 @@ function facade(): THREE.MeshStandardMaterial {
             room=mix(room,col*(1.15-.1*z),a);}
           float bar=max(1.-bx2(g.y,0.,2.42)*1.,0.)*bx2(g.y,2.42,2.5)+door*(bx2(fx,.345,.36)+bx2(fx,.495,.505)+bx2(fx,.64,.655))*step(g.y,2.42);room*=1.-.85*min(1.,bar);
           c=mix(c*.55,vec3(.05),win);r=mix(r,.07,win);e+=win*warm*room*(.32+.62*uNight);
-          float n=floor(h2(vec2(id,sd+5.))*20.);vec2 l=vec2((fx-.5)*bay/3.+.5,(g.y-3.2)/.56);float ink=l.x>0.&&l.x<1.&&l.y>0.&&l.y<1.?textureGrad(uNames,vec2((mod(n,2.)+l.x)*.5,1.-(floor(n/2.)+1.-l.y)*.09375),vec2(du.x/6.,du.y*.1674),vec2(dv.x/6.,dv.y*.1674)).r:0.;
+          float n=floor(h2(vec2(id,sd+5.))*20.);vec2 l=vec2(((gl_FrontFacing?fx:1.-fx)-.5)*bay/3.+.5,(g.y-3.2)/.56);float ink=l.x>0.&&l.x<1.&&l.y>0.&&l.y<1.?textureGrad(uNames,vec2((mod(n,2.)+l.x)*.5,1.-(floor(n/2.)+1.-l.y)*.09375),vec2(du.x/6.,du.y*.1674),vec2(dv.x/6.,dv.y*.1674)).r:0.;
           c=mix(c,hue*.6,band);e+=band*mix(hue*(.12+.3*uNight),vec3(.8,.78,.72),ink);
           return;}
         vec2 g=vec2(u.x/fP.y,(u.y-(shop>.5?g0:0.))/fP.x),id=floor(g),f=fract(g);float edge=min(fwidth(g.x),1.);
@@ -133,6 +133,100 @@ export function buildingFaces(faces: Faces, b: Pick<Block, "id" | "ring" | "h">)
   for (const t of THREE.ShapeUtils.triangulateShape(v2, [])) { const q = t.map(i => new THREE.Vector3(ring[i]![0], b.h, ring[i]![1])); faces.tri(q, new THREE.Vector3(0, 1, 0), q.map(p => [p.x, p.z]), { ...look, color: 0x85868a }, seed, b.h); }
 }
 
+/** Upright shop signs on one block's street walls: the same trades, colours and seeded places for Grand and the Explorer. `skip` leaves out wall starts (Grand skips the Explorer's corridor). */
+export function buildingSigns(kit: Kit, b: Pick<Block, "id" | "ring" | "h">, skip?: (p: P2) => boolean): void {
+  const ring = outward(b.ring), cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cz = ring.reduce((a, p) => a + p[1], 0) / ring.length;
+  const M = streetMaterials();
+  if (STORE_LOOK[code(b.id)] || b.h <= 10 || Math.hypot(cx - 200, cz + 440) >= 420) return;
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), r = seeded(hash(b.id) + i);
+    if (len < 5 || r() > 0.62 || skip?.(p)) return;
+    const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = -tz, nz = tx, n = 1 + Math.floor(r() * 2);
+    for (let c = 0; c < n; c++) {
+      const s = TRADES[Math.floor(r() * TRADES.length)]!, bg = COLORS[Math.floor(r() * COLORS.length)]!, h = Math.min(b.h - 6, 3 + r() * 5), w = 0.95 + r() * 0.35, y = 5.2 + r() * Math.max(0, b.h - h - 7), a = 0.6 + c * 2.2;
+      if (h < 2) continue;
+      kit.in(p[0] + tx * a + nx * (w / 2 + 0.18), y + h / 2, p[1] + tz * a + nz * (w / 2 + 0.18), Math.atan2(tx, tz), () => {
+        kit.box(M.steel, 0x2a2f33, 0, 0, 0, w + 0.06, h + 0.06, 0.24); kit.sign(0, 0, 0.13, w, h, 0, `v-${s}-${bg}`, vertical(s, bg), { density: 70, lit: 1.35 }); kit.sign(0, 0, -0.13, w, h, Math.PI, `v-${s}-${bg}`, vertical(s, bg), { density: 70, lit: 1.35 });
+      });
+    }
+  });
+}
+
+/** Where the cat screen goes: wall midpoint `m`, outward normal `n`, wall length `l`, distance `d` to the plaza and screen width `w`. */
+export interface ScreenSite { m: P2; n: P2; l: number; d: number; w: number }
+/** How a screen wall is judged: `eyes` are viewer points on the ground (0.9 m eye height); `blocks` are every building that can hide it. `clear` keeps its frame this far from the wall ends for the upright signs; `range` and `rise` cap its distance and height above the eye. */
+export interface ScreenView { eyes: readonly P2[]; blocks: readonly Block[]; range?: readonly [number, number]; rise?: number; clear?: number }
+
+/** A block wall that carries the cat screen: a long wall (over 9 m) of a tall block facing the plaza within 130 m, and, given `view`, one seen whole—centre and four corners—past every building in `view.blocks` from the most of its eye points. Ties go to the wall nearest the plaza. */
+export function screenSite(blocks: readonly Block[], shells?: ReadonlySet<string>, view?: ScreenView): ScreenSite | null {
+  const plaza = S.to(150, -52), EYE = 0.9, tanRise = view?.rise ? Math.tan(view.rise * Math.PI / 180) : Infinity;
+  if (!view) {
+    let near: ScreenSite | null = null;
+    for (const b of blocks) {
+      if (b.h < 15 || shells?.has(b.id)) continue;
+      const ring = outward(b.ring);
+      for (let i = 0; i < ring.length; i++) {
+        const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l <= 9) continue;
+        const m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]);
+        if (d >= 130 || (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d <= 0.55) continue;
+        if (!near || d < near.d) near = { m, n, l, d, w: Math.min(18, l - 0.6) };
+      }
+    }
+    return near;
+  }
+  let best: (ScreenSite & { seen: number }) | null = null;
+  // Occluder bounds: a ray skips a building whose plan box it misses.
+  const boxes = view.blocks.map(b => { let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; for (const [x, z] of b.ring) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (z < z0) z0 = z; if (z > z1) z1 = z; } return { b, x0, x1, z0, z1 }; });
+  const hits = (ex: number, ez: number, tx: number, ty: number, tz: number) => {
+    const dx = tx - ex, dy = ty - EYE, dz = tz - ez; let tMin = 1e-4, tMax = 1;
+    for (const o of boxes) {
+      let a = tMin, c = tMax;
+      if (Math.abs(dx) < 1e-9) { if (ex < o.x0 || ex > o.x1) continue; } else { const t0 = (o.x0 - ex) / dx, t1 = (o.x1 - ex) / dx; a = Math.max(a, Math.min(t0, t1)); c = Math.min(c, Math.max(t0, t1)); }
+      if (Math.abs(dz) < 1e-9) { if (ez < o.z0 || ez > o.z1) continue; } else { const t0 = (o.z0 - ez) / dz, t1 = (o.z1 - ez) / dz; a = Math.max(a, Math.min(t0, t1)); c = Math.min(c, Math.max(t0, t1)); }
+      if (a > c) continue;
+      const ring = o.b.ring; let enter = Infinity;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const [ax, az] = ring[j]!, [bx, bz] = ring[i]!, sx = bx - ax, sz = bz - az, den = dx * sz - dz * sx;
+        if (Math.abs(den) < 1e-9) continue;
+        const t = ((ax - ex) * sz - (az - ez) * sx) / den, u = ((ax - ex) * dz - (az - ez) * dx) / den;
+        if (t > 0 && t < enter && u >= 0 && u <= 1) enter = t;
+      }
+      if (enter < Infinity && enter < tMax) { const y = EYE + enter * dy; if (y >= 0 && y <= o.b.h) return true; }
+    }
+    return false;
+  };
+  for (const b of blocks) {
+    if (b.h < 15 || shells?.has(b.id)) continue;
+    const ring = outward(b.ring);
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!, q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l <= 9) continue;
+      const m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]);
+      if (d >= 130 || (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d <= 0.55) continue;
+      const w = view.clear ? Math.min(18, l - 0.5, (b.h - 9.65) / 0.3, l - 2 * view.clear - 0.5) : Math.min(18, l - 0.6);
+      if (w < (view.clear ? 6 : 1)) continue;
+      const h = w * 0.6, t: P2 = [n[1], -n[0]], cx = m[0] + n[0] * 1.02, cz = m[1] + n[1] * 1.02, topY = 9.4 + h / 2 + 0.25;
+      const pts: [number, number, number][] = [[cx, 9.4, cz]];
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) pts.push([cx + t[0] * sx * w / 2, 9.4 + sy * h / 2, cz + t[1] * sx * w / 2]);
+      let seen = 0;
+      for (const e of view.eyes) {
+        const hd = Math.hypot(cx - e[0], cz - e[1]);
+        if (view.range && (hd < view.range[0] || hd > view.range[1])) continue;
+        if ((e[0] - m[0]) * n[0] + (e[1] - m[1]) * n[1] <= 0) continue;
+        if (topY - EYE > hd * tanRise + 1e-6) continue;
+        if (hits(e[0], e[1], pts[0]![0], pts[0]![1], pts[0]![2])) continue;
+        let ok = true;
+        for (let k = 1; k < pts.length && ok; k++) ok = !hits(e[0], e[1], pts[k]![0], pts[k]![1], pts[k]![2]);
+        if (ok) seen++;
+      }
+      if (!seen) continue;
+      if (!best || seen > best.seen || (seen === best.seen && d < best.d)) best = { m, n, l, d, w, seen };
+    }
+  }
+  return best ? { m: best.m, n: best.n, l: best.l, d: best.d, w: best.w } : null;
+}
+
 export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean): City {
   const root = new THREE.Group(); root.name = "city";
   const shells = new Map(departments.buildings.map(b => [b.id, b])), faces = new Faces(), kit = new Kit("street", undefined, 70), rnd = seeded(2026);
@@ -168,18 +262,7 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
       if (k > 0.5) kit.rod(M.rough, 0xbfc3c4, cx + s * 0.8, b.h + 1.3, cz, 0.9, 2.6);
       for (let i = 0; i < 3; i++) if (inside(ring, cx - s + i * 1.6, cz + s)) kit.box(M.rough, 0xc9ccca, cx - s + i * 1.6, b.h + 0.5, cz + s, 1.2, 1, 0.9);
     }
-    if (!STORE_LOOK[code(b.id)] && near && b.h > 10 && !low) ring.forEach((p, i) => {
-      const q = ring[(i + 1) % ring.length]!, len = Math.hypot(q[0] - p[0], q[1] - p[1]), r = seeded(hash(b.id) + i);
-      if (len < 5 || r() > 0.62 || inCorridor(p[0], p[1])) return;
-      const tx = (q[0] - p[0]) / len, tz = (q[1] - p[1]) / len, nx = -tz, nz = tx, n = 1 + Math.floor(r() * 2);
-      for (let c = 0; c < n; c++) {
-        const s = TRADES[Math.floor(r() * TRADES.length)]!, bg = COLORS[Math.floor(r() * COLORS.length)]!, h = Math.min(b.h - 6, 3 + r() * 5), w = 0.95 + r() * 0.35, y = 5.2 + r() * Math.max(0, b.h - h - 7), a = 0.6 + c * 2.2;
-        if (h < 2) continue;
-        kit.in(p[0] + tx * a + nx * (w / 2 + 0.18), y + h / 2, p[1] + tz * a + nz * (w / 2 + 0.18), Math.atan2(tx, tz), () => {
-          kit.box(M.steel, 0x2a2f33, 0, 0, 0, w + 0.06, h + 0.06, 0.24); kit.sign(0, 0, 0.13, w, h, 0, `v-${s}-${bg}`, vertical(s, bg), { density: 70, lit: 1.35 }); kit.sign(0, 0, -0.13, w, h, Math.PI, `v-${s}-${bg}`, vertical(s, bg), { density: 70, lit: 1.35 });
-        });
-      }
-    });
+    if (near && !low) buildingSigns(kit, b, p => inCorridor(p[0], p[1]));
   }
   const facades = faces.mesh();
   root.add(facades);
@@ -266,10 +349,8 @@ export function buildCity(blocks: Block[], doors: readonly Door[], low: boolean)
   for (let i = 0; i < 4; i++) { const [x, z] = S.to(140 + i * 9, -74); if (taken(x, z)) continue; kit.put("cyl", M.stone, 0xb8b4aa, x, 0.3, z, 5, 0.6, 5); tree(x, z, 1.6, 0.3); for (let k = 0; k < 9; k++) kit.put("leaf", M.leaf, 0xb2475a + k * 0x050201, x + Math.cos(k * 0.7) * 1.7, 0.75, z + Math.sin(k * 0.7) * 1.7, 0.7, 0.5, 0.7); }
 
   // A big corner screen over the plaza.
-  const plaza = S.to(150, -52); let best: { m: P2; n: P2; l: number; d: number } | null = null;
-  for (const b of blocks) { if (b.h < 15 || shells.has(b.id)) continue; const ring = outward(b.ring); ring.forEach((p, i) => { const q = ring[(i + 1) % ring.length]!, l = Math.hypot(q[0] - p[0], q[1] - p[1]), m = mixP(p, q, 0.5), n: P2 = [-(q[1] - p[1]) / l, (q[0] - p[0]) / l], d = Math.hypot(plaza[0] - m[0], plaza[1] - m[1]); if (l > 9 && d < 130 && (n[0] * (plaza[0] - m[0]) + n[1] * (plaza[1] - m[1])) / d > 0.55 && (!best || d < best.d)) best = { m, n, l, d }; }); }
-  const at = best as { m: P2; n: P2; l: number } | null ?? { m: [240, -500] as P2, n: [-1, 0] as P2, l: 14 };
-  const screen = bigScreen(Math.min(18, at.l - 0.6)); screen.position.set(at.m[0] + at.n[0] * 0.7, 9.4, at.m[1] + at.n[1] * 0.7); screen.rotation.y = Math.atan2(at.n[0], at.n[1]); root.add(screen);
+  const at = screenSite(blocks, new Set(shells.keys()), { eyes: [S.to(150, -52)], blocks }) ?? { m: [240, -500] as P2, n: [-1, 0] as P2, l: 14, w: 13.4 };
+  const screen = bigScreen(at.w); screen.position.set(at.m[0] + at.n[0] * 0.7, 9.4, at.m[1] + at.n[1] * 0.7); screen.rotation.y = Math.atan2(at.n[0], at.n[1]); root.add(screen);
 
   root.add(kit.build());
   // Cars: one merged body, tinted per instance.
@@ -385,11 +466,11 @@ function traffic(): THREE.BufferGeometry {
   return mergeGeometries(parts)!;
 }
 
-/** An original calico, drawn in a shader and leaning out of its frame. */
-function bigScreen(w: number): THREE.Object3D {
+/** An original calico, drawn in a shader and leaning out of its frame. `light` scales its glow: Grand's day value, darker at night so it does not wash out the street. */
+export function bigScreen(w: number, light = 1.25): THREE.Object3D {
   const g = new THREE.Group(), h = w * 0.6, mat = new THREE.ShaderMaterial({
-    uniforms: { t: clock }, vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
-    fragmentShader: `varying vec2 v;uniform float t;
+    uniforms: { t: clock, uLight: { value: light } }, vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}",
+    fragmentShader: `varying vec2 v;uniform float t;uniform float uLight;
       float el(vec2 p,vec2 c,vec2 r){return length((p-c)/r)-1.;}float ss(float d,float w){return smoothstep(w,-w,d);}
       void main(){vec2 p=(v-.5)*vec2(1.67,1.)*2.;float b=.012;vec3 c=mix(vec3(.96,.97,.94),vec3(.72,.84,.88),v.y);
       vec2 f=abs(p)-vec2(1.55,.88);float fr=step(0.,max(f.x,f.y));c=mix(c,vec3(.13,.15,.18),fr);float room=ss(max(abs(p.x)-1.2,abs(p.y)-.62),.01);c=mix(c*.86,c,room);
@@ -402,7 +483,7 @@ function bigScreen(w: number): THREE.Object3D {
       float eye=ss(el(e,vec2(.18,.12),vec2(.085,bl>.5?.012:.095)),b);c=mix(c,vec3(.55,.72,.28),eye);c=mix(c,vec3(.03),ss(el(e,vec2(.18-.01*sin(t*.4),.12),vec2(.04,bl>.5?.012:.08)),b));c+=ss(el(q,vec2(.2,.16),vec2(.02)),b)+ss(el(q,vec2(-.16,.16),vec2(.02)),b);
       c=mix(c,vec3(.88,.5,.5),ss(el(q,vec2(0.,-.03),vec2(.045,.03)),b));float mo=abs(e.y+.1-.05*cos(e.x*24.))-.008;c=mix(c,vec3(.3,.2,.2),ss(max(mo,e.x-.12),.006));
       float paw=ss(el(p,vec2(-.62,-.86+.1*max(0.,sin(t*.9))),vec2(.2,.17)),b);c=mix(c,vec3(.97,.93,.88),paw);
-      vec2 px=abs(fract(v*vec2(300.,180.))-.5);c*=mix(1.,1.18*(1.-.5*smoothstep(.3,.5,max(px.x,px.y))),smoothstep(.7,.2,length(fwidth(v*vec2(300.,180.)))));gl_FragColor=vec4(pow(c,vec3(2.2))*1.25,1.);
+      vec2 px=abs(fract(v*vec2(300.,180.))-.5);c*=mix(1.,1.18*(1.-.5*smoothstep(.3,.5,max(px.x,px.y))),smoothstep(.7,.2,length(fwidth(v*vec2(300.,180.)))));gl_FragColor=vec4(pow(c,vec3(2.2))*uLight,1.);
       #include <colorspace_fragment>
       }`,
   });
