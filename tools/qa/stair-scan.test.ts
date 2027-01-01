@@ -8,9 +8,7 @@ import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astra
  * The generated rails too near the walking line on current main, in metres, as issue #2387 lists them.
  * These are defects: the change that fixes a stair deletes its line here, and nothing else in this file.
  */
-const NEAR_RAILS: [connector: string, railM: number][] = [
-  ["n_c__x22", 0.34],
-];
+const NEAR_RAILS: [connector: string, railM: number][] = [];
 const BODY_RADIUS_M = 0.3;
 
 /** Connector steel triangles (`#aab2b5`) owned by `edgeId` with every vertex inside the renderer box. */
@@ -214,6 +212,7 @@ describe("Ikebukuro", () => {
       ["ne_j__x26", { x: [100, 111], y: [26.0, 34.0], z: [-109, -91] }],
       ["w_n__x17", { x: [-111, -104], y: [27.5, 34.5], z: [-165, -150] }],
       ["w_nw__x10", { x: [-158, -150], y: [27.5, 34.5], z: [-167, -151] }],
+      ["n_c__x22", { x: [70, 82], y: [28.0, 34.5], z: [-119, -113] }],
     ];
     for (const [id, box] of cases) {
       expect(NEAR_RAILS.map(([id]) => id)).not.toContain(id);

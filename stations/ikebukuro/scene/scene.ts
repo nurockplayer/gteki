@@ -1386,7 +1386,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // sides), but the visible 32.56 ceiling and the 33.15 portals lip cross their top flights, so their graph wells must
   // stay. Keep the cut, the camera probe and the rail guard walls; suppress only the connector's own flights, dark
   // nosing panels and rails, and the well band and rail drawn inside the width (#2387).
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", "w_n__x17", "w_nw__x10", ...surveyedOpenStairs];
+  // n_c__x22 is surveyed whole too (PLATEAU stairs_ramps treads, kit nosings and rails at stair041 and stair059, one
+  // wall holding its b side), but its top flight rises through the visible ceiling at 32.23, so its graph well cut must
+  // stay. Its connector's own flights and rails stood 0.35 m beside the walking line and the well band and rail hung
+  // over the top flight (#2387): drop the connector visuals and hide the well band and rail drawing, keep the cut,
+  // camera probe, rail guard walls, walk support and colliders.
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", "w_n__x17", "w_nw__x10", "n_c__x22", ...surveyedOpenStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
@@ -1401,14 +1406,14 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
   // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
   // At w_n__x17 and w_nw__x10 the surveyed stairs fill the wells: hide their band and rail drawing, keep the camera
-  // blocker and walls.
-  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27", "w_n__x17", "w_nw__x10"];
+  // blocker and walls. n_c__x22 likewise (#2387).
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27", "w_n__x17", "w_nw__x10", "n_c__x22"];
   if (ctx.previewNext) {
     // The transverse slab ends at these joints run across the walking line
     // when the camera bands are merged into the solid shell.
     root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
   }
-  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35", "w_n__x17", "w_nw__x10"];
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35", "w_n__x17", "w_nw__x10", "n_c__x22"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);

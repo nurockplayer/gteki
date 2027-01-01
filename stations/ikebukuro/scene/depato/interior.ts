@@ -5,7 +5,7 @@ import { buildEscalator, buildStairs } from "../../../../apps/web/src/explorer/g
 import { cutRegions, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import type { buildCrowd } from "../crowd.ts";
 import { buildRetailShoppers, colliderBoxes, boxOf, inBox, retailReservations, retailStretches, storeContact } from "./retail-shoppers.ts";
-import { depatoDirectories, depatoFrontages, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
+import { PARCO_EXIT22, PARCO_EXIT22_GUARDS, clearsParcoExit22, depatoDirectories, depatoFrontages, parcoExit22Opening, retailShell, type DepatoLayout, type PlanPoint } from "./layout.ts";
 import { buildFrontageDisplay, fasciaHeight, retailStyle } from "./frontage-display.ts";
 import { buildTenantSigns } from "./tenant-signs.ts";
 import { galleryDining } from "./gallery-dining.ts";
@@ -152,6 +152,16 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     if (mesh.geometry !== g) g.dispose();
     return mesh.geometry;
   };
+  /** Open a PARCO plate over the Exit 22 stair, which rises through B1's ceiling and 1F's floor. */
+  const openExit22 = (g: T.BufferGeometry, over: boolean) => {
+    if (!parcoMain || !over) return g;
+    const mesh = new THREE.Mesh(g), { left, right, front, back, bottom, top } = PARCO_EXIT22;
+    const resources: PortalCutResources = { geometries: [], materials: [], portalMeshes: new Map(), originals: new Map(), clippedMeshes: [], instances: [] };
+    cutRegions(mesh, [{ key: {}, clip: null, accepts: () => true, planes: parcoExit22Opening,
+      bounds: new THREE.Box3(new THREE.Vector3(left, bottom, front), new THREE.Vector3(right, top, back)) }], resources, new Set(), false);
+    if (mesh.geometry !== g) g.dispose();
+    return mesh.geometry;
+  };
   const roof = plan.input.roof;
   const footprint = plan.input.footprint;
   const covered = roof ? footprint.flatMap((a, i) => {
@@ -269,6 +279,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         pieces.push(cube(deck.edgeX,y+clear/2,(a!+b!)/2,0.16,clear,b!-a!));
       }
     }
+    if(parcoMain && level==="1F")for(const g of PARCO_EXIT22_GUARDS)pieces.push(cube(g.x,y+0.55,g.z,g.length,1.1,g.depth,g.yaw));
     const merged=mergeGeometries(pieces); pieces.forEach(g=>g.dispose()); return {wallG:merged,rails};
   };
   const levels=plan.floors.map((floor,index)=>{
@@ -284,7 +295,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const plate=plan.plate(floor.level), outline=plate.footprint;
     // The flights up from this floor, and the well of those arriving from below.
     const bank=plan.bank(floor.level), well=down?plan.bank(plan.floors[index-1]!.level):undefined;
-    const floorG=shape(y,well,false,floorOutline(floor.level,outline),plazaHole);
+    const floorG=openExit22(shape(y,well,false,floorOutline(floor.level,outline),plazaHole),floor.level==="1F");
     const ceilingMesh=rooftop?null:new THREE.Mesh(shape(y+clear,up?bank:undefined,true,deck?covered:outline,plazaHole));
     const {wallG,rails}=walls(floor.level,y,wallHeight,deck,outline);
     if(plan.input.store.id==="tobu-ikebukuro" && floor.level==="B1"){
@@ -295,7 +306,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
         planes:[p=>p.x-left,p=>right-p.x,p=>p.z-front,p=>back-p.z],accepts:()=>true}],resources,new Set(),false);
       if(resources.geometries.length) resources.originals.get(ceilingMesh!)!.geometry.dispose();
     }
-    const ceilingG=ceilingMesh?.geometry;
+    const ceilingG=ceilingMesh?openExit22(ceilingMesh.geometry,floor.level==="B1"):undefined;
     physical(floorG.clone(),walkable); if(ceilingG)physical(ceilingG.clone(),colliders); physical(wallG.clone(),colliders);
     if(well){
       // The follow boom must clear the upper floor even while its endpoint is over the well.
@@ -320,7 +331,7 @@ export function buildDepatoInterior(ctx: SceneContext, plan: DepatoLayout, envMa
     const clearsWell = ([x, z]: PlanPoint) => !plan.input.lowerBank || [bank, well].every(b => !b || Math.abs(x - b.x) >= 6 || z <= b.from - 5 || z >= b.to + 5);
     const allows = (point: PlanPoint, width: number) => onPlate(point, width) && clearsWell(point) && (!deck || point[0]+0.6<deck.edgeX) &&
       (!plazaBounds || !plazaBounds.containsPoint(new THREE.Vector2(...point))) &&
-      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
+      (floor.level!=="B1" || !plaza?.clearsCounter(point)) && (!parcoMain || (floor.level!=="B1" && floor.level!=="1F") || clearsParcoExit22(point, signs ? 1.5 : width)) && (floor.level!==passage?.level || clearsPassage(point, width)) && clearsDirectory(point, signs ? 1.5 : width);
     const { width, counters, capacity } = depatoFrontages(plan, floor, ctx.bundle,
       odakyuOrKeio&&rooftop?[]:plan.counters, allows);
     const counterWidth=signs?1.5:width;

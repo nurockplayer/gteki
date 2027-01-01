@@ -2441,12 +2441,17 @@ buildDepatoInterior	function	stations/ikebukuro/scene/depato/interior.ts
 DepatoInput	interface	stations/ikebukuro/scene/depato/layout.ts
 DepatoLayout	type	stations/ikebukuro/scene/depato/layout.ts
 DepatoStore	interface	stations/ikebukuro/scene/depato/layout.ts
+PARCO_EXIT22	const	stations/ikebukuro/scene/depato/layout.ts
+PARCO_EXIT22_GUARDS	const	stations/ikebukuro/scene/depato/layout.ts
 PlanPoint	type	stations/ikebukuro/scene/depato/layout.ts
+clearsParcoExit22	const	stations/ikebukuro/scene/depato/layout.ts
 depatoBundle	function	stations/ikebukuro/scene/depato/layout.ts
 depatoDirectories	function	stations/ikebukuro/scene/depato/layout.ts
 depatoFrontages	function	stations/ikebukuro/scene/depato/layout.ts
 depatoLayout	function	stations/ikebukuro/scene/depato/layout.ts
 fitSlotRuns	function	stations/ikebukuro/scene/depato/layout.ts
+parcoExit22Opening	const	stations/ikebukuro/scene/depato/layout.ts
+parcoExit22Planes	const	stations/ikebukuro/scene/depato/layout.ts
 readDepatoFloors	function	stations/ikebukuro/scene/depato/layout.ts
 retailShell	const	stations/ikebukuro/scene/depato/layout.ts
 guardDepatoLoad	function	stations/ikebukuro/scene/depato/load-interior.ts
