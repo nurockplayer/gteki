@@ -2743,6 +2743,7 @@ export class App {
         inside ?? prompt ?? undefined,
         inside ? true : undefined,
         inside ? true : undefined,
+        this.explorer.rideAudio?.() ?? null,
       );
       this.railRide = ride;
       if (boardsAt(link.from)) this.updateBoard();
@@ -5168,6 +5169,13 @@ export class App {
         if (rights.length) li.append(el("span", "muted", ` · ${rights.join(" / ")}`));
         src.append(li);
       }
+      const voiceCredit = el("li", undefined, this.s.lang === "ja" ? "音声合成 · " : "Speech synthesis · ");
+      const nemo = el("a", undefined, "VOICEVOX Nemo");
+      nemo.href = "https://voicevox.hiroshiba.jp/nemo/term/";
+      nemo.target = "_blank";
+      nemo.rel = "noopener noreferrer";
+      voiceCredit.append(nemo);
+      src.append(voiceCredit);
       if (this.s.entry?.key === "shinjuku") {
         void import("../audio/youtube-cc/SOURCES.md?raw").then(({ default: stationAudioSources }) => {
           for (const line of stationAudioSources.split("\n").filter((line) => line.startsWith("- `"))) {

@@ -6,9 +6,17 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { RailAlight, RailBoarding, RailDemoLink, RailStationKey } from "./railTravel.ts";
-import { railStationName } from "./railTravel.ts";
+import { railArrivalClip, railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
 import { buildRailRideScene, DOOR_SECONDS, frameRideCamera, RIDE_CABIN, RIDE_DISTANCE, RIDE_EYE, RIDE_SECONDS, rideMotion, TOP_SPEED } from "./railRideScene.ts";
+import { createVoicePlayer, type VoicePlayer } from "../../../../stations/shared/voice.ts";
+
+/** Existing unlocked Explorer audio context; the ride never creates its own context. */
+export interface RailRideAudio {
+  context: AudioContext;
+  destination: AudioNode;
+  isMuted?: () => boolean;
+}
 
 const DWELL = DOOR_SECONDS + 1;
 /** Seconds the doors stay open at an intermediate stop of a ride boarded on foot, before it goes on. */
@@ -68,6 +76,9 @@ export class RailRideDemo {
   private exitReady = false;
   private stepIn = 0;
   private exitDoor = false;
+  private voice: VoicePlayer | null = null;
+  /** The last arrival announcement played for this leg/stop, so error retries do not replay it. */
+  private announced: { leg: number; to: RailStationKey } | null = null;
 
   constructor(
     private readonly host: HTMLElement,
@@ -82,6 +93,8 @@ export class RailRideDemo {
     /** The rider is already aboard a moving train: start under way with doors closed and no boarding press. */
     private readonly underWay = false,
     private readonly autoBoard = false,
+    /** Shared unlocked audio for the in-car arrival announcement; omitted in headless tests. */
+    audio: RailRideAudio | null = null,
   ) {
     this.entryLatch = autoBoard;
     this.ride = buildRailRideScene(link, low);
@@ -163,6 +176,7 @@ export class RailRideDemo {
       this.previousInert.set(child, child.inert);
       child.inert = true;
     }
+    if (audio) this.voice = createVoicePlayer({ ...audio, inCar: true });
     if (underWay) { this.doors = 0; this.lastTime = performance.now(); }
     this.setStage(underWay ? "moving" : "boarding");
     window.addEventListener("resize", this.resize);
@@ -261,9 +275,15 @@ export class RailRideDemo {
     this.setStage("moving");
   }
 
+  private announceArrival(to: RailStationKey): void {
+    if (this.announced?.leg === this.leg && this.announced.to === to) return;
+    if (this.voice?.play(railArrivalClip(to))) this.announced = { leg: this.leg, to };
+  }
+
   private async arrive(stop?: RailAlight): Promise<void> {
     if (this.closed || (this.stage !== "moving" && this.stage !== "stopped" && this.stage !== "error")) return;
     this.requested = stop;
+    this.announceArrival((stop ?? this.link).to);
     this.setStage("loading");
     try {
       const destination = stop ?? this.link;
@@ -306,6 +326,9 @@ const ok = this.boarded
       const via = this.link.via?.length ?? 0;
       const duration = RIDE_SECONDS + (this.autoBoard ? AUTO_DWELL : DWELL);
       this.progress.style.width = Math.min(100, (this.leg * duration + this.rideTime) / (via * duration + RIDE_SECONDS) * 100) + "%";
+      // The destination is fixed on the last leg. Leave time for the full line before walk-out.
+      // An optional intermediate stop is only announced once the rider commits to alighting.
+      if (this.leg === via && this.rideTime >= RIDE_SECONDS - 4.6) this.announceArrival(this.link.to);
       if (this.rideTime >= RIDE_SECONDS && this.leg === via) {
         if (this.walkOutAtTerminus) {
           if (!this.stopped) {
@@ -555,6 +578,8 @@ const ok = this.boarded
     surface?.removeEventListener("pointerup", this.onPointerEnd);
     surface?.removeEventListener("pointercancel", this.onPointerEnd);
     this.keys?.clear();
+    this.voice?.dispose();
+    this.voice = null;
     this.motionQuery?.removeEventListener("change", this.onMotionChange);
     for (const [node, wasInert] of this.previousInert) node.inert = wasInert;
     this.previousInert.clear();

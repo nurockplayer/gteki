@@ -5,6 +5,7 @@ import { RailRideDemo } from "./railRideDemo.ts";
 import { chuoKoenjiRide, railRides, southPlatformRide, yoyogiReturnRide } from "./railRoutes.ts";
 import { RIDE_CABIN, RIDE_EYE } from "./railRideScene.ts";
 import type { RailBoarding } from "./railTravel.ts";
+import type { RailRideAudio } from "./railRideDemo.ts";
 
 // Drive the real modal, including its animation callback, without a GPU.
 vi.mock("three", async (load) => ({
@@ -110,16 +111,62 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
 
 const shibuya = railRides("shinjuku").find(r => r.to === "shibuya")!;
 const tokyo = southPlatformRide(14);
-function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean, boarded?: RailBoarding) {
+
+it("plays the single in-car arrival clip only on actual arrival and cancels it on exit", async () => {
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {}, cancelScheduledValues() {} });
+  const source = { buffer: null as AudioBuffer | null, onended: null as (() => void) | null, starts: 0, stops: 0, connect: (n: unknown) => n, disconnect() {}, start() { source.starts++; }, stop() { source.stops++; } };
+  const ctx = {
+    state: "running", currentTime: 0,
+    decodeAudioData: vi.fn(async () => ({ duration: 4 } as AudioBuffer)),
+    createBufferSource: () => source,
+    createBiquadFilter: () => ({ type: "lowpass", frequency: param(), Q: param(), connect: (n: unknown) => n, disconnect() {} }),
+    createGain: () => ({ gain: param(), connect: (n: unknown) => n, disconnect() {} }),
+  } as unknown as AudioContext;
+  const fetched: string[] = [];
+  const fetchVoice = vi.fn(async (url: string) => {
+    fetched.push(String(url));
+    return { ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(8) };
+  });
+  vi.stubGlobal("fetch", fetchVoice);
+
+  // A speculative target request while boarding never announces or loads a clip.
+  const speculative = board(shibuya, "en", () => true, undefined, { context: ctx, destination: {} as AudioNode });
+  try {
+    speculative.choice()!.click();
+    speculative.tick(1000);
+    expect(fetched).toEqual([]);
+    expect(source.starts).toBe(0);
+  } finally { speculative.dispose(); }
+
+  // Ordinary arrival to Shinjuku: exactly one car-timbre clip, stopped when the ride exits.
+  vi.stubGlobal("fetch", fetchVoice);
+  const direct = railRides("ikebukuro").find(r => r.to === "shinjuku")!;
+  const ride = board(direct, "en", undefined, undefined, { context: ctx, destination: {} as AudioNode });
+  try {
+    ride.action.click();
+    ride.tick(5000);
+    await vi.waitFor(() => expect(source.starts).toBe(1));
+    expect(ride.arrive).not.toHaveBeenCalled();
+    ride.tick(9000);
+    await Promise.resolve();
+    expect(ride.arrive).toHaveBeenCalledOnce();
+    expect(fetched).toHaveLength(1);
+    expect(fetched[0]).toContain("/audio/voice/arrival-shinjuku.opus");
+    expect(source.starts).toBe(1);
+    ride.action.click();
+    expect(source.stops).toBe(1);
+  } finally { ride.dispose(); }
+});
+function board(link: typeof shibuya, lang: "ja" | "en", available?: (to: string, node: string) => boolean, boarded?: RailBoarding, audio: RailRideAudio | null = null) {
   let now = 1000, frame: FrameRequestCallback;
   vi.spyOn(performance, "now").mockImplementation(() => now);
   vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
   const host = document.createElement("main");
   document.body.append(host);
   const arrive = vi.fn(async (_to: string, _node: string | undefined, _boarded?: unknown) => true), close = vi.fn();
-  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available, boarded);
+  const demo = new RailRideDemo(host, link, lang, arrive, close, false, available, boarded, false, false, audio);
   return {
-    host, arrive, close, tick: (ms: number) => { now = 1000 + ms; frame(now); },
+    demo, host, arrive, close, tick: (ms: number) => { now = 1000 + ms; frame(now); },
     stage: () => host.querySelector<HTMLElement>(".rail-ride")!.dataset.stage,
     action: host.querySelector<HTMLButtonElement>(".rail-ride-action")!,
     choice: () => host.querySelector<HTMLButtonElement>(".rail-ride-alight:not([hidden])"),

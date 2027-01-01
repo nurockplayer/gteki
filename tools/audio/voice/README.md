@@ -2,16 +2,15 @@
 <!-- SPDX-FileCopyrightText: GTEki contributors -->
 # Voice production (offline)
 
-Source manifest, renderer and tests for GTEki's human voice lines. Everything here is offline production tooling run by the lead on a Mac with a local VOICEVOX Nemo engine. The repository bundles no model, voice data or keys, and nothing here runs at app runtime or build time.
+Edit the script and mix in `manifest.json`, then render with a local VOICEVOX Nemo engine. The game loads the resulting [Opus clips](../../../apps/web/src/audio/voice/SOURCES.md) on demand. Builds and player devices need no speech engine, models, API keys or system voices.
 
 Updated 2027-01-02 JST.
 
 ## Voice source and license
 
-All human voices come from **VOICEVOX Nemo**, used with the Owner's approval. Terms: <https://voicevox.hiroshiba.jp/nemo/term/>. Credit **VOICEVOX Nemo** in game credits and any published use; rendered files carry `artist=VOICEVOX Nemo` metadata.
+All spoken lines use **VOICEVOX Nemo**. Follow the [terms of use](https://voicevox.hiroshiba.jp/nemo/term/) and keep the visible VOICEVOX Nemo credit in both games. Rendered files carry `artist=VOICEVOX Nemo` metadata.
 
-- No real recordings and no impersonation of real people.
-- No keys, credentials or model files are stored here. Only text, speaker IDs, speeds and ffmpeg settings.
+- Write original dialogue. Do not imitate railway staff or reproduce railway recordings.
 - Check the terms before changing speaker IDs or using the output outside GTEki.
 
 ## What renders
@@ -33,22 +32,23 @@ One command produces exactly twelve Opus files (48 kHz, libopus 56 kbps, stereo 
 | `walking-phone.opus` | cue `walking-phone` (safety announcement) | 10006 | 0.97 |
 | `crowd.opus` | crowd mix of parts a–f | see manifest | see manifest |
 
-Arrival files substitute both `{reading}` placeholders in the manifest's arrival template using the manifest's readings. Crowd parts a–f are mixed in that order. Preview-only `car` is discarded and not rendered.
+Arrival files substitute both `{reading}` placeholders in the manifest's arrival template using the manifest's readings. Crowd parts a–f are mixed in that order.
 
 `manifest.json` is the source for every line and for future lines. `render.mjs` holds no script text; edit the manifest instead.
 
-## Requirements (lead's machine only)
+## Production requirements
 
-- Local **VOICEVOX Nemo 0.26.0** listening at `http://127.0.0.1:50987`. The lead starts and verifies the engine; this tool does not install, download or launch it.
+- Local **VOICEVOX Nemo 0.26.0** listening at `http://127.0.0.1:50987`. Start the engine before rendering.
 - `ffmpeg` on `PATH`, built with `libopus`.
 - Node from the repo's pnpm workspace (use `pnpm exec node`).
 
 ## Render
 
-Always write into a new directory; the tool refuses an existing path and creates only that directory:
+Choose a new output directory. The renderer refuses to overwrite an existing path.
 
 ```sh
-pnpm exec node tools/audio/voice/render.mjs --out /tmp/gteki-voice-2027-01-02
+out="$(mktemp -d)/voice"
+pnpm exec node tools/audio/voice/render.mjs --out "$out"
 ```
 
 It checks the engine before creating anything: `GET /engine_manifest` must return name `VOICEVOX Nemo Engine` and uuid `208cf94d-43d2-4cf5-abc0-9783cac36d29` (the body carries large images and is never printed), and `GET /version` must return the JSON string `"0.26.0"`. There is no fallback: a mismatch fails the run. It then, per line, calls:
@@ -81,22 +81,21 @@ tachi-run --light -- node --test tools/audio/voice/render.test.mjs
 
 The tests cover the manifest contents (twelve asset names, scripts, readings, speaker IDs, speeds, license, credit and engine identity), the render plan (`/audio_query` and `/synthesis` URLs, `intonationScale`, `speedScale`, crowd mix order and filter, final encode arguments) and CLI rejection of missing/existing output directories.
 
-## Listening and approval
-
-The lead renders locally, then approves the set before the integration worker ships it:
+## Audition and integrate
 
 1. Render into a fresh directory as above and confirm twelve files were written.
 2. Verify container and metadata:
 
    ```sh
-   for f in <out>/*.opus; do
+   for f in "$out"/*.opus; do
      ffprobe -v error -show_entries format=duration:stream=codec_name,sample_rate,channels:stream_tags:format_tags -of compact "$f"
    done
    ```
 
    Expect `codec_name=opus`, `sample_rate=48000`, `tag:artist=VOICEVOX Nemo` and one channel for every file except `crowd.opus` (two channels).
-3. Listen to all twelve files end to end: correct Japanese lines, natural pronunciation of every station name, intended speed, audible hall/platform and safety-announcement cues, and a balanced stereo crowd mix whose voices overlap but remain intelligible.
-4. Record approval (who, when in JST, commit and output directory or checksums) outside the repo or in the integration PR; then hand the output directory to the integration worker. Do not commit generated Opus files here.
+3. Listen to all twelve files end to end: correct Japanese lines, natural pronunciation of every station name, intended speed, audible hall/platform and safety-announcement cues, and a quiet overlapping stereo crowd behind the announcements.
+4. Copy the reviewed clips into `apps/web/src/audio/voice/`. Commit the changed clips together with the manifest, attribution and any new keys in [the shared player](../../../stations/shared/voice.ts). Keep the WAV intermediates and engine outside the game.
+5. Check the actual mix in the Explorer and standalone Shinjuku app. Confirm that PA lines do not overlap, arrivals match the destination, and muting or leaving stops pending as well as playing voices.
 
 ## Future lines
 

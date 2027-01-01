@@ -28,6 +28,7 @@ import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
+import { createVoicePlayer } from "../../shared/voice.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
 import { buildEastConcourse } from "./east-concourse.ts";
@@ -1709,10 +1710,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
   let stationSound: ReturnType<typeof createStationSound> | null = null;
+  let voice: ReturnType<typeof createVoicePlayer> | null = null;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    ambience = createAmbience(audio.context, acoustics.input);
+    voice = createVoicePlayer({ context: audio.context, destination: acoustics.input, isMuted: audio.isMuted });
+    ambience = createAmbience(audio.context, acoustics.input, undefined, { voice, isMuted: audio.isMuted });
     streetAmbience = createStreetAmbience(audio.context, acoustics.input);
     // Station sound (#859): gates are ticket_gate nodes; with no escalator or platform nodes here,
     // announcements also come from the stairs and the approach chime is heard from behind the gates.
@@ -1725,6 +1728,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       destination: acoustics.input,
       isMuted: audio.isMuted,
       stationNameJa: "池袋",
+      voice,
       sites: {
         gates: gateSites.map(siteAt),
         announce: stationNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "stair_end").map(siteAt),
@@ -1866,7 +1870,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       shopkeepers?.update(dt);
       westKeepers?.update(dt);
       southKeepers?.update(dt);
-      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
+      const ear = camera?.position;
+      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness, ...(ear ? { listener: { x: ear.x, y: ear.y, z: ear.z } } : {}) });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       // The local 60-dori grade is below the highest 1F in the station bundle.
@@ -1907,6 +1912,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stationSound?.dispose();
       ambience?.dispose();
       streetAmbience?.dispose();
+      voice?.dispose();
+      voice = null;
       acoustics?.dispose();
       cameraTrack?.dispose();
       disposed = true;

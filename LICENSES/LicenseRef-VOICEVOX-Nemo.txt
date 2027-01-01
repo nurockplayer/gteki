@@ -1,0 +1,13 @@
+VOICEVOX Nemo terms (third-party terms retained; not relicensed by GTEki)
+
+Official terms page:
+  https://voicevox.hiroshiba.jp/nemo/term/
+
+Assets: apps/web/src/audio/voice/*.opus
+Provenance: original GTEki scripts synthesized locally on 2027-01-02 JST with VOICEVOX Nemo Engine
+0.26.0 (macOS arm64); no real railway recording or imitation. Per-clip scripts, speakers and
+provenance: apps/web/src/audio/voice/SOURCES.md. The clips retain the licensor's terms and are not
+relicensed under the repository's Apache-2.0 default.
+
+Pointer only: terms as published by the licensor. GTEki does not author or paraphrase the official
+wording.
