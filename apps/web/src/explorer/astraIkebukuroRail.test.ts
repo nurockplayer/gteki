@@ -8,6 +8,7 @@ import jr from "../../../../stations/ikebukuro/data/rail/jr.json";
 import { railBundle } from "../../../../stations/ikebukuro/scene/rail.ts";
 import type { RailLane } from "@gteki/scene-api/rail-registry";
 import { AstraSkin } from "./astraSkin.ts";
+import { collectIdentityBoards } from "./identityBoards.ts";
 import { buildPlatform } from "../../../../stations/shared/yamanote/platform.ts";
 import {
   BOARD, canopyTruss, dressIkebukuroRail, findIslands, guideSpot, islandRows, JR_FLAT, lightRowX, readBoxes, TRUSS_CLEAR, type Slab,
@@ -171,6 +172,8 @@ describe("Ikebukuro JR lane in the rally look", () => {
       printed.length = 0;
       const restore = dressIkebukuroRail(station);
       expect(restore).toBeTypeOf("function");
+      // The 5/6 panel faces keep their protect-only tag into the dressed lane the explorer reads.
+      expect(collectIdentityBoards(station).filter((b) => b.protectOnly)).toHaveLength(previewNext ? 20 : 0);
       // Trusses and guides on every island but the rally's; the rally's 5/6 island keeps the kit's own B guide.
       const stats = chunk.root.userData.astraIkebukuroRail as { trusses: number; guides: number; rallyBoards: number };
       expect([stats.trusses, stats.guides]).toEqual(previewNext ? [3, 3] : [4, 4]);

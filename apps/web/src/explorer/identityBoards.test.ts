@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { IK56 } from "../../../../stations/shared/yamanote/graphics.ts";
+import { buildPlatform } from "../../../../stations/shared/yamanote/platform.ts";
 import { collectIdentityBoards, identityBoardObjects, identityFront, identityNameCentre, identityNameCorners, identityRegionRect, intersectsRect, parseIdentityBoard, protectIdentityChip } from "./identityBoards.ts";
 
 const mesh = () => new THREE.Mesh(new THREE.BoxGeometry(4, 2, 0.2), new THREE.MeshBasicMaterial());
@@ -147,5 +149,90 @@ describe("identity screen regions and chip protection", () => {
     const rect = identityRegionRect(box, o, camera, 400, 400)!;
     expect(Object.values(rect).every(Number.isFinite)).toBe(true);
     expect(rect.x0).toBeLessThan(0); expect(rect.x1).toBeGreaterThan(400);
+  });
+});
+
+describe("Ikebukuro 5/6 platform panels protect labels", () => {
+  const ink = new Proxy({}, {
+    get: (_, key) => key === "measureText" ? () => ({ width: 10 })
+      : key === "createRadialGradient" || key === "createLinearGradient" ? () => ({ addColorStop() {} })
+      : () => undefined,
+    set: () => true,
+  });
+  const built56 = () => {
+    vi.stubGlobal("document", { createElement: () => ({ width: 0, height: 0, getContext: () => ink }) });
+    const built = buildPlatform({ station: "ikebukuro", number: 6, width: 14, length: 68 }, true, false);
+    built.root.updateMatrixWorld(true);
+    return built;
+  };
+
+  it("collects every built 5/6 panel as a protect-only board of its own screen area", () => {
+    const built = built56();
+    try {
+      const boards = collectIdentityBoards(built.root);
+      // Five sets of two cases, each with a front and a back: 20 readable panel faces.
+      expect(boards).toHaveLength(20);
+      expect(boards.every((b) => b.protectOnly)).toBe(true);
+      for (const board of boards) {
+        expect(board.regions).toHaveLength(1);
+        const size = new THREE.Box3().setFromPoints(identityNameCorners(board)).getSize(new THREE.Vector3());
+        expect(size.x).toBeCloseTo(IK56.screenW, 4);
+        expect(size.y).toBeCloseTo(IK56.screenH, 4);
+      }
+      expect(boards.filter((b) => !b.protectOnly)).toEqual([]);
+    } finally {
+      built.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("moves a selected label clear of the panel and clears an unselected one, restoring both once clear", () => {
+    const built = built56();
+    try {
+      const boards = collectIdentityBoards(built.root);
+      const camera = new THREE.PerspectiveCamera(50, 390 / 845, 0.05, 100);
+      camera.position.set(0.37 + IK56.centres[0]!, 2.79, 5);
+      camera.lookAt(0.37 + IK56.centres[0]!, 2.79, -1.26);
+      camera.updateMatrixWorld(true);
+      camera.updateProjectionMatrix();
+      const readable = boards.filter((b) => identityFront(b).dot(camera.position.clone().sub(identityNameCentre(b))) > 0);
+      expect(readable.length).toBeGreaterThan(0);
+      const board = readable.reduce((a, b) => identityNameCentre(b).distanceToSquared(camera.position) < identityNameCentre(a).distanceToSquared(camera.position) ? b : a);
+      const rects = board.regions.map((r) => identityRegionRect(r.box, board.object, camera, 390, 845)).filter((r) => r !== null);
+      expect(rects).toHaveLength(1);
+      const region = rects[0]!;
+      const cx = (region.x0 + region.x1) / 2, cy = (region.y0 + region.y1) / 2;
+      const chip = { x0: cx - 50, x1: cx + 50, y0: cy - 13, y1: cy + 13 };
+      expect(intersectsRect(chip, region)).toBe(true);
+
+      // The selected destination stays on screen, identifiable and clear of the printed text.
+      const selected = protectIdentityChip(chip, true, [region], 845);
+      expect(selected.hidden).toBe(false);
+      const moved = { ...chip, y0: chip.y0 + selected.offsetY, y1: chip.y1 + selected.offsetY };
+      expect(intersectsRect(moved, region)).toBe(false);
+      expect(moved.y0).toBeGreaterThanOrEqual(0);
+      expect(moved.y1).toBeLessThanOrEqual(845);
+
+      // An unselected label over the board is cleared (nudged off or hidden), never left over it.
+      const ordinary = protectIdentityChip(chip, false, [region], 845);
+      if (ordinary.hidden) expect(ordinary.offsetY).toBe(0);
+      else expect(intersectsRect({ ...chip, y0: chip.y0 + ordinary.offsetY, y1: chip.y1 + ordinary.offsetY }, region)).toBe(false);
+
+      // Once clear of the board both are restored to their anchor.
+      const clear = { ...chip, x0: 1000, x1: 1080 };
+      expect(protectIdentityChip(clear, true, [region], 845)).toEqual({ hidden: false, offsetY: 0 });
+      expect(protectIdentityChip(clear, false, [region], 845)).toEqual({ hidden: false, offsetY: 0 });
+    } finally {
+      built.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("marks protect-only panels separately from station identity boards", () => {
+    const o = mesh();
+    o.userData.gteki_identity = { protectOnly: true, regions: [{ kind: "name", min: [-0.5, -0.5, 0], max: [0.5, 0.5, 0] }] };
+    expect(parseIdentityBoard(o)!.protectOnly).toBe(true);
+    o.userData.gteki_identity = {};
+    expect(parseIdentityBoard(o)!.protectOnly).toBe(false);
   });
 });

@@ -626,6 +626,8 @@ export class Explorer {
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
   private signMeshes: ReadonlySet<THREE.Object3D> = new Set();
   private identityBoards: IdentityBoard[] = [];
+  /** Protect-only panels (Ikebukuro 5/6 boards): reserve screen for labels, excluded from initial framing and identity checks. */
+  private identityProtectBoards: IdentityBoard[] = [];
   /** Consumed by the first successful walker placement, including when no board qualifies. */
   private identityPlaced = false;
   private identityLabelsDirty = true;
@@ -1278,8 +1280,8 @@ export class Explorer {
    * Whether the camera actually sees the board's name face. Only a visible board reserves room on screen;
    * one behind a wall must not displace POI chips that the user can read (#342).
    */
-  private identityBoardVisible(board: IdentityBoard): boolean {
-    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, this.identityBoards)) === "none";
+  private identityBoardVisible(board: IdentityBoard, boards: readonly IdentityBoard[] = this.identityBoards): boolean {
+    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, boards)) === "none";
   }
 
   /** POI label states for automated visual checks. */
@@ -1960,6 +1962,12 @@ export class Explorer {
         for (const object of targets.collider) this.sceneColliderTargets.add(object);
         this.refreshRayTargets();
         this.rayTrees = prepareRayTrees(this.cameraTargets);
+        // Approach-loaded lanes (Ikebukuro's JR island) arrive after the station scan: collect only their protect boards.
+        const protect = chunk.root ? collectIdentityBoards(chunk.root).filter((board) => board.protectOnly) : [];
+        if (protect.length) {
+          this.identityProtectBoards.push(...protect);
+          this.identityLabelsDirty = true;
+        }
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
@@ -2172,7 +2180,9 @@ export class Explorer {
       const cut = cuttableSigns(cameraCutMeshes(this.stationScene.root), solids);
       this.seeThrough = this.cameraCut.apply(this.stationScene.root, [...signs, ...cut]);
       this.signMeshes = new Set(signs);
-      this.identityBoards = collectIdentityBoards(this.stationScene.root);
+      const boards = collectIdentityBoards(this.stationScene.root);
+      this.identityBoards = boards.filter((board) => !board.protectOnly);
+      this.identityProtectBoards = boards.filter((board) => board.protectOnly);
       this.stationScene.root.traverse((object) => {
         if (!object.name.startsWith("sign-faces:") && !object.name.startsWith("sign-faces-")) return;
         const position = (object as THREE.Mesh).geometry.getAttribute("position");
@@ -2378,6 +2388,7 @@ export class Explorer {
     this.minimapYieldState = { lastOverlap: -Infinity };
     if (this.minimapEl) delete this.minimapEl.dataset.yield;
     this.identityBoards = [];
+    this.identityProtectBoards = [];
     this.identityPlaced = false;
     this.cameraFocus = null;
     this.cameraAvatar = null;
@@ -3786,19 +3797,23 @@ export class Explorer {
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
-    if (this.identityBoards.length) {
-      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      if (!occludersFresh) this.refreshOccluders();
-      for (const board of this.identityBoards) {
+    const register = (boards: readonly IdentityBoard[]) => {
+      for (const board of boards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
         // A name that faces away is not readable, so it reserves no screen (#400).
         if (identityFront(board).dot(this.camera.position.clone().sub(identityNameCentre(board))) <= 0) continue;
         const rects = board.regions.map((region) => identityRegionRect(region.box, board.object, this.camera, w, h)).filter((r): r is ScreenRect => r !== null);
         // A board no ray reaches still projects a rect, but it protects empty screen: skip it (#342).
-        if (!rects.length || !this.identityBoardVisible(board)) continue;
+        if (!rects.length || !this.identityBoardVisible(board, boards)) continue;
         regions.push(...rects);
       }
+    };
+    if (this.identityBoards.length || this.identityProtectBoards.length) {
+      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
+      if (!occludersFresh) this.refreshOccluders();
+      register(this.identityBoards);
+      register(this.identityProtectBoards);
     }
     regions.sort((a, b) => a.y0 - b.y0);
     this.identityRegions = regions;
