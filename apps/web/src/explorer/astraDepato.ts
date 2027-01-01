@@ -13,7 +13,7 @@
 //   boxes); champagne metal posts and lips; back boards drawn as framed joinery (backlit washi with kumiko, fluted
 //   walnut, honed stone, oak slats) divided by fine mullions, varied by tenant listing (counterMaterial).
 // Look only: tenant names, sign text, counter positions, floor geometry, walk and routing are untouched. Every
-// change returns a restore, and `?skin=legacy` never runs the dresser.
+// change returns a restore for teardown.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 import { ink, poster } from "../../../../stations/shared/yamanote/graphics.ts";

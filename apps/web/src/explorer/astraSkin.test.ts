@@ -3,9 +3,13 @@ import { describe, expect, it } from "vitest";
 import { markAstraShell } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { b1HeroZone } from "../../../../stations/shinjuku/scene/b1-lightmap.ts";
-import { AstraSkin, astraFinishFor, astraStationFrame, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
+import { AstraSkin, astraSkinRequested, astraFinishFor, astraStationFrame, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
 import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
 import { StreetBackdrop } from "./streetBackdrop.ts";
+
+it("keeps Astra on for bookmarked legacy URLs", () => {
+  expect(astraSkinRequested("?skin=legacy")).toBe(true);
+});
 
 const hooked = (m: THREE.Material, key: string) => {
   m.onBeforeCompile = (shader) => { shader.fragmentShader += `// ${key}`; };

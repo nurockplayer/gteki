@@ -3,7 +3,7 @@
 // pieces (stations/shinjuku/scene/rail/rally-dress.ts); this dresser calls each hook once when the lane joins the
 // station root. The generated walks between lane nodes (the explorer greybox, a sibling of the station root) take
 // the rally passage finish: bordered stone floor, ivory walls on a dark alloy skirt with the gold line and accent
-// band, a slate soffit. Every change returns a restore, so `?skin=legacy` never sees any of it.
+// band, a slate soffit. Every change returns a restore for teardown.
 import * as THREE from "three";
 import { astraNoiseGLSL } from "./astraSkin.ts";
 
