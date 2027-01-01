@@ -18,6 +18,7 @@
 import type * as THREE_NS from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { CameraGateAisle, SceneContext } from "@gteki/scene-api";
+import { catalogPart, disposePlacement } from "../../shared/catalog-placement.ts";
 type ThreeNS = typeof THREE_NS;
 
 export interface KitPiece {
@@ -303,6 +304,7 @@ export async function loadKit(
   marks: readonly Mark[],
   low: boolean,
   graph?: KitGraph,
+  central2Url?: URL,
 ): Promise<LoadedKit> {
   const gltfs: GLTF[] = [];
   const owned: { dispose(): void }[] = [];
@@ -334,6 +336,7 @@ export async function loadKit(
   let gates: GatePlacement[] = [];
   const cabinets: THREE_NS.Box3[] = [];
   let gateMerged: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material }[] = [];
+  const central2: typeof gateMerged = [];
   const gate = Object.entries(kit.pieces).find(([, p]) => p.use === GATE_ARRAY_USE);
   if (gate && graph) {
     const wanted = gatePlacements(gate[0], gate[1], graph);
@@ -351,6 +354,19 @@ export async function loadKit(
         gateMerged = mergeByMaterial(THREE, gateParts);
         for (const m of gateMerged) owned.push(m.geometry);
         gates = gateMerged.length ? wanted : [];
+        if (central2Url && gates.some(g => g.node === "g_jr_c2")) {
+          // The library variant is pre-batched in the same local frame as the stock plate.
+          // Retain the original camera envelopes, fare graph and representative placement.
+          try {
+            const bank = await catalogPart(central2Url);
+            owned.push({ dispose: () => disposePlacement(bank) });
+            bank.traverse(o => {
+              if (o instanceof THREE.Mesh) central2.push({ geometry: o.geometry, material: o.material });
+            });
+          } catch (err) {
+            console.warn("[ikebukuro] Central 2 finish unavailable, keeping the standard array", err);
+          }
+        }
       }
     }
   }
@@ -434,8 +450,8 @@ export async function loadKit(
       }
 
       if (gates.length) {
-        // Representative gate arrays. Phone: all in one set (one draw per material: +1 with the palette piece). Desktop:
-        // 16 m tiles so a gate out of view is culled. The label travels on every object, for anything that inspects the scene.
+        // The stock arrays share a phone batch or 16 m desktop tiles. Central 2 uses
+        // its own batches when available. Keep the representative label on every mesh.
         const note = `${GATE_ARRAY_LABEL.ja} / ${GATE_ARRAY_LABEL.en}`;
         const gg = new THREE.Group();
         gg.name = "ikebukuro_kit_gate_arrays";
@@ -451,8 +467,15 @@ export async function loadKit(
         const sets: [string, number[]][] = low
           ? [["all", place.map((_, i) => i)]]
           : [...tileGroups(place.map((w) => ({ x: w.centre.x, z: w.centre.z })), tileSize(false))].sort(([a], [b]) => (a < b ? -1 : 1));
+        if (central2.length) {
+          const site = gates.findIndex(g => g.node === "g_jr_c2");
+          for (const entry of sets) entry[1] = entry[1].filter(i => i !== site);
+          sets.push(["central2", [site]]);
+        }
         for (const [key, idx] of sets) {
-          for (const part of gateMerged) {
+          if (!idx.length) continue;
+          const bank = key === "central2" ? central2 : gateMerged;
+          for (const part of bank) {
             const im = new THREE.InstancedMesh(part.geometry, litOf(part.material), idx.length);
             owned.push(im); // its instance-matrix buffer is freed only by its own dispose()
             im.name = `kit_gate_array:${key}`;
@@ -463,7 +486,7 @@ export async function loadKit(
               s.set(1, 1, 1);
               base.compose(w.centre, q, s).multiply(w.shift);
               im.setMatrixAt(i, base);
-              if (part === gateMerged[0] && cabinets.length) {
+              if (part === bank[0] && cabinets.length) {
                 const envelope = new THREE.Box3();
                 for (const box of cabinets) envelope.union(box);
                 cameraGateAisles.push({ node: gates[wi]!.node, worldToLocal: new THREE.Matrix4().fromArray(new Float32Array(base.elements)).invert(), cabinets, envelope });
