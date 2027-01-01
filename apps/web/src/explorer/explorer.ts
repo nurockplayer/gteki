@@ -4698,7 +4698,8 @@ export class Explorer {
     const cam = this.camera;
     const { w, h } = this.viewSize;
     let shift = 0;
-    if (this.mode !== "overview" && this.platformPanels.length && w && h) {
+    // Landscape only: in portrait the shift would push the cat behind the bottom panel.
+    if (this.mode !== "overview" && this.platformPanels.length && h && w > h) {
       cam.updateMatrixWorld();
       const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
       const p = new THREE.Vector3(), normal = new THREE.Vector3();
