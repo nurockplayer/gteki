@@ -23,6 +23,9 @@ const hallEquipment = {
     new URL("../../../assets/library/fare-gate/full/ic/fare-gate.glb", import.meta.url),
     new URL("../../../assets/library/drink-bank/full/drink-bank.glb", import.meta.url),
     new URL("../../../assets/library/drink-bank/full/sunset/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/coin-locker/full/coin-locker.glb", import.meta.url),
+    new URL("../../../assets/library/fare-adjustment/full/fare-adjustment.glb", import.meta.url),
+    new URL("../../../assets/library/staff-window/full/staff-window.glb", import.meta.url),
   ],
   low: [
     new URL("../../../assets/library/reserved-kiosk/mobile/reserved.glb", import.meta.url),
@@ -33,6 +36,9 @@ const hallEquipment = {
     new URL("../../../assets/library/fare-gate/mobile/ic/fare-gate.glb", import.meta.url),
     new URL("../../../assets/library/drink-bank/mobile/drink-bank.glb", import.meta.url),
     new URL("../../../assets/library/drink-bank/mobile/sunset/drink-bank.glb", import.meta.url),
+    new URL("../../../assets/library/coin-locker/mobile/coin-locker.glb", import.meta.url),
+    new URL("../../../assets/library/fare-adjustment/mobile/fare-adjustment.glb", import.meta.url),
+    new URL("../../../assets/library/staff-window/mobile/staff-window.glb", import.meta.url),
   ],
 };
 
@@ -134,20 +140,27 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     catalogPart(recordSign[ctx.quality]), catalogPart(recordCase[ctx.quality]), catalogPart(pubNoren[ctx.quality]), catalogPart(cityBicycle[ctx.quality]),
     Promise.all(hallEquipment[ctx.quality].map(url => catalogPart(url))),
   ]);
-  const [reserved, ordinary, charge, black, gate, ic, drinks, sunset] = inserts;
+  const [reserved, ordinary, charge, black, gate, ic, drinks, sunset, locker, fare, counter] = inserts;
   const bay = (x: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0.973, 12.05 - x);
-  placeEquipmentBank(root, [[reserved!, [bay(0.68), bay(1.72)]]]);
-  placeEquipmentBank(root, [[ordinary!, [bay(3.9)]], [charge!, [bay(4.52), bay(5.14)]], [black!, [bay(5.76), bay(6.38)]]]);
   // Preserve gteki_gate_array_4w1 COL_cabinet dimensions and the original transverse scale.
   const cabinet = (c: number) => {
     const z = 0.005 + c * 1.5;
     stage.wall(-5, 0.46, z, 1.3, 0.92, 0.236 * 1.5);
     return new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-5, 0, z);
   };
-  placeEquipmentBank(root, [[gate!, [-1.79, 1.79].map(cabinet)]]);
-  placeEquipmentBank(root, [[ic!, [-0.97, -0.15, 0.67].map(cabinet)]]);
   const machine = (z: number) => new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.99, 0, z);
-  placeEquipmentBank(root, [[drinks!, [-14, 13].map(machine)], [sunset!, [-13, 14].map(machine)]]);
+  stage.wall(-6.28, 1.005, -4.662, 1.52, 2.01, 0.616);
+  stage.wall(-5.43, 0.8625, -3.64, 0.62, 1.725, 0.63);
+  placeEquipmentBank(root, [
+    [reserved!, [bay(0.68), bay(1.72)]],
+    [ordinary!, [bay(3.9)]], [charge!, [bay(4.52), bay(5.14)]], [black!, [bay(5.76), bay(6.38)]],
+    [gate!, [-1.79, 1.79].map(cabinet)],
+    [ic!, [-0.97, -0.15, 0.67].map(cabinet)],
+    [drinks!, [-14, 13].map(machine)], [sunset!, [-13, 14].map(machine)],
+    [locker!, [new T.Matrix4().makeTranslation(-6.28, 0, -4.97)]],
+    [fare!, [new T.Matrix4().makeRotationY(-Math.PI / 2).setPosition(-5.12, 0, -3.64)]],
+    [counter!, [new T.Matrix4().makeRotationY(Math.PI / 2).setPosition(-4.57, 0, 3.93)]],
+  ]);
   // Mended coat toward the approaching player. south-pal.ts owns the collider.
   rack.position.set(-23.54, 0, 29.3);
   rack.rotation.y = -Math.PI / 2;

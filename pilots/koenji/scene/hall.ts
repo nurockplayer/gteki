@@ -73,17 +73,15 @@ export function hall(stage: Drawing) {
   board(-4.96, 2.78, 0, east, 5.9, 0.6, "JR", "改札口　 ↑　中央線・総武線", "Ticket gates   /   Chuo & Sobu Lines", green, "#087039");
   board(-5.06, 2.78, 0, west, 5.9, 0.6, "↑", "出口　 左 北口　 右 南口", "Exit   /   North left   ·   South right", yellow, "#ffda48");
   // South end of the bank has a staffed window, lit reveal and counter.
-  wall(-5.18, 1.8, 3.93, 1.56, 3.6, 2.14);
+  wall(-5.133, 1.8, 3.93, 1.654, 3.6, 2.14);
   b.at(-4.53, 0, 3.93, east, () => {
     box(0, 1.8, -1.42, 2.13, 3.6, 0.12, 0x9badae);
     box(0, 0.48, -0.48, 2.12, 0.96, 1, silver, "metal");
-    box(0, 0.98, -0.2, 2.12, 0.08, 0.64, charcoal, "stone");
     box(0, 2.95, -0.64, 2.13, 1.5, 1.37, porcelain);
     box(0, 2.18, -0.56, 1.8, 0.036, 0.44, 0xfff7db, "lit");
     box(0, 1.69, 0, 2, 1, 0.02, 0x9fc6cd, "glass");
     for (const e of [-1, 1]) box(e, 1.6, -0.65, 0.105, 1.2, 1.41, silver, "metal");
     box(0.53, 1.19, -0.32, 0.42, 0.34, 0.05, charcoal, "metal", -0.18);
-    board(0, 2.51, 0.105, 0, 1.93, 0.38, "i", "駅員窓口", "Information", green, "#fafaf6");
   });
   // Ticket wall, left to right for a player facing west: reserved seats, one ATM, ordinary machines.
   // Local x runs north along the wall from its south end, local z comes out of the wall.
