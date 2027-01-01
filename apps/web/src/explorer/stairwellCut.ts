@@ -503,13 +503,15 @@ export function cutStairwells(root: THREE.Object3D, wells: readonly StairwellWel
   // An open surveyed stair has no well cut, so no band supplies its camera seam. A seam nominated for it
   // still caps the arrival joint of its top piece in the camera probe only, at the upper landing and at
   // every slab level the well cut would have levelled there (exit27.test.ts pins n_e__ne_j and ne_j__x26).
+  let seamScene: SeamMesh[] | null = null;
   for (const well of live) {
     if (!openStairs?.includes(well.edgeId) || !cameraSeams?.includes(well.edgeId) || well.rects.length < 2) continue;
     const last = well.rects.at(-1)!, joint = last.center.clone().addScaledVector(last.along, -last.halfLength);
     const cap: number[] = [];
     addBand(cap, last, well.upperY, well.rects, well.rects.length - 1, false, undefined, underWalk(well.upperY));
     const upperLevel = levelOf(well.upperY);
-    for (const level of seamLevels(last, well, [root, ...collision])) {
+    seamScene ??= seamMeshes([root, ...collision]);
+    for (const level of seamLevels(last, well, seamScene)) {
       if (level === upperLevel) continue;
       addBand(cap, last, level, well.rects, well.rects.length - 1, false, undefined, underWalk(level));
     }
@@ -714,6 +716,58 @@ interface BandLevels {
   outside: Set<number>;
 }
 
+/**
+ * `horizontalFaces(mesh)` limited to the faces whose height can sit in [floorY, topY]: the same faces in
+ * the same world-space arithmetic, but triangles entirely below or above the band are dropped before the
+ * full transform. A wide mesh (the station shell) has few triangles in one stair's band.
+ */
+function bandHorizontalFaces(mesh: THREE.Object3D, floorY: number, topY: number): HorizontalFace[] {
+  const faces: HorizontalFace[] = [];
+  const geometry = (mesh as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+  const position = geometry?.getAttribute("position");
+  if (!geometry || !position) return faces;
+  mesh.updateWorldMatrix(true, false);
+  const e = mesh.matrixWorld.elements;
+  if (e[3] !== 0 || e[7] !== 0 || e[11] !== 0 || e[15] !== 1) return horizontalFaces(mesh);
+  if ((position as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute || position.normalized || position.itemSize !== 3) return horizontalFaces(mesh);
+  const e0 = e[0]!, e1 = e[1]!, e2 = e[2]!, e4 = e[4]!, e5 = e[5]!, e6 = e[6]!, e8 = e[8]!, e9 = e[9]!, e10 = e[10]!, e12 = e[12]!, e13 = e[13]!, e14 = e[14]!;
+  const index = geometry.index, count = index ? index.count : position.count;
+  const arr = position.array as ArrayLike<number>;
+  const low = floorY - 1e-3, high = topY + 1e-3;
+  const yOnly = e1 === 0 && e9 === 0;
+  for (let i = 0; i + 2 < count; i += 3) {
+    const k0 = (index ? index.getX(i) : i) * 3, k1 = (index ? index.getX(i + 1) : i + 1) * 3, k2 = (index ? index.getX(i + 2) : i + 2) * 3;
+    let x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0, x2 = 0, y2 = 0, z2 = 0;
+    let yw0: number, yw1: number, yw2: number;
+    if (yOnly) {
+      // Y rotation and scale leave world y from local y alone; most triangles never need x or z.
+      y0 = arr[k0 + 1]!; y1 = arr[k1 + 1]!; y2 = arr[k2 + 1]!;
+      yw0 = e5 * y0 + e13; yw1 = e5 * y1 + e13; yw2 = e5 * y2 + e13;
+    } else {
+      x0 = arr[k0]!, y0 = arr[k0 + 1]!, z0 = arr[k0 + 2]!;
+      x1 = arr[k1]!, y1 = arr[k1 + 1]!, z1 = arr[k1 + 2]!;
+      x2 = arr[k2]!, y2 = arr[k2 + 1]!, z2 = arr[k2 + 2]!;
+      yw0 = e1 * x0 + e5 * y0 + e9 * z0 + e13; yw1 = e1 * x1 + e5 * y1 + e9 * z1 + e13; yw2 = e1 * x2 + e5 * y2 + e9 * z2 + e13;
+    }
+    if (Math.max(yw0, yw1, yw2) < low || Math.min(yw0, yw1, yw2) > high) continue;
+    if (yOnly) {
+      x0 = arr[k0]!, z0 = arr[k0 + 2]!;
+      x1 = arr[k1]!, z1 = arr[k1 + 2]!;
+      x2 = arr[k2]!, z2 = arr[k2 + 2]!;
+    }
+    // The same affine transform as Vector3.applyMatrix4 (w = 1) and the same normal test as `horizontal`.
+    const ax = e0 * x0 + e4 * y0 + e8 * z0 + e12, ay = yw0, az = e2 * x0 + e6 * y0 + e10 * z0 + e14;
+    const bx = e0 * x1 + e4 * y1 + e8 * z1 + e12, by = yw1, bz = e2 * x1 + e6 * y1 + e10 * z1 + e14;
+    const cx = e0 * x2 + e4 * y2 + e8 * z2 + e12, cy = yw2, cz = e2 * x2 + e6 * y2 + e10 * z2 + e14;
+    const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const lenSq = nx * nx + ny * ny + nz * nz;
+    if (lenSq === 0 || !(Math.abs(ny * (1 / Math.sqrt(lenSq))) > 0.9)) continue;
+    faces.push({ y: (ay + by + cy) / 3, corners: [ax, ay, az, bx, by, bz, cx, cy, cz] });
+  }
+  return faces;
+}
+
 /** The horizontal triangles of a mesh, in world space. One pass over the mesh, shared by every rectangle. */
 function horizontalFaces(mesh: THREE.Object3D): HorizontalFace[] {
   const faces: HorizontalFace[] = [];
@@ -792,13 +846,51 @@ function clipFaceToRect(corners: readonly number[], rect: StairwellRect): Clippe
   return { minAlong, maxAlong, points };
 }
 
+/** A cuttable scene mesh with its geometry's world AABB, as horizontalFaces places it (mesh.matrixWorld alone). */
+interface SeamMesh { mesh: THREE.Object3D; wx: number; wy: number; wz: number; ex: number; ey: number; ez: number }
+
+/**
+ * Every mesh of the scene and collision list that can supply a horizontal face, with the world bounds of
+ * its geometry box (instance matrices arrive as child meshes, and a missing box is computed). One walk for
+ * every open stair's seam.
+ */
+function seamMeshes(roots: readonly THREE.Object3D[]): SeamMesh[] {
+  const out: SeamMesh[] = [];
+  const seen = new Set<THREE.Object3D>(), stack = [...roots];
+  while (stack.length) {
+    const mesh = stack.pop()!;
+    if (seen.has(mesh)) continue;
+    seen.add(mesh);
+    for (const child of mesh.children) stack.push(child);
+    if (stairModel(mesh)) continue;
+    const geometry = (mesh as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
+    if (!geometry || !geometry.getAttribute("position")) continue;
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox;
+    if (!bounds) continue;
+    const e = mesh.matrixWorld.elements;
+    const bx = (bounds.min.x + bounds.max.x) / 2, by = (bounds.min.y + bounds.max.y) / 2, bz = (bounds.min.z + bounds.max.z) / 2;
+    const hx = (bounds.max.x - bounds.min.x) / 2, hy = (bounds.max.y - bounds.min.y) / 2, hz = (bounds.max.z - bounds.min.z) / 2;
+    out.push({
+      mesh,
+      wx: e[0]! * bx + e[4]! * by + e[8]! * bz + e[12]!,
+      wy: e[1]! * bx + e[5]! * by + e[9]! * bz + e[13]!,
+      wz: e[2]! * bx + e[6]! * by + e[10]! * bz + e[14]!,
+      ex: Math.abs(e[0]!) * hx + Math.abs(e[4]!) * hy + Math.abs(e[8]!) * hz,
+      ey: Math.abs(e[1]!) * hx + Math.abs(e[5]!) * hy + Math.abs(e[9]!) * hz,
+      ez: Math.abs(e[2]!) * hx + Math.abs(e[6]!) * hy + Math.abs(e[10]!) * hz,
+    });
+  }
+  return out;
+}
+
 /**
  * The slab levels the well cut would have levelled inside `rect`: the horizontal faces of the scene's
  * cuttable meshes whose plan crosses the rectangle, admitted as the two cut regions admit them — a
  * `floor` or `ceiling` slab anywhere in the band; any other mesh only above the walking surface plus
  * WALK_CLEAR_M and inside the headroom, and never a face lying on a walking surface itself.
  */
-function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly THREE.Object3D[]): Set<number> {
+function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly SeamMesh[]): Set<number> {
   const levels = new Set<number>();
   const floorY = well.upperY - SLAB_BAND_M, topY = well.upperY + UPPER_CLEAR_M;
   const reach = depthInterval(rect, well.upperY, -Infinity, HOLE_DEPTH_M);
@@ -809,14 +901,18 @@ function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly T
     if (Math.abs(along) > r.halfLength + 1e-3 || Math.abs(across) > r.halfWidth + 1e-3) return false;
     return Math.abs(y - (r.center.y + along * r.rise / (2 * r.halfLength))) <= WALKING_SURFACE_TOLERANCE_M + 1e-6;
   }));
-  const seen = new Set<THREE.Object3D>(), stack = [...meshes];
-  while (stack.length) {
-    const mesh = stack.pop()!;
-    if (seen.has(mesh)) continue;
-    seen.add(mesh);
-    stack.push(...mesh.children);
-    if (stairModel(mesh)) continue;
-    const faces = horizontalFaces(mesh);
+  const rx = Math.abs(rect.along.x) * rect.halfLength + Math.abs(rect.across.x) * rect.halfWidth;
+  const rz = Math.abs(rect.along.z) * rect.halfLength + Math.abs(rect.across.z) * rect.halfWidth;
+  const rectMinX = rect.center.x - rx, rectMaxX = rect.center.x + rx;
+  const rectMinZ = rect.center.z - rz, rectMaxZ = rect.center.z + rz;
+  const minX = rectMinX - 1e-4, maxX = rectMaxX + 1e-4;
+  const minZ = rectMinZ - 1e-4, maxZ = rectMaxZ + 1e-4;
+  const minY = floorY - 1e-4, maxY = topY + 1e-4;
+  for (const { mesh, wx, wy, wz, ex, ey, ez } of meshes) {
+    // A mesh whose world bounds miss the rectangle's plan or the band cannot hold a face that clips the
+    // rectangle at a band level, so it adds no level.
+    if (wx + ex < minX || wx - ex > maxX || wz + ez < minZ || wz - ez > maxZ || wy + ey < minY || wy - ey > maxY) continue;
+    const faces = bandHorizontalFaces(mesh, floorY, topY);
     if (!faces.length) continue;
     const role = mesh.userData.gteki_role;
     const slab = role !== undefined && SLAB_ROLES.has(role);
@@ -825,7 +921,10 @@ function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly T
     for (const face of faces) {
       const y = face.y;
       if (y < floorY - 1e-6 || y > topY + 1e-6) continue;
-      const plan = clipFaceToRect(face.corners, rect);
+      const c = face.corners;
+      if (Math.max(c[0]!, c[3]!, c[6]!) < rectMinX || Math.min(c[0]!, c[3]!, c[6]!) > rectMaxX
+        || Math.max(c[2]!, c[5]!, c[8]!) < rectMinZ || Math.min(c[2]!, c[5]!, c[8]!) > rectMaxZ) continue;
+      const plan = clipFaceToRect(c, rect);
       if (!plan) continue;
       const level = levelOf(y);
       if (reach && (slab || outside?.has(level))) { levels.add(level); continue; }
@@ -837,7 +936,6 @@ function seamLevels(rect: StairwellRect, well: StairwellWell, meshes: readonly T
         const a = (y - rect.center.y - HEADROOM_M) / slope, b = (y - rect.center.y - WALK_CLEAR_M - 1e-6) / slope;
         if (Math.min(plan.maxAlong, Math.max(a, b)) <= Math.max(plan.minAlong, Math.min(a, b)) + 1e-6) continue;
       }
-      const c = face.corners;
       const crossY = (c[5]! - c[2]!) * (c[6]! - c[0]!) - (c[3]! - c[0]!) * (c[8]! - c[2]!);
       if (crossY > 0 && onWalkingSurfaceOf(y, plan.points)) continue;
       levels.add(level);
