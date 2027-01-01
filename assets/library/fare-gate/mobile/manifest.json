@@ -1,0 +1,14 @@
+{
+  "tier": "mobile",
+  "file": "fare-gate.glb",
+  "bytes": 177888,
+  "triangles": 1816,
+  "dimensions_mm": [
+    354,
+    981,
+    1312
+  ],
+  "front": "+Z",
+  "anchor": "bottom centre",
+  "materials": 7
+}

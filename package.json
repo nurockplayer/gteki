@@ -4,6 +4,8 @@
   "type": "module",
   "packageManager": "pnpm@12.11.2",
   "scripts": {
+    "voice:render": "node tools/audio/voice/render.mjs",
+    "voice:check": "node --test tools/audio/voice/render.test.mjs && vitest run stations/shared/voice.test.ts",
     "fonts:subset": "node tools/fonts/subset-sign-font.mjs",
     "field:ingest": "tsx tools/field-ingest/ingest.ts",
     "map:gen": "node tools/map/gen-symbols.mjs",

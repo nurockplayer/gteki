@@ -1,0 +1,5 @@
+# Recessed three-shelf display and collection pocket. Back at depth zero.
+def pocket(x,z,w,h,d) = extrude2d(rect2d(w,h,at=(x,z)) | fillet2d(0.012,segs=4),-0.79,-d,plane="xz")
+console = extrude2d(rect2d(0.996,1.78,at=(0,0.94)) | fillet2d(0.018,segs=4),-0.732,0,plane="xz")
+ | cut([pocket(-0.035,1.308,0.858,0.936,0.605),pocket(-0.035,0.396,0.656,0.186,0.62)])
+ | mat("enamel",color=(0.83,0.86,0.87),metallic=0.16,roughness=0.29)

@@ -33,6 +33,7 @@ import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGr
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
 import { CameraCut, cameraCutMeshes } from "./cameraCut.ts";
 import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
+import { cancelVoices } from "../../../../stations/shared/voice.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
@@ -626,6 +627,8 @@ export class Explorer {
   /** The station's sign meshes (see-through role, not solid): a label they alone block hides instead of fading. */
   private signMeshes: ReadonlySet<THREE.Object3D> = new Set();
   private identityBoards: IdentityBoard[] = [];
+  /** Protect-only panels (Ikebukuro 5/6 boards): reserve screen for labels, excluded from initial framing and identity checks. */
+  private identityProtectBoards: IdentityBoard[] = [];
   /** Consumed by the first successful walker placement, including when no board qualifies. */
   private identityPlaced = false;
   private identityLabelsDirty = true;
@@ -1278,8 +1281,8 @@ export class Explorer {
    * Whether the camera actually sees the board's name face. Only a visible board reserves room on screen;
    * one behind a wall must not displace POI chips that the user can read (#342).
    */
-  private identityBoardVisible(board: IdentityBoard): boolean {
-    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, this.identityBoards)) === "none";
+  private identityBoardVisible(board: IdentityBoard, boards: readonly IdentityBoard[] = this.identityBoards): boolean {
+    return this.identityOccluded(identityNameSamples(board, this.camera.getWorldPosition(new THREE.Vector3())), identityBoardObjects(board, boards)) === "none";
   }
 
   /** POI label states for automated visual checks. */
@@ -1329,6 +1332,31 @@ export class Explorer {
   get yoyogi() {
     if (this.station?.key !== "yoyogi" || this.phase !== "ready" || this.sceneError) return null;
     return (this.stationScene as YoyogiScene | null)?.yoyogi ?? null;
+  }
+
+  /** The open door the walker can board through at this station (track, door and service), or null. */
+  get boarding(): StationScene["boardingAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as (StationScene & { yoyogi?: YoyogiScene["yoyogi"] }) | null;
+    if (scene?.boardingAt) return scene.boardingAt.bind(scene);
+    const yoyogi = scene?.yoyogi;
+    return yoyogi
+      ? p => { const at = yoyogi.boardingAt(p); return at && { track: at.platform, door: at.door, service: at.service }; }
+      : null;
+  }
+
+  /** The closed train door the walker is inside at this station, or null. */
+  get aboard(): StationScene["aboardAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.aboardAt ? scene.aboardAt.bind(scene) : null;
+  }
+
+  /** The platform deck beside the door a rider boarded at this station, or null. */
+  get stepOff(): StationScene["stepOffAt"] | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const scene = this.stationScene as StationScene | null;
+    return scene?.stepOffAt ? scene.stepOffAt.bind(scene) : null;
   }
 
   /** Read-only walker pose for 2D HUD overlays (ENU metres, body heading clockwise from north). Null before a station loads. */
@@ -1960,6 +1988,12 @@ export class Explorer {
         for (const object of targets.collider) this.sceneColliderTargets.add(object);
         this.refreshRayTargets();
         this.rayTrees = prepareRayTrees(this.cameraTargets);
+        // Approach-loaded lanes (Ikebukuro's JR island) arrive after the station scan: collect only their protect boards.
+        const protect = chunk.root ? collectIdentityBoards(chunk.root).filter((board) => board.protectOnly) : [];
+        if (protect.length) {
+          this.identityProtectBoards.push(...protect);
+          this.identityLabelsDirty = true;
+        }
       },
       enuToRenderer: (p) => enuToRenderer(p),
       assetUrl: (uri) => station.assetUrls.get(uri) ?? null,
@@ -2172,7 +2206,9 @@ export class Explorer {
       const cut = cuttableSigns(cameraCutMeshes(this.stationScene.root), solids);
       this.seeThrough = this.cameraCut.apply(this.stationScene.root, [...signs, ...cut]);
       this.signMeshes = new Set(signs);
-      this.identityBoards = collectIdentityBoards(this.stationScene.root);
+      const boards = collectIdentityBoards(this.stationScene.root);
+      this.identityBoards = boards.filter((board) => !board.protectOnly);
+      this.identityProtectBoards = boards.filter((board) => board.protectOnly);
       this.stationScene.root.traverse((object) => {
         if (!object.name.startsWith("sign-faces:") && !object.name.startsWith("sign-faces-")) return;
         const position = (object as THREE.Mesh).geometry.getAttribute("position");
@@ -2351,6 +2387,7 @@ export class Explorer {
       this.world.remove(this.stationScene.root);
       if (leaving) this.releasedTextures = releaseSceneTextures(this.stationScene.root, { freeCanvases: true });
       this.stationScene.dispose();
+      this.platformPanels.length = 0;
       this.stationScene = null;
     }
     if (this.graph) { this.world.remove(this.graph.root); this.overlays.remove(this.graph.overlay); this.graph.dispose(); this.graph = null; }
@@ -2378,6 +2415,7 @@ export class Explorer {
     this.minimapYieldState = { lastOverlap: -Infinity };
     if (this.minimapEl) delete this.minimapEl.dataset.yield;
     this.identityBoards = [];
+    this.identityProtectBoards = [];
     this.identityPlaced = false;
     this.cameraFocus = null;
     this.cameraAvatar = null;
@@ -3456,16 +3494,20 @@ export class Explorer {
   }
 
   private southLoading = false;
-  /** The station wall is open there on the default page, so a walker without a route finds the passage too. */
+  /** The station wall is open at the passage and at the hall front on the default page, so a walker without a route finds them too. */
   private async openSouthPassage() {
-    const near = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku"
-      && Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
-    if (this.southLoading || !near()) return;
+    const here = () => !this.southWalk && this.previewNext && this.mode === "walk" && this.station?.key === "shinjuku";
+    const mouth = () => Math.hypot(this.pos.x + 47.57, this.pos.y + 7.8, this.pos.z + 224) < 12;
+    if (this.southLoading || !here()) return;
+    if (!mouth()) {
+      // The hall front spans x 57..96, z -293..-244 at 2F; the hall shows from the deck as far as its approach.
+      if (Math.abs(this.pos.y - 7) > 3 || this.pos.x < 20 || this.pos.x > 170 || this.pos.z > -200 || this.pos.z < -340) return;
+    }
     this.southLoading = true;
     const mod = await import("../grand/southWalk.ts").catch(() => null);
     if (!mod) return;
     this.southLoading = false;
-    if (near()) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
+    if (here() && (mouth() || mod.southHallNear(this.pos.x, this.pos.y, this.pos.z))) this.mountSouthWalk(mod.southWalk(0, true), Infinity);
   }
 
   /** Step off at the outward walk's door, looking back along the aisle towards the stairs. */
@@ -3478,6 +3520,20 @@ export class Explorer {
     leg.update(this.pos, 0, true);
     this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
     return this.southBoardingTrack === 15;
+  }
+
+  /** Step off at a door on a South walk platform floor (`{ x, y: north, z: height }`), looking in along the aisle. */
+  walkFromSouthFloor(
+    walk: ReturnType<typeof import("../grand/southWalk.ts").southWalk>,
+    door: { x: number; y: number; z: number },
+    aisle: { x: number; y: number; z: number },
+  ): boolean {
+    const leg = this.mountSouthWalk(walk, 0);
+    // This floor belongs to the illustrated platforms, outside the station's ground raycasts.
+    this.pos.set(door.x, door.z, -door.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(THREE.MathUtils.radToDeg(Math.atan2(aisle.x - door.x, aisle.y - door.y)), "platform");
+    return leg.inside;
   }
 
   // A restart or seek can hand control to the walker before the next animation frame.
@@ -3782,19 +3838,23 @@ export class Explorer {
     const { w, h } = this.viewSize;
     this.camera.updateMatrixWorld();
     const regions: ScreenRect[] = [];
-    if (this.identityBoards.length) {
-      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
-      if (!occludersFresh) this.refreshOccluders();
-      for (const board of this.identityBoards) {
+    const register = (boards: readonly IdentityBoard[]) => {
+      for (const board of boards) {
         if (!inScene(board.object, this.scene) || !objectVisible(board.object)) continue;
         board.object.updateWorldMatrix(true, false);
         // A name that faces away is not readable, so it reserves no screen (#400).
         if (identityFront(board).dot(this.camera.position.clone().sub(identityNameCentre(board))) <= 0) continue;
         const rects = board.regions.map((region) => identityRegionRect(region.box, board.object, this.camera, w, h)).filter((r): r is ScreenRect => r !== null);
         // A board no ray reaches still projects a rect, but it protects empty screen: skip it (#342).
-        if (!rects.length || !this.identityBoardVisible(board)) continue;
+        if (!rects.length || !this.identityBoardVisible(board, boards)) continue;
         regions.push(...rects);
       }
+    };
+    if (this.identityBoards.length || this.identityProtectBoards.length) {
+      // Visibility rays read occluder bounds: bring them current even when no POI sweep is pending.
+      if (!occludersFresh) this.refreshOccluders();
+      register(this.identityBoards);
+      register(this.identityProtectBoards);
     }
     regions.sort((a, b) => a.y0 - b.y0);
     this.identityRegions = regions;
@@ -4626,6 +4686,8 @@ export class Explorer {
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
+          // The JR platform can arrive after the station, with its own double-sided guides.
+          if (station === "ikebukuro" && o.userData.gteki_identity?.protectOnly) this.platformPanels.push(o);
           o.addEventListener("childadded", this.onAstraChild);
         });
       }
@@ -4668,6 +4730,46 @@ export class Explorer {
     return (this.levelRouteHidden === this.loadGeneration && this.mode === "overview") || (cutY !== null && this.routeCrossesSection(cutY));
   }
 
+  private readonly platformPanels: THREE.Object3D[] = [];
+  private panelShift = 0;
+
+  /** Reframe the walk without moving the camera or the controls. Always measure in the unshifted view. */
+  private clearPlatformPanels(): void {
+    const cam = this.camera;
+    const { w, h } = this.viewSize;
+    let shift = 0;
+    // Landscape only: in portrait the shift would push the cat behind the bottom panel.
+    if (this.mode !== "overview" && this.platformPanels.length && h && w > h) {
+      cam.updateMatrixWorld();
+      const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
+      const p = new THREE.Vector3(), normal = new THREE.Vector3();
+      for (const panel of this.platformPanels) {
+        // Kit faces are unit planes with their dimensions in the world matrix.
+        const m = panel.matrixWorld;
+        p.setFromMatrixPosition(m).sub(cam.position);
+        if (p.lengthSq() > 24 ** 2 || p.dot(normal.setFromMatrixColumn(m, 2)) >= 0) continue;
+        let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        for (const x of [-0.5, 0.5]) for (const y of [-0.5, 0.5]) {
+          p.set(x, y, 0).applyMatrix4(m).project(cam);
+          if (p.z < -1 || p.z > 1) { x0 = NaN; continue; }
+          const u = (1 + p.x) * w / 2, v = (1 - p.y) * h / 2 - this.panelShift;
+          x0 = Math.min(x0, u); x1 = Math.max(x1, u);
+          y0 = Math.min(y0, v); y1 = Math.max(y1, v);
+        }
+        if (!(x0 < w && x1 > 0 && y0 < h && y1 > -inset)) continue;
+        // Ease out at the edges as the sign passes overhead or leaves the frame.
+        const edge = Math.min(1, x1 / 48, (w - x0) / 48, (y1 + inset) / inset);
+        shift = Math.max(shift, Math.min(inset - y0, h * 0.16) * edge);
+      }
+    }
+    if (shift !== this.panelShift || (shift && (cam.view?.fullWidth !== w || cam.view.fullHeight !== h))) {
+      if (shift) cam.setViewOffset(w, h, 0, -shift, w, h);
+      else cam.clearViewOffset();
+      this.panelShift = shift;
+      this.declutterDirty = true;
+    }
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4683,6 +4785,7 @@ export class Explorer {
       if (ribbon) ribbon.visible = this.mode !== "overview" && this.openingState !== "active" && !this.openingRelease;
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
+    this.clearPlatformPanels();
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
@@ -6498,12 +6601,19 @@ export class Explorer {
     this.stationAudio = null;
   }
 
+  /** Existing unlocked audio bus for modal rides; never creates a context before a user gesture. */
+  rideAudio(): { context: AudioContext; destination: AudioNode; isMuted: () => boolean } | null {
+    if (!this.audio) return null;
+    return { context: this.audio.context, destination: this.audio.master, isMuted: () => this.muted };
+  }
+
   get audioMuted(): boolean {
     return this.muted;
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted && this.audio) cancelVoices(this.audio.context);
     try { localStorage.setItem("gteki.muted", muted ? "1" : "0"); } catch { /* storage unavailable */ }
     if (this.audio) this.audio.master.gain.setTargetAtTime(muted ? 0 : 1, this.audio.context.currentTime, 0.05);
   }

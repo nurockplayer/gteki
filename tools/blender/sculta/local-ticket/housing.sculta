@@ -1,0 +1,5 @@
+# 500 mm insert. Existing station counter carries the machine.
+def aperture(x,w,h,z) = extrude2d(rect2d(w,h,at=(x,z)) | fillet2d(0.006,segs=3),-0.59,-0.481,plane="xz")
+console = extrude2d([(0,0),(0,1.01),(-0.095,1.01),(-0.095,0.628),(-0.375,0.302),(-0.553,0.17),(-0.553,0)],-0.25,0.25,plane="yz")
+ | cut([aperture(-0.153,0.133,0.055,0.113),aperture(0.006,0.138,0.079,0.081)])
+ | mat("ivory",color=(0.76,0.734,0.65),metallic=0.17,roughness=0.34)

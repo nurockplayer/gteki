@@ -6,7 +6,9 @@ export type LandingStation = typeof LANDING_STATIONS[number];
 
 /** The station switch, in the Yamanote inner loop's order from Tokyo. */
 export const SWITCH_STATIONS = ["tokyo", "ikebukuro", "shinjuku", "shibuya"] as const;
-export type SwitchStation = typeof SWITCH_STATIONS[number];
+/** Trial stations the switch offers while the build carries their entry; Shin-koenji stays link-only. */
+export const SWITCH_TRIAL_STATIONS = ["koenji"] as const;
+export type SwitchStation = typeof SWITCH_STATIONS[number] | typeof SWITCH_TRIAL_STATIONS[number];
 
 /** The switch's link: a landing, or for a station without one its own opening walk. */
 export function stationHref(station: SwitchStation, lang: string, preview: boolean, hash = ""): string {

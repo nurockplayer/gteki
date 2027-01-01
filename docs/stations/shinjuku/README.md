@@ -17,7 +17,7 @@ pnpm --filter @gteki/station-shinjuku import:surface --check   # street context 
 pnpm --filter @gteki/station-shinjuku bake:surface            # writes data/surface-baked.json, declared in dataFiles[] (#121); run after import:e27 / import:surface or a change to scene/surface-*.ts (see surface-bake.md)
 ```
 
-Visual QA (needs Brave, or the browser named by `GTEKI_BROWSER`; the lane dev server on :5274, the shared explorer on :5290; ffmpeg for video):
+Visual QA (needs ego-lite, or the browser named by `GTEKI_BROWSER`; the lane dev server on :5274, the shared explorer on :5290; ffmpeg for video):
 
 ```bash
 pnpm --filter @gteki/station-shinjuku shoot           # fixed vantages → .qa/shots (PNG + calls/tris/voidFraction)

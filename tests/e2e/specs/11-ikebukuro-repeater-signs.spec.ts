@@ -11,14 +11,14 @@ import { hooks, openStation, stationData, type Vec3 } from "../lib/gteki.ts";
  * evidence, not a visual golden.
  *
  * Not part of CI (e2e-smoke.yml names its specs) and skipped unless GTEKI_REPEATERS=1. Needs a real GPU: run
- * it on the dev Mac in Brave, one project per tier, each against a built candidate (`pnpm build` in apps/web
+ * it on the dev Mac in ego-lite, one project per tier, each against a built candidate (`pnpm build` in apps/web
  * first; the config serves it with `vite preview`). Run from tests/e2e, one pass at a time:
  *
  *   GTEKI_REPEATERS=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/11-ikebukuro-repeater-signs.spec.ts --project=desktop-chromium          # high, 1280x720
  *   GTEKI_REPEATERS=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/11-ikebukuro-repeater-signs.spec.ts --project=phone-chromium            # low, Pixel 7 (412x915, DPR 2.625)
- *   GTEKI_REPEATERS=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/11-ikebukuro-repeater-signs.spec.ts --project=phone-iphone15-chromium   # low, iPhone 15 size (393x852, DPR 3, touch) in Brave
+ *   GTEKI_REPEATERS=1 GTEKI_ROOT=<checkout> pnpm exec playwright test specs/11-ikebukuro-repeater-signs.spec.ts --project=phone-iphone15-chromium   # low, iPhone 15 size (393x852, DPR 3, touch) in ego-lite
  *
- * Add GTEKI_REPEATERS_TIER=low (or high) to assert the tier the run landed on. The iPhone pass is Brave
+ * Add GTEKI_REPEATERS_TIER=low (or high) to assert the tier the run landed on. The iPhone pass is ego-lite
  * (Chromium) at iPhone 15 geometry, not Safari: the low tier caps the render pixel ratio at 1.5, so the canvas
  * renders at about 590x1278 and the DPR 3 screenshot upsamples it (the report records both). Outputs never
  * overwrite each other: desktop-chromium and phone-chromium keep `<tier>/` and `ikebukuro-repeaters-<tier>.*`;

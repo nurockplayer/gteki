@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { routePolyline, type RouteResult } from "@gteki/navigation";
 import { auditPolyline } from "../../../../packages/godot/src/route-clip-audit.ts";
 import { describe, expect, it } from "vitest";
@@ -513,8 +514,9 @@ function bentLegThenTurn(direction: number): [number, number, number][] {
   headings.forEach((heading, i) => { x += lengths[i]! * Math.cos(deg(heading)); z += lengths[i]! * Math.sin(deg(heading)); pts.push([x, heights[i + 1]!, z]); });
   return mirror(pts, direction);
 }
+type StairCase = { name: string; waypoints: [number, number, number][]; hasFloor?: () => boolean };
 /** One turning landing of a supported shape, mirrored for each direction. */
-const singleTurnCases = [15, 45, 90].flatMap((degrees) => [-1, 1].map((direction) => ({ name: `single ${degrees} degree turn, direction=${direction}`, waypoints: stackedWaypoints(degrees, direction) })));
+const singleTurnCases: StairCase[] = [15, 45, 90].flatMap((degrees) => [-1, 1].map((direction) => ({ name: `single ${degrees} degree turn, direction=${direction}`, waypoints: stackedWaypoints(degrees, direction) })));
 /** #673 r1: four 90 degree turns; the last flight crosses the first landing's square in plan, about 4.3 m above it. */
 function overFirstLanding(direction: number): [number, number, number][] {
   return mirror([[0, 0, 0], [4, 1, 0], [4, 2, 4], [-4, 3, 4], [-4, 4, 0], [8, 6, 0]], direction);
@@ -538,17 +540,18 @@ function shortOutgoingLeg(direction: number): [number, number, number][] {
   return mirror([[0, 0, 0], [4, 2, 0], [4 + run * Math.cos(angle), 2.5, -run * Math.sin(angle)]], direction);
 }
 /** Shapes with several turning landings or shallow bends, which the general landing guard builds (#668). */
-const multiTurnCases = ([
+const multiTurnCases: StairCase[] = ([
   { name: "U-turn", waypoints: (d: number) => mirror([[0, 0, 0], [4, 1, 0], [4, 2, -2], [0, 3, -2]], d) },
   { name: "switchback 180 degrees", waypoints: (d: number) => switchbackWaypoints(180, d) },
   { name: "switchback 135 degrees (a 45 degree landing)", waypoints: (d: number) => switchbackWaypoints(135, d) },
   { name: "19 degree bends on the leg into a 90 degree landing (safe path, #640 r17)", waypoints: (d: number) => bentLegThenTurn(d) },
   { name: "a 10 degree bend just before a 45 degree landing (#673 r11)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4.345, 2.2, 0.061], [6.639, 4.2, 3.337]], d) },
-  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.1, 4], [9, 2.2, 4], [9, 2.3, 0], [6.5, 2.4, 0]], d) },
+  { name: "a last flight ending 1.7 m short of the first landing's square (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.1, 4], [9, 2.2, 4], [9, 2.3, 0], [6.5, 2.4, 0]], d), hasFloor: () => false },
+  { name: "a last flight ending 1.7 m short of the first landing's square on station floor (#673 r15)", waypoints: (d: number) => mirror([[0, 0, 0], [4, 2, 0], [4, 2.4, 4], [9, 2.9, 4], [9, 3.3, 0], [6.5, 3.6, 0]], d) },
   { name: "a zigzag of three 90 degree landings (#673 r6)", waypoints: (d: number) => mirror([[0, 0, 0], [3, 1, 0], [3, 2, 3], [6, 3, 3], [6, 4, 6]], d) },
-] as const).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
+] as { name: string; waypoints: (direction: number) => [number, number, number][]; hasFloor?: () => boolean }[]).flatMap((shape) => [-1, 1].map((direction): StairCase => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction), ...(shape.hasFloor ? { hasFloor: shape.hasFloor } : {}) })));
 /** Every stair with a turning landing whose guard the property tests check. */
-const guardedCases = [...singleTurnCases, ...multiTurnCases];
+const guardedCases: StairCase[] = [...singleTurnCases, ...multiTurnCases];
 /** Shapes outside the supported set (overlapping landings, sharp returns, flights crossing or walls cutting). */
 const unsupportedShapes: { name: string; waypoints: (direction: number) => [number, number, number][] }[] = [
   { name: "two 90 degree turns 0.5 m apart", waypoints: (d) => closeS(d) },
@@ -580,11 +583,12 @@ const obstructedShapes = new Set([
   "two 90 degree landings 1.2 m apart whose squares overlap (#673 r1)", "single-vertex 135 degree sharp return",
   "single-vertex 165 degree sharp return", "single 100 degree turn whose inner wall crosses the next flight",
 ]);
-const walkableUnsupportedCases = unsupportedShapes.filter((shape) => !obstructedShapes.has(shape.name)).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
+const walkableUnsupportedCases: StairCase[] = unsupportedShapes.filter((shape) => !obstructedShapes.has(shape.name)).flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
 const unsupportedCases = unsupportedShapes.flatMap((shape) => [-1, 1].map((direction) => ({ name: `${shape.name}, direction=${direction}`, waypoints: shape.waypoints(direction) })));
 
 describe("turning landing guards", () => {
   const flat = { hasFloor: () => true, nearMesh: () => false };
+  const scopeFor = (c: StairCase) => ({ ...flat, hasFloor: c.hasFloor ?? flat.hasFloor });
   const half = 1.5 / 2 + 0.03;
   const insideLanding = (p: THREE.Vector2, landing: { centre: THREE.Vector2; flights: THREE.Vector2[] }) => {
     const axis = landing.flights[0]!.clone().negate(), across = new THREE.Vector2(-axis.y, axis.x), rel = p.clone().sub(landing.centre);
@@ -592,8 +596,9 @@ describe("turning landing guards", () => {
   };
 
   it("stops a walker leaving any turning landing except through a flight opening", () => {
-    for (const { name, waypoints } of guardedCases) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of guardedCases) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -625,8 +630,9 @@ describe("turning landing guards", () => {
   // #710 review: the shapes the legacy builder used to take are walked end to end too, unless they are obstructed.
   it("lets a centreline walker and a walker 0.5 m off centre pass bottom to top", () => {
     expect(walkableUnsupportedCases.length).toBeGreaterThan(0);
-    for (const { name, waypoints } of [...guardedCases, ...walkableUnsupportedCases]) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of [...guardedCases, ...walkableUnsupportedCases]) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -648,8 +654,9 @@ describe("turning landing guards", () => {
 
   it("keeps every landing guard segment within the landing's diagonal", () => {
     const diagonal = 2 * half * Math.SQRT2;
-    for (const { name, waypoints } of guardedCases) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    for (const c of guardedCases) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       // The new builder must build it: a silent fallback to legacy would pass the geometry checks below (#673 r4).
       expect(result.stats.legacyConnectors, name).toBe(0);
       expect(result.stats.connectorsSkippedByReason.unsupported_shape ?? 0, name).toBe(0);
@@ -732,9 +739,10 @@ describe("turning landing guards", () => {
 
   // #673 r13: the floor continues past both ends of a stair, so nothing may stand across either exit.
   it("lets a walker reach and step past both exits of every built shape", () => {
-    const shortOutgoing = [-1, 1].map((d) => ({ name: `short 1.05 m outgoing flight, direction=${d}`, waypoints: shortOutgoingLeg(d) }));
-    for (const { name, waypoints } of [...guardedCases, ...shortOutgoing]) {
-      const result = buildConnectors(stairThrough(waypoints), () => true, flat, "high");
+    const shortOutgoing: StairCase[] = [-1, 1].map((d) => ({ name: `short 1.05 m outgoing flight, direction=${d}`, waypoints: shortOutgoingLeg(d) }));
+    for (const c of [...guardedCases, ...shortOutgoing]) {
+      const { name, waypoints } = c;
+      const result = buildConnectors(stairThrough(waypoints), () => true, scopeFor(c), "high");
       expect(result.stats.legacyConnectors, name).toBe(0);
       for (const [end, prev] of [[0, 1], [waypoints.length - 1, waypoints.length - 2]] as const) {
         const [ex, ey, ez] = waypoints[end]!, [px, , pz] = waypoints[prev]!;
@@ -1038,6 +1046,15 @@ describe("turning landing guards", () => {
     expect(sideWall(buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 1e-6, nearMesh: () => false }, "high"))).toBe(false);
     // Floor missing over 0.3 m between the leg's ends and middle: the walls stay.
     expect(sideWall(buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 1e-6 && !(p.x > 1.1 && p.x < 1.4), nearMesh: () => false }, "high"))).toBe(true);
+  });
+
+  it("keeps the landing at a bend where a level floor-backed approach meets the flight", () => {
+    const waypoints: [number, number, number][] = [[0, 0, 0], [3, 0, 0], [6, 2, 3]];
+    const result = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: () => true, nearMesh: () => false }, "high");
+    const path = result.pathByEdge.get("turn")!;
+    const dir = new THREE.Vector2(1, 1).normalize();
+    const landing = new THREE.Vector3(3 + dir.x * 0.75, 0, dir.y * 0.75);
+    expect(path.some((p) => Math.hypot(p.x - landing.x, p.z - landing.z) < 0.02 && Math.abs(p.y - landing.y) < 0.02), JSON.stringify(path)).toBe(true);
   });
 
   // #710 review: a landing's opening stubs follow its flight through a shallow bend without leaving a wedge for a guard.
@@ -1763,3 +1780,155 @@ it.each([
   expect(audit.offFloor).toBe(0);
   expect(audit.noFloor).toBe(0);
 });
+
+it("keeps a nearly level approach with station floor plain, and guards it without floor", () => {
+  const waypoints: [number, number, number][] = [[0, 0, 0], [5, 0.117, 0], [8, 2.777, 0]];
+  const sideWallAt = (result: ReturnType<typeof buildConnectors>, x: number) => result.wallSegments.some((w) => Math.abs(w.az - w.bz) < 1e-6 && Math.abs(Math.abs(w.az) - 0.78) < 0.02 && Math.min(w.ax, w.bx) < x && Math.max(w.ax, w.bx) > x);
+  // Floor under the approach only (altitude below the bend).
+  const onFloor = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2, nearMesh: () => false }, "high");
+  expect(sideWallAt(onFloor, 2.5)).toBe(false);
+  // No side strip or handrail stands on the floor-backed approach.
+  const nosing = new THREE.Color("#2a2b2c"), steel = new THREE.Color("#aab2b5");
+  const approachBody = onFloor.root.children.flatMap((child) => {
+    const mesh = child as THREE.Mesh, ranges = (mesh.userData.edgeRanges ?? []) as { start: number; end: number; edgeId?: string }[];
+    const positions = mesh.geometry.getAttribute("position"), colours = mesh.geometry.getAttribute("color");
+    mesh.updateMatrixWorld(true);
+    const out: THREE.Vector3[] = [];
+    for (const range of ranges) if (range.edgeId === "turn") for (let v = range.start; v < range.end; v += 3) {
+      const c = [colours.getX(v), colours.getY(v), colours.getZ(v)];
+      const near = (target: THREE.Color) => c.every((value, i) => Math.abs(value - [target.r, target.g, target.b][i]!) < 1e-4);
+      if (!near(nosing) && !near(steel)) continue;
+      const centroid = new THREE.Vector3();
+      for (let i = 0; i < 3; i++) centroid.add(new THREE.Vector3(positions.getX(v + i), positions.getY(v + i), positions.getZ(v + i)).applyMatrix4(mesh.matrixWorld));
+      centroid.multiplyScalar(1 / 3);
+      if (centroid.x > 0.1 && centroid.x < 4.2 && centroid.y < 1.4 && Math.abs(centroid.z) < 1.0) out.push(centroid);
+    }
+    return out;
+  });
+  expect(approachBody).toEqual([]);
+  // Off the floor the same gentle slope keeps its guard with no station floor under it.
+  const offFloor = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: () => false, nearMesh: () => false }, "high");
+  expect(sideWallAt(offFloor, 2.5)).toBe(true);
+  // A hole in the floor under the approach restores the guard there.
+  const holed = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2 && !(p.x > 2.2 && p.x < 2.5), nearMesh: () => false }, "high");
+  expect(sideWallAt(holed, 2.5)).toBe(true);
+});
+
+it("lets a walker step onto a floor-backed gentle approach from the side and up the first steps", () => {
+  const waypoints: [number, number, number][] = [[0, 0, 0], [5, 0.117, 0], [8, 2.777, 0]];
+  const result = buildConnectors(stairThrough(waypoints), () => true, { hasFloor: (p) => p.z < 0.2, nearMesh: () => false }, "high");
+  // Crossing sideways onto the approach at its middle meets no guard.
+  const feet = 0.0585;
+  for (let z = -1.6; z <= 1.6; z += 0.1) {
+    const r = resolveWalls(2.5, z, 0.3, feet, 1.7, result.wallSegments);
+    expect(Math.hypot(r.x - 2.5, r.z - z), `z=${z.toFixed(1)}`).toBeLessThanOrEqual(0.02);
+  }
+  // The support surface runs from the floor through the approach and the first steps with no gap or step too tall.
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  let previous: number | undefined;
+  for (let x = 0.001; x <= 6.4; x += 0.05) {
+    ray.ray.origin.set(x, 10, 0);
+    const hit = ray.intersectObjects(result.walkable, false)[0];
+    expect(hit, `x=${x.toFixed(2)}`).toBeDefined();
+    if (previous !== undefined) expect(Math.abs(hit!.point.y - previous), `x=${x.toFixed(2)}`).toBeLessThanOrEqual(0.45);
+    previous = hit!.point.y;
+  }
+  // Climbing the first steps along the centreline stays clear and reaches the top.
+  let y = 0.06;
+  for (let x = 5.0; x <= 5.8; x += 0.1) {
+    y = Math.min(0.117 + (x - 5) * 2.66 / 3, 2.777) + 0.05;
+    const r = resolveWalls(x, 0, 0.3, y, 1.7, result.wallSegments);
+    expect(Math.hypot(r.x - x, r.z), `x=${x.toFixed(1)}`).toBeLessThanOrEqual(0.02);
+  }
+});
+
+it("Ikebukuro e_27j: clears the Exit 27 stair approach from the guided path and keeps its flight strips and rails", async () => {
+  const { parseStationFiles } = await import("@gteki/schema");
+  const { loadScene } = await import("../../../../packages/godot/src/route-clip-audit.ts");
+  const { makeGreybox } = await import("../../../../packages/godot/src/navmesh-greybox.ts");
+  const read = (name: string) => JSON.parse(readFileSync(`stations/ikebukuro/gteki/${name}.json`, "utf8"));
+  const graph = read("graph");
+  const parsed = parseStationFiles(read("station"), graph, read("pois"), read("tenants"));
+  if (!parsed.ok) throw new Error("Invalid public station bundle");
+  const bundle = parsed.bundle;
+  const scene = await loadScene("ikebukuro", bundle, "low");
+  const connectors = makeGreybox(bundle, scene, false).connectors;
+  const edgeId = "e_27j__x27";
+  const renderer = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.z, -p.y);
+  const edge = graph.edges.find((e: { id: string }) => e.id === edgeId) as { geometry: { x: number; y: number; z: number }[] };
+  const [p0, p1, p2, p3] = edge.geometry.map(renderer) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  const nosing = new THREE.Color("#2a2b2c"), steel = new THREE.Color("#aab2b5");
+  const colourOf = (c: THREE.Color) => [c.r, c.g, c.b] as const;
+  const materialOf = (colours: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, v: number) => {
+    const value = [colours.getX(v), colours.getY(v), colours.getZ(v)];
+    const near = (target: THREE.Color) => value.every((x, i) => Math.abs(x - colourOf(target)[i]!) < 1e-4);
+    return near(nosing) ? "nosing" : near(steel) ? "steel" : undefined;
+  };
+  type Tri = { points: [THREE.Vector3, THREE.Vector3, THREE.Vector3]; kind: "strip" | "rail" | "guard collider" };
+  const collect = (objects: THREE.Object3D[], physical: boolean): Tri[] => {
+    const out: Tri[] = [];
+    for (const object of objects) {
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh) continue;
+      mesh.updateMatrixWorld(true);
+      const ranges = (mesh.userData.edgeRanges ?? []) as { start: number; end: number; edgeId?: string }[];
+      const positions = mesh.geometry.getAttribute("position"), colours = mesh.geometry.getAttribute("color");
+      for (const range of ranges) if (range.edgeId === edgeId) for (let t = range.start; t < range.end; t += 3) {
+        const v = (i: number) => new THREE.Vector3(positions.getX(t + i), positions.getY(t + i), positions.getZ(t + i)).applyMatrix4(mesh.matrixWorld);
+        const material = physical ? "guard collider" : materialOf(colours, t);
+        if (!material) continue;
+        out.push({ points: [v(0), v(1), v(2)], kind: material === "guard collider" ? material : material === "nosing" ? "strip" : "rail" });
+      }
+    }
+    return out;
+  };
+  const guide = ["c_e2__e_27j", "e_27j__e_hall"].map((id) => {
+    const e = graph.edges.find((edge: { id: string }) => edge.id === id) as { geometry: { x: number; y: number; z: number }[] };
+    return e.geometry.map(renderer);
+  });
+  const inside = (x: number, z: number, [a, b, c]: THREE.Vector3[]) => {
+    const cross = (p: THREE.Vector3, q: THREE.Vector3) => (q.x - p.x) * (z - p.z) - (q.z - p.z) * (x - p.x);
+    const d1 = cross(a!, b!), d2 = cross(b!, c!), d3 = cross(c!, a!);
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+  };
+  const triangles = [...collect(connectors.root.children, false), ...collect(connectors.colliders, true)];
+  // Nothing generated for the stair crosses either guided walk leg at the junction.
+  const crossing: string[] = [];
+  for (const leg of guide) for (let i = 1; i < leg.length; i++) {
+    const a = leg[i - 1]!, b = leg[i]!, length = Math.hypot(b.x - a.x, b.z - a.z);
+    for (let s = 0; s <= length; s += 0.005) {
+      const x = a.x + (b.x - a.x) * s / length, z = a.z + (b.z - a.z) * s / length;
+      for (const tri of triangles) {
+        const xs = tri.points.map((p) => p.x), zs = tri.points.map((p) => p.z);
+        if (x < Math.min(...xs) - 1e-6 || x > Math.max(...xs) + 1e-6 || z < Math.min(...zs) - 1e-6 || z > Math.max(...zs) + 1e-6) continue;
+        if (inside(x, z, tri.points)) crossing.push(`${tri.kind} at (${x.toFixed(2)}, ${z.toFixed(2)})`);
+      }
+    }
+  }
+  expect([...new Set(crossing)]).toEqual([]);
+  // Nothing of the stair stands beside the approach before the first real step.
+  const approachParts = triangles.filter((tri) => {
+    const c = tri.points[0]!.clone().add(tri.points[1]!).add(tri.points[2]!).multiplyScalar(1 / 3);
+    return c.x > 78.1 && c.x < 79.9 && c.z < p0.z + 0.1 && c.z > p1.z + 1.0 && c.y < p1.y + 1.2;
+  });
+  expect(approachParts).toEqual([]);
+  // The steep flight from the first real step still has both side strips and both handrails.
+  const dir = new THREE.Vector3(p2.x - p1.x, 0, p2.z - p1.z), run = Math.hypot(dir.x, dir.z);
+  dir.normalize();
+  const side = new THREE.Vector3(-dir.z, 0, dir.x);
+  const centroid = (tri: Tri) => tri.points[0]!.clone().add(tri.points[1]!).add(tri.points[2]!).multiplyScalar(1 / 3);
+  const alongFlight = (tri: Tri, kind: Tri["kind"], sign: number) => {
+    const c = centroid(tri), along = (c.x - p1.x) * dir.x + (c.z - p1.z) * dir.z;
+    const perp = (c.x - p1.x) * side.x + (c.z - p1.z) * side.z;
+    const surface = p1.y + (p2.y - p1.y) * along / run;
+    return kind === "strip"
+      ? Math.abs(perp - sign * 0.78) < 0.08 && c.y > surface - 0.1 && c.y < surface + 0.45
+      : Math.abs(perp - sign * 0.78) < 0.08 && c.y > surface + 0.75 && c.y < surface + 1.1;
+  };
+  for (const sign of [-1, 1]) {
+    const strip = triangles.some((tri) => tri.kind === "strip" && alongFlight(tri, "strip", sign));
+    const rail = triangles.some((tri) => tri.kind === "rail" && alongFlight(tri, "rail", sign));
+    expect(strip, `strip side=${sign}`).toBe(true);
+    expect(rail, `rail side=${sign}`).toBe(true);
+  }
+}, 30_000);

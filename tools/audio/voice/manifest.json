@@ -1,0 +1,114 @@
+{
+  "engine": {
+    "name": "VOICEVOX Nemo",
+    "manifestName": "VOICEVOX Nemo Engine",
+    "uuid": "208cf94d-43d2-4cf5-abc0-9783cac36d29",
+    "pinnedVersion": "0.26.0",
+    "url": "http://127.0.0.1:50987",
+    "license": "https://voicevox.hiroshiba.jp/nemo/term/",
+    "credit": "VOICEVOX Nemo"
+  },
+  "defaults": {
+    "intonationScale": 0.94
+  },
+  "arrival": {
+    "speaker": 10007,
+    "speed": 0.97,
+    "template": "まもなく、{reading}、{reading}です。",
+    "readings": {
+      "ikebukuro": "いけぶくろ",
+      "shinjuku": "しんじゅく",
+      "shibuya": "しぶや",
+      "tokyo": "とうきょう",
+      "koenji": "こうえんじ",
+      "yoyogi": "よよぎ"
+    }
+  },
+  "cues": {
+    "hall": {
+      "speaker": 10006,
+      "speed": 0.94,
+      "text": "本日も、池袋駅をご利用いただき、ありがとうございます。"
+    },
+    "platform": {
+      "speaker": 10000,
+      "speed": 1.0,
+      "text": "まもなく、電車がまいります。黄色い線の内側まで、お下がりください。"
+    },
+    "handrail": {
+      "speaker": 10006,
+      "speed": 0.96,
+      "text": "エスカレーターをご利用の際は、手すりにおつかまりください。"
+    },
+    "baggage": {
+      "speaker": 10000,
+      "speed": 0.98,
+      "text": "お荷物は、お体の近くでしっかりとお持ちください。"
+    },
+    "walking-phone": {
+      "speaker": 10006,
+      "speed": 0.97,
+      "text": "歩きながらのスマートフォンの操作は、危険ですのでおやめください。"
+    },
+    "crowd": {
+      "a": {
+        "speaker": 10005,
+        "speed": 1.09,
+        "text": "あ、ちょっと待って。こっちだよ。"
+      },
+      "b": {
+        "speaker": 10002,
+        "speed": 1.07,
+        "text": "うん、もう着いたよ。今どこ？"
+      },
+      "c": {
+        "speaker": 10004,
+        "speed": 1.12,
+        "text": "えっ、ほんとに？　それ、いいね。"
+      },
+      "d": {
+        "speaker": 10001,
+        "speed": 1.04,
+        "text": "じゃあ、またあとで。"
+      },
+      "e": {
+        "speaker": 10008,
+        "speed": 1.07,
+        "text": "この先の、右のほうかな。"
+      },
+      "f": {
+        "speaker": 10003,
+        "speed": 1.11,
+        "text": "うん、そうそう。あそこ、見える？"
+      }
+    }
+  },
+  "assets": [
+    { "file": "arrival-ikebukuro.opus", "kind": "arrival", "key": "ikebukuro" },
+    { "file": "arrival-shinjuku.opus", "kind": "arrival", "key": "shinjuku" },
+    { "file": "arrival-shibuya.opus", "kind": "arrival", "key": "shibuya" },
+    { "file": "arrival-tokyo.opus", "kind": "arrival", "key": "tokyo" },
+    { "file": "arrival-koenji.opus", "kind": "arrival", "key": "koenji" },
+    { "file": "arrival-yoyogi.opus", "kind": "arrival", "key": "yoyogi" },
+    { "file": "hall.opus", "kind": "cue", "cue": "hall" },
+    { "file": "platform.opus", "kind": "cue", "cue": "platform" },
+    { "file": "handrail.opus", "kind": "cue", "cue": "handrail" },
+    { "file": "baggage.opus", "kind": "cue", "cue": "baggage" },
+    { "file": "walking-phone.opus", "kind": "cue", "cue": "walking-phone" },
+    { "file": "crowd.opus", "kind": "crowd", "parts": ["a", "b", "c", "d", "e", "f"] }
+  ],
+  "output": {
+    "encode": {
+      "filter": "loudnorm=I=-21:TP=-3:LRA=7",
+      "sampleRate": 48000,
+      "codec": "libopus",
+      "bitrate": "56k",
+      "artist": "VOICEVOX Nemo"
+    },
+    "crowd": {
+      "file": "crowd.wav",
+      "sampleRate": 48000,
+      "filter": "[0]adelay=180,pan=stereo|c0=1*c0|c1=0.35*c0[a];[1]adelay=500,pan=stereo|c0=0.3*c0|c1=1*c0[b];[2]adelay=1200,pan=stereo|c0=0.65*c0|c1=0.8*c0[c];[3]adelay=2880,pan=stereo|c0=1*c0|c1=0.3*c0[d];[4]adelay=2200,pan=stereo|c0=0.2*c0|c1=1*c0[e];[5]adelay=30,pan=stereo|c0=0.6*c0|c1=0.5*c0[f];[a][b][c][d][e][f]amix=inputs=6:normalize=0,highpass=f=230,lowpass=f=1300,aecho=0.7:0.72:53|123:0.28|0.17,afade=t=out:st=3.5:d=0.95,loudnorm=I=-29:TP=-3:LRA=7"
+    }
+  }
+}

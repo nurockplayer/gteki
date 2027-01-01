@@ -97,6 +97,27 @@ export interface DepatoInput {
   entrances: { level: string; point: PlanPoint; outsideNode: string; inward?: PlanPoint }[];
 }
 
+/** Exit 22's stair n_c__x22 climbs inside PARCO beside the public passage. Its well, as planes that are positive inside:
+ *  the whole surveyed flight, 8.4 m wide with its two side walls, not just the walking line near its edge. */
+export const PARCO_EXIT22 = { left: 70.9, right: 84.5, front: -126.1, back: -113.1, bottom: 28.35, top: 34.9 };
+const exit22Along = (x: number, z: number) => 0.9062 * (x - 72.5) + 0.4229 * (z + 118);
+const exit22Across = (x: number, z: number) => 0.4229 * (x - 72.5) - 0.9062 * (z + 118);
+export const parcoExit22Planes: ((p: { x: number; y: number; z: number }) => number)[] = [
+  p => exit22Along(p.x, p.z) + 1.2, p => 9.3 - exit22Along(p.x, p.z),
+  p => exit22Across(p.x, p.z) + 0.95, p => 8.25 - exit22Across(p.x, p.z),
+  p => p.y - PARCO_EXIT22.bottom, p => PARCO_EXIT22.top - p.y,
+];
+/** PARCO's own two plates open less: from where the station's ceiling stops, or its top shows from 1F, to just past the landing. */
+export const parcoExit22Opening = [p => exit22Along(p.x, p.z) - 2.6, p => 8.6 - exit22Along(p.x, p.z), ...parcoExit22Planes.slice(2)] as typeof parcoExit22Planes;
+/** Guards on 1F along that opening's two long sides and over its foot: centre, size and yaw. The landing end is the way out. */
+export const PARCO_EXIT22_GUARDS = [[5.54, -1.01, 6.12, 0.12], [5.54, 8.31, 6.12, 0.12], [2.54, 3.65, 0.12, 9.2]].map(([a, c, length, depth]) => ({
+  x: 72.5 + 0.9062 * a! + 0.4229 * c!, z: -118 + 0.4229 * a! - 0.9062 * c!, length: length!, depth: depth!, yaw: -Math.atan2(0.4229, 0.9062) }));
+/** Whether a counter of `width` along z at this point, 1.1 m deep, stays off that well. */
+export const clearsParcoExit22 = ([x, z]: PlanPoint, width: number) => {
+  const along = exit22Along(x, z), across = exit22Across(x, z), reach = Math.hypot(0.55, width / 2);
+  return along < -1.2 - reach || along > 9.3 + reach || across < -0.95 - reach || across > 8.25 + reach;
+};
+
 /** Reusable circulation plan: any number of floors, with paired station-family escalators per pair. */
 export function depatoLayout(input: DepatoInput) {
   const { store, footprint, elevations } = input;

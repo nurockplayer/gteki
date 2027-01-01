@@ -5,6 +5,8 @@ export interface IdentityBoard {
   object: THREE.Object3D;
   front: THREE.Vector3;
   regions: { kind: "name" | "arrow"; box: THREE.Box3 }[];
+  /** Screen-area only: protects labels from covering it, but never frames a view or counts as a station identity. */
+  protectOnly: boolean;
 }
 export interface ScreenRect { x0: number; y0: number; x1: number; y1: number }
 
@@ -42,7 +44,7 @@ export function parseIdentityBoard(object: THREE.Object3D): IdentityBoard | null
     if (box.isEmpty() || ![...box.min.toArray(), ...box.max.toArray()].every(Number.isFinite)) return null;
     regions = [{ kind: "name", box }];
   }
-  return { object, front, regions };
+  return { object, front, regions, protectOnly: tag.protectOnly === true };
 }
 
 export function collectIdentityBoards(root: THREE.Object3D): IdentityBoard[] {

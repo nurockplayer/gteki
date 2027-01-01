@@ -1,6 +1,6 @@
 # Check gate signs and route labels
 
-Run this from the repository root. It uses the browser installed for the E2E harness, the same Chromium launcher as capture-compare and a software renderer. Install the harness once with `pnpm -C tests/e2e install --ignore-workspace --frozen-lockfile` and, if neither Brave nor Chromium is available, `pnpm -C tests/e2e exec playwright install chromium`.
+Run this from the repository root. It uses the browser installed for the E2E harness, the same Chromium launcher as capture-compare and a software renderer. Install the harness once with `pnpm -C tests/e2e install --ignore-workspace --frozen-lockfile` and, if neither ego-lite nor Chromium is available, `pnpm -C tests/e2e exec playwright install chromium`.
 
 ```sh
 tachi-run --host --cpu --memory 3g -- pnpm qa:scene /private/tmp/gteki-scene-01

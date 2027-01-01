@@ -3,10 +3,10 @@
 /** JR Shinjuku: eight islands, the B1 halls, the south concourse. Layout from plan.ts; finishes and fittings are illustrative. */
 import * as THREE from "three";
 import { Kit, clock, dispose, glass, lamp, material, text, type Draw, type G, type SignOptions } from "./kit.ts";
-import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
+import { B1, B1_GATES, redGateLamp, B1_SIDES, BAY, BELT, COLUMNS, EXITS, EXIT_W, FLIGHTS, GATES, HALF, HALL, ISLANDS, LINES, LOBBY, NEIGHBOURS, PASS, S, SOUTH, SOUTH_FRONT, SOUTH_ISLANDS, SOUTH_OPEN, SOUTH_PLATFORM_START, SOUTH_TRACKS, platformColumns, platformStops, southFlight, southTracks, southTurn, type SouthPlace, type SouthTrack, type SouthTrain, EXPLORER_SOUTH, GRAND_SOUTH, STAIR, WELL, Y, type AreaId } from "./plan.ts";
 import { parkedTrain } from "../../../../stations/shared/yamanote/train.ts";
 import { release } from "../../../../stations/shared/yamanote/kit.ts";
-import { advert, platformScreens, standingYamanote } from "./trains.ts";
+import { advert, platformScreens, standingRapid, standingYamanote } from "./trains.ts";
 
 const A = S.angle;
 const M = {
@@ -86,12 +86,32 @@ const poster = (i: number): Draw => (g, w, h) => {
 export function vending(k: Kit, x: number, y: number, z: number, ry: number, i: number) {
   k.in(x, y, z, ry, () => {
     const c = [0xd8dcdc, 0xb02a2a, 0x24507e, 0xe9e6dc][i % 4]!;
-    k.box(M.paint, c, 0, 0.92, 0, 1, 1.84, 0.7); k.box(M.dark, 0x15191c, 0, 0.35, 0.352, 0.8, 0.26, 0.01);
+    // Cabinet body with a recessed plinth, cap and service panels on the sides and back.
+    k.box(M.paint, c, 0, 0.96, 0, 1, 1.68, 0.7); k.box(M.dark, 0x1c2124, 0, 0.06, 0, 0.94, 0.12, 0.64); k.box(M.dark, 0x262d31, 0, 1.82, 0, 1, 0.04, 0.7);
+    // Delivery slot on the left; coin, note and card panel on the right.
+    k.box(M.paint, 0x8a9296, -0.14, 0.34, 0.354, 0.58, 0.26, 0.012); k.box(M.dark, 0x07090a, -0.14, 0.33, 0.36, 0.5, 0.17, 0.012); k.box(M.paint, 0x99a2a6, -0.14, 0.445, 0.366, 0.52, 0.035, 0.008);
+    k.box(M.paint, 0xaeb6ba, 0.31, 0.495, 0.354, 0.28, 0.55, 0.012);
+    k.box(M.dark, 0x14181b, 0.31, 0.7, 0.362, 0.035, 0.1, 0.01); k.box(M.dark, 0x14181b, 0.31, 0.6, 0.362, 0.15, 0.025, 0.01);
+    k.box(M.dark, 0x20262b, 0.31, 0.47, 0.362, 0.17, 0.1, 0.012); k.box(M.paint, 0x46c96b, 0.36, 0.5, 0.37, 0.035, 0.02, 0.008); k.box(M.dark, 0x14181b, 0.31, 0.32, 0.362, 0.13, 0.07, 0.01);
+    for (const s of [-1, 1]) {
+      k.box(M.paint, 0x3f474c, s * 0.504, 0.98, 0, 0.012, 1.26, 0.5);
+      for (let q = 0; q < 3; q++) k.box(M.dark, 0x15191c, s * 0.508, 0.3 + q * 0.055, 0, 0.012, 0.025, 0.34);
+    }
+    k.box(M.paint, 0x737c80, 0, 0.96, -0.352, 0.88, 1.5, 0.012);
+    for (const y of [0.34, 0.4]) k.box(M.dark, 0x15191c, 0, y, -0.36, 0.62, 0.025, 0.012);
     k.sign(0, 1.28, 0.356, 0.88, 0.96, 0, `vend-${i % 4}`, (g, w, h) => {
-      g.fillStyle = "#f7fafb"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#f4f8fa"; g.fillRect(0, 0, w, h); g.strokeStyle = "#9aa4a9"; g.lineWidth = 16; g.strokeRect(8, 8, w - 16, h - 16);
+      const pitch = (h - 50) / 3;
       for (let r = 0; r < 3; r++) for (let q = 0; q < 8; q++) {
-        const px = 60 + q * 115, py = 40 + r * 345; g.fillStyle = `hsl(${(q * 53 + r * 97 + i * 40) % 360} 62% ${36 + ((q * 7) % 3) * 14}%)`; g.beginPath(); g.roundRect(px, py, 72, 205, 18); g.fill();
-        g.fillStyle = "#fff"; g.fillRect(px + 9, py + 78, 54, 56); g.fillStyle = q % 3 ? "#2a7bd4" : "#d8332a"; g.fillRect(px, py + 232, 72, 30);
+        const px = 36 + q * 119, py = 25 + r * pitch, pw = 80, hue = (q * 53 + r * 97 + i * 40 + 190) % 360;
+        g.fillStyle = "#d7dde0"; g.fillRect(px + 26, py + 24, 28, 18);
+        g.fillStyle = `hsl(${hue} 58% ${42 + ((q * 7) % 3) * 12}%)`; g.beginPath(); g.roundRect(px, py + 42, pw, 150, 22); g.fill();
+        g.fillStyle = "#fbfbf7"; g.fillRect(px + 8, py + 86, pw - 16, 58); g.fillStyle = `hsl(${hue} 70% 46%)`; g.fillRect(px + 18, py + 102, pw - 36, 26);
+        g.fillStyle = "rgba(255,255,255,.45)"; g.fillRect(px + 9, py + 50, 10, 128);
+        g.fillStyle = "#cfd8dc"; g.fillRect(18, py + 208, w - 36, 8);
+        g.fillStyle = "#11181c"; g.beginPath(); g.roundRect(px + 2, py + 228, pw - 4, 52, 12); g.fill();
+        g.fillStyle = q % 3 ? "#2f8ee0" : "#e04a2f"; g.beginPath(); g.roundRect(px + 8, py + 235, pw - 16, 38, 9); g.fill();
+        g.fillStyle = "#ffe9a8"; g.beginPath(); g.arc(px + pw / 2, py + 254, 9, 0, 7); g.fill();
       }
     }, { density: 300, lit: 1.25 });
   });
@@ -116,6 +136,7 @@ const stepItems: { p: THREE.Vector3; d: THREE.Vector3; phase: number; len: numbe
 /** A straight flight in the current frame, climbing along +z from (y0) to (y1), or falling when y1 < y0. */
 export function flight(k: Kit, u: number, w0: number, w1: number, y0: number, y1: number, belt: 1 | -1, world: (u: number, y: number, w: number) => THREE.Vector3, ry: number, wide: readonly [number, number] = STAIR, belts: readonly { at: readonly [number, number]; dir: 1 | -1 }[] = [{ at: BELT, dir: belt }]) {
   const n = Math.round(Math.abs(y1 - y0) / 0.165), run = (w1 - w0) / n, rise = (y1 - y0) / n, sw = wide[1] - wide[0], sc = u + (wide[0] + wide[1]) / 2, pitch = Math.atan2(y1 - y0, w1 - w0), len = Math.hypot(w1 - w0, y1 - y0), my = (y0 + y1) / 2, mw = (w0 + w1) / 2;
+  const th = Math.abs(pitch), bend = 0.3 * Math.tan(th / 2), LEVEL = 0.55, LOOP_R = 0.3475, LOOP_C = 0.93 - LOOP_R, BASE_H = 0.2;
   if (sw > 0.1) for (let i = 0; i < n; i++) {
     const y = rise > 0 ? y0 + rise * (i + 1) : y0 + rise * i, z = w0 + run * (i + 0.5);
     k.box(M.granite, 0xa9a7a0, sc, y - 0.14, z, sw, 0.28, run + 0.015); k.box(M.paint, 0xe3b51f, sc, y + 0.003, z - Math.sign(rise) * (run / 2 - 0.03), sw, 0.008, 0.05);
@@ -127,12 +148,18 @@ export function flight(k: Kit, u: number, w0: number, w1: number, y0: number, y1
     k.box(M.steel, 0x3a4146, bc, my - 0.36, mw, bw + 0.36, 0.34, len, 0, -pitch);
     for (const s of [-1, 1]) {
       const x = bc + s * (bw / 2 + 0.1);
-      k.box(M.steel, 0xb9bfc2, x, my + 0.06, mw, 0.18, 0.24, len + 0.3, 0, -pitch); k.box(glass(), 0xbfd4d8, x, my + 0.52, mw, 0.02, 0.72, len, 0, -pitch); k.box(M.rough, 0x15181a, x, my + 0.93, mw, 0.09, 0.07, len + 0.04, 0, -pitch);
-      // Newel: the belt runs level for 0.35 m, turns round a 0.27 m half circle and returns into a steel base; glass fills the middle.
+      k.box(M.steel, 0xb9bfc2, x, my + 0.06, mw, 0.18, 0.24, len + 0.3, 0, -pitch); k.box(glass(), 0xbfd4d8, x, my + 0.52, mw, 0.02, 0.72, len, 0, -pitch); k.box(M.rough, 0x15181a, x, my + 0.93, mw, 0.09, 0.07, len - 2 * bend + 0.03, 0, -pitch);
+      // Newel: the rail bends out of the slope into a level run of 0.55 m, turns round a 0.35 m loop and returns into a low stainless plinth; glass fills the middle.
       for (const [w, y, o] of [[w0, y0, -1], [w1, y1, 1]] as const) {
-        for (const h of [0.93, 0.39]) k.box(M.rough, 0x15181a, x, y + h, w + o * 0.175, 0.09, 0.07, 0.37);
-        for (let i = 0; i < 6; i++) { const a = Math.PI / 2 - (i + 0.5) * Math.PI / 6; k.box(M.rough, 0x15181a, x, y + 0.66 + 0.27 * Math.sin(a), w + o * (0.35 + 0.27 * Math.cos(a)), 0.09, 0.07, 0.16, 0, o * (Math.PI / 2 - a)); }
-        k.box(glass(), 0xbfd4d8, x, y + 0.66, w + o * 0.25, 0.02, 0.46, 0.5); k.box(M.steel, 0xb9bfc2, x, y + 0.18, w + o * 0.2, 0.18, 0.36, 0.7);
+        const σ = Math.sign(o * pitch);
+        for (let i = 0; i < 2; i++) { const b = th * (1 - (i + 0.5) / 2); k.box(M.rough, 0x15181a, x, y + 0.93 - σ * 0.3 * (1 - Math.cos(b)), w + o * (bend - 0.3 * Math.sin(b)), 0.09, 0.07, 2 * 0.3 * Math.sin(th / 4) + 0.02, 0, -o * σ * b); }
+        k.box(M.rough, 0x15181a, x, y + 0.93, w + o * (bend + LEVEL) / 2, 0.09, 0.07, LEVEL - bend + 0.02, 0, 0);
+        k.box(M.rough, 0x15181a, x, y + BASE_H + 0.035, w + o * (LEVEL - 0.01) / 2, 0.09, 0.07, LEVEL + 0.03, 0, 0);
+        for (let i = 0; i < 6; i++) { const a = Math.PI / 2 - (i + 0.5) * Math.PI / 6; k.box(M.rough, 0x15181a, x, y + LOOP_C + LOOP_R * Math.sin(a), w + o * (LEVEL + LOOP_R * Math.cos(a)), 0.09, 0.07, 2 * LOOP_R * Math.sin(Math.PI / 12) + 0.006, 0, o * (Math.PI / 2 - a)); }
+        k.box(glass(), 0xbfd4d8, x, y + 0.5325, w + o * (LEVEL + 0.13) / 2, 0.02, 0.725, LEVEL + 0.17);
+        k.box(M.steel, 0xc8cdd0, x, y + 0.06, w + o * (LEVEL + LOOP_R - 0.15) / 2, 0.1, 0.12, LEVEL + LOOP_R + 0.05);
+        k.box(M.steel, 0xc8cdd0, x, y + 0.16, w + o * (LEVEL + LOOP_R - 0.23) / 2, 0.1, 0.08, LEVEL + LOOP_R - 0.03);
+        k.box(M.steel, 0xc8cdd0, x, y + 0.1476, w + o * (LEVEL + LOOP_R - 0.1024), 0.1, 0.035, 0.115, 0, o * Math.PI / 4);
       }
       k.box(L, 0xdff2e4, x - s * 0.1, my - 0.03, mw, 0.012, 0.03, len, 0, -pitch);
     }
@@ -217,7 +244,7 @@ function platform(k: Kit, i: number, transfer = false) {
   // Kiosk, benches, machines, kept clear of the wells.
   for (const w of platformStops(i)) {
     const n = Math.round(w) + i;
-    if (n % 3 === 0) { vending(k, s.u - 0.55, top, w, 0, n); vending(k, s.u + 0.55, top, w, 0, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
+    if (n % 3 === 0) { vending(k, s.u - 0.38, top, w, -Math.PI / 2, n); vending(k, s.u + 0.38, top, w, Math.PI / 2, n + 1); } else { bench(k, s.u - 0.35, top, w, -Math.PI / 2); bench(k, s.u + 0.35, top, w, Math.PI / 2); }
   }
   k.in(s.u, top, s.w0 + 40, 0, () => {
     k.box(M.paint, 0xf0efe8, 0, 1.3, 0, 2.3, 2.6, 4.2); k.box(M.steel, 0x3e474c, 0, 2.66, 0, 2.6, 0.14, 4.5);
@@ -276,7 +303,7 @@ export function shopfront(k: Kit, x: number, y: number, z: number, ry: number, w
   });
 }
 
-function gateMachines(k: Kit, start: number, end: number, y: number, w: number, stripe: number) {
+export function gateMachines(k: Kit, start: number, end: number, y: number, w: number, stripe: number) {
     for (let u = start + 0.5, i = 0; u < end; u++, i++) k.in(u, y, w, 0, () => {
       k.box(M.panel, 0xd9dcdc, 0, 0.48, 0, 0.2, 0.96, 1.8); k.box(M.dark, 0x2a3136, 0, 0.98, 0, 0.215, 0.05, 1.84); k.box(M.paint, stripe, 0.102, 0.72, 0, 0.01, 0.1, 1.7); k.box(M.paint, stripe, -0.102, 0.72, 0, 0.01, 0.1, 1.7);
       for (const s of [-1, 1]) {
@@ -286,7 +313,7 @@ function gateMachines(k: Kit, start: number, end: number, y: number, w: number, 
     });
 }
 
-function staffedWindow(k: Kit, u: number, y: number, w: number) {
+export function staffedWindow(k: Kit, u: number, y: number, w: number) {
     k.in(u, y, w, 0, () => { k.box(M.panel, 0xe7e6df, 0, 0.55, 0, 2.6, 1.1, 1.8); k.box(glass(), 0xc6dadd, 0, 1.75, 0, 2.6, 1.3, 1.7); k.box(warm, 0xfff1d6, 0, 2.42, 0, 2.4, 0.04, 1.4); k.box(M.dark, 0x23292d, 0, 2.52, 0, 2.7, 0.18, 1.9); });
 }
 
@@ -402,6 +429,13 @@ export function mediaWall(): THREE.Mesh {
 
 /** An indoor rehearsal. Local +z runs east toward JR. */
 interface PassageRun { a: number; b: number; low: number; high: number }
+/** The passage's wall finish along local +z: white brick body behind the walkable face at `side * face`, with its dark skirting and straight teal band. */
+function passageWall(k: Kit, side: number, face: number, start: number, end: number, h: number, pitch = 0, height = 4.5) {
+  const mid = (start + end) / 2;
+  k.box(M.wall, 0xe3e4df, side * (face + 0.1), h + 2, mid, 0.2, height, end - start);
+  for (const [at, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
+    k.box(M.panel, color, side * (face - 0.015), h + at, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+}
 /** One run of the 6 m transfer passage in the current frame, along +z: floor (when level), tactile line, ceiling, tiled walls and lamps.
  * `rows`: tactile rows across the floor. `gaps`: openings in the wall on side −1 or 1. */
 export function passageRun(k: Kit, { a, b, low, high }: PassageRun,
@@ -418,9 +452,7 @@ export function passageRun(k: Kit, { a, b, low, high }: PassageRun,
   for (const side of [-1, 1]) {
     const wall = (start: number, end: number) => {
       const mid = (start + end) / 2, h = low + (high - low) * (mid - a) / (b - a);
-      k.box(M.wall, 0xe3e4df, side * 3.1, h + 2, mid, 0.2, 4.5 + Math.abs(high - low), end - start);
-      for (const [height, color] of [[0.17, 0x565c5e], [1.18, 0x287881]] as const)
-        k.box(M.panel, color, side * 2.985, h + height, mid, 0.04, 0.15, (end - start) / Math.cos(pitch), 0, pitch);
+      passageWall(k, side, 3, start, end, h, pitch, 4.5 + Math.abs(high - low));
     };
     const gap = gaps[side];
     if (!gap) wall(a, b);
@@ -451,7 +483,7 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
       });
     }
     if (!open) k.box(M.panel, 0xd8dad7, 0, b1 + 2, -87, 6, 4.5, 0.2);
-    for (const [z, y] of [[runs[0]!.b - 4, b1], [-57.5, 1.6], [-36, 8.65], [-24, 7], [5, 7]] as const) {
+    for (const [z, y] of [[runs[0]!.b - 4, b1], [-57.5, 1.6], [5, 7]] as const) {
       hang(k, 0, y + 3.05, z, 4.8, 0.68, 0, "transfer-west",
         jr([{ ja: "都営線・京王新線", en: "Toei / Keio New Line", arrow: "↑" }]), y + 4.2,
         { key: "transfer-east", draw: jr([{ ja: "JR線 南改札", en: "JR South Gate", tag: "JR", color: "#39883c", arrow: "↑" }]) });
@@ -460,8 +492,10 @@ function southApproach(k: Kit, open: boolean, { frame, b1, runs }: typeof GRAND_
   k.span(M.granite, 0xd1d0c7, -22, -7, 6.7, 7, 129, 137);
   k.span(M.ceil, 0xe5e4df, -22, -7, 11.15, 11.35, 129, 137);
   lightPanels(k, -22, -7, 129, 137, 11.15, 4, 3);
-  for (const u of [-22, -7]) k.box(M.panel, 0xcaced1, u, 9.1, 133, 0.2, 4.2, 8);
-  k.box(M.wall, 0xaebdc7, -14.5, 9.1, 129, 15, 4.2, 0.2);
+  // The Odakyu recess wears the passage's own brick, skirting and band, so the wall across the opening belongs to the passage.
+  k.in(-22, 0, 129.1, Math.PI / 2, () => passageWall(k, 1, 0, 0, 15, Y.south));
+  k.in(-22, 0, 129, 0, () => passageWall(k, -1, 0, 0, 8, Y.south));
+  k.in(-7, 0, 129, 0, () => passageWall(k, 1, 0, 0, 8, Y.south));
   gateMachines(k, -21, -11, 7, 132, 0x008aca);
   staffedWindow(k, -9.4, 7, 132);
   hang(k, -15.5, 9.8, 133.2, 9, 0.8, 0, "odakyu-south",
@@ -490,9 +524,9 @@ function southGateSign(place: SouthPlace) {
   ];
 }
 
-/** The Explorer loads the four South Gate islands; only the two Yamanote tracks hold stationary trains.
+/** The Explorer loads the four South Gate islands; each line's tracks hold its stationary train.
  * `stand` null leaves the tracks empty for `standSouthTrains`. */
-export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthTrain | null = "classic") {
+export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: readonly SouthTrain[] | null = ["classic"]) {
   const { du, dw } = place;
   const kit = new Kit("south-transfer");
   kit.in(S.x, 0, S.z, A, () => {
@@ -509,6 +543,25 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
       // Seen from the tracks the lower board is a plain casing; only the upper board carries the exit plate.
       for (const s of [-1, 1]) kit.rod(M.steel, 0x596168, s * 6.8 * .38, .45, 0, 0.018, .16);
     });
+    // Boards for walkers coming up from the South platforms: platform 15 lies west of every stair head.
+    // The arrow is the turn in the viewer's own frame, computed from the stair heads and the 15 flight.
+    const t15 = southFlight(15).t, color15 = LINES[t15.line].color;
+    const way = (facing: readonly [number, number], u: number, w: number) => {
+      const { island, flight: f } = southFlight(15);
+      const du = island.u + (STAIR[0] + STAIR[1]) / 2 - u, dw = f.w1 - w;
+      const fwd = du * facing[0] + dw * facing[1], side = -du * facing[1] + dw * facing[0];
+      return fwd > 0 && Math.abs(side) < Math.max(3, 0.35 * fwd) ? "↑" : side < 0 ? "←" : "→";
+    };
+    const row15 = (arrow: string) => ({ arrow, tag: "15", ja: t15.ja, en: t15.en, color: color15 });
+    // The stair-head boards hang 6 m ahead of the stair top (w 92): clear of the down boards at w 88 and of
+    // the turn-<no> boards that run along the stair aisle at w 100 to 104, and above them in the stair view.
+    for (const no of [8, 12] as const) {
+      const u = southFlight(no).island.u + (STAIR[0] + STAIR[1]) / 2;
+      hang(kit, u, 9.9, 92, 5.2, .64, Math.PI, "p15-"+no, jr([row15(way([0, 1], u, 92))]), Y.southCeil,
+        { key: "p15-back-"+no, draw: jr([row15(way([0, -1], u, 92))]) });
+    }
+    for (const u of [22, 6, -10] as const) hang(kit, u, 9.9, 98, 4.4, .64, Math.PI/2, "p15-w"+u, jr([row15(way([-1, 0], u, 98))]), Y.southCeil,
+      { key: "p15-we"+u, draw: jr([row15(way([1, 0], u, 98))]) });
     for (const no of SOUTH_OPEN) {
       const { island: { u }, flight: f, t } = southFlight(no);
       const color = LINES[t.line].color, tint = parseInt(color.slice(1), 16);
@@ -534,7 +587,8 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
         jr([{ tag:String(no), arrow:"→", ja:t.ja, en:t.en, color }]), Y.southCeil,
         { key:"back-"+no, draw:jr([{ tag:String(no), arrow:"←", ja:t.ja, en:t.en, color }]) });
     }
-    kit.in(du, 0, dw, 0, () => kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2));
+    // The Explorer's hall opens through the building's wall along the askew front; Grand keeps its straight front.
+    if (place !== EXPLORER_SOUTH) kit.in(du, 0, dw, 0, () => kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2));
   });
   const group = kit.build(false);
   const trains = new THREE.Group();
@@ -546,21 +600,24 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: SouthT
   return group;
 }
 
-/** Put one kind of train at both tracks in place of what stands there, or clear them. The E235 body has to be loaded. */
-export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) {
+/** Put the standing trains at their line's tracks in place of what stands there, or clear them.
+ * The E235 body has to be loaded for the `e235` kind; the E233 falls back to its simple stand-in unless the body is loaded. */
+export function standSouthTrains(trains: THREE.Group, kinds: readonly SouthTrain[] | null, rapidPlain = false) {
   for (const old of [...trains.children]) {
     old.removeFromParent();
     if (old.name.startsWith("jy-boarding-")) release(old);
     else {
       dispose(old);
-      old.traverse(o => { if (o instanceof THREE.Mesh && o.geometry.hasAttribute("aSlide")) o.material.dispose(); });
+      old.traverse(o => { if (o instanceof THREE.Mesh && (o.geometry.hasAttribute("aSlide") || o.name === "cabin" || o.name === "lamps")) o.material.dispose(); });
     }
   }
-  if (train === "e235") {
-    const { trains: cars, screens } = standingYamanote(SOUTH_TRACKS.map(southFlight))!;
-    cars.name = "south-e235"; screens.name = "south-screens";
-    trains.add(cars, screens);
-  } else if (train) for (const no of SOUTH_TRACKS) {
+  if (kinds?.includes("e235")) {
+    const standing = standingYamanote(southTracks("yamanote").map(southFlight));
+    if (standing) {
+      standing.trains.name = "south-e235"; standing.screens.name = "south-screens";
+      trains.add(standing.trains, standing.screens);
+    }
+  } else if (kinds?.includes("classic")) for (const no of southTracks("yamanote")) {
     const { t, doors, flight } = southFlight(no);
     const pitch = doors[1]! - doors[0]!;
     const car = parkedTrain({ station: "shinjuku", number: no, width: 2 * HALF,
@@ -572,15 +629,24 @@ export function standSouthTrains(trains: THREE.Group, train: SouthTrain | null) 
     car.position.set(t.u, Y.platform + car.position.y, first + t.side * car.position.z);
     trains.add(car, platformScreens(t, { value: 1 }));
   }
+  if (kinds?.includes("e233")) {
+    const cars = standingRapid(southTracks("chuo").map(southFlight), rapidPlain);
+    cars.name = "south-e233";
+    trains.add(cars);
+  }
 }
 
 function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   const { du, dw } = place, hall = (fn: () => void) => k.in(du, 0, dw, 0, fn);
+  /** The Explorer's hall runs out to the askew front in the station building's wall; Grand's ends straight at 153. */
+  const live = place === EXPLORER_SOUTH, end = (u: number) => (live ? SOUTH_FRONT(u) : 153);
   hall(() => southApproach(k, open, place));
   const y = Y.south, c = Y.southCeil, U = { ...SOUTH, w1: SOUTH.w1 + dw, u1: open ? HALL.u1 : SOUTH.u1 };
   const blocked = (u: number, radius: number) => (open ? SOUTH_ISLANDS : [0, 1, 2, 3, 4]).some(i => Math.abs(u - ISLANDS[i]!.u + 0.3) < 2 + (open ? radius : 0));
   k.span(M.marble, 0xc8c4bb, U.u0, U.u1, y - 0.35, y, U.w0, U.w1); hall(() => k.span(M.granite, 0xaaa79f, HALL.u0, HALL.u1, y - 0.35, y, SOUTH.w1, HALL.w1));
-  k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1); hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
+  k.span(M.wood, 0xb48c62, U.u0, U.u1, c, c + 0.3, U.w0, U.w1);
+  if (live) hall(() => { for (let u = HALL.u0; u < HALL.u1; u += 2) k.span(M.wood, 0xb48c62, u, u + 2, c, c + 0.3, SOUTH.w1, SOUTH_FRONT(u + 1)); });
+  else hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
   lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); hall(() => lightPanels(k, HALL.u0, HALL.u1, SOUTH.w1, 153, c, 6, 3.4));
   // Glazed north front over the tracks.
   for (let u = U.u0; u < U.u1; u += 2) { if (!open || !blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
@@ -590,16 +656,16 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   let at = g1; for (const i of open ? [] : [5, 6, 7]) { const u = ISLANDS[i]!.u; solid(at, u + WELL[0], U.w1); at = u + WELL[1]; } solid(at, U.u1, U.w1);
   for (const u of [U.u0, U.u1]) k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, U.w0, U.w1);
   hall(() => {
-    for (const [u, start, end] of [[HALL.u0, HALL.w0, 137], [HALL.u0, 143, 153], [HALL.u1, HALL.w0, 153]] as const)
-      k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, start, end);
+    for (const [u, start, stop] of [[HALL.u0, HALL.w0, 137], [HALL.u0, 143, end(HALL.u0)], [HALL.u1, HALL.w0, end(HALL.u1)]] as const)
+      k.span(M.panel, 0xe6e2d8, u - 0.1, u + 0.1, y, c, start, stop);
   });
   // Five shops along the south wall, clear of the gates.
   const shops = [-36, -27, -18, -9, 0, 9, 18, 27, 36].filter(u => u + 4 <= g0 || u - 4 >= g1);
   for (let i = 0; i < 5; i++) shopfront(k, shops[i]!, y, U.w1 - 0.12, Math.PI, 8, 3.5, i + 4);
   for (let u = -36; u < U.u1; u += 14) k.box(M.panel, 0xd8d3c8, u, (y + c) / 2, 108, 0.9, c - y, 0.9);
   (open ? SOUTH_ISLANDS : ISLANDS.map((_, i) => i)).forEach(i => { const s = ISLANDS[i]!; hang(k, s.u - 0.3, y + 3, i < 5 ? 88 : 114, 5.2, 0.62, 0, `down-${i}`, jr(s.faces.map(q => ({ ja: `${q.no} ${q.ja}`, en: `${LINES[q.line].en}`, tag: LINES[q.line].code || "特急", color: LINES[q.line].color }))), c); });
-  // Façade on the deck.
-  hall(() => {
+  // Façade on the deck. The Explorer's front, askew in the building's wall, is framed by the west-street area.
+  if (!live) hall(() => {
   k.box(M.steel, 0x3b4348, 25, c + 0.9, 153, 35, 2.2, 0.8); k.sign(25, c + 0.95, 153.42, 22, 1.7, 0, "south-front", (g, w, h) => { g.fillStyle = "#2c3338"; g.fillRect(0, 0, w, h); text(g, "JR 新宿駅", 300, h * 0.5, h * 0.62, "#fff", { align: "center", weight: 800 }); text(g, "南口  South Exit", 720, h * 0.52, h * 0.42, "#ffd400", { align: "center", weight: 700 }); }, { density: 90, lit: 1.2 });
   for (const u of [8.5, 16.5, 25, 33.5, 41.5]) k.box(M.panel, 0xc9c5bb, u, (y + c) / 2, 152.6, 1, c - y, 1);
   });

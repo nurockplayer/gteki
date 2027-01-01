@@ -1,18 +1,18 @@
 ---
 area: e2e
 owner: gteki-fa
-updated: 2026-12-28 JST
+updated: 2026-12-30 JST
 ---
 # Browser e2e harness (tests/e2e)
 
 ## What it does
-Standalone Lane F Playwright harness (@gteki/e2e, @playwright/test 1.64.1). It is not a workspace member and has its own pnpm-lock.yaml. It drives a GTEki checkout named by GTEKI_ROOT (serving built apps/web with `vite preview` on GTEKI_PORT, default 5270) or a running server named by GTEKI_BASE_URL. One worker, no retries. Chromium projects use Brave on the dev Mac (GTEKI_BROWSER overrides; never Chrome). CI=1 selects software WebGL (SwiftShader) and a 960x600 desktop screen. Specs assert DOM and HUD state, and measurement specs are observation only.
+Standalone Lane F Playwright harness (@gteki/e2e, @playwright/test 1.64.1). It is not a workspace member and has its own pnpm-lock.yaml. It drives a GTEki checkout named by GTEKI_ROOT (serving built apps/web with `vite preview` on GTEKI_PORT, default 5270) or a running server named by GTEKI_BASE_URL. One worker, no retries. Chromium projects use ego-lite on the dev Mac (`tools/browser.ts`; GTEKI_BROWSER overrides; never Chrome) and Playwright's bundled Chromium where ego-lite is not installed. ego-lite reports the screen size a project asks for, so a desktop screen under 700 px gets the low tier. CI=1 selects software WebGL (SwiftShader) and a 960x600 desktop screen. Specs assert DOM and HUD state, and measurement specs are observation only.
 
 ## Main files and functions
 - `tests/e2e/playwright.config.ts:11-13` — port, baseURL and GTEKI_ROOT from the environment.
-- `tests/e2e/playwright.config.ts:35-50` — defineConfig: testDir specs, workers 1, timeout 240 s, artifacts under artifacts/.
-- `tests/e2e/playwright.config.ts:52-58` — webServer: vite preview of GTEKI_ROOT apps/web (skipped when GTEKI_BASE_URL is set).
-- `tests/e2e/playwright.config.ts:60-89` — projects: desktop-chromium, phone-webkit, phone-chromium, phone-iphone15-chromium.
+- `tests/e2e/playwright.config.ts:32-49` — defineConfig: testDir specs, workers 1, timeout 240 s, artifacts under artifacts/.
+- `tests/e2e/playwright.config.ts:50-57` — webServer: vite preview of GTEKI_ROOT apps/web (skipped when GTEKI_BASE_URL is set).
+- `tests/e2e/playwright.config.ts:58-90` — projects: desktop-chromium, phone-webkit, phone-chromium, phone-iphone15-chromium.
 - `tests/e2e/lib/gteki.ts:76-86` — openStation(): opens a station URL and waits for the phase.
 - `tests/e2e/lib/gteki.ts:66-73` — watch(): collects console, page errors and failed requests.
 - `tests/e2e/lib/gteki.ts:99-117` — hooks: window test hooks used by specs.
@@ -65,7 +65,7 @@ Local runs of the full suite need a real GPU for 05 and the visual specs. Run th
 - 20-recognition — #342 Q5 recognition-proxy captures (OCR, proxy table).
 - 21-vertical-shots — vertical transport before/after: Shinjuku escalator bank and Exit 1 stairs at fixed cameras, both tiers, plus a walk down and up the bank (`docs/visual/vertical-gap.md`).
 - 30-journey — Shinjuku cold open and guided-walk reel, with per-sample metrics and contact sheets.
-- 32-gpu-fps — `pnpm measure:gpu-fps` builds production and runs the default morning journey in headed GPU Chromium via `tests/e2e/playwright.gpu-fps.config.ts`: desktop 960×600 and phone 412×839, both scale 2, phone touch/mobile with CDP 4× CPU throttling. Raw rAF deltas, route distances/steps, median/p5 fps, worst sliding 1 s window and below-target stretches go to `tests/e2e/artifacts/gpu-fps/{desktop,phone}.{json,md}`. Run through `job-run --id gpu-fps-j12 --artifact tests/e2e/artifacts/gpu-fps -- tachi-run --heavy --host -- pnpm measure:gpu-fps` after installing root and standalone e2e dependencies. Phone is a Mac GPU stand-in, not phone hardware; J12 scoring stays with the lead.
+- 32-gpu-fps — `pnpm measure:gpu-fps` builds production and runs the default morning journey in GPU Chromium with no visible window (`headless: true`; Playwright `--headed` opens one) via `tests/e2e/playwright.gpu-fps.config.ts`: desktop 960×600 on a 1280×800 screen (high tier) and phone 412×839 (low tier), both scale 2, phone touch/mobile with CDP 4× CPU throttling. Raw rAF deltas, route distances/steps, median/p5 fps, worst sliding 1 s window and below-target stretches go to `tests/e2e/artifacts/gpu-fps/{desktop,phone}.{json,md}`. Run through `job-run --id gpu-fps-j12 --artifact tests/e2e/artifacts/gpu-fps -- tachi-run --heavy --host -- pnpm measure:gpu-fps` after installing root and standalone e2e dependencies. Phone is a Mac GPU stand-in, not phone hardware; J12 scoring stays with the lead.
 - 35-store-atlas — Store floors: pick a store and floor, close, reopen, route to an exit, and search after closing. (CI: daily and store directory PRs, phone)
 - 42-ikebukuro-central — Central 2 return journeys, including the B1 plaza and 1F–RF Aquarium lift, bilingual train search and directed checks between every enabled stop in the loaded station. CI splits each viewport by test. Desktop runs on `ikebukuro-overview`, `smoke` and `ikebukuro-central-desktop`; phone on the extra rows `ikebukuro-central-phone` and `ikebukuro-central-phone-2`. The sweep checks high and low respectively. See `docs/qa/ikebukuro-delivery.md`.
 - 44-grand — board at Shinjuku, visit the Tokyo and Ikebukuro Explorer pages and ride back. Walk to Marui Men and Takashimaya South, enter Isetan and use its escalator and floor directory. CI runs one desktop-chromium worker with software WebGL, with 12 minutes for the spec step and 18 minutes for the `grand` job.

@@ -8,7 +8,11 @@ export const jrB1Bounds = new Box3(new Vector3(-45, -4.6, -505), new Vector3(210
 
 /** Every `<name>.area.ts` here is an area, exported as its default. The file imports Grand's modules inside its functions. */
 // The bake and export tools run this scene under plain Node, where Vite's glob does not exist; they take no areas.
-const modules = import.meta.env ? import.meta.glob<Area>("./*.area.ts", { import: "default" }) : {};
+// Plain `import.meta.glob(` (no type argument) so Vitest skips its filesystem transform cache for this file:
+// a cached transform bakes in the glob list and misses an area file added later.
+const modules = import.meta.env
+  ? (import.meta.glob("./*.area.ts", { import: "default" }) as Record<string, () => Promise<Area>>)
+  : {};
 const files = Object.entries(modules).map(([path, load]) => {
   if (path !== "./jr-b1.area.ts") return load;
   return async (): Promise<Area> => ({

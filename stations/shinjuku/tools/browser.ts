@@ -1,3 +1,3 @@
-/** Browser used by the QA tools: Brave by default (never Chrome); GTEKI_BROWSER overrides the executable. */
-export const BRAVE = "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser";
-export const browserTarget = () => ({ executablePath: process.env.GTEKI_BROWSER || BRAVE });
+/** Browser used by the QA tools: ego-lite where it is installed, else Playwright's bundled Chromium; GTEKI_BROWSER overrides the executable. */
+import { browserExecutable } from "../../../tools/browser.ts";
+export const browserTarget = () => ({ executablePath: browserExecutable() });

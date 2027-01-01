@@ -113,3 +113,86 @@ it("guided Isetan RF descents show the cat through the LOD2 roof well (#1698)", 
     vi.unstubAllGlobals();
   }
 });
+
+it("tags detached Isetan store proxies for the static store ray index at mount time", async () => {
+  const resources: { dispose(): void }[] = [];
+  const bundle = depatoPreviewBundle(loadShinjukuBundle().bundle);
+  vi.stubGlobal("document", {
+    createElement: () => ({ width: 1, height: 1, getContext: () => ({ fillRect() {}, fillText() {} }) }),
+    fonts: { load: async () => [] },
+  });
+  const root = buildDepartmentStores(resource => { resources.push(resource); return resource; });
+  type Chunk = Parameters<NonNullable<SceneContext["mountChunk"]>>[0];
+  type Mounted = {
+    store: string;
+    rootId: number;
+    detached: Record<"walkable" | "colliders" | "cameraBlockers", number>;
+    parented: Record<"walkable" | "colliders" | "cameraBlockers", number>;
+    skipped: number;
+    wronglyTaggedParented: number;
+    examples: string[];
+  };
+  const mounted: Mounted[] = [];
+  let resolveMount: (() => void) | undefined;
+  const scene = attachDepatoPreview({
+    THREE, bundle, enuToRenderer,
+    mountChunk: (chunk: Chunk) => {
+      // Assert the tags as the chunk arrives, before the host indexes its walk and camera targets.
+      const store = chunk.root?.name.replace(/^depato-interior:/, "") ?? "";
+      const record: Mounted = {
+        store, rootId: chunk.root!.id,
+        detached: { walkable: 0, colliders: 0, cameraBlockers: 0 },
+        parented: { walkable: 0, colliders: 0, cameraBlockers: 0 },
+        skipped: 0, wronglyTaggedParented: 0, examples: [],
+      };
+      for (const [list, meshes] of [
+        ["walkable", chunk.walkable], ["colliders", chunk.colliders ?? []], ["cameraBlockers", chunk.cameraBlockers ?? []],
+      ] as const) {
+        for (const mesh of meshes) {
+          const tag = mesh.userData.gtekiStaticStore as number | undefined;
+          if (mesh.parent) {
+            record.parented[list]++;
+            if (tag !== undefined) {
+              record.wronglyTaggedParented++;
+              if (record.examples.length < 5) record.examples.push(`parented ${list} ${mesh.id} tagged ${tag}`);
+            }
+          } else {
+            record.detached[list]++;
+            if (tag !== record.rootId) {
+              record.skipped++;
+              if (record.examples.length < 5) record.examples.push(`detached ${list} ${mesh.id} tagged ${String(tag)}, expected ${record.rootId}`);
+            }
+          }
+        }
+      }
+      mounted.push(record);
+      resolveMount?.();
+      resolveMount = undefined;
+    },
+  } as SceneContext, { root, walkable: [], dispose() {} });
+  root.updateMatrixWorld(true);
+  try {
+    const isetanStores = rollout.stores.filter(row => row.id.startsWith("isetan-shinjuku-")).map(row => row.id);
+    expect(isetanStores).toHaveLength(2);
+    for (const id of isetanStores) {
+      const { entrance } = rollout.stores.find(row => row.id === id)!;
+      const arrived = new Promise<void>(resolve => { resolveMount = resolve; });
+      scene.approach!(new THREE.Vector3(entrance.point[0], entrance.elevation, entrance.point[1]));
+      await arrived;
+    }
+    expect(mounted.map(store => store.store)).toEqual(isetanStores);
+    for (const store of mounted) {
+      const detached = Object.values(store.detached).reduce((sum, count) => sum + count, 0);
+      const parented = Object.values(store.parented).reduce((sum, count) => sum + count, 0);
+      expect(detached, `${store.store} detached count`).toBeGreaterThan(0);
+      expect(parented, `${store.store} parented count`).toBeGreaterThan(0);
+      expect(store.parented.walkable, `${store.store} parented stair surfaces`).toBeGreaterThan(0);
+      expect(store.skipped, `${store.store} detached without its store root id: ${store.examples.join("; ")}`).toBe(0);
+      expect(store.wronglyTaggedParented, `${store.store} parented tagged: ${store.examples.join("; ")}`).toBe(0);
+    }
+  } finally {
+    scene.dispose();
+    resources.forEach(resource => resource.dispose());
+    vi.unstubAllGlobals();
+  }
+});

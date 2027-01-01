@@ -2,7 +2,7 @@ import { nextRequested } from "../next.ts";
 import { describe, expect, it } from "vitest";
 import ikebukuroPois from "../../../../stations/ikebukuro/gteki/pois.json" with { type: "json" };
 import shinjukuPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: "json" };
-import { hasGameContext, homeHref, landingFor, landingHref, rallyTrip, stationHref } from "./stationLinks.ts";
+import { hasGameContext, homeHref, landingFor, landingHref, rallyTrip, stationHref, SWITCH_STATIONS } from "./stationLinks.ts";
 
 const q = (search: string) => new URLSearchParams(search);
 
@@ -61,6 +61,24 @@ describe("first-screen landings", () => {
     expect(stationHref("shibuya", "en", true, "#stamps=13")).toBe("?station=shibuya&lang=en#stamps=13");
     expect(stationHref("ikebukuro", "en", false)).toBe(landingHref("ikebukuro", "en", false));
     expect(landingFor(q("station=tokyo&lang=ja"))).toBeNull();
+  });
+
+  it("links Koenji in each language and keeps the old walk", () => {
+    expect(stationHref("koenji", "ja", true)).toBe("?station=koenji&lang=ja");
+    expect(stationHref("koenji", "en", true)).toBe("?station=koenji&lang=en");
+    expect(stationHref("koenji", "ja", false)).toBe("?station=koenji&next=0&lang=ja");
+    expect(stationHref("koenji", "en", false, "#stamps=13")).toBe("?station=koenji&next=0&lang=en#stamps=13");
+    expect(landingFor(q("station=koenji&lang=ja"))).toBeNull();
+    expect(nextRequested(q("station=koenji"))).toBe(true);
+    expect(nextRequested(q("station=koenji&next=0"))).toBe(false);
+  });
+
+  it("keeps the four station switch links unchanged", () => {
+    expect(SWITCH_STATIONS).toEqual(["tokyo", "ikebukuro", "shinjuku", "shibuya"]);
+    expect(stationHref("tokyo", "ja", true)).toBe("?station=tokyo&lang=ja");
+    expect(stationHref("ikebukuro", "en", true)).toBe("?station=ikebukuro&jump=central&lang=en");
+    expect(stationHref("shinjuku", "ja", true)).toBe("?station=shinjuku&lang=ja");
+    expect(stationHref("shibuya", "en", false)).toBe("?station=shibuya&next=0&lang=en");
   });
 
   it("sends home to the Explorer, never the rally", () => {

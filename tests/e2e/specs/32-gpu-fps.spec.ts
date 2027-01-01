@@ -2,9 +2,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
+import { browserExecutable } from "../../../tools/browser.ts";
 
 type Frame = { endMs: number; deltaMs: number; distanceM: number; step: number };
 const out = path.resolve(import.meta.dirname, "../artifacts/gpu-fps");
+// Numbers compare only within one browser and one tier, so every record names both.
+const browserName = path.basename(browserExecutable() ?? "Playwright Chromium");
+const expectedTier = (phone: boolean) => phone ? "low" : "high";
 
 test("whole default guide walk on the host GPU", async ({ page, browser }, info) => {
   const phone = info.project.name === "phone";
@@ -36,6 +40,7 @@ test("whole default guide walk on the host GPU", async ({ page, browser }, info)
     };
   });
   expect(environment.renderer, "software rendering is invalid for J12").not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
+  expect(environment.tier, "quality tier of this profile").toBe(expectedTier(phone));
 
   // Arm before the real click; observe natural frames until arrival. No seek, simulate or render calls.
   await page.evaluate(() => {
@@ -101,7 +106,7 @@ test("whole default guide walk on the host GPU", async ({ page, browser }, info)
   const result = {
     measuredAt: new Date().toISOString(), // UTC
     sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-    profile: info.project.name, browser: browser.version(), cpuThrottle: phone ? 4 : 1,
+    profile: info.project.name, browser: `${browserName} ${browser.version()}`, cpuThrottle: phone ? 4 : 1,
     ...environment, durationMs, medianFps, p5Fps,
     worst1s: { fps: worst.fps, ...stretch(worst.fromMs, worst.toMs) },
     belowTargetStretches: dips.map(d => ({ ...stretch(d.fromMs, d.toMs), minFps: d.minFps })),
@@ -111,7 +116,7 @@ test("whole default guide walk on the host GPU", async ({ page, browser }, info)
   fs.writeFileSync(path.join(out, `${info.project.name}.json`), JSON.stringify(result, null, 2));
   const summary = `| ${info.project.name} | ${medianFps.toFixed(2)} | ${p5Fps.toFixed(2)} | ${worst.fps} (${(worst.fromMs / 1000).toFixed(2)}–${(worst.toMs / 1000).toFixed(2)} s) | ${environment.renderer} |`;
   const report = [
-    `Measured ${result.measuredAt} (UTC), SHA ${result.sha}.`,
+    `Measured ${result.measuredAt} (UTC), SHA ${result.sha}, ${result.browser}, tier ${environment.tier}.`,
     "| Profile | Median fps | p5 fps | Worst 1 s fps (playhead) | GPU renderer |",
     "|---|---:|---:|---|---|", summary, "",
     `Below ${threshold} fps in full 1 s buckets (route steps and distance in JSON):`,
@@ -143,7 +148,8 @@ for (const next of [false, true]) test(`Ikebukuro concourse walk, next=${Number(
     if (!placed.placed) throw new Error("Could not place avatar at sp_e");
     return { renderer: gl.getParameter(ext.UNMASKED_RENDERER_WEBGL), vendor: gl.getParameter(ext.UNMASKED_VENDOR_WEBGL), tier: g.quality(), viewport: [innerWidth, innerHeight], deviceScaleFactor: devicePixelRatio, drawingBuffer: [gl.drawingBufferWidth, gl.drawingBufferHeight] };
   });
-  expect(environment.renderer).not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
+  expect(environment.renderer, "software rendering is invalid for gpu-fps: it needs the Metal GPU renderer").not.toMatch(/swiftshader|llvmpipe|softpipe|software/i);
+  expect(environment.tier, "quality tier of this profile").toBe(expectedTier(phone));
   const startedAt = new Date().toISOString();
   const result = await page.evaluate((legs) => new Promise((resolve, reject) => {
     const g = (window as any).__gteki, e = g.scanProbe().explorer;
@@ -192,11 +198,11 @@ for (const next of [false, true]) test(`Ikebukuro concourse walk, next=${Number(
   fs.mkdirSync(out, { recursive: true });
   fs.writeFileSync(path.join(out, `${stem}.json`), JSON.stringify({
     sha: execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim(),
-    profile: info.project.name, browser: browser.version(), cpuThrottle: phone ? 4 : 1,
+    profile: info.project.name, browser: `${browserName} ${browser.version()}`, cpuThrottle: phone ? 4 : 1,
     url: page.url(), startedAt, endedAt: new Date().toISOString(), environment, segments, ...measured,
   }, null, 2));
   const report = [
-    `Measured ${startedAt} (UTC), ${stem}.`,
+    `Measured ${startedAt} (UTC), ${stem}, ${browserName} ${browser.version()}, tier ${environment.tier}.`,
     "| Segment | Median fps | p5 fps | Longest frame ms |",
     "|---|---:|---:|---:|",
     ...segments.map(s => `| ${s.name} | ${s.medianFps.toFixed(2)} | ${s.p5Fps.toFixed(2)} | ${s.longestFrameMs.toFixed(2)} |`),

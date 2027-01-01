@@ -74,6 +74,23 @@ it.each(["high", "low"] as const)("supports the walks and blocks cabinets, stair
     ray.set(start, delta.normalize());
     expect(ray.intersectObjects(scene.colliders).length, from.join(",")).toBeGreaterThan(0);
   }
+  // Stop at the equipment faces, but keep all four gate passages clear.
+  for (const [x, z, dx, dz, distance] of [
+    [-6.28, -3, 0, -1, 1.354], [-7, -3.64, 1, 0, 1.26], [-3, 3.93, -1, 0, 1.306],
+    [-3, 13, -1, 0, 1.218],
+    // Five cabinet centrelines after the transverse scale and hall offset.
+    [-3, -2.68, -1, 0, 1.35], [-3, -1.45, -1, 0, 1.35], [-3, -0.22, -1, 0, 1.35],
+    [-3, 1.01, -1, 0, 1.35], [-3, 2.69, -1, 0, 1.35],
+  ] as const) {
+    ray.set(new THREE.Vector3(x, 0.62, z), new THREE.Vector3(dx, 0, dz));
+    ray.far = 2;
+    expect(ray.intersectObjects(scene.colliders)[0]?.distance, `equipment at ${x},${z}`).toBeCloseTo(distance, 2);
+  }
+  for (const z of [-2.065, -0.835, 0.395, 1.85]) {
+    ray.set(new THREE.Vector3(-3, 0.62, z), new THREE.Vector3(-1, 0, 0));
+    ray.far = 4;
+    expect(ray.intersectObjects(scene.colliders), `gate at ${z}`).toHaveLength(0);
+  }
   // Turning round in the pub, the follow camera backs onto the counter or a side wall.
   for (const [what, z, dx, dz] of [["counter", 67.1, 1, 0], ["north wall", 66.4, 0, -1], ["south wall", 68.6, 0, 1]] as const) {
     ray.set(new THREE.Vector3(-20.6, 0.62, z), new THREE.Vector3(dx, 0, dz));
@@ -181,6 +198,50 @@ it("slitCabinets handles non-indexed meshes and leaves COL_ colliders intact", a
   visMat.dispose();
   colGeo.dispose();
   colMat.dispose();
+});
+
+it("parks one or two bicycles at a time along LOOK with a clear 3 m lane and solid bicycles on both tiers", async () => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  for (const quality of ["high", "low"] as const) {
+    const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+    const lane = new THREE.Box3(new THREE.Vector3(-27.5, 0, 69), new THREE.Vector3(-24.5, 2, 112));
+    const parked: any[] = [];
+    for (const mesh of scene.root.children as any[]) {
+      if (!mesh.isInstancedMesh || mesh.material.name !== "bike_parts") continue;
+      mesh.geometry.computeBoundingBox();
+      for (let i = 0; i < mesh.count; i++) {
+        const matrix = new THREE.Matrix4();
+        mesh.getMatrixAt(i, matrix);
+        const bounds = mesh.geometry.boundingBox.clone().applyMatrix4(matrix);
+        expect(bounds.intersectsBox(lane)).toBe(false);
+        parked.push(bounds.getCenter(new THREE.Vector3()));
+      }
+    }
+    expect(parked.length, quality).toBeLessThanOrEqual(8);
+    // Bicycles within 3 m of each other share a place. Places are at least 5 m apart.
+    const places: any[][] = [];
+    for (const bike of parked) {
+      const near = places.find(place => place.some(other => other.distanceTo(bike) < 3));
+      if (near) near.push(bike); else places.push([bike]);
+    }
+    for (const place of places) {
+      expect(place.length, `${quality} ${place[0].z}`).toBeLessThanOrEqual(2);
+      for (const other of places) if (other !== place) for (const a of place) for (const b of other)
+        expect(a.distanceTo(b), `${quality} ${a.z} ${b.z}`).toBeGreaterThan(5);
+    }
+    for (const side of [-1, 1]) {
+      const bikes = parked.filter(bike => Math.sign(bike.x + 26) === side);
+      expect(bikes.length, `${quality} side ${side}`).toBeGreaterThanOrEqual(2);
+      for (const bike of bikes) {
+        const ray = new THREE.Raycaster(new THREE.Vector3(-26, BODY_HEIGHTS[0], bike.z), new THREE.Vector3(side, 0, 0));
+        const stop = (ray.intersectObjects(scene.colliders)[0]!.point.x + 26) * side;
+        expect(stop).toBeLessThan((bike.x + 26) * side);
+        expect(stop).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    scene.dispose?.();
+  }
 });
 
 it("breaks the repeated south row and keeps the LOOK mouth walkway clear", async () => {
@@ -480,6 +541,219 @@ it.each(["high", "low"] as const)("shades LOOK fronts and the station sign foot 
     shade.material.dispose = () => { live++; matDispose(); };
     scene.dispose?.();
     expect(live, "shade released on leave").toBe(2);
+  } finally { scene.dispose?.(); }
+}, 300_000);
+
+it.each(["high", "low"] as const)("keeps the south junction's slanted shade edge within 5 cm of its true line (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  try {
+    const shade: any = scene.root.getObjectByName("look shade");
+    expect(shade, "shade mesh on " + quality).toBeTruthy();
+    shade.updateMatrixWorld(true);
+    const geo = shade.geometry, pos = geo.getAttribute("position"), col = geo.getAttribute("color");
+    const v = new THREE.Vector3();
+    const tris: { x: number[]; z: number[]; a: number[]; bx0: number; bx1: number; bz0: number; bz1: number }[] = [];
+    const index = geo.index, count = index ? index.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+      const t = { x: [] as number[], z: [] as number[], a: [] as number[], bx0: Infinity, bx1: -Infinity, bz0: Infinity, bz1: -Infinity };
+      for (const id of ids) {
+        v.fromBufferAttribute(pos, id).applyMatrix4(shade.matrixWorld);
+        t.x.push(v.x); t.z.push(v.z); t.a.push(col.getW(id));
+        t.bx0 = Math.min(t.bx0, v.x); t.bx1 = Math.max(t.bx1, v.x);
+        t.bz0 = Math.min(t.bz0, v.z); t.bz1 = Math.max(t.bz1, v.z);
+      }
+      tris.push(t);
+    }
+    const alphaAt = (x: number, z: number) => {
+      let best = 0;
+      for (const t of tris) {
+        if (x <= t.bx0 || x >= t.bx1 || z <= t.bz0 || z >= t.bz1) continue;
+        const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+        const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+        if (Math.abs(den) < 1e-12) continue;
+        const l0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+        const l1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+        const l2 = 1 - l0 - l1;
+        if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
+        best = Math.max(best, l0 * t.a[0]! + l1 * t.a[1]! + l2 * t.a[2]!);
+      }
+      return best;
+    };
+    // The west front at z 104.8..110.8 casts the slanted roof shade seen from the south junction.
+    const m = new THREE.Matrix4();
+    let wall: { x1: number; y1: number; z1: number } | null = null;
+    scene.root.traverse((o: any) => {
+      if (!o.isInstancedMesh || !o.name.includes("box:")) return;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        let x1 = -Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+          v.set(dx, dy, dz).applyMatrix4(m);
+          x1 = Math.max(x1, v.x); y1 = Math.max(y1, v.y);
+          z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+        }
+        if (x1 > -28.7 && x1 < -28.4 && y1 > 4 && y1 < 10 && z0 > 104.7 && z0 < 104.9 && z1 > 110.7 && z1 < 110.9) wall = { x1, y1, z1 };
+      }
+    });
+    expect(wall, "south junction west front").toBeTruthy();
+    const { x1, y1: h, z1 } = wall!;
+    const dx = (6 / 14) * h, dz = (-10 / 14) * h;
+    const ax = x1, az = z1, bx = x1 + dx, bz = z1 + dz;
+    const len = Math.hypot(bx - ax, bz - az);
+    // Unit normal pointing into the shaded side (south-west of this north edge).
+    const nx = (bz - az) / len, nz = -(bx - ax) / len;
+    let inside = Infinity, outside = -Infinity;
+    // Skip the stretch beside the wall foot and the blue awning, whose own shade lies outside the slanted edge.
+    for (let s = 1.0; s <= len - 0.2 + 1e-9; s += 0.05) {
+      const t = s / len;
+      const px = ax + (bx - ax) * t, pz = az + (bz - az) * t;
+      inside = Math.min(inside, alphaAt(px + nx * 0.05, pz + nz * 0.05));
+      outside = Math.max(outside, alphaAt(px - nx * 0.05, pz - nz * 0.05));
+    }
+    expect(inside, "drawn shade 5 cm inside the slanted edge").toBeGreaterThan(0.32);
+    expect(outside, "drawn shade 5 cm outside the slanted edge").toBeLessThan(0.02);
+  } finally { scene.dispose?.(); }
+}, 300_000);
+
+it.each(["high", "low"] as const)("keeps a thin winter branch's cast shade unbroken along its centre line (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  try {
+    const shade: any = scene.root.getObjectByName("look shade");
+    expect(shade, "shade mesh on " + quality).toBeTruthy();
+    shade.updateMatrixWorld(true);
+    const geo = shade.geometry, pos = geo.getAttribute("position"), col = geo.getAttribute("color");
+    const v = new THREE.Vector3();
+    const tris: { x: number[]; z: number[]; a: number[]; bx0: number; bx1: number; bz0: number; bz1: number }[] = [];
+    const index = geo.index, count = index ? index.count : pos.count;
+    for (let i = 0; i < count; i += 3) {
+      const ids = [0, 1, 2].map(k => index ? index.getX(i + k) : i + k);
+      const t = { x: [] as number[], z: [] as number[], a: [] as number[], bx0: Infinity, bx1: -Infinity, bz0: Infinity, bz1: -Infinity };
+      for (const id of ids) {
+        v.fromBufferAttribute(pos, id).applyMatrix4(shade.matrixWorld);
+        t.x.push(v.x); t.z.push(v.z); t.a.push(col.getW(id));
+        t.bx0 = Math.min(t.bx0, v.x); t.bx1 = Math.max(t.bx1, v.x);
+        t.bz0 = Math.min(t.bz0, v.z); t.bz1 = Math.max(t.bz1, v.z);
+      }
+      tris.push(t);
+    }
+    const alphaAt = (x: number, z: number) => {
+      let best = 0;
+      for (const t of tris) {
+        if (x <= t.bx0 || x >= t.bx1 || z <= t.bz0 || z >= t.bz1) continue;
+        const [x0, x1, x2] = t.x as [number, number, number], [z0, z1, z2] = t.z as [number, number, number];
+        const den = (z1 - z2) * (x0 - x2) + (x2 - x1) * (z0 - z2);
+        if (Math.abs(den) < 1e-12) continue;
+        const l0 = ((z1 - z2) * (x - x2) + (x2 - x1) * (z - z2)) / den;
+        const l1 = ((z2 - z0) * (x - x2) + (x0 - x2) * (z - z2)) / den;
+        const l2 = 1 - l0 - l1;
+        if (l0 < -1e-6 || l1 < -1e-6 || l2 < -1e-6) continue;
+        best = Math.max(best, l0 * t.a[0]! + l1 * t.a[1]! + l2 * t.a[2]!);
+      }
+      return best;
+    };
+    // Longest thin winter branch whose cast is narrower than the old 0.14 m grid cell.
+    const m = new THREE.Matrix4();
+    let branch: { ax: number; az: number; bx: number; bz: number; len: number; width: number } | null = null;
+    scene.root.traverse((o: any) => {
+      if (!o.isInstancedMesh || !o.name.includes("rod:paint")) return;
+      const me = m.elements;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m);
+        let cx = 0, cz = 0, y1 = -Infinity;
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+          v.set(dx, dy, dz).applyMatrix4(m);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+          y1 = Math.max(y1, v.y); z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+        }
+        cx = (x0 + x1) / 2; cz = (z0 + z1) / 2;
+        if (!(cx > -30 && cx < -15 && cz > 115 && cz < 119.5 && y1 > 0.1)) continue;
+        const radius = Math.max(Math.hypot(me[0]!, me[1]!, me[2]!), Math.hypot(me[8]!, me[9]!, me[10]!)) * 0.5;
+        const width = radius * 3.2;
+        if (radius >= 0.05 || width >= 0.13) continue;
+        const c = { x: me[12]!, y: me[13]!, z: me[14]! };
+        const hy = { x: me[4]! * 0.5, y: me[5]! * 0.5, z: me[6]! * 0.5 };
+        const a0 = { x: c.x - hy.x, y: c.y - hy.y, z: c.z - hy.z }, a1 = { x: c.x + hy.x, y: c.y + hy.y, z: c.z + hy.z };
+        const g0 = { x: a0.x + (6 / 14) * a0.y, z: a0.z + (-10 / 14) * a0.y };
+        const g1 = { x: a1.x + (6 / 14) * a1.y, z: a1.z + (-10 / 14) * a1.y };
+        const len = Math.hypot(g1.x - g0.x, g1.z - g0.z);
+        if (len < 0.6 || (branch && len <= branch.len)) continue;
+        branch = { ax: g0.x, az: g0.z, bx: g1.x, bz: g1.z, len, width };
+      }
+    });
+    expect(branch, "thin winter branch cast").toBeTruthy();
+    const { ax, az, bx, bz, len } = branch!;
+    let min = Infinity;
+    for (let s = 0.05; s <= len - 0.05 + 1e-9; s += 0.05) {
+      const t = s / len;
+      min = Math.min(min, alphaAt(ax + (bx - ax) * t, az + (bz - az) * t));
+    }
+    expect(min, "shade along the thin branch centre line").toBeGreaterThan(0.1);
+  } finally { scene.dispose?.(); }
+}, 300_000);
+
+it.each(["high", "low"] as const)("shades west pots and plants with their front and leaves sunny east plants bright (%s)", async quality => {
+  const url = new URL("../../stations/shared/node_modules/three/build/three.module.js", import.meta.url);
+  const THREE = await import(/* @vite-ignore */ url.href);
+  const scene = await buildScene({ THREE, quality } as Parameters<typeof buildScene>[0]);
+  try {
+    const m = new THREE.Matrix4(), c = new THREE.Color(), v = new THREE.Vector3();
+    const pieces: { shape: string; finish: string; x0: number; x1: number; z0: number; z1: number; r: number; g: number; b: number }[] = [];
+    scene.root.traverse((o: any) => {
+      if (!o.isInstancedMesh || !o.instanceColor) return;
+      const tag = o.name.split(" · ").pop() ?? "";
+      const [shape, finish] = tag.split(":");
+      if (!shape || !finish) return;
+      for (let i = 0; i < o.count; i++) {
+        o.getMatrixAt(i, m); o.getColorAt(i, c);
+        let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+        for (const dx of [-0.5, 0.5]) for (const dy of [-0.5, 0.5]) for (const dz of [-0.5, 0.5]) {
+          v.set(dx, dy, dz).applyMatrix4(m);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x);
+          z0 = Math.min(z0, v.z); z1 = Math.max(z1, v.z);
+        }
+        pieces.push({ shape, finish, x0, x1, z0, z1, r: c.r, g: c.g, b: c.b });
+      }
+    });
+    const ratio = (q: (typeof pieces)[number], tone: number) => {
+      const base = new THREE.Color(tone);
+      return (q.r / base.r + q.g / base.g + q.b / base.b) / 3;
+    };
+    const nearest = (q: (typeof pieces)[number], tones: readonly number[], scale = 1) => {
+      let best = tones[0]!, err = Infinity, ratio0 = 1;
+      for (const tone of tones) {
+        const base = new THREE.Color(tone);
+        const err0 = (q.r - base.r * scale) ** 2 + (q.g - base.g * scale) ** 2 + (q.b - base.b * scale) ** 2;
+        if (err0 < err) { err = err0; best = tone; ratio0 = ratio(q, tone); }
+      }
+      return { tone: best, ratio: ratio0, err };
+    };
+    const palette = [0xa83456, 0xefe8d7, 0x24655f, 0xc99d57, 0x526474] as const;
+    const leafTones = [0x587b3f, 0x6a8c48, 0x4d6e3a, 0x7a9650] as const;
+    // 花と鉢: leaf balls and shelf pots on the shaded west front.
+    const westLeaves = pieces.filter(q => q.shape === "ball" && q.finish === "leaf" && q.x0 > -29.5 && q.x1 < -27.6 && q.z0 > 83.2 && q.z1 < 87.42);
+    const westPots = pieces.filter(q => q.shape === "rod" && q.finish === "paint" && q.x0 > -29.5 && q.x1 < -27.6 && q.z0 > 83.2 && q.z1 < 87.42);
+    expect(westLeaves.length, "west plant leaves").toBeGreaterThan(0);
+    expect(westPots.length, "west pots").toBeGreaterThan(0);
+    for (const leaf of westLeaves) expect(ratio(leaf, 0x54704c), "west leaf shade").toBeCloseTo(0.66, 3);
+    for (const pot of westPots) {
+      const hit = nearest(pot, palette, 0.66);
+      expect(hit.err, "west pot colour matches a shelf tone").toBeLessThan(1e-6);
+      expect(hit.ratio, "west pot shade").toBeCloseTo(0.66, 3);
+    }
+    // The side-lane tree on the sunny east side keeps its full leaf colour.
+    const eastLeaves = pieces.filter(q => q.shape === "ball" && q.finish === "leaf" && q.x0 > -20 && q.z0 > 83 && q.z1 < 88);
+    expect(eastLeaves.length, "east plant leaves").toBeGreaterThan(0);
+    for (const leaf of eastLeaves) {
+      const hit = nearest(leaf, leafTones);
+      expect(hit.err, "east leaf colour matches a tree tone").toBeLessThan(1e-6);
+      expect(hit.ratio, "east leaf keeps full light").toBeCloseTo(1, 5);
+    }
   } finally { scene.dispose?.(); }
 }, 300_000);
 

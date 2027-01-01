@@ -1,0 +1,3 @@
+# back plane y=0; 4 x 5 bays
+console = extrude2d(rect2d(1.52,1.93,at=(0,1.045)) | fillet2d(0.012,segs=4),-0.55,0,plane="xz")
+ | mat("enamel",color=(0.76,0.73,0.67),metallic=0.19,roughness=0.37)

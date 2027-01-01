@@ -13,7 +13,7 @@ type Loop = "inner" | "outer";
  * Tokyo: https://timetables.jreast.co.jp/2611/timetable/tt1039/1039120.html (4 inner, 5 outer). Shinjuku and Ikebukuro: their
  * station data. Shibuya's numbers are not confirmed from an official page, so none is shown.
  */
-const TRACKS: Record<RailStationKey, Record<Loop, string | null>> = {
+const TRACKS: Record<Exclude<RailStationKey, "koenji">, Record<Loop, string | null>> = {
   yoyogi: { inner: "2", outer: "1" },
   tokyo: { inner: "4", outer: "5" }, shinjuku: { inner: "14", outer: "15" }, ikebukuro: { inner: "5・6", outer: "7・8" }, shibuya: { inner: null, outer: null },
 };
@@ -25,7 +25,7 @@ function boardAt(from: RailStationKey, track: string | null, to: { ja: string; e
     ? { platformJa: `JR ${NAMES[from].ja}駅 ${to.ja}方面 · 番線は未確認・未調査`, platformEn: `JR ${NAMES[from].en} Station, toward ${to.en} · Track number unconfirmed, not surveyed` }
     : { platformJa: `JR ${NAMES[from].ja}駅 ${track} 番線（${to.ja}方面）、JR 東日本公表（未調査）`, platformEn: `JR ${NAMES[from].en} Station track ${track} (toward ${to.en}), per JR East, not surveyed` };
 }
-function yamanote(from: RailStationKey, to: RailStationKey, loop: Loop, via: readonly { ja: string; en: string }[], abridged?: true): RailDemoLink {
+function yamanote(from: Exclude<RailStationKey, "koenji">, to: RailStationKey, loop: Loop, via: readonly { ja: string; en: string }[], abridged?: true): RailDemoLink {
   const node = ARRIVE[to]?.[loop];
   return {
     from, to, lineId: "jr-yamanote", lineJa: loop === "inner" ? "JR 山手線内回り" : "JR 山手線外回り", lineEn: `JR Yamanote Line · ${loop === "inner" ? "Inner" : "Outer"} loop`,
@@ -64,11 +64,16 @@ export function yoyogiOnwardRide(originNode: string): RailDemoLink | null {
   };
 }
 
-const chuo = (from: "tokyo" | "shinjuku", to: "tokyo" | "shinjuku", via: readonly { ja: string; en: string }[], track: string): RailDemoLink => ({
-  from, to, lineId: "jr-chuo-rapid", lineJa: "JR 中央線快速", lineEn: "JR Chuo Line Rapid", via, ...boardAt(from, track, NAMES[to]), ...(to === "tokyo" && { arrivalNode: "west-c" }),
+const NAKANO = stop("中野", "Nakano");
+const chuo = (from: RailStationKey, to: RailStationKey, via: readonly { ja: string; en: string }[], track: string, arrivalNode?: string): RailDemoLink => ({
+  from, to, lineId: "jr-chuo-rapid", lineJa: "JR 中央線快速", lineEn: "JR Chuo Line Rapid", via, ...boardAt(from, track, NAMES[to]), ...(arrivalNode && { arrivalNode }),
 });
+/** Koenji ⇄ Shinjuku on the Chuo Rapid, shown as one stop at Nakano. Track and arrival node come from the boarding face. */
+export function chuoKoenjiRide(from: "koenji" | "shinjuku", to: "koenji" | "shinjuku", track: string, arrivalNode: string): RailDemoLink {
+  return chuo(from, to, [NAKANO], track, arrivalNode);
+}
 /** Every ride out of a station, best known line first. Rides are scenes: none carries a time. */
-const RIDES: Record<Exclude<RailStationKey, "yoyogi">, readonly RailDemoLink[]> = {
+const RIDES: Record<Exclude<RailStationKey, "yoyogi" | "koenji">, readonly RailDemoLink[]> = {
   tokyo: [
     yamanote("tokyo", "ikebukuro", "inner", [UENO], true),
     chuo("tokyo", "shinjuku", [KANDA, OCHANOMIZU, YOTSUYA], "1・2"),
@@ -82,7 +87,7 @@ const RIDES: Record<Exclude<RailStationKey, "yoyogi">, readonly RailDemoLink[]> 
   shinjuku: [
     LINKS.shinjuku,
     yamanote("shinjuku", "shibuya", "inner", [YOYOGI_INNER, HARAJUKU]),
-    chuo("shinjuku", "tokyo", [YOTSUYA, OCHANOMIZU, KANDA], "7・8"),
+    chuo("shinjuku", "tokyo", [YOTSUYA, OCHANOMIZU, KANDA], "7・8", "west-c"),
   ],
   shibuya: [
     yamanote("shibuya", "shinjuku", "outer", [HARAJUKU, NAMES.yoyogi]),

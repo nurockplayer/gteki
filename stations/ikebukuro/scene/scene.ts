@@ -28,6 +28,7 @@ import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
+import { createVoicePlayer } from "../../shared/voice.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
 import { buildEastConcourse } from "./east-concourse.ts";
@@ -1370,8 +1371,28 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // and stair024) are surveyed whole and open: walls or treads hold both sides and no slab lies over them. A well along the
   // graph line only cut the floor at their foot and head and railed the steps (#2351, #2364).
   const openStairs = ["n_top__n_low", "e_hall_stair_top__e_hall_stair_foot", "s41_stair_foot__s41_stair_top", "s38_j__s41_j", "sp_e__s38_w"];
-  root.userData.modelledOpenStairEdges = openStairs;
-  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", ...openStairs];
+  // n_e__ne_j is surveyed too: stair010, stair020 and the esc03 escalators fill the opening, the PLATEAU floor at 28.45
+  // already ends at the stair head (walk_bridges carries the 0.3 m strip to the top nosing) and the 26.24 floor reaches
+  // the foot. Its graph well only cut the floor at the foot and top, hung bands and a rail across the opening and drew
+  // the connector's bent legs as extra rails and dark nosing panels over the steps (#2387). Omit both visuals, but keep
+  // its connector walk support and colliders as for a guarded edge (not in modelledStairCollisionEdges).
+  // ne_j__x26 (stair057) is surveyed whole too: the 26.24 floor reaches its foot, the PLATEAU stairs_ramps landing at 32.25
+  // meets its head, walls hold both sides and no drawn slab lies over the walking line (the 32.25 portals shell is hidden).
+  // Its graph well cut the visible surveyed nosings (kit_catalog:nosing:3) and the walkable walk_bridges stair, left a floor
+  // gap at the top and hung a band and rails inside the width; the connector's dark nosing strips and rails also stood in
+  // the walking line (#2387). Keep its camera seam pin in the probe: the high tier's top nosing supplies a 32.05 m cap level.
+  const surveyedOpenStairs = [...openStairs, "n_e__ne_j", "ne_j__x26"];
+  root.userData.modelledOpenStairEdges = surveyedOpenStairs;
+  // w_n__x17 and w_nw__x10 are surveyed whole (PLATEAU stairs_ramps treads, kit nosings and rails, walls on both
+  // sides), but the visible 32.56 ceiling and the 33.15 portals lip cross their top flights, so their graph wells must
+  // stay. Keep the cut, the camera probe and the rail guard walls; suppress only the connector's own flights, dark
+  // nosing panels and rails, and the well band and rail drawn inside the width (#2387).
+  // n_c__x22 is surveyed whole too (PLATEAU stairs_ramps treads, kit nosings and rails at stair041 and stair059, one
+  // wall holding its b side), but its top flight rises through the visible ceiling at 32.23, so its graph well cut must
+  // stay. Its connector's own flights and rails stood 0.35 m beside the walking line and the well band and rail hung
+  // over the top flight (#2387): drop the connector visuals and hide the well band and rail drawing, keep the cut,
+  // camera probe, rail guard walls, walk support and colliders.
+  root.userData.modelledStairEdges = ["w_n__x18", "e_low__x35", "s39_f__x39", "ne_k__x32", "ne_j__x25", "w_n__x17", "w_nw__x10", "n_c__x22", ...surveyedOpenStairs];
   // At 35 the straight support rose above stair017, its landing and stair051. Use the measured treads
   // and side barriers at 35 and 39. Exit 18 keeps its generated support and walls, but its graph enters stair070 and stair071
   // by a one-riser leg, so that support stood up to a riser above the surveyed landings: there, on straight-down rays, the
@@ -1385,13 +1406,15 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // probe, walk-support and barrier geometry (including the high-tier glass), suppress only their visuals.
   // x25 likewise (exit25_finish.ts): its graph rectangles hung slab bands and 2.2 m rails across the 3.05 m opening.
   // At x27 the two slab ends at the turn float across the descending treads. Keep the full camera probe and rails.
-  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27"];
+  // At w_n__x17 and w_nw__x10 the surveyed stairs fill the wells: hide their band and rail drawing, keep the camera
+  // blocker and walls. n_c__x22 likewise (#2387).
+  root.userData.stairwellProbeOnlyBandEdges = ["w_n__x18", "ne_k__x32", "ne_j__x25", "e_27j__x27", "w_n__x17", "w_nw__x10", "n_c__x22"];
   if (ctx.previewNext) {
     // The transverse slab ends at these joints run across the walking line
     // when the camera bands are merged into the solid shell.
     root.userData.stairwellCameraSeams = ["e_27j__x27", "ne_j__x26", "n_e__ne_j"];
   }
-  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35"];
+  root.userData.stairwellProbeOnlyRailEdges = ["ne_k__x32", "ne_j__x25", "e_low__x35", "w_n__x17", "w_nw__x10", "n_c__x22"];
   root.userData.modelledStairwellRailEdges = ["s39_f__x39"];
   const { mesh: stairEnclosures, blocker: stairEnclosureBlocker, normal: stairEnclosureNormal, threshold, railGeometry, railMaterial, x35Daylight, x39Walls } =
     exitStairEnclosures(THREE, toRenderer, low);
@@ -1412,7 +1435,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
-  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low, graph as unknown as KitGraph);
+  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low,
+    graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url));
   const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
   const ticketHall = ctx.previewNext ? await import("./ticket-hall.ts") : null;
   const columns = (columnsFile as unknown as ColumnsFile).columns;
@@ -1688,10 +1712,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
   let stationSound: ReturnType<typeof createStationSound> | null = null;
+  let voice: ReturnType<typeof createVoicePlayer> | null = null;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    ambience = createAmbience(audio.context, acoustics.input);
+    voice = createVoicePlayer({ context: audio.context, destination: acoustics.input, isMuted: audio.isMuted });
+    ambience = createAmbience(audio.context, acoustics.input, undefined, { voice, isMuted: audio.isMuted });
     streetAmbience = createStreetAmbience(audio.context, acoustics.input);
     // Station sound (#859): gates are ticket_gate nodes; with no escalator or platform nodes here,
     // announcements also come from the stairs and the approach chime is heard from behind the gates.
@@ -1704,6 +1730,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       destination: acoustics.input,
       isMuted: audio.isMuted,
       stationNameJa: "池袋",
+      voice,
       sites: {
         gates: gateSites.map(siteAt),
         announce: stationNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "stair_end").map(siteAt),
@@ -1846,7 +1873,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       shopkeepers?.update(dt);
       westKeepers?.update(dt);
       southKeepers?.update(dt);
-      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
+      const ear = camera?.position;
+      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness, ...(ear ? { listener: { x: ear.x, y: ear.y, z: ear.z } } : {}) });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       // The local 60-dori grade is below the highest 1F in the station bundle.
@@ -1887,6 +1915,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stationSound?.dispose();
       ambience?.dispose();
       streetAmbience?.dispose();
+      voice?.dispose();
+      voice = null;
       acoustics?.dispose();
       cameraTrack?.dispose();
       disposed = true;

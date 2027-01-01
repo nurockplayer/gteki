@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { expect, it, vi } from "vitest";
 import { SOUTH_LINK } from "../explorer/southLink.ts";
 import { BODY } from "./nav.ts";
-import { EXPLORER_SOUTH, S } from "./plan.ts";
+import { EXPLORER_SOUTH, S, Y } from "./plan.ts";
 import { southWalk } from "./southWalk.ts";
 
 vi.mock("./station.ts", async original => ({ ...await original<object>(), buildSouthHall: () => new THREE.Group() }));
@@ -73,16 +73,19 @@ it("enters only through the opening", () => {
   expect(leg.inside).toBe(true);
 });
 
-it("keeps the public B1 rendered in the first leg and hides it on the way to the hall", () => {
+it("hides the public station past the passage on B1 and at platform height, and draws it in the first B1 leg and at the 2F hall", () => {
   const walk = southWalk(1, false);
   const leg = walk.build();
   const [junction, corner, end] = [mouthAt(0), ...walk.points.slice(0, 2).map(vec)] as [THREE.Vector3, THREE.Vector3, THREE.Vector3];
+  // update returns whether the public station is hidden: true hides it, false draws it.
+  const hidden = (p: THREE.Vector3) => leg.update(p, 0, true);
   for (const k of [0, .25, .5, .75, 1]) {
-    expect(leg.update(junction.clone().lerp(corner, k), 0, true), `${k}`).toBe(false);
+    expect(hidden(junction.clone().lerp(corner, k)), `${k}`).toBe(false);
     expect(leg.group.visible).toBe(true);
   }
-  expect(leg.update(end, 0, true)).toBe(true);
-  expect(leg.update(vec(walk.points.at(-1)!), 0, true)).toBe(true);
+  expect(hidden(end)).toBe(true);
+  expect(hidden(hallAt(25, 139, Y.south))).toBe(false);
+  expect(hidden(hallAt(25, 139, Y.platform))).toBe(true);
   // Overview shows the public station alone.
   leg.update(corner, 0, false, true);
   expect(leg.group.visible).toBe(false);

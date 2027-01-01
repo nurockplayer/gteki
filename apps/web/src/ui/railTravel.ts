@@ -1,6 +1,22 @@
 /** A deliberately separate, demo-only rail layer. It must never alter pedestrian graph truth. */
-export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya" | "yoyogi";
+import { arrivalVoiceClip, type VoiceClipKey } from "../../../../stations/shared/voice.ts";
+
+export type RailStationKey = "ikebukuro" | "shinjuku" | "tokyo" | "shibuya" | "yoyogi" | "koenji";
+
+/** The single recorded arrival announcement for each supported destination. */
+export function railArrivalClip(station: RailStationKey): VoiceClipKey {
+  const clip = arrivalVoiceClip(station);
+  if (!clip) throw new Error(`no arrival voice clip for ${station}`);
+  return clip;
+}
 export type RailAlight = { readonly to: RailStationKey; readonly arrivalNode: string };
+/** Where the rider boarded: the same track, door and car the walker pressed, for placing them on arrival. */
+export interface RailBoarding {
+  readonly track: number;
+  readonly door: number;
+  readonly car?: number;
+  readonly service: string | symbol;
+}
 
 export interface RailDemoLink {
   readonly from: RailStationKey;
@@ -44,12 +60,13 @@ export const NAMES: Record<RailStationKey, { ja: string; en: string }> = {
   ikebukuro: { ja: "池袋", en: "Ikebukuro" }, shinjuku: { ja: "新宿", en: "Shinjuku" },
   tokyo: { ja: "東京", en: "Tokyo" }, shibuya: { ja: "渋谷", en: "Shibuya" },
   yoyogi: { ja: "代々木", en: "Yoyogi" },
+  koenji: { ja: "高円寺", en: "Koenji" },
 };
 export function railStationName(station: RailStationKey, lang: "ja" | "en"): string { return NAMES[station][lang]; }
 
-/** Station-wide picker only. Yoyogi's return requires boarding at track 1. */
-export function hasRailRides(station: string): station is Exclude<RailStationKey, "yoyogi"> {
-  return station !== "yoyogi" && Object.hasOwn(NAMES, station);
+/** Station-wide picker only. Yoyogi's return requires boarding at track 1; Koenji's ride starts at a platform 4 door. */
+export function hasRailRides(station: string): station is Exclude<RailStationKey, "yoyogi" | "koenji"> {
+  return station !== "yoyogi" && station !== "koenji" && Object.hasOwn(NAMES, station);
 }
 
 // Only the four Shinjuku-bound faces in stations/ikebukuro/data/rail/jr.json.
