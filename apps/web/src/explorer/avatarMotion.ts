@@ -35,14 +35,23 @@ export function stepCatBodyPitch(prev: number, verticalSpeed: number, horizontal
   return prev + (target - prev) * (1 - Math.exp(-dt / CAT_BODY_PITCH.settle));
 }
 
+/** Least a folded foreleg stays open in the ordinary uphill walk, metres. */
+const FOLD_MIN = 0.015;
 /** Two-link IK for stair placement. Keep bone lengths and the clip’s bend plane. `turnBend` turns the bend with the leg, so
  * a knee ahead of the leg stays above it when the paw reaches far forward. */
-function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number, turnBend = false): void {
+function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Object3D, goal: THREE.Vector3, weight: number, turnBend = false, side: THREE.Vector3 | null = null): void {
   const shoulder = upper.getWorldPosition(new THREE.Vector3());
   const elbow = lower.getWorldPosition(new THREE.Vector3());
   const wrist = paw.getWorldPosition(new THREE.Vector3());
   const upperLength = shoulder.distanceTo(elbow), lowerLength = elbow.distanceTo(wrist);
   const reach = wrist.clone().lerp(goal, weight).sub(shoulder);
+  if (side) {
+    // A paw nearer the shoulder than the leg can fold would throw the upper joint out sideways. Move it off along the body.
+    const nearest = Math.abs(upperLength - lowerLength) + FOLD_MIN, out = reach.dot(side);
+    if (reach.length() < nearest) {
+      reach.addScaledVector(side, -out).setLength(Math.sqrt(Math.max(0, nearest ** 2 - out ** 2))).addScaledVector(side, out);
+    }
+  }
   const length = Math.min(reach.length(), upperLength + lowerLength - 0.001);
   const direction = reach.normalize();
   const along = (upperLength ** 2 + length ** 2 - lowerLength ** 2) / (2 * length);
@@ -51,7 +60,10 @@ function reachPaw(upper: THREE.Object3D, lower: THREE.Object3D, paw: THREE.Objec
     const from = wrist.sub(shoulder).normalize();
     bend.addScaledVector(from, -bend.dot(from)).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(from, direction));
   }
-  bend.addScaledVector(direction, -bend.dot(direction)).normalize();
+  bend.addScaledVector(direction, -bend.dot(direction));
+  // What is left of the bend when the paw moves on to its line points any way. Fold along the body.
+  if (side) bend.addScaledVector(side, -bend.dot(side)).addScaledVector(direction, -bend.dot(direction));
+  bend.normalize();
   const elbowGoal = shoulder.clone().addScaledVector(direction, along)
     .addScaledVector(bend, Math.sqrt(Math.max(0, upperLength ** 2 - along ** 2)));
   const aim = (bone: THREE.Object3D, child: THREE.Object3D, goal: THREE.Vector3) => {
@@ -100,7 +112,7 @@ function tiltShoulder(leg: ReturnType<typeof stairLegs>[number], side: THREE.Vec
   shoulder.parent!.getWorldQuaternion(tiltParent);
   shoulder.quaternion.premultiply(tiltParent).premultiply(tiltTurn).premultiply(tiltParent.invert());
   shoulder.updateMatrixWorld(true);
-  reachPaw(shoulder, elbow, paw, tiltGoal, 1);
+  reachPaw(shoulder, elbow, paw, tiltGoal, 1, false, side);
   paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(leg.orientation);
 }
 /** How far an elbow stands out sideways from its shoulder along `side`. */
@@ -145,7 +157,7 @@ const SWIVEL = { rate: 10, max: Math.PI / 3 };
 /** How far a leg still caught on a lip draws up its paw at a time, and at most in the ordinary climb, metres. */
 const TUCK = { step: 0.02, max: 0.06 };
 /** Furthest a front elbow may stand out sideways from its shoulder in the ordinary uphill walk, metres. */
-const ELBOW_SIDE_MAX = 0.045;
+const ELBOW_SIDE_MAX = 0.025;
 /** Half width and half length of the cat below the height of a riser, metres. */
 const LOW_BODY = { width: 0.065, length: 0.14 };
 interface StairStop {
@@ -386,7 +398,7 @@ function swingLegs(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
         for (let up = TUCK.step; up <= highest && (deep > clear || off > limit); up += TUCK.step) {
           for (const [j, { bone }] of saved.entries()) lifted[j]!.copy(bone.quaternion);
           goal.y += TUCK.step;
-          reachPaw(shoulder, elbow, paw, goal, 1);
+          reachPaw(shoulder, elbow, paw, goal, 1, false, side);
           paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
           const d = depth(), o = elbowSide(shoulder, elbow, side);
           if (!((o <= limit && d < deep - 0.001) || (d <= clear && o < off - 1e-7) || (off > limit && o < off - 1e-7 && d <= deep))) {
@@ -486,7 +498,7 @@ function lowerPaws(legs: ReturnType<typeof stairLegs>, skin: THREE.SkinnedMesh, 
       for (const [j, { bone }] of saved.entries()) bone.quaternion.copy(lifted[j]!);
       shoulder.updateMatrixWorld(true);
       if (drop > 0) {
-        reachPaw(shoulder, elbow, paw, goal.copy(wrist).setY(wrist.y - drop), 1);
+        reachPaw(shoulder, elbow, paw, goal.copy(wrist).setY(wrist.y - drop), 1, false, front ? side : null);
         paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
       }
       shoulder.updateMatrixWorld(true);
@@ -613,7 +625,7 @@ export function fitCatToTreads(root: THREE.Object3D, stair: CatStair,
     }
     root.position.z -= Math.sin(root.rotation.x) * 0.12;
     for (const { shoulder, elbow, paw, target, orientation, front } of state.legs) {
-      reachPaw(shoulder, elbow, paw, target, 1, ascending && !front);
+      reachPaw(shoulder, elbow, paw, target, 1, ascending && !front, front ? boundSide : null);
       paw.quaternion.copy(paw.parent!.getWorldQuaternion(worldRotation).invert()).multiply(orientation);
     }
     if (stop) for (const [k, leg] of state.legs.entries()) if (stop.swivels[k]) swivelLeg(leg, stop.swivels[k]!);

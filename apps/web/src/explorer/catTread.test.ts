@@ -417,9 +417,9 @@ it.each([[0.3 + 1.45 / 60, 60, 12, 18], [0.3 + 1.45 / 60, 60, 222, 228]])(
     }
     rig.dispose();
   });
-// All ten starting phases at 30 and 60 Hz over the ascent: both final foreleg offsets stay within 50 mm
+// All ten starting phases at 30 and 60 Hz over the ascent: both final foreleg offsets stay within 30 mm
 // of their shoulders sideways, with the skin, soles and body height held on the treads.
-it("constrains both final foreleg offsets to 50 mm across the ascent", async () => {
+it("constrains both final foreleg offsets to 30 mm across the ascent", async () => {
   const { rig, body, p, v, cat, flight } = await catOnStairs();
   body.rotation.y = Math.PI;
   const side = new THREE.Vector3(1, 0, 0).applyQuaternion(body.quaternion).normalize();
@@ -440,7 +440,7 @@ it("constrains both final foreleg offsets to 50 mm across the ascent", async () 
     const frames = Math.floor(9.9 * hz / 1.45);
     let height: number | undefined;
     for (let i = 0; i < frames; i++) {
-      const d = start + i * 1.45 / hz;
+      const d = start + (i + 1) * 1.45 / hz; // as the game draws it: the first frame has moved
       p.set(-9, -4 + (Math.min(3.6, Math.max(0, d - 0.8)) + Math.min(3.9, Math.max(0, d - 5.9))) * 0.16 / 0.3, 27 + d);
       const stair = flight(p)!;
       updateCatRig(rig, 1 / hz, 1.45, stair, p, Math.PI);
@@ -465,5 +465,5 @@ it("constrains both final foreleg offsets to 50 mm across the ascent", async () 
   }
   rig.dispose();
   expect(contactFailures, "contact failures across the ascent").toBe(0);
-  expect(worst * 1000, `worst foreleg offset at ${where}`).toBeLessThanOrEqual(50);
+  expect(worst * 1000, `worst foreleg offset at ${where}`).toBeLessThanOrEqual(30);
 }, 180_000);
