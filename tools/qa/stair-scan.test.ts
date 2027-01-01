@@ -10,7 +10,6 @@ import { B1_HALLS, X40_FOOT, unionFade } from "../../apps/web/src/explorer/astra
  */
 const NEAR_RAILS: [connector: string, railM: number][] = [
   ["n_c__x22", 0.34],
-  ["w_n__x17", 0.38],
   ["w_nw__x10", 0.38],
 ];
 const BODY_RADIUS_M = 0.3;
@@ -208,12 +207,13 @@ describe("Ikebukuro", () => {
     }
   }, 600_000);
 
-  it("draws no loose rail, guard panel or cut floor inside the walking width of the surveyed open stairs", async () => {
+  it("draws no loose rail, guard panel or cut floor inside the walking width of the surveyed stairs", async () => {
     const { roots, lines } = await built;
     // These stairs are surveyed and stay out of NEAR_RAILS; each box is renderer space around its flight and head.
     const cases: [id: string, box: { x: [number, number]; y: [number, number]; z: [number, number] }][] = [
       ["n_e__ne_j", { x: [101, 110], y: [26.0, 29.6], z: [-113, -108] }],
       ["ne_j__x26", { x: [100, 111], y: [26.0, 34.0], z: [-109, -91] }],
+      ["w_n__x17", { x: [-111, -104], y: [27.5, 34.5], z: [-165, -150] }],
     ];
     for (const [id, box] of cases) {
       expect(NEAR_RAILS.map(([id]) => id)).not.toContain(id);
