@@ -1,5 +1,4 @@
 import "./play.css";
-import { canonicalizeWalk, nextRequested } from "../next.ts";
 import { crossingHref } from "../ui/stationCrossing.ts";
 import { rallyTrip } from "../ui/stationLinks.ts";
 import stage from "./stage.html?raw";
@@ -124,11 +123,11 @@ const runName = (l: MetroLine) =>
 // optionally walking on to JR. The URL keeps only the game and language.
 const entry = params.get("entry");
 const entryJR = params.get("jr") === "1";
-if (entry || params.has("jr") || params.getAll("next").includes("1")) {
+if (entry || params.has("jr") || params.has("next")) {
   const clean = new URLSearchParams(params);
   clean.delete("entry");
   clean.delete("jr");
-  canonicalizeWalk(clean);
+  clean.delete("next");
   history.replaceState(history.state, "", "?" + clean + location.hash);
 }
 // JR East, Yamanote inner / outer stop order, checked 2026-12-19 JST.
@@ -154,22 +153,18 @@ const label = (id: string, text: string) => {
   el(id).title = text;
 };
 const link = (id: string) => el(id) as HTMLAnchorElement;
-// The rally only carries the Explorer walk the visitor chose; the old one is `next=0`.
-const next = nextRequested(params);
-const old: Record<string, string> = next ? {} : { next: "0" };
-const playUrl = (key: string) => "./?" + new URLSearchParams({ play: key, lang: language, ...old });
+const playUrl = (key: string) => "./?" + new URLSearchParams({ play: key, lang: language });
 const exploreUrl = (query: Record<string, string>) =>
   "./?" +
   new URLSearchParams({
     station,
-    ...old,
     lang: language === "zh" ? "ja" : language,
     ...(language === "zh" ? { returnLang: "zh" } : {}),
     ...query,
   });
 for (const key of ["shinjuku", "ikebukuro"]) link(key).href = playUrl(key);
 for (const a of document.querySelectorAll<HTMLAnchorElement>(".languages a")) {
-  a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]!, ...old });
+  a.href = "./?" + new URLSearchParams({ play: station, lang: a.lang.split("-")[0]! });
   if (a.lang === document.documentElement.lang) a.setAttribute("aria-current", "true");
 }
 label("world", t("山手線月台與地下街", "山手線ホームと地下街", "Yamanote platform and shopping arcade"));
@@ -457,7 +452,7 @@ for (const section of sections(homeLine[station])) {
 el("world").append(sheet);
 const gateName = day ? gateLabel : t("大江戶線 E27 改札", "大江戸線 E27 改札", "Oedo E27 gates");
 const explore = link("explore");
-explore.href = crossingHref(station, language, next);
+explore.href = crossingHref(station, language, true);
 label("explore", t("步行接續站內導覽", "駅構内へ歩く", "Walk into the station") + " · " + gateName);
 link("cross").textContent = day
   ? t("新宿地下街 · 大江戶線", "新宿地下街 · 大江戸線", "Shinjuku · Oedo Line")
@@ -467,7 +462,7 @@ link("cross").href = exploreUrl(
 );
 link("connect").textContent = t("搜尋車站、商店及出口", "駅・お店・出口を検索", "Find stations, shops and exits");
 link("connect").href = exploreUrl({ open: "search" });
-const shortcut = rallyTrip(station, next);
+const shortcut = rallyTrip(station, true);
 if (shortcut) {
   link("route").textContent = day
     ? t("中央 1 改札往 6 番線 ↗", "中央1改札から6番線へ ↗", "Central Gate 1 to track 6 ↗")
@@ -1118,7 +1113,7 @@ async function play() {
     el("curtain").querySelector("span")!.textContent = t("地下鐵月台", "地下鉄ホーム", "Metro platform") + (place === "ikebukuro" ? " B2" : " B7");
     el("curtain").classList.remove("ready");
     el("world").inert = true;
-    const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}), ...old });
+    const query = new URLSearchParams({ play: place, lang: language, entry: "b2", ...(jr ? { jr: "1" } : {}) });
     const hash = temporary ? "#stamps=" + [...stamps].join(",") : "";
     window.setTimeout(() => location.assign("./?" + query + hash), 1000);
   }

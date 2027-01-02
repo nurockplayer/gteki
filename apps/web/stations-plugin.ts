@@ -534,7 +534,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
         if (!ctx.bundle || path.basename(ctx.filename) !== "index.html") return;
         // Resolve fingerprints from the actual build, including the GLB gzip siblings written below.
         const modules = new Set<string>();
-        const assets: { href: string; as: string; tier?: "high" | "low"; preview?: boolean }[] = [];
+        const assets: { href: string; as: string; tier?: "high" | "low" }[] = [];
         const addModule = (fileName: string) => {
           if (modules.has(fileName)) return;
           modules.add(fileName);
@@ -555,8 +555,7 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
           } else {
             const originals = output.originalFileNames ?? [];
             if (originals.some((id) => id.endsWith("/shinjuku/data/layout-baked.bin"))) assets.push({ href: output.fileName, as: "fetch" });
-            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-subset.woff2"))) assets.push({ href: output.fileName, as: "font", preview: false });
-            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-preview.woff2"))) assets.push({ href: output.fileName, as: "font", preview: true });
+            if (originals.some((id) => id.endsWith("/fonts/GTEkiSignJP-preview.woff2"))) assets.push({ href: output.fileName, as: "font" });
             if (originals.some((id) => id.endsWith("/shinjuku/gteki/assets/kit/mobile.glb"))) assets.push({ href: output.fileName + ".gz", as: "fetch" });
             const door = originals.find((id) => /\/shinjuku\/gteki\/kit\/(high|low)\/gteki_shopfront_door_w2000\.glb$/.test(id));
             if (door) assets.push({ href: output.fileName + ".gz", as: "fetch", tier: door.includes("/kit/low/") ? "low" : "high" });
@@ -577,7 +576,6 @@ if (coldStation === "shinjuku") {
   }
   for (const asset of ${JSON.stringify(assets)}) {
     if (asset.tier && asset.tier !== (low ? "low" : "high")) continue;
-    if (asset.preview !== undefined && asset.preview !== next) continue;
     const link = document.createElement("link");
     link.rel = "preload"; link.as = asset.as; link.href = "./" + asset.href; link.crossOrigin = "anonymous";
     document.head.append(link);

@@ -15,9 +15,10 @@ function paint(search: string, { language = "ja-JP", at = "2026-12-16T12:00:00+0
   const parts: Record<string, ReturnType<typeof node>> = { ".boot-title": node(), ".boot-sub": node(), ".boot-track": node(), ".boot-status": node() };
   const poster = { querySelector: (selector: string) => parts[selector] };
   const document = { documentElement, getElementById: (id: string) => (id === "cold-open-poster" ? poster : null) };
+  const location = new URL(search, "https://example.com/");
   const Clock = class extends Date { constructor() { super(at); } };
   for (const script of [head!, body!]) {
-    new Function("location", "navigator", "document", "Date", script)({ search }, { language }, document, Clock);
+    new Function("location", "navigator", "document", "Date", "history", script)(location, { language }, document, Clock, { replaceState() {} });
   }
   return {
     station: dataset.coldOpen === "1" ? dataset.coldStation : null,
@@ -35,9 +36,8 @@ describe("first-paint landing poster", () => {
       for (const [band, light] of [["midday", ""], ["evening", "-night"]] as const) {
         const search = `?${query}${next ? "" : "next=0&"}qaTimeBand=${band}`;
         it(`${search} picks its own desktop and phone poster`, () => {
-          const variant = next ? "-next" : "";
           expect(paint(search)).toMatchObject({
-            station, desktop: file(`${prefix}desktop${variant}${light}`), phone: file(`${prefix}phone${variant}${light}`),
+            station, desktop: file(`${prefix}desktop-next${light}`), phone: file(`${prefix}phone-next${light}`),
           });
         });
       }
@@ -45,14 +45,14 @@ describe("first-paint landing poster", () => {
   }
 
   it.each([
-    ["?station=ikebukuro&next=0", "2026-12-16T20:59:00+09:00", "poster-ikebukuro-desktop"],
-    ["?station=ikebukuro&next=0", "2026-12-16T21:00:00+09:00", "poster-ikebukuro-desktop-night"],
+    ["?station=ikebukuro&next=0", "2026-12-16T20:59:00+09:00", "poster-ikebukuro-desktop-next"],
+    ["?station=ikebukuro&next=0", "2026-12-16T21:00:00+09:00", "poster-ikebukuro-desktop-next-night"],
     ["?station=ikebukuro&next=1", "2026-12-16T06:59:00+09:00", "poster-ikebukuro-desktop-next-night"],
-    ["?station=ikebukuro&next=0&jump=central", "2026-12-16T07:00:00+09:00", "poster-ikebukuro-desktop"],
-    ["?station=shinjuku&next=0", "2026-12-16T17:59:00+09:00", "poster-desktop"],
-    ["?station=shinjuku&next=0", "2026-12-16T18:00:00+09:00", "poster-desktop-night"],
+    ["?station=ikebukuro&next=0&jump=central", "2026-12-16T07:00:00+09:00", "poster-ikebukuro-desktop-next"],
+    ["?station=shinjuku&next=0", "2026-12-16T17:59:00+09:00", "poster-desktop-next"],
+    ["?station=shinjuku&next=0", "2026-12-16T18:00:00+09:00", "poster-desktop-next"],
     ["?station=shinjuku&next=1", "2026-12-16T20:59:00+09:00", "poster-desktop-next"],
-    ["?look=night&next=0", "2026-12-16T12:00:00+09:00", "poster-desktop-night"],
+    ["?look=night&next=0", "2026-12-16T12:00:00+09:00", "poster-desktop-next"],
   ])("%s at %s follows the station's time of day", (search, at, name) => {
     expect(paint(search, { at }).desktop).toBe(file(name));
   });
@@ -74,12 +74,12 @@ describe("first-paint landing poster", () => {
   });
 
   it("uses the normal day and night posters for old look bookmarks", () => {
-    expect(paint("?look=legacy&next=0")).toMatchObject({ station: "shinjuku", desktop: file("poster-desktop"), phone: file("poster-phone") });
-    expect(paint("?look=legacy&next=0&qaTimeBand=night")).toMatchObject({
-      desktop: file("poster-desktop-night"), phone: file("poster-phone-night"),
+    expect(paint("?look=legacy&next=0")).toMatchObject({ station: "shinjuku", desktop: file("poster-desktop-next"), phone: file("poster-phone-next") });
+    expect(paint("?look=legacy&next=0&qaTimeBand=evening")).toMatchObject({
+      desktop: file("poster-desktop-next-night"), phone: file("poster-phone-next-night"),
     });
     expect(paint("?look=legacy").desktop).toBe(file("poster-desktop-next"));
-    expect(paint("?station=ikebukuro&look=legacy&next=0").desktop).toBe(file("poster-ikebukuro-desktop"));
+    expect(paint("?station=ikebukuro&look=legacy&next=0").desktop).toBe(file("poster-ikebukuro-desktop-next"));
   });
 
   it.each([
@@ -115,18 +115,18 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
       createElement: () => ({}),
       head: { append: (link: HTMLLinkElement) => links.push(link.href) },
     };
-    new Function("location", "document", "matchMedia", "screen", script)(
-      { search: `?station=${station}` }, document, () => ({ matches: false }), { width: 1440, height: 900 },
+    new Function("location", "document", "matchMedia", "screen", "history", script)(
+      new URL(`https://example.com/?station=${station}`), document, () => ({ matches: false }), { width: 1440, height: 900 }, { replaceState() {} },
     );
     return links;
   }
   expect(preloads("shinjuku")).toContain("./layout.bin");
   expect(preloads("shinjuku")).toContain("./current.woff2");
-  expect(preloads("shinjuku&next=0")).toContain("./old.woff2");
+  expect(preloads("shinjuku&next=0")).toEqual(preloads("shinjuku"));
   expect(preloads("shinjuku&look=legacy")).toContain("./assets/stairwell-recipe-high-test.js");
   const oldWalk = preloads("shinjuku&next=0&look=legacy");
-  expect(oldWalk).toContain("./assets/stairwell-recipe-v2-high-test.js");
-  expect(oldWalk).not.toContain("./assets/stairwell-recipe-high-test.js");
+  expect(oldWalk).not.toContain("./assets/stairwell-recipe-v2-high-test.js");
+  expect(oldWalk).toContain("./assets/stairwell-recipe-high-test.js");
   for (const station of ["tokyo", "shibuya"]) {
     expect(preloads(station)).toEqual([]);
     expect(preloads(station + "&next=1")).toEqual([]);

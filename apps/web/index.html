@@ -6,6 +6,13 @@
     <meta name="theme-color" content="#0b1018" />
     <script>
       const params = new URLSearchParams(location.search);
+      // Resolve old walk bookmarks before the poster, preloads and app read the address.
+      if (params.get("next") === "0") {
+        params.delete("next");
+        const url = new URL(location.href);
+        url.search = params.toString();
+        history.replaceState(history.state, "", url);
+      }
       document.documentElement.lang = params.get("lang") === "en" ? "en" : "ja";
       // Home, language and tracking-only links open the real station Explorer; only an explicit
       // play= or tour= link opens the rally. Station, route and explorer links keep their own starting pose.
@@ -21,27 +28,19 @@
         : station === "shinjuku" ? "shinjuku"
         : station === "ikebukuro" && (params.get("jump") === "central" || (!params.has("jump") && !params.has("open"))) ? "ikebukuro"
         : null;
-      // Same rule as src/next.ts.
-      const next = params.get("next") !== "0";
+      const next = true;
       if (coldStation) {
         document.documentElement.dataset.coldOpen = "1";
         document.documentElement.dataset.coldStation = coldStation;
-        const look = params.get("look");
         const band = params.get("qaTimeBand");
         const hour = Number(new Intl.DateTimeFormat("en-GB", {
           timeZone: "Asia/Tokyo", hour: "2-digit", hourCycle: "h23",
         }).format(new Date()));
-        // The scene time band (Ikebukuro, and Shinjuku's preview light) turns evening at 21:00-07:00 JST;
-        // the default Shinjuku look keeps its own day/night hours and ?look= override.
-        const evening = band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21));
-        const night = next || coldStation === "ikebukuro" ? evening
-          : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
-            (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));
+        const night = band === "evening" || (!["morning", "midday"].includes(band) && (hour < 7 || hour >= 21));
         const prefix = coldStation === "ikebukuro" ? "poster-ikebukuro-" : "poster-";
         for (const device of ["desktop", "phone"]) {
-          const variant = next ? "-next" : "";
           const light = night ? "-night" : "";
-          document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}${variant}${light}.webp")`);
+          document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}-next${light}.webp")`);
         }
       }
     </script>
@@ -136,7 +135,7 @@
       {
         const link = document.getElementById("boot-directory");
         const lang = document.documentElement.lang;
-        link.href = `?${new URLSearchParams({ directory: "1", station, ...(!next && { next: "0" }), lang })}${location.hash}`;
+        link.href = `?${new URLSearchParams({ directory: "1", station, lang })}${location.hash}`;
         if (lang === "en") link.textContent = "Search shops, gates and exits without 3D";
       }
     </script>

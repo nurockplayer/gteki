@@ -31,18 +31,20 @@ const html = fs.readFileSync(path.join(import.meta.dirname, "../../index.html"),
 const boot = /<script>([\s\S]*?)<\/script>/.exec(html)![1]!;
 
 /** What an address opens: the walk the app loads, its Shinjuku look, and the loading card the shell paints first. */
-function opens(search: string) {
+function opens(search: string | URL) {
+  const address = typeof search === "string" ? new URL(search, "https://example.com/gteki/") : search;
   const card: Record<string, string> = {};
   const documentElement = { dataset: {}, lang: "", style: { setProperty(key: string, value: string) { card[key] = value; } } };
-  new Function("location", "document", boot)({ search }, { documentElement });
-  const params = walkParams(search);
+  const history = { replaceState(_state: unknown, _title: string, url: string) { address.href = new URL(url, address).href; } };
+  new Function("location", "document", "history", boot)(address, { documentElement }, history);
+  const params = walkParams(address.search);
   return { next: nextRequested(params), gait: catGait(params), look: resolveStationLook(params), card };
 }
 
 it.each(["a", "b"])("keeps gait %s when the current walk URL is shared without next=1", gait => {
   const query = `?station=shinjuku&catGait=${gait}`;
   expect(opens(query).gait).toEqual(opens(query + "&next=1").gait);
-  expect(opens(query + "&next=0").gait).toEqual({ run: "a" });
+  expect(opens(query + "&next=0").gait).toEqual(opens(query).gait);
 });
 
 it.each(["tokyo", "shibuya"])("%s matches a shared next=1 walk and boot card", station => {
@@ -50,14 +52,30 @@ it.each(["tokyo", "shibuya"])("%s matches a shared next=1 walk and boot card", s
   expect(opens(query)).toEqual(opens(query + "&next=1"));
 });
 
-it.each(["shinjuku", "ikebukuro"])("%s opens the next walk by default and the old one on next=0", (station) => {
+it.each(["shinjuku", "ikebukuro"])("%s opens the default walk for old next=0 bookmarks", (station) => {
   const query = `?station=${station}&qaTimeBand=midday`;
   const next = opens(`${query}&next=1`), old = opens(`${query}&next=0`);
   expect(next.next).toBe(true);
   expect(next.card["--boot-desktop"]).toContain("-next");
   expect(opens(query)).toEqual(next);
-  expect(old.next).toBe(false);
-  expect(old.card["--boot-desktop"]).not.toContain("-next");
+  expect(old).toEqual(next);
+});
+
+it.each([
+  "?station=koenji&lang=en#stamps=13",
+  "?directory=1&station=ikebukuro&lang=ja",
+  "?play=shinjuku&entry=gate&lang=zh#stamps=1,3",
+  "?station=shinjuku&from=poi%3Agate%3A1&to=poi%3Aplatform%3Aoedo&lang=en",
+  "?station=shibuya&open=search",
+  "?station=tokyo&lang=ja",
+  "",
+])("removes obsolete walk keys before handing %s to the app", query => {
+  const address = new URL(query, "https://example.com/gteki/");
+  const expected = address.href;
+  address.searchParams.append("next", "0");
+  address.searchParams.append("next", "1");
+  expect(opens(address)).toEqual(opens(query));
+  expect(address.href).toBe(expected);
 });
 
 it("routes and offers nothing unverified on the default Shinjuku bundle", async () => {
