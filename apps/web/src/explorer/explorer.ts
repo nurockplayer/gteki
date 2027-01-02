@@ -3543,6 +3543,7 @@ export class Explorer {
       this.cameraTargets = this.southWalk.stationCamera;
       this.southWalk.leg.dispose();
       this.southWalk = undefined;
+      this.southPlatformPanels = [];
     }
     this.stopGuide();
     this.clearRouteInk();
@@ -4728,7 +4729,7 @@ export class Explorer {
       const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
       const p = new THREE.Vector3(), normal = new THREE.Vector3();
       for (const panel of panels) {
-        if (!objectVisible(panel)) continue;
+        if (!inScene(panel, this.scene) || !objectVisible(panel)) continue;
         // Kit faces are unit planes with their dimensions in the world matrix.
         const m = panel.matrixWorld;
         p.setFromMatrixPosition(m).sub(cam.position);

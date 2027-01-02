@@ -43,9 +43,7 @@ function roadField(paved: readonly P2[], holes: readonly (readonly P2[])[]) {
   const cut = holes.map(h => P(h));
   const pieces: Poly[] = [];
   for (const lane of lanes) {
-    const diff = polygonClipping.difference(P(lane), ...cut);
-    if (!diff.length) continue;
-    for (const poly of polygonClipping.intersection(diff, P(paved))) pieces.push(poly as Poly);
+    try { for (const poly of polygonClipping.intersection(polygonClipping.difference(P(lane), ...cut), P(paved))) pieces.push(poly as Poly); } catch { /* a lane outside the area adds nothing */ }
   }
   const union = (pieces.length ? polygonClipping.union(pieces[0]!, ...pieces.slice(1)) : []) as unknown as Poly[];
   const polys = union.map(poly => ({ outer: poly[0]!.map((p): P2 => [p[0], p[1]]), holes: poly.slice(1).map(h => h.map((p): P2 => [p[0], p[1]])) }));

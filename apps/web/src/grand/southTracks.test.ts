@@ -228,6 +228,8 @@ describe("South hall boards for platform 15", () => {
     try {
       const { Explorer } = await import("../explorer/explorer.ts");
       const hall = buildSouthHall(1, EXPLORER_SOUTH, null);
+      const scene = new THREE.Scene();
+      scene.add(hall);
       hall.updateMatrixWorld(true);
       const panels: THREE.Object3D[] = [];
       hall.traverse(o => { if (o.userData.gteki_identity?.protectOnly) panels.push(o); });
@@ -240,7 +242,7 @@ describe("South hall boards for platform 15", () => {
       camera.lookAt(tx, Y.south + 0.1, tz);
       camera.updateMatrixWorld(true);
       const explorer = Object.assign(Object.create(Explorer.prototype), {
-        camera, mode: "walk", viewSize: { w: 1440, h: 900 },
+        scene, camera, mode: "walk", viewSize: { w: 1440, h: 900 },
         host: { parentElement: { style: { getPropertyValue: (k: string) => k === "--topbar-bottom" ? "72" : "" } } },
         platformPanels: [], southPlatformPanels: panels, panelShift: 0, declutterDirty: false,
       });
@@ -248,6 +250,11 @@ describe("South hall boards for platform 15", () => {
       expect(explorer.panelShift).toBeGreaterThan(0);
       // Hidden hall (player away from South walk) does not shift the camera.
       hall.visible = false;
+      explorer.clearPlatformPanels();
+      expect(explorer.panelShift).toBe(0);
+      // Detached hall (after clearRoute disposes the walk) does not shift even if left visible.
+      hall.visible = true;
+      scene.remove(hall);
       explorer.clearPlatformPanels();
       expect(explorer.panelShift).toBe(0);
     } finally { vi.unstubAllGlobals(); }
