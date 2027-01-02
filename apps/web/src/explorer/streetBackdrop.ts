@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { MeshBasicNodeMaterial } from "three/webgpu";
+import { mix, modelViewProjection, positionLocal, smoothstep, uniform, vec4 } from "three/tsl";
 
 /**
  * Neutral daylight backdrop for underground stations once the walker reaches street level.
@@ -117,27 +119,17 @@ export function stationDrawsGround(surfaces: readonly THREE.Object3D[], root: TH
   return root !== null && surfaces.some((o) => drawnUnder(o, root));
 }
 
-const SKY_VERT = /* glsl */ `
-  varying vec3 vDir;
-  void main() {
-    vDir = normalize(position);
-    vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-    gl_Position = p.xyww; // on the far plane
-  }`;
-const SKY_FRAG = /* glsl */ `
-  uniform vec3 uZenith, uHorizon;
-  uniform float uOpacity;
-  varying vec3 vDir;
-  void main() {
-    float h = clamp(vDir.y, -1.0, 1.0);
-    vec3 col = mix(uHorizon, uZenith, pow(max(h, 0.0), 0.55));
-    col = mix(col, uHorizon * 0.92, 1.0 - smoothstep(-0.2, 0.0, h));
-    gl_FragColor = vec4(col, uOpacity);
-    // Direct-to-screen rendering (low quality, no composer) needs tone mapping and sRGB here; with the
-    // composer three makes these no-ops for the HDR target and OutputPass does them.
-    #include <tonemapping_fragment>
-    #include <colorspace_fragment>
-  }`;
+function skyMaterial() {
+  const material = new MeshBasicNodeMaterial({ side: THREE.BackSide, depthWrite: false, transparent: true, fog: false });
+  const zenith = uniform(new THREE.Color(0x6f95bd));
+  const horizon = uniform(STREET.haze.clone());
+  const h = positionLocal.normalize().y.clamp(-1, 1);
+  const sky = mix(horizon, zenith, h.max(0).pow(0.55));
+  material.colorNode = mix(horizon.mul(0.92), sky, smoothstep(-0.2, 0, h));
+  const clip = modelViewProjection;
+  material.vertexNode = vec4(clip.xy, clip.w, clip.w);
+  return { material, zenith, horizon };
+}
 
 function pavementTexture(): THREE.CanvasTexture {
   const size = 256;
@@ -172,7 +164,13 @@ function pavementTexture(): THREE.CanvasTexture {
 
 export class StreetBackdrop {
   readonly group = new THREE.Group();
-  private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private readonly gradient = skyMaterial();
+  private readonly sky: THREE.Mesh<THREE.SphereGeometry, MeshBasicNodeMaterial>;
+
+  setSkyPalette(day: boolean | null): void {
+    this.gradient.zenith.value.set(day === null ? 0x6f95bd : day ? 0xffce95 : 0x192947);
+    this.gradient.horizon.value.set(day === null ? STREET.haze : day ? 0xffddb0 : 0x30455f);
+  }
   private readonly ground: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   private readonly fog = new THREE.Fog(0x000000, 1, 2);
   private saved: { fog: THREE.Scene["fog"] } | null = null;
@@ -189,14 +187,7 @@ export class StreetBackdrop {
     this.group.name = "street-backdrop";
     this.sky = new THREE.Mesh(
       new THREE.SphereGeometry(900, 32, 16),
-      new THREE.ShaderMaterial({
-        uniforms: { uZenith: { value: new THREE.Color(0x6f95bd) }, uHorizon: { value: STREET.haze.clone() }, uOpacity: { value: 1 } },
-        vertexShader: SKY_VERT,
-        fragmentShader: SKY_FRAG,
-        side: THREE.BackSide,
-        depthWrite: false,
-        transparent: true,
-      }),
+      this.gradient.material,
     );
     this.sky.renderOrder = -10;
     this.sky.frustumCulled = false;
@@ -274,7 +265,7 @@ export class StreetBackdrop {
     scene.fog = this.fog;
     this.group.visible = true;
     this.sky.position.copy(camera.position);
-    this.sky.material.uniforms.uOpacity!.value = b;
+    this.sky.material.opacity = b;
     // The plane follows the walker's feet and shows only on level ground: on a stair (or at the lip of a
     // stairwell) it would cut across the flight below, so there the stair geometry stays visible.
     // It also yields entirely wherever the station draws its own street (real road surfaces can sit below it).
