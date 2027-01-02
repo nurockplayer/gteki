@@ -99,9 +99,22 @@ export function bindHallLights(floors: THREE.Mesh[], spots: THREE.Matrix4[], axi
   };
 }
 
+// Centre of the Central 2 silver-green bank in the B1 render frame.
+const central2XZ = "vec2(-13.59,-78.50)";
+
+// The entry, gate bank and first stair flight share one continuous B1 light field.
+// Fade into the existing passage lighting before the adjoining halls.
+const centralHall = /* glsl */ `
+float centralHallWeight(vec2 offset) {
+  vec2 edge = smoothstep(vec2(7.,8.),vec2(12.,12.),abs(offset-vec2(0.,3.)));
+  return (1.-edge.x)*(1.-edge.y);
+}
+`;
+
 // The preview preserves the Cycles bake in a standard material. Both it and the default
 // pavement use this same projection, with their own tile colour and surface detail.
 const hallGLSL = /* glsl */ `
+${centralHall}
 uniform sampler2D hallMap;
 uniform vec4 hallGrid, hallBasis;
 uniform vec2 hallDatum;
@@ -134,7 +147,15 @@ vec3 hallStone(vec3 world, vec3 tile, vec3 floorCol, float mottling, float lippa
   float sheen = coverage(bay)*ends*(.49*core+.105*halo)*(.67+.66*fres)
     *(1.-smoothstep(6.,14.,length(ray)))*(.4+1.2*mottling)*(1.-.94*grout);
   stoneLight += vec3(1.,.83,.58)*sheen;
-  return mix(floorCol, stoneLight, mask);
+  // Diffuse fluorescent pools on dry granite. Follow actual fixture occupancy,
+  // including missing bays, independently of the view-dependent sheen.
+  vec2 offset = p-${central2XZ};
+  float hall = centralHallWeight(offset)*(1.-step(.08,abs(hallDatum.x-27.91)));
+  vec2 pool = offset*vec2(.31,.17);
+  float centre = exp(-dot(pool,pool));
+  vec3 dry = tile*(vec3(.91,.94,.98)+(.34*direct+.65*centre)*vec3(1.,.99,.94));
+  dry += vec3(1.,.97,.9)*sheen*.22;
+  return mix(floorCol, mix(stoneLight,dry,hall), mask);
 }
 `;
 
@@ -207,9 +228,6 @@ const vertexShader = /* glsl */ `
     gl_Position = projectionMatrix*mvPosition;
     #include <clipping_planes_vertex>
   }`;
-
-// Centre of the Central 2 silver-green bank in the B1 render frame.
-const central2XZ = "vec2(-13.59,-78.50)";
 
 function fragmentShader(finish: AstraFinish) {
   const glass = finish === "glass";
@@ -495,6 +513,15 @@ function fragmentShader(finish: AstraFinish) {
       #endif
       #ifdef ASTRA_AOMAP
         c *= mix(1., texture2D(aoMap, vAoUv).r, aoMapIntensity);
+      #endif
+      #if defined(ASTRA_LAMPS) && !defined(ASTRA_HALL)
+        // Cool reflected fill at the sides, with light concentrated on the
+        // stair faces and landing behind the bank. Preserve the baked shadows.
+        vec3 lobby = p-vec3(${central2XZ}.x,27.91,${central2XZ}.y);
+        vec2 beam = (lobby.xz+vec2(0.,2.))*vec2(.27,.14);
+        float bounce = exp(-dot(beam,beam));
+        float level = smoothstep(-.16,0.,lobby.y)*(1.-smoothstep(2.9,3.4,lobby.y));
+        c *= mix(vec3(1.),vec3(.88,.94,1.02)+.68*bounce,level*indoor*(1.-smoothstep(7.,12.,length(lobby.xz))));
       #endif
       #if defined(ASTRA_GATE_SHELL) || defined(ASTRA_GATE_TRIM)
         vec3 bank = p-vec3(${central2XZ}.x,27.92,${central2XZ}.y);
@@ -896,13 +923,14 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
       ${astraNoiseGLSL}
       // Ikebukuro's flat B1 datum only. Trace in the current frame's depth
       // buffer: no second camera, no rear views of hidden people or shops.
+      ${centralHall}
       vec3 polished(vec3 base, float z, float jitter){
         vec3 ray=vec3((2.*v-1.+lens.zw)/lens.xy,-1.);
         vec3 origin=z*ray;
         float h=dot(origin,plane.xyz)+plane.w;
         if (plane.w<.18 || plane.w>2.95 || z>18. || abs(h)>.012) return base;
         vec2 stone=(eyeToWorld*vec4(origin,1.)).xz;
-        float honed=1.-smoothstep(2.4,5.5,length(stone-${central2XZ}));
+        float honed=centralHallWeight(stone-${central2XZ});
         float rake=clamp(1.-plane.w/length(origin),0.,1.);
         float footprint=z*pixel.y*2./lens.y/max(1.-rake,.08);
         float grain=(noise(stone*96.)-.5)*(1.-smoothstep(.006,.022,footprint));
@@ -943,7 +971,7 @@ export function createAstraFilm(renderer: THREE.WebGLRenderer, camera: THREE.Per
             gloss*=1.-smoothstep(4.,7.3,hi/min(1.,.23*z));
             float light=dot(colour,vec3(.2126,.7152,.0722));
             colour=mix(colour,vec3(light),.52*honed);
-            gloss*=1.-.62*honed*(1.-smoothstep(.42,1.1,light));
+            gloss*=1.-honed*(.82-.19*smoothstep(.42,1.1,light));
             return mix(base,min(colour,vec3(.95)),gloss);
           }
           travel=nextZ;

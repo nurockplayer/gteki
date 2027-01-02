@@ -570,8 +570,15 @@ class Occupancy {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (this.cell * 0.5)));
     for (let i = 0; i <= n; i++) this.mark(ax + (bx - ax) * i / n, az + (bz - az) * i / n);
   }
+  /** Every cell from the min corner's cell to the max corner's cell, each visited once (the old half-cell sweep's set). */
   markBox(x0: number, z0: number, x1: number, z1: number) {
-    for (let x = x0; x <= x1 + this.cell * 0.5; x += this.cell * 0.5) for (let z = z0; z <= z1 + this.cell * 0.5; z += this.cell * 0.5) this.mark(Math.min(x, x1), Math.min(z, z1));
+    const c = this.cell;
+    const i0 = Math.floor(x0 / c), i1 = Math.floor(x1 / c);
+    const j0 = Math.floor(z0 / c), j1 = Math.floor(z1 / c);
+    for (let i = i0; i <= i1; i++) {
+      const row = (i + 32768) * 65536;
+      for (let j = j0; j <= j1; j++) this.cells.add(row + (j + 32768));
+    }
   }
   get size() { return this.cells.size; }
   /** Whether any taken cell lies within `pad` of the footprint. */
@@ -735,13 +742,12 @@ function markFittings(root: THREE.Object3D, levels: Array<{ floorY: number; occu
             b.fromBufferAttribute(pos, index ? index.getX(i + 1) : i + 1).applyMatrix4(m);
             c.fromBufferAttribute(pos, index ? index.getX(i + 2) : i + 2).applyMatrix4(m);
             const y0 = Math.min(a.y, b.y, c.y), y1 = Math.max(a.y, b.y, c.y);
+            const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
+            const small = Math.hypot(x1 - x0, z1 - z0) < 6;
             for (const level of levels) {
-              if (!tactile && y1 > level.floorY + 2.4 && y0 < level.floorY + 3.4 && Math.hypot(Math.max(a.x, b.x, c.x) - Math.min(a.x, b.x, c.x), Math.max(a.z, b.z, c.z) - Math.min(a.z, b.z, c.z)) < 6) {
-                level.overhead.markBox(Math.min(a.x, b.x, c.x), Math.min(a.z, b.z, c.z), Math.max(a.x, b.x, c.x), Math.max(a.z, b.z, c.z));
-              }
+              if (!tactile && small && y1 > level.floorY + 2.4 && y0 < level.floorY + 3.4) level.overhead.markBox(x0, z0, x1, z1);
               if (tactile ? Math.abs(y0 - level.floorY) > 0.1 : y1 < level.floorY + 0.1 || y0 > level.floorY + 2.3) continue;
-              const x0 = Math.min(a.x, b.x, c.x), x1 = Math.max(a.x, b.x, c.x), z0 = Math.min(a.z, b.z, c.z), z1 = Math.max(a.z, b.z, c.z);
-              if (Math.hypot(x1 - x0, z1 - z0) < 6) level.occupied.markBox(x0, z0, x1, z1);
+              if (small) level.occupied.markBox(x0, z0, x1, z1);
               else { level.occupied.markSegment(a.x, a.z, b.x, b.z); level.occupied.markSegment(b.x, b.z, c.x, c.z); level.occupied.markSegment(c.x, c.z, a.x, a.z); }
             }
           }

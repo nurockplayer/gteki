@@ -287,6 +287,8 @@ export interface StationScene {
 export type StationLook = "day" | "night";
 
 export interface SceneContext {
+  /** Confirmed train destination. Allows a lane module to load before the walker approaches. */
+  railArrivalNode?: string;
   THREE: typeof THREE;
   bundle: StationBundle;
   /** Bundle before preview routes were composed, for scenes with a separately baked base layout. */
