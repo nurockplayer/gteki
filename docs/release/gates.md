@@ -30,6 +30,17 @@ A finding is P0 or P1 only after someone has seen it in the product. A wrong tes
 
 A golden camera counts as evidence only if its test fails when the named subject leaves the frame.
 
+## Walk evidence
+
+Keep the original full frames at matching starts and headings for the base and candidate. For the Shin-koenji example, run [walk-clips](../../tools/qa/walk-clips.mjs) on the GPU queue with the deployed commit, once per version. The second command follows the cat from the side on both flights, up and down.
+
+```sh
+tachi-run --heavy --host --gpu -- node tools/qa/walk-clips.mjs "$out" "$sha" desktop,phone-low
+tachi-run --heavy --host --gpu -- node tools/qa/walk-clips.mjs "$out" "$sha" desktop,phone-low --side
+```
+
+For another station, import `walkClips` with its `station` and `legs` (label, Three.js x/y/z in metres, heading in degrees, distance in metres). Keep the MP4, start frame and JSON together. Check distance, camera coverage, frame times and errors alongside the bidirectional [walk replay](../../tools/qa/explorer-walk.mjs). The art director judges motion from the full clips, including paw contact, shimmer, occlusion and changes of detail. Emulated phone and variable-rate browser captures can reveal defects. Use a physical device or a 60 fps screen recording to confirm shimmer is gone. Measure performance separately below.
+
 ## Speed targets (recorded in the pilot, not blocking)
 
 | What | Target |
