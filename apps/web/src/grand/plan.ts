@@ -375,6 +375,8 @@ function b1Area(nav: Nav) {
   wallBut(nav, PASS.w0, PASS.u0, PASS.u1, Y.b1, []); wallBut(nav, LOBBY.w1, PASS.u0, PASS.u1, Y.b1, [[LOBBY.u0, LOBBY.u1]]);
   for (const [u, a, b] of B1_SIDES) nav.line(S, u, a, u, b, Y.b1, Y.b1 + 3);
   for (const [u, w] of COLUMNS) nav.block(S, u - 0.45, u + 0.45, w - 0.45, w + 0.45, Y.b1, Y.b1 + 3);
+  const { first, count, width, back, depth } = WEST_LOCKERS;
+  nav.block(S, first - width / 2, first + (count - 0.5) * width, back - depth, back, Y.b1, Y.b1 + 2.01);
 }
 
 /** A street exit: one stair and two escalators from the passage. */
@@ -423,6 +425,9 @@ export const AREAS: { id: AreaId; nav: (nav: Nav) => void }[] = [
   ...EXITS.map(e => ({ id: `exit-${e.id}` as const, nav: (nav: Nav) => exitArea(nav, e) })),
   { id: "south", nav: southArea },
 ];
+
+// Seven bottom-back anchored locker bays, clear of the Keio entrance trim.
+export const WEST_LOCKERS = { first: -98.6, width: 1.52, count: 7, back: LOBBY.w1 - 0.14, depth: 0.616 };
 
 export function buildNav(nav: Nav, blocks: readonly Block[]) {
   for (const area of AREAS) area.nav(nav);

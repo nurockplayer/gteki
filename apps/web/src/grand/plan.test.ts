@@ -82,6 +82,13 @@ describe("grand Shinjuku plan", () => {
     expect(ids.filter(id => id.endsWith("-b1")).sort()).toEqual(["door-keio-shinjuku-b1", "door-lumine-est-shinjuku-b1"]);
     expect(ids.filter(id => !id.endsWith("-b1")).sort()).toEqual([...rollout.stores.map(s => `door-${s.id}`), ...added].sort());
   });
+  it("blocks the seven locker fronts but leaves the B1 aisle clear beside Keio", () => {
+    for (let i = 0; i < 7; i++) {
+      const u = -98.6 + i * 1.52;
+      expect(nav.clear(...S.to(u, -36.76), Y.b1)).toBe(false);
+      expect(nav.clear(...S.to(u, -37.76), Y.b1)).toBe(true);
+    }
+  });
   it.each(doors.map(d => `door-${d.id}${d.level === "B1" ? "-b1" : ""}`))("walks from the station to %s", id => { expect(walk("passage", id)).toBeLessThan(2.5); });
   it.each(added)("walks the guide from the east plaza to %s and back", id => {
     expect(spots.get(id)?.at.y).toBe(0);

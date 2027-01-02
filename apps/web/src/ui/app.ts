@@ -1107,6 +1107,7 @@ export class App {
       if (key === current) link.setAttribute("aria-current", "page");
       return link;
     }));
+    nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
     // JR and store floors are unverified on both landings.
     layer.hidden = !isLandingStation(current);
     layer.querySelector<HTMLElement>(".layer-preview-name")!.textContent = t.layerPreview.name;
