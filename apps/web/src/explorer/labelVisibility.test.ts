@@ -182,4 +182,37 @@ describe("Yoyogi opposite platform label", () => {
     explorer.station = { key: "shinjuku" };
     expect(states()).toEqual(["shown", "shown", "shown"]);
   });
+
+  it("hides selected off-floor labels only when an area's labelFloorsAt opts in (#2775)", () => {
+    expect(labelState({ occluded: "none", distance: 10, onFocusFloor: false, selected: true, overview: false, hideSelectedOffFloor: true })).toBe("hidden");
+    expect(labelState({ occluded: "none", distance: 10, onFocusFloor: true, selected: true, overview: false, hideSelectedOffFloor: true })).toBe("shown");
+    expect(labelState({ occluded: "none", distance: 10, onFocusFloor: false, selected: true, overview: false })).toBe("faded");
+
+    vi.spyOn(performance, "now").mockReturnValue(1000);
+    const makeLabel = (poiId: string, floorId: string, groundY: number) => ({
+      poiId, obj: { matrixWorld: new THREE.Matrix4().setPosition(0, groundY, 0), visible: true, element: { textContent: "", classList: { toggle: () => {} } } },
+      groundY, floorId, occluded: "none" as const, state: "shown" as const, selected: true, decluttered: false,
+      size: { w: 10, h: 10 }, identityHidden: false, identityOffsetY: 0, reshownUntil: 0,
+    });
+    const poiLabels = [makeLabel("poi:platform:oedo", "toei-nwd-m6", -42.87), makeLabel("poi:gate:1", "toei-nwd-m1", -7.8)];
+    const camera = new THREE.PerspectiveCamera();
+    camera.position.set(0, -10, 10);
+    const m08Floors = Object.assign(new Set(["rail:metro-m08:metro-m08-b2"]), { hideSelected: true as const });
+    const ikeFloors = new Set(["jr-1f"]);
+    let floors: (ReadonlySet<string> & { readonly hideSelected?: boolean }) | null = m08Floors;
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      station: { key: "shinjuku" }, stationScene: { labelFloorsAt: () => floors },
+      mode: "walk", labelMode: "walk", quality: "low", camera, poiLabels, labelSweep: new OcclusionSweep(), labelSweepDoneAt: 1000,
+      labelCamPos: new THREE.Vector3(), labelCamQuat: new THREE.Quaternion(), labelAt: new THREE.Vector3(),
+      pos: new THREE.Vector3(0, -12, 0), viewSize: { w: 100, h: 100 },
+      refreshOccluders: () => {}, updateIdentityLabels: () => {}, labelOccluded: () => "none", updateDeclutter: () => {},
+    });
+    const states = () => { explorer.updateLabels(1 / 60); return poiLabels.map((l) => l.state); };
+    expect(states()).toEqual(["hidden", "hidden"]);
+    floors = ikeFloors;
+    expect(states()).toEqual(["faded", "faded"]);
+    floors = null;
+    explorer.pos.set(0, -7.8, 0);
+    expect(states()).toEqual(["faded", "shown"]);
+  });
 });

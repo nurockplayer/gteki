@@ -180,7 +180,7 @@ export interface StationScene {
   /** Whether a renderer-space position is inside a mounted illustrative interior. */
   insideIllustrativeInterior?(position: THREE.Vector3): boolean;
   /** Disambiguate overlapping floors for POI labels at the walker's feet in renderer space. Null keeps the height test. */
-  labelFloorsAt?(position: THREE.Vector3): ReadonlySet<string> | null;
+  labelFloorsAt?(position: THREE.Vector3): (ReadonlySet<string> & { readonly hideSelected?: boolean }) | null;
   /** Local clutter limit in metres for incidental labels. Selected endpoints and overview always remain available. */
   labelRangeAt?(position: THREE.Vector3): number | null;
   /** Surfaces the walker can stand on (raycast from above). Empty = no free walking. */

@@ -36,6 +36,8 @@ const files = {
   },
 };
 
+const M08_FLOORS = Object.assign(new Set(["rail:metro-m08:metro-m08-b2", "rail:metro-m08:metro-m08-b1"]), { hideSelected: true as const });
+
 export function platformGround(): AreaGround {
   const nav = buildPlatform(new Nav());
   let z = 0;
@@ -53,6 +55,9 @@ export function platformGround(): AreaGround {
   };
   return {
     ...ground,
+    labelFloorsAt(p) {
+      return nav.at(p.x, p.z, p.y) ? M08_FLOORS : null;
+    },
     carryWalker(p, dt, guided) {
       z = p.z;
       return ground.carryWalker!(p, dt, guided);

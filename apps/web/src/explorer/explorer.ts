@@ -3790,7 +3790,7 @@ export class Explorer {
       const distant = labelRange != null && !l.selected && distance > labelRange;
       const oppositePlatform = ownPlatform !== null && l !== ownPlatform && !l.selected && l.poiId.startsWith("poi-platform-");
       const state = this.southWalk?.leg.inside || l.identityHidden || arrivalDestination || distant || oppositePlatform ? "hidden" : holdFade ? "faded"
-        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd });
+        : labelState({ occluded: l.occluded, distance, onFocusFloor: focused, selected: l.selected, overview: this.mode === "overview", modeledEnd, hideSelectedOffFloor: Boolean(focusFloor?.hideSelected) });
       if (state === l.state) continue;
       l.state = state;
       l.obj.element.classList.toggle("occluded", state === "faded");
