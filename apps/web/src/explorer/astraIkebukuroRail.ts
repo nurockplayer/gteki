@@ -30,7 +30,7 @@
 //   lining (unlit MeshBasic) take a MeshStandard paint the global skin lights, with their baked face shade divided
 //   back out and their own colours and gradients kept; their lamp faces move into one lit mesh.
 // Look only: the hidden flat meshes keep their geometry and still take the walk and wall rays; nothing is added to
-// the lane's walkable or collider lists. Every change returns a restore, so `?skin=legacy` never sees any of it.
+// the lane's walkable or collider lists. Every change returns a restore for teardown.
 import * as T from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Kit, release, type Finish } from "../../../../stations/shared/yamanote/kit.ts";

@@ -155,10 +155,9 @@ export function attachRailScene(ctx: SceneContext, scene: StationScene): Station
 
 /**
  * Astra parity (#2204): lanes without a scene module get walkable rally platforms with the station, so the greybox
- * keeps only the walks between them. `?skin=legacy` keeps the greybox-only preview.
+ * keeps only the walks between them.
  */
 function withPreviewPlatforms(ctx: SceneContext, scene: StationScene): StationScene {
-  if (typeof location !== "undefined" && new URLSearchParams(location.search).get("skin") === "legacy") return scene;
   const built = lanes.filter(({ lane, load }) => !load && lane.platforms.some(platform => platform.centerline && platform.width_m))
     .map(({ lane }) => buildPreviewPlatforms(ctx, lane));
   if (!built.length) return scene;

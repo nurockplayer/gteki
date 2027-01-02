@@ -29,7 +29,8 @@ it("uses a pinned QA band unless look explicitly overrides it", () => {
   }
   expect(resolve("qaTimeBand=night&look=day", beforeDawn)).toBe("day");
   expect(resolve("qaTimeBand=morning&look=night", dawn)).toBe("night");
-  expect(resolve("qaTimeBand=morning&look=legacy", dawn)).toBeUndefined();
+  expect(resolve("qaTimeBand=morning&look=legacy", beforeDawn)).toBe("day");
+  expect(resolve("look=legacy", beforeDawn)).toBe("night");
   expect(resolve("look=anime", beforeDawn)).toBe("day");
   expect(resolve("look=dusk", dawn)).toBe("night");
 });

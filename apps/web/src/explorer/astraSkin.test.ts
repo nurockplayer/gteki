@@ -1,11 +1,26 @@
 import * as THREE from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { markAstraShell } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
 import { b1HeroZone } from "../../../../stations/shinjuku/scene/b1-lightmap.ts";
+import { Explorer } from "./explorer.ts";
 import { AstraSkin, astraFinishFor, astraStationFrame, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
 import { collectOpeningClips, setOpeningNearClip } from "./followCamera.ts";
 import { StreetBackdrop } from "./streetBackdrop.ts";
+
+it.each(["?skin=legacy", "?station=shinjuku&next=1"])("uses the Astra film for %s", search => {
+  vi.stubGlobal("location", new URL(search, "https://example.org/"));
+  try {
+    const film = vi.fn();
+    const explorer = Object.assign(Object.create(Explorer.prototype), {
+      station: { key: "shinjuku" }, quality: "high", astraFilms: new Map([[false, film]]),
+    });
+    explorer.setupComposer();
+    expect(explorer.astraFilm).toBe(film);
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
 
 const hooked = (m: THREE.Material, key: string) => {
   m.onBeforeCompile = (shader) => { shader.fragmentShader += `// ${key}`; };

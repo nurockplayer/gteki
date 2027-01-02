@@ -1,6 +1,6 @@
 // Astra parity (2026-12-14 JST, #2204): rally pieces for the Shinjuku `?next=1` rail lanes. A lane builder hangs
-// an `astraDress` hook on its root; the explorer's Astra rail dresser calls it once when the skin is on and keeps
-// the returned restore, so `?skin=legacy` shows the lane exactly as built. Look only: the walk surfaces and
+// an `astraDress` hook on its root; the explorer's Astra rail dresser calls it once and keeps
+// the returned restore for teardown. Look only: the walk surfaces and
 // colliders the builder made stay where they are (hidden meshes still take the ground and wall rays).
 import * as T from "three";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
