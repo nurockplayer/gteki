@@ -1338,6 +1338,28 @@ export function createStreetContextGate(
   };
 }
 
+/** Distance from a deferred non-Central-2 gate array that triggers immediate loading (keeps Central 2 at ~15 m deferred). */
+export const OTHER_GATE_LOAD_RADIUS_M = 12;
+/** Distance from a deferred square column that triggers immediate loading (keeps Central 2 at ~41 m deferred). */
+export const SQUARE_COLUMN_LOAD_RADIUS_M = 35;
+
+export function nearAnyXZ(position: THREE_NS.Vector3, points: readonly THREE_NS.Vector3[], radiusM: number): boolean {
+  const r2 = radiusM * radiusM;
+  for (const p of points) {
+    const dx = position.x - p.x, dz = position.z - p.z;
+    if (dx * dx + dz * dz <= r2) return true;
+  }
+  return false;
+}
+
+/** True while Explorer is showing the station overview (metric grid present or camera elevated above street level). */
+export function isOverviewCamera(root: THREE_NS.Object3D, camera: THREE_NS.Camera, streetY: number | null): boolean {
+  let host: THREE_NS.Object3D = root;
+  while (host.parent) host = host.parent;
+  if (host.children.some((c) => c.name === "overview-metric-grid")) return true;
+  return camera.position.y > (streetY ?? 32) + 25;
+}
+
 export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let phaseStart = performance.now();
   const measure = (phase: string) => {
@@ -1674,6 +1696,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   };
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
+  const otherGateAnchors = kit.gates
+    .filter((g) => g.node !== "g_jr_c2")
+    .map((g) => toRenderer(g.x, g.y, g.z + g.lift));
   let otherGatesPending: Promise<void> | null = kit.loadOtherGates ? null : Promise.resolve();
   const ensureOtherGates = (): Promise<void> => {
     if (otherGatesPending) return otherGatesPending;
@@ -1681,6 +1706,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     return otherGatesPending;
   };
   root.add(columnKit.build(THREE, env, toRenderer).group);
+  const squareColumnAnchors = deferredSquareColumns.map((c) => toRenderer(c.centre[0], c.centre[1], c.base_z));
   let squareColumnKit: Awaited<ReturnType<typeof loadColumnKit>> | null = null;
   let squareColumnsPending: Promise<void> | null = deferredSquareColumns.length ? null : Promise.resolve();
   const ensureSquareColumns = (): Promise<void> => {
@@ -1697,6 +1723,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     );
     return squareColumnsPending;
   };
+  const shopBays: NonNullable<StationScene["shopBays"]>[number][] = [];
+  const refreshShopBays = () => {
+    if (ctx.previewNext) shopBays.splice(0, shopBays.length, ...collectShopBays(root));
+  };
   let shopKit = eagerShopKit;
   if (shopKit) root.add(shopKit.build(THREE, env, toRenderer).group);
   let shopKitPending: Promise<void> | null = shopKit ? Promise.resolve() : null;
@@ -1709,7 +1739,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         const group = shopKit.build(THREE, env, toRenderer).group;
         root.add(group);
         runLateAttach(group);
-        if (ctx.previewNext) scene.shopBays = collectShopBays(root);
+        refreshShopBays();
       },
       () => undefined,
     );
@@ -1920,18 +1950,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   if (x35Hall) root.add(x35Hall.group);
   let catalogStarted = false;
   let initialApproach: THREE_NS.Vector3 | null = null;
-  const nearAny = (position: THREE_NS.Vector3, points: readonly THREE_NS.Vector3[], radiusM: number) => {
-    const r2 = radiusM * radiusM;
-    for (const p of points) {
-      const dx = position.x - p.x, dz = position.z - p.z;
-      if (dx * dx + dz * dz <= r2) return true;
-    }
-    return false;
-  };
+  refreshShopBays();
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
-      shopBays: collectShopBays(root),
+      shopBays,
       labelFloorsAt: (position: THREE_NS.Vector3) => atStreetTop(position, streetExitTops) ? streetFloors : null,
     }),
     interactables,
@@ -1961,18 +1984,32 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         if (!otherGatesPending) void ensureOtherGates();
         if (!squareColumnsPending) void ensureSquareColumns();
       }
-      if (!catalogStarted && nearAny(position, catalogAnchors, 60)) {
+      if (!otherGatesPending && nearAnyXZ(position, otherGateAnchors, OTHER_GATE_LOAD_RADIUS_M)) void ensureOtherGates();
+      if (!squareColumnsPending && nearAnyXZ(position, squareColumnAnchors, SQUARE_COLUMN_LOAD_RADIUS_M)) void ensureSquareColumns();
+      if (!catalogStarted && nearAnyXZ(position, catalogAnchors, 60)) {
         catalogStarted = true;
         catalogKit.start();
       }
-      if (!shopKitPending && nearAny(position, shopAnchors, 60)) void ensureShopKit();
-      if (!contextPending && (onExit35Flight(position) || (streetY !== null && position.y >= streetY - 4) || nearAny(position, streetExitTops, 55))) void ensureContext();
+      if (!shopKitPending && nearAnyXZ(position, shopAnchors, 60)) void ensureShopKit();
+      if (!contextPending && (onExit35Flight(position) || (streetY !== null && position.y >= streetY - 4) || nearAnyXZ(position, streetExitTops, 55))) void ensureContext();
     },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      if (camera) catalogKit.update(camera);
       if (camera) {
+        catalogKit.update(camera);
+        if (!otherGatesPending && nearAnyXZ(camera.position, otherGateAnchors, OTHER_GATE_LOAD_RADIUS_M)) void ensureOtherGates();
+        if (!squareColumnsPending && nearAnyXZ(camera.position, squareColumnAnchors, SQUARE_COLUMN_LOAD_RADIUS_M)) void ensureSquareColumns();
+        if (isOverviewCamera(root, camera, streetY)) {
+          if (!hiResLightmapPending) void ensureHiResLightmap();
+          if (!otherGatesPending) void ensureOtherGates();
+          if (!squareColumnsPending) void ensureSquareColumns();
+          if (!shopKitPending) void ensureShopKit();
+          if (!catalogStarted) {
+            catalogStarted = true;
+            catalogKit.start();
+          }
+        }
         westDressing.visible = camera.position.x < westApproachX;
         // Keep the South Passage fixtures out of the opening and the West Exit (South) golden view.
         southDressing.visible = camera.position.z > southApproach.z && camera.position.x > southApproach.x;
