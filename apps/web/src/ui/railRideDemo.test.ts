@@ -8,22 +8,132 @@ import type { RailBoarding } from "./railTravel.ts";
 import type { RailRideAudio } from "./railRideDemo.ts";
 
 // Drive the real modal, including its animation callback, without a GPU.
-vi.mock("three", async (load) => ({
-  ...await load<typeof import("three")>(),
-  WebGLRenderer: class {
-    domElement = document.createElement("canvas");
-    setPixelRatio() {} setSize() {} clear() {} clearDepth() {} render() {} dispose() {} forceContextLoss() {}
-  },
-  PMREMGenerator: class {
-    fromScene() { return { texture: {}, dispose() {} }; }
-    dispose() {}
-  },
+const gpu = vi.hoisted(() => ({
+  init: null as (() => Promise<void>) | null,
+  pmrem: 0,
+  clears: 0,
+  renders: 0,
+  dispose: 0,
 }));
+vi.mock("three/webgpu", () => {
+  class Renderer {
+    domElement = document.createElement("canvas");
+    isWebGPURenderer = true as const;
+    outputColorSpace = "";
+    toneMapping = 0;
+    autoClear = true;
+    setPixelRatio() {}
+    setSize() {}
+    async init() {
+      if (gpu.init) await gpu.init();
+      return this;
+    }
+    clear() { gpu.clears++; }
+    clearDepth() {}
+    render() { gpu.renders++; }
+    async dispose() { gpu.dispose++; }
+  }
+  class WebGPUBackend {}
+  class StandardNodeLibrary {}
+  class PMREMGenerator {
+    fromScene() { gpu.pmrem++; return { texture: {}, dispose() {} }; }
+    dispose() {}
+  }
+  return { Renderer, WebGPUBackend, StandardNodeLibrary, PMREMGenerator };
+});
 const update = vi.hoisted(() => vi.fn<(pose: { doors: number; distance: number }) => void>());
 vi.mock("./railRideScene.ts", async (load) => ({
   ...await load<typeof import("./railRideScene.ts")>(),
   buildRailRideScene: () => ({ cabin: {}, world: {}, update, dispose() {} }),
 }));
+
+it("waits for WebGPU init before creating the environment or drawing", async () => {
+  let frame: FrameRequestCallback;
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  vi.stubGlobal("requestAnimationFrame", (fn: FrameRequestCallback) => { frame = fn; return 1; });
+  let release!: () => void;
+  gpu.init = () => new Promise<void>(resolve => { release = resolve; });
+  const before = { pmrem: gpu.pmrem, renders: gpu.renders };
+  const host = document.createElement("main");
+  const link = railRides("tokyo").find(r => r.to === "shinjuku")!;
+  const demo = new RailRideDemo(host, link, "en", vi.fn(async () => true), vi.fn());
+  try {
+    frame!(2000);
+    expect(gpu.pmrem).toBe(before.pmrem);
+    expect(gpu.renders).toBe(before.renders);
+    release();
+    await demo.ready;
+    expect(gpu.pmrem).toBe(before.pmrem + 1);
+    frame!(3000);
+    expect(gpu.renders).toBeGreaterThan(before.renders);
+  } finally {
+    demo.dispose();
+    gpu.init = null;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("does not touch the renderer after disposal during initialization, and releases it once init settles", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  let release!: () => void;
+  gpu.init = () => new Promise<void>(resolve => { release = resolve; });
+  const before = { pmrem: gpu.pmrem, renders: gpu.renders, dispose: gpu.dispose };
+  const host = document.createElement("main");
+  const link = railRides("tokyo").find(r => r.to === "shinjuku")!;
+  const close = vi.fn();
+  const demo = new RailRideDemo(host, link, "en", vi.fn(), close);
+  try {
+    demo.dispose();
+    expect(host.querySelector(".rail-ride")).toBeNull();
+    expect(gpu.dispose).toBe(before.dispose + 1);
+    release();
+    await demo.ready;
+    expect(gpu.pmrem).toBe(before.pmrem);
+    expect(gpu.renders).toBe(before.renders);
+    expect(gpu.dispose).toBe(before.dispose + 2);
+    expect(close).not.toHaveBeenCalled();
+  } finally {
+    demo.dispose();
+    gpu.init = null;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
+
+it("shows a WebGPU initialization failure visibly and exits the ride cleanly", async () => {
+  vi.spyOn(performance, "now").mockReturnValue(1000);
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  gpu.init = () => Promise.reject(new Error("no WebGPU adapter"));
+  const before = { pmrem: gpu.pmrem, renders: gpu.renders };
+  const host = document.createElement("main");
+  document.body.append(host);
+  const link = railRides("tokyo").find(r => r.to === "shinjuku")!;
+  const arrive = vi.fn(async () => true), close = vi.fn();
+  const demo = new RailRideDemo(host, link, "en", arrive, close);
+  try {
+    await demo.ready;
+    expect(host.querySelector<HTMLElement>(".rail-ride")!.dataset.stage).toBe("failed");
+    expect(host.querySelector(".rail-ride-stage")!.textContent).toContain("Could not start the ride view");
+    expect(host.querySelector(".rail-ride-message")!.textContent).toContain("WebGPU");
+    expect(host.querySelector<HTMLButtonElement>(".rail-ride-action")!.textContent).toBe("Exit ride");
+    expect(gpu.pmrem).toBe(before.pmrem);
+    expect(gpu.renders).toBe(before.renders);
+    expect(warn).toHaveBeenCalledOnce();
+    host.querySelector<HTMLButtonElement>(".rail-ride-action")!.click();
+    expect(close).toHaveBeenCalledOnce();
+    expect(host.querySelector(".rail-ride")).toBeNull();
+    expect(arrive).not.toHaveBeenCalled();
+  } finally {
+    demo.dispose();
+    host.remove();
+    gpu.init = null;
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([1.2, 2])("keeps the train on time at %s fps without counting time in a hidden tab", async (fps) => {
   let now = 1000, frame: FrameRequestCallback;
@@ -101,7 +211,7 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
     // Exercise the real modal teardown without constructing the train's WebGL renderer.
     const demo: RailRideDemo = Object.assign(Object.create(RailRideDemo.prototype), {
       stage, root, focusBefore: launcher, previousInert: new Map([[launcher, false]]),
-      ride: { dispose: vi.fn() }, renderer: { dispose: vi.fn(), forceContextLoss: vi.fn() },
+      ride: { dispose: vi.fn() }, renderer: { dispose: vi.fn() },
     });
     demo.dispose();
     expect(document.activeElement, stage).toBe(stage === "arrived" ? document.body : launcher);

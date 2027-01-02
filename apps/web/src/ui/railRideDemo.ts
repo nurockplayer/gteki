@@ -4,7 +4,9 @@
  * No physics or pedestrian-graph links are invented.
  */
 import * as THREE from "three";
+import { PMREMGenerator, type RenderTarget } from "three/webgpu";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { createNativeRenderer, type NativeRenderer } from "../explorer/nativeGpu.ts";
 import type { RailAlight, RailBoarding, RailDemoLink, RailStationKey } from "./railTravel.ts";
 import { railArrivalClip, railStationName } from "./railTravel.ts";
 import { swallowBackgroundWalkKey } from "./railKeyGuard.ts";
@@ -34,11 +36,11 @@ const EXITS: Record<RailStationKey, { ja: string; en: string }> = {
   shibuya: { ja: "下車後は山手線ホームから探索します。駅構内の配置は未測量のイメージです。", en: "Explore from the Yamanote platform. Its layout is illustrative, not surveyed." },
   koenji: { ja: "高円寺駅への乗車はまだありません。", en: "Rides to Koenji are not available yet." },
 };
-type Stage = "boarding" | "moving" | "stopped" | "loading" | "arrived" | "error";
+type Stage = "boarding" | "moving" | "stopped" | "loading" | "arrived" | "error" | "failed";
 
 export class RailRideDemo {
   private readonly root = document.createElement("section");
-  private readonly renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+  private readonly renderer: NativeRenderer = createNativeRenderer({ antialias: true, powerPreference: "low-power" });
   private readonly ride: ReturnType<typeof buildRailRideScene>;
   private readonly camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500);
   private readonly stageTitle = document.createElement("p");
@@ -49,7 +51,10 @@ export class RailRideDemo {
   private requested: RailAlight | undefined;
   private readonly cancelButton = document.createElement("button");
   private readonly progress = document.createElement("div");
-  private environment: THREE.WebGLRenderTarget | null = null;
+  private environment: RenderTarget | null = null;
+  /** Resolves once WebGPU initialization (or its visible failure) has settled. */
+  readonly ready: Promise<void>;
+  private gpuReady = false;
   /** 0 closed, 1 open. The car waits at the platform with its doors open. */
   private doors = 1;
   private frameId = 0;
@@ -108,14 +113,6 @@ export class RailRideDemo {
     this.renderer.setSize(800, 500);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    // Soft reflections for the poles, racks and glass.
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    const room = new RoomEnvironment();
-    this.environment = pmrem.fromScene(room, 0.04);
-    room.dispose();
-    pmrem.dispose();
-    this.ride.cabin.environment = this.environment.texture;
-    this.ride.cabin.environmentIntensity = 0.45;
     // The city and the car are drawn as two passes over one frame.
     this.renderer.autoClear = false;
     this.renderer.domElement.className = "rail-ride-canvas";
@@ -148,7 +145,7 @@ export class RailRideDemo {
     this.action.addEventListener("click", () => {
       if (this.stage === "boarding" || this.stage === "stopped") this.beginRide();
       else if (this.stage === "error") void this.arrive(this.requested);
-      else if (this.stage === "arrived") this.dismiss();
+      else if (this.stage === "arrived" || this.stage === "failed") this.dismiss();
     });
     this.cancelButton.className = "ghost rail-ride-cancel";
     this.cancelButton.type = "button";
@@ -192,7 +189,36 @@ export class RailRideDemo {
     this.resize();
     if (underWay) this.root.focus();
     else this.action.focus();
+    this.ready = this.initialize();
     this.frameId = requestAnimationFrame(this.animate);
+  }
+
+  private async initialize(): Promise<void> {
+    let room: RoomEnvironment | null = null;
+    let pmrem: PMREMGenerator | null = null;
+    try {
+      await this.renderer.init();
+      if (this.closed) {
+        void this.renderer.dispose();
+        return;
+      }
+      // Soft reflections for the poles, racks and glass, once the WebGPU backend exists.
+      pmrem = new PMREMGenerator(this.renderer);
+      room = new RoomEnvironment();
+      const environment = pmrem.fromScene(room, 0.04);
+      this.environment = environment;
+      this.ride.cabin.environment = environment.texture;
+      this.ride.cabin.environmentIntensity = 0.45;
+      this.gpuReady = true;
+      this.needsPaint = true;
+    } catch (error) {
+      if (this.closed) return;
+      console.warn("[gteki] rail ride WebGPU initialization failed", error);
+      this.setStage("failed");
+    } finally {
+      room?.dispose();
+      pmrem?.dispose();
+    }
   }
 
   private setStage(stage: Stage): void {
@@ -244,6 +270,9 @@ export class RailRideDemo {
       error: ja
         ? ["到着駅を開けませんでした", "もう一度試すか、終了して駅に戻ってください。", "もう一度試す"]
         : ["Could not open destination", "Try again or exit to return to the station.", "Retry arrival"],
+      failed: ja
+        ? ["乗車体験を表示できません", "この端末ではWebGPUを開始できません。終了して駅に戻ってください。", "終了"]
+        : ["Could not start the ride view", "WebGPU could not start on this device. Exit to return to the station.", "Exit ride"],
     };
     // At the walked-on terminus, once the doors have opened: walk out, not stay aboard or ride on.
     const walkOutCopy: [string, string, string] | null = this.walkOutAtTerminus && stage === "moving" && this.stopped &&
@@ -364,10 +393,12 @@ const ok = this.boarded
       if (this.stage === "moving" && this.stopped && this.doors === 1 && !this.alight.hidden && !this.autoBoard) {
         this.setStage("stopped");
       }
-      this.renderer.clear();
-      this.renderer.render(this.ride.world, this.camera);
-      this.renderer.clearDepth();
-      this.renderer.render(this.ride.cabin, this.camera);
+      if (this.gpuReady) {
+        this.renderer.clear();
+        this.renderer.render(this.ride.world, this.camera);
+        this.renderer.clearDepth();
+        this.renderer.render(this.ride.cabin, this.camera);
+      }
     }
     this.noteDoors();
     this.frameId = requestAnimationFrame(this.animate);
@@ -573,6 +604,7 @@ const ok = this.boarded
   dispose(): void {
     if (this.closed) return;
     this.closed = true;
+    this.gpuReady = false;
     cancelAnimationFrame(this.frameId);
     window.removeEventListener("resize", this.resize);
     document.removeEventListener("visibilitychange", this.onVisibilityChange);
@@ -592,8 +624,7 @@ const ok = this.boarded
     this.previousInert.clear();
     this.ride.dispose();
     this.environment?.dispose();
-    this.renderer.dispose();
-    this.renderer.forceContextLoss();
+    void this.renderer.dispose();
     this.root.remove();
     // Restoring the ride button on arrival would send the next walking keys to that button.
     if (this.stage !== "arrived" && this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();
