@@ -31,10 +31,10 @@ export class Input {
       this.off.push(() => t.removeEventListener(type, fn as EventListener, opts));
     };
     if (activity) for (const type of ["keydown", "keyup", "pointerdown", "pointerup", "wheel"]) {
-      on(window, type, activity, { capture: true });
+      on(window, type, (event: Event) => { if (!host.inert) activity(event); }, { capture: true });
     }
     on(window, "keydown", (e: KeyboardEvent) => {
-      if (!takesWalkKey(e.target as HTMLElement | null, e.code)) return;
+      if (host.inert || !takesWalkKey(e.target as HTMLElement | null, e.code)) return;
       this.keys.add(e.code);
     });
     // Focus moving into a key-owning element (Tab to a button, say) must not leave a held key stuck.
