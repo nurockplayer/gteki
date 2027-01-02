@@ -70,6 +70,11 @@
       "glass_top_m": 2.2,
       "note": "Origin on the floor at the bay centre, +X along the front, front face toward +Z (depth 0..0.14), fascia art face = material gteki_fascia_art (UV 0..1)."
     },
+    "gteki_ticket_kiosk": {
+      "use": "ticket_sales_kiosk",
+      "width_m": 0.7, "height_m": 1.75, "depth_m": 0.6533,
+      "note": "Origin on the floor at the back plane (wall side), centred; front faces +Z. Screen UI plane tilted at y 1.36..1.67 m; placed on the Central 2 ticket-sales wall (scene/ticket-hall.ts), visual only."
+    },
     "gteki_gate_array_2": {
       "use": "gate_array_representative",
       "nodes": ["g_jr_c1", "g_jr_c2", "g_jr_s"],

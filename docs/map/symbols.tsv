@@ -333,6 +333,7 @@ CAT_TURN_RATE	const	apps/web/src/explorer/avatarMotion.ts
 avatarMotion	function	apps/web/src/explorer/avatarMotion.ts
 fitCatToTreads	function	apps/web/src/explorer/avatarMotion.ts
 stepCatBodyPitch	function	apps/web/src/explorer/avatarMotion.ts
+updateCatRig	function	apps/web/src/explorer/avatarMotion.ts
 AvatarKind	type	apps/web/src/explorer/avatarSelection.ts
 AvatarSelection	interface	apps/web/src/explorer/avatarSelection.ts
 CAT_AVATAR_GLB_URL	const	apps/web/src/explorer/avatarSelection.ts
@@ -1480,6 +1481,7 @@ platformRoom	function	apps/web/src/ui/platformRoom.ts
 WalkKeyEventLike	interface	apps/web/src/ui/railKeyGuard.ts
 shouldHandleGuideKey	function	apps/web/src/ui/railKeyGuard.ts
 swallowBackgroundWalkKey	function	apps/web/src/ui/railKeyGuard.ts
+RailRideAudio	interface	apps/web/src/ui/railRideDemo.ts
 RailRideDemo	class	apps/web/src/ui/railRideDemo.ts
 DOOR_SECONDS	const	apps/web/src/ui/railRideScene.ts
 RIDE_CABIN	const	apps/web/src/ui/railRideScene.ts
@@ -1506,6 +1508,7 @@ RailDemoLink	interface	apps/web/src/ui/railTravel.ts
 RailStationKey	type	apps/web/src/ui/railTravel.ts
 hasRailRides	function	apps/web/src/ui/railTravel.ts
 platformRide	function	apps/web/src/ui/railTravel.ts
+railArrivalClip	function	apps/web/src/ui/railTravel.ts
 railStationName	function	apps/web/src/ui/railTravel.ts
 openRidePicker	function	apps/web/src/ui/ridePicker.ts
 Landmark	type	apps/web/src/ui/roofLabels.ts
@@ -1803,6 +1806,12 @@ parked bicycle	asset	assets/library/city-bicycle/mobile/manifest.json
 ママチャリ	asset	assets/library/city-bicycle/mobile/manifest.json
 自転車	asset	assets/library/city-bicycle/mobile/manifest.json
 駐輪	asset	assets/library/city-bicycle/mobile/manifest.json
+Fare control	asset	assets/library/jp-station/README.md
+IC gate	asset	assets/library/jp-station/README.md
+改札機	asset	assets/library/jp-station/README.md
+Fare control	asset	assets/library/jp-station/silver-green.glb
+IC gate	asset	assets/library/jp-station/silver-green.glb
+改札機	asset	assets/library/jp-station/silver-green.glb
 NPC	asset	assets/library/npc/catalog.json
 Rocketbox	asset	assets/library/npc/catalog.json
 briefcase	asset	assets/library/npc/catalog.json
@@ -1897,6 +1906,8 @@ gteki:test	script	package.json
 gteki:test:heavy	script	package.json
 gteki:test:heavy:box	script	package.json
 gteki:typecheck	script	package.json
+gteki:voice:check	script	package.json
+gteki:voice:render	script	package.json
 @gteki/cli:test	script	packages/cli/package.json
 exportFixture	function	packages/cli/src/export-fixture.ts
 parseArgs	function	packages/cli/src/route.ts
@@ -2295,6 +2306,10 @@ tilted header lightbox	asset	pilots/koenji/gteki/scene.ts
 券売機コーナー	asset	pilots/koenji/gteki/scene.ts
 指定席券売機	asset	pilots/koenji/gteki/scene.ts
 自動券売機	asset	pilots/koenji/gteki/scene.ts
+Central 2 ticket hall	asset	pilots/koenji/scene/hall.ts
+orientation cue	asset	pilots/koenji/scene/hall.ts
+ticket bank	asset	pilots/koenji/scene/hall.ts
+きっぷうりば	asset	pilots/koenji/scene/hall.ts
 Street retail	asset	pilots/koenji/scene/look-izakaya.ts
 bar counter	asset	pilots/koenji/scene/look-izakaya.ts
 izakaya	asset	pilots/koenji/scene/look-izakaya.ts
@@ -2384,6 +2399,7 @@ replay	function	stations/ikebukuro/pipeline/walker_replay.ts
 thin	function	stations/ikebukuro/pipeline/walker_replay.ts
 yawToward	const	stations/ikebukuro/pipeline/walker_replay.ts
 AmbienceInput	interface	stations/ikebukuro/scene/ambience.ts
+AmbienceOptions	interface	stations/ikebukuro/scene/ambience.ts
 createAmbience	function	stations/ikebukuro/scene/ambience.ts
 noiseBuffer	function	stations/ikebukuro/scene/ambience.ts
 centralBandMount	function	stations/ikebukuro/scene/central-kit.ts
@@ -2875,7 +2891,6 @@ StationSoundOptions	interface	stations/ikebukuro/scene/station-sound.ts
 V3	type	stations/ikebukuro/scene/station-sound.ts
 announcementLines	function	stations/ikebukuro/scene/station-sound.ts
 createStationSound	function	stations/ikebukuro/scene/station-sound.ts
-webSpeechPort	function	stations/ikebukuro/scene/station-sound.ts
 createStreetAmbience	function	stations/ikebukuro/scene/street-ambience.ts
 streetLevel	function	stations/ikebukuro/scene/street-ambience.ts
 addStreetMatte	function	stations/ikebukuro/scene/street-matte.ts
@@ -2915,6 +2930,11 @@ sunshineLayouts	function	stations/ikebukuro/scene/sunshine.ts
 surveyCity	function	stations/ikebukuro/scene/surveyCity.ts
 surveyedStairChecks	function	stations/ikebukuro/scene/surveyedStairs.ts
 surveyedTreads	const	stations/ikebukuro/scene/surveyedStairs.ts
+Central 2 ticket hall	asset	stations/ikebukuro/scene/ticket-hall.ts
+install	function	stations/ikebukuro/scene/ticket-hall.ts
+orientation cue	asset	stations/ikebukuro/scene/ticket-hall.ts
+ticket bank	asset	stations/ikebukuro/scene/ticket-hall.ts
+きっぷうりば	asset	stations/ikebukuro/scene/ticket-hall.ts
 TimeBand	type	stations/ikebukuro/scene/time-band.ts
 bandForHour	function	stations/ikebukuro/scene/time-band.ts
 currentTimeBand	function	stations/ikebukuro/scene/time-band.ts
@@ -3162,6 +3182,23 @@ SectionData	type	stations/shared/undergroundSection.ts
 SectionStation	type	stations/shared/undergroundSection.ts
 buildUndergroundSection	function	stations/shared/undergroundSection.ts
 surveyEnvelope	function	stations/shared/undergroundSection.ts
+Human voices	asset	stations/shared/voice.ts
+PlayVoiceOptions	interface	stations/shared/voice.ts
+VOICEVOX Nemo	asset	stations/shared/voice.ts
+VOICE_CLIPS	const	stations/shared/voice.ts
+VOICE_TIMBRE	const	stations/shared/voice.ts
+VoiceClipKey	type	stations/shared/voice.ts
+VoiceClipSpec	interface	stations/shared/voice.ts
+VoiceFilter	interface	stations/shared/voice.ts
+VoicePlayer	interface	stations/shared/voice.ts
+VoicePlayerOptions	interface	stations/shared/voice.ts
+VoiceSpace	type	stations/shared/voice.ts
+arrivalVoiceClip	function	stations/shared/voice.ts
+cancelVoices	function	stations/shared/voice.ts
+createVoicePlayer	function	stations/shared/voice.ts
+話し声	asset	stations/shared/voice.ts
+車内放送	asset	stations/shared/voice.ts
+駅放送	asset	stations/shared/voice.ts
 RendererBackend	type	stations/shared/webgpu-compat.ts
 WebGPUFinding	interface	stations/shared/webgpu-compat.ts
 WebGPUReadinessReport	interface	stations/shared/webgpu-compat.ts
@@ -3275,6 +3312,7 @@ buildCharacter	function	stations/shinjuku/app/src/characters/mesh.ts
 CROWD_LIMIT	const	stations/shinjuku/app/src/crowd.ts
 Crowd	interface	stations/shinjuku/app/src/crowd.ts
 CrowdOptions	interface	stations/shinjuku/app/src/crowd.ts
+NearbyCrowd	interface	stations/shinjuku/app/src/crowd.ts
 createCrowd	function	stations/shinjuku/app/src/crowd.ts
 HudRect	interface	stations/shinjuku/app/src/hud-layout.ts
 hudRectsOverlap	const	stations/shinjuku/app/src/hud-layout.ts
@@ -3995,6 +4033,16 @@ west	function	stations/yoyogi/scene/west.ts
 @gteki/e2e:report	script	tests/e2e/package.json
 @gteki/e2e:test	script	tests/e2e/package.json
 @gteki/e2e:test:desktop	script	tests/e2e/package.json
+Human voices	asset	tools/audio/voice/README.md
+VOICEVOX Nemo	asset	tools/audio/voice/README.md
+話し声	asset	tools/audio/voice/README.md
+車内放送	asset	tools/audio/voice/README.md
+駅放送	asset	tools/audio/voice/README.md
+Human voices	asset	tools/audio/voice/manifest.json
+VOICEVOX Nemo	asset	tools/audio/voice/manifest.json
+話し声	asset	tools/audio/voice/manifest.json
+車内放送	asset	tools/audio/voice/manifest.json
+駅放送	asset	tools/audio/voice/manifest.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 Fare control	asset	tools/blender/catalog/kit_v0_1.json
 IC gate	asset	tools/blender/catalog/kit_v0_1.json
@@ -5044,3 +5092,4 @@ serializeMeasurements	function	tools/qa/seibu-slice-measurements.mjs
 loadStairs	function	tools/qa/stair-scan.ts
 replayTrips	function	tools/qa/station-trip.ts
 walkGuide	function	tools/qa/station-trip.ts
+walkClips	function	tools/qa/walk-clips.mjs

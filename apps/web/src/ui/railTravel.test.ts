@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { chuoKoenjiRide, railDemoLink, railRides, southPlatformRide, yoyogiOnwardRide, yoyogiReturnRide } from "./railRoutes.ts";
-import { hasRailRides, platformRide, railStationName } from "./railTravel.ts";
+import { hasRailRides, platformRide, railArrivalClip, railStationName } from "./railTravel.ts";
 
 describe("JR Saikyo ride demo", () => {
   it("keeps the two-way Saikyo ride as the first ride of Ikebukuro and Shinjuku", () => {
@@ -138,6 +138,20 @@ it("names Koenji but keeps it off the station-wide picker, leaving the other rid
   expect(railRides("tokyo").find(r => r.to === "shinjuku")!.arrivalNode).toBeUndefined();
   expect(yoyogiReturnRide("platform-1")?.arrivalNode).toBe("platform-15");
   expect(southPlatformRide(14).arrivalNode).toBe("platform-4");
+});
+
+it("maps every supported arrival station to its own in-car voice clip", async () => {
+  const { VOICE_CLIPS } = await import("../../../../stations/shared/voice.ts");
+  const keys = ["ikebukuro", "shinjuku", "tokyo", "shibuya", "yoyogi", "koenji"] as const;
+  const clips = keys.map(railArrivalClip);
+  expect(new Set(clips).size).toBe(6);
+  for (const [i, key] of keys.entries()) {
+    expect(clips[i], key).toBe(`arrival-${key}`);
+    const spec = VOICE_CLIPS[clips[i]!];
+    expect(spec.space, key).toBe("car");
+    expect(spec.pa, key).toBe(true);
+    expect(spec.url, key).toContain(`/audio/voice/arrival-${key}.opus`);
+  }
 });
 
 it("boards the return only at Yoyogi 1, with no generic station ride or default spawn", () => {

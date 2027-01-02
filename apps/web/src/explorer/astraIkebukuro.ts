@@ -1293,13 +1293,15 @@ export function dressIkebukuroGates(root: THREE.Object3D, highQuality: boolean):
   const stats = { gates: 0, cabinetSides: 0, pools: 0, washTris: 0, trimTris: 0, instances: 0, draws: 0 };
   const edge = GATE_WIDTH / 2 + plate - 0.005;
 
-  for (const frame of found.frames.values()) {
+  for (const [node, frame] of found.frames) {
     parts.frame.copy(frame);
     origin.setFromMatrixPosition(frame);
     stats.gates++;
+    // The silver-green bank already includes recessed panels, a plinth and reader housings.
+    const detailed = node === "g_jr_c2" && root.getObjectByName("kit_gate_array:central2");
     // Cabinet sides: the straight run between the rounded noses.
     const z0 = -(margin + cabLen) + cabW / 2 + 0.02, z1 = -margin - cabW / 2 - 0.02;
-    for (const cx of GATE_CABINETS) for (const s of [-1, 1]) {
+    if (!detailed) for (const cx of GATE_CABINETS) for (const s of [-1, 1]) {
       const face = cx + s * cabW / 2, plinth = cx + s * (cabW / 2 - 0.014), spill = THREE.MathUtils.clamp(face + s * 0.24, -edge, edge);
       // Under the top's 8 mm lip, in front of the 1 mm accent band: the concealed line of the gatebank.
       parts.box(Math.min(face + s * 0.0015, face + s * 0.006), Math.max(face + s * 0.0015, face + s * 0.006), cabH - 0.054, cabH - 0.0465, z0, z1, GATE_C.lip, "lit");

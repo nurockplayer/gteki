@@ -19,7 +19,19 @@ export function rumbleLevel(tt: number): number {
 }
 export function rumbleCutoffHz(tt: number): number { return 180 + rumbleLevel(tt) * 1800; }
 
-export function createTrainSound({ context, destination, chimeAt, recorded, isMuted = () => false }: { context: AudioContext; destination: AudioNode; chimeAt: (at: V3) => void; recorded?: AudioBuffer; isMuted?: () => boolean }) {
+/** Project onto the finite platform, displaced with the train for a braking sound. */
+function closestSource(track: Track, listener: V3, braking = false): V3 {
+  const offset = braking && track.pos
+    ? { x: track.pos.x - track.stop.x, y: track.pos.y - track.stop.y, z: track.pos.z - track.stop.z }
+    : { x: 0, y: 0, z: 0 };
+  const [a, b] = track.stopEnds;
+  const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+  const lengthSquared = dx * dx + dy * dy + dz * dz;
+  const along = lengthSquared ? Math.max(0, Math.min(1, ((listener.x - a.x - offset.x) * dx + (listener.y - a.y - offset.y) * dy + (listener.z - a.z - offset.z) * dz) / lengthSquared)) : 0;
+  return { x: a.x + along * dx + offset.x, y: a.y + along * dy + offset.y, z: a.z + along * dz + offset.z };
+}
+
+export function createTrainSound({ context, destination, chimeAt, recorded, isMuted = () => false, onApproach }: { context: AudioContext; destination: AudioNode; chimeAt: (at: V3) => void; recorded?: AudioBuffer; isMuted?: () => boolean; onApproach?: (at: V3) => void }) {
   const buffer = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
   const data = buffer.getChannelData(0);
   let last = 0;
@@ -78,20 +90,21 @@ export function createTrainSound({ context, destination, chimeAt, recorded, isMu
       let nearest: Track | undefined; let distance = Infinity;
       tracks.forEach((track, i) => {
         const arrivalOffset = (track.tt + 22) % track.headway;
+        const crossed = trainSoundCues(prev[i] ?? track.tt, track.tt, track.headway);
         let cues: Cue[];
         if (recorded) {
           if (arrivalOffset >= recorded.duration) playedArrival[i] = false;
           cues = arrivalOffset < recorded.duration && !playedArrival[i] ? ["approach"] : [];
         } else {
-          cues = trainSoundCues(prev[i] ?? track.tt, track.tt, track.headway);
+          cues = crossed;
+        }
+        // A recording can resume mid-cycle. Only a real crossing triggers an announcement.
+        if (onApproach && crossed.includes("approach")) {
+          const at = closestSource(track, listener);
+          if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) onApproach(at);
         }
         for (const cue of cues) {
-          const offset = cue === "brake" && track.pos ? { x: track.pos.x - track.stop.x, y: track.pos.y - track.stop.y, z: track.pos.z - track.stop.z } : { x: 0, y: 0, z: 0 };
-          const [a, b] = track.stopEnds;
-          const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
-          const lengthSquared = dx * dx + dy * dy + dz * dz;
-          const along = lengthSquared ? Math.max(0, Math.min(1, ((listener.x - a.x - offset.x) * dx + (listener.y - a.y - offset.y) * dy + (listener.z - a.z - offset.z) * dz) / lengthSquared)) : 0;
-          const at = { x: a.x + along * dx + offset.x, y: a.y + along * dy + offset.y, z: a.z + along * dz + offset.z };
+          const at = closestSource(track, listener, cue === "brake");
           if (context.state === "running" && !isMuted() && Math.hypot(at.x - listener.x, at.y - listener.y, at.z - listener.z) <= 40) {
             oneShot(cue, at, arrivalOffset);
             if (recorded) playedArrival[i] = true;

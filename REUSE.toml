@@ -581,8 +581,15 @@ SPDX-License-Identifier = "CC-BY-4.0 AND LicenseRef-PLATEAU-site-policy"
 [[annotations]]
 path = "apps/web/src/audio/youtube-cc/*.opus"
 precedence = "override"
-SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimmed and re-encoded)"
+SPDX-FileCopyrightText = "YouTube channel authors credited in apps/web/src/audio/youtube-cc/SOURCES.md; modified by GTEki contributors (trimming, re-encoding and ambient dialogue cleanup as documented)"
 SPDX-License-Identifier = "LicenseRef-YouTube-CC-BY-4.0"
+
+# Original voice clips synthesized with VOICEVOX Nemo retain the engine's terms; see SOURCES.md.
+[[annotations]]
+path = "apps/web/src/audio/voice/*.opus"
+precedence = "override"
+SPDX-FileCopyrightText = "Synthesized with VOICEVOX Nemo Engine 0.26.0 for GTEki contributors; see apps/web/src/audio/voice/SOURCES.md"
+SPDX-License-Identifier = "LicenseRef-VOICEVOX-Nemo"
 
 # Vendored Blender reference skills; pin and local changes in .claude/skills/blender-SOURCE.md.
 [[annotations]]

@@ -14,7 +14,7 @@ import { enuToRenderer } from "@gteki/geo";
 import type { Router, PolylinePoint, RouteStep } from "@gteki/navigation";
 import { DEFAULT_PROFILE, nodeDisplayZ } from "@gteki/navigation";
 import type { Poi, StationBundle } from "@gteki/schema";
-import type { NavmeshPaths, OpeningPose, SceneContext, StationLook, StationScene } from "@gteki/scene-api";
+import type { CatStair, NavmeshPaths, OpeningPose, SceneContext, StationBoarding, StationLook, StationScene } from "@gteki/scene-api";
 import type { YoyogiScene } from "../../../../stations/yoyogi/gteki/scene.ts";
 import { WALKER_BODY, WALKER_SPEED, glbPrimitivePlugin, seeThroughMeshes } from "@gteki/scene-api";
 import type { LoadedStation } from "../registry.ts";
@@ -33,6 +33,7 @@ import { darkSampleDistances, routeGroundCounts, sceneMeshNear } from "./routeGr
 import { bodyBlock, hitNormal, pushOut, slideAlong, type BodyBlock, type CastFn } from "./bodyCollision.ts";
 import { CameraCut, cameraCutMeshes } from "./cameraCut.ts";
 import { placeStrayCamera, stepStrayCamera } from "./catCameraWiring.ts";
+import { cancelVoices } from "../../../../stations/shared/voice.ts";
 import type { CatCameraState } from "../../../../stations/shared/cat-camera-rig.ts";
 import { manifestScene, type LoadedAsset } from "./manifestScene.ts";
 import { castAll, castCamera, cuttableSigns, explorerTargets, hasClippedPortals, portalWallNormal } from "./raycast.ts";
@@ -54,7 +55,7 @@ import { StationCaches, shouldRelease } from "./stationCaches.ts";
 import { releaseSceneTextures } from "./releaseTextures.ts";
 import { STREET, STREET_SURFACE_FLAG, StreetBackdrop, atStreetTop, footingLevel, isOutdoors, roleOf } from "./streetBackdrop.ts";
 import { CAT_AVATAR_HEIGHT_M, createAvatarRig, type AvatarKind, type AvatarSelection, type CatGaitChoice } from "./avatarSelection.ts";
-import { avatarMotion, fitCatToTreads, CAT_TURN_RATE, stepCatBodyPitch } from "./avatarMotion.ts";
+import { avatarMotion, fitCatToTreads, CAT_TURN_RATE, stepCatBodyPitch, updateCatRig } from "./avatarMotion.ts";
 import { CAT_VERB_SECONDS, catTapHit, type CatPose } from "./catMeow.ts";
 import { advancePaws, pawSurface, playCatGesture, playCatMeow, playEscalatorAccent, playPawStep } from "./catSound.ts";
 import { takesWalkKey } from "./inputGuard.ts";
@@ -1974,6 +1975,7 @@ export class Explorer {
       THREE,
       bundle,
       baseBundle: station.baseBundle,
+      ...(station.railArrivalNode ? { railArrivalNode: station.railArrivalNode } : {}),
       previewNext: this.previewNext,
       ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}),
       ...(this.look ? { look: this.look } : {}),
@@ -2935,6 +2937,9 @@ export class Explorer {
       this.pitch = (this.previewNext ? CAT_SCALE : FOLLOW_CAT).pitch;
       if (!this.previewNext) this.camDistance = FOLLOW.defaultDistance;
     } else this.frameInitialIdentity();
+    // A real rail arrival is still under the ride's loading sheet here: run one full walk frame so the
+    // destination is drawn before the caller lifts the sheet in this same turn (#2527).
+    if (this.station?.railArrivalNode && this.railRideLoading()) this.frame();
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -3537,6 +3542,23 @@ export class Explorer {
 
   // A restart or seek can hand control to the walker before the next animation frame.
   get southBoardingTrack() { return this.southWalk?.leg.boarding(this.pos) ?? null; }
+
+  get southDoorService() { return this.southWalk?.leg.service ?? null; }
+
+  /** An open train doorway crossed on foot between two walk positions (renderer coordinates), or null. */
+  railDoorCross(prev: THREE.Vector3, next: THREE.Vector3) {
+    return this.southWalk?.leg.enter(prev, next) ?? null;
+  }
+
+  /** Step off at the door a rider boarded through on the South walk, keeping the standing train and the leg. */
+  stepOffSouth(boarded: StationBoarding): boolean {
+    const leg = this.southWalk?.leg, spot = leg?.stepOff(boarded);
+    if (!leg || !spot) return false;
+    this.pos.set(spot.x, spot.z, -spot.y);
+    leg.update(this.pos, 0, true);
+    this.beginFreeWalk(spot.headingDeg, "platform");
+    return true;
+  }
 
   get inSouthHall(): boolean { return this.southWalk?.leg.inside ?? false; }
 
@@ -4627,7 +4649,9 @@ export class Explorer {
   private frame(): void {
     if (this.disposed) return;
     this.timer.update();
-    const dt = Math.min(0.05, this.timer.getDelta());
+    // The South hall can render at 5 fps with both trains in view. Keep manual steps
+    // bounded (at most 34 cm running). South nav subdivides them into <= 20 cm moves.
+    const dt = Math.min(this.mode === "walk" && this.southWalk?.leg.inside ? 0.1 : 0.05, this.timer.getDelta());
     this.step(dt, this.timer.getElapsed());
     this.render(dt);
     if (!this.presentationDeferred && !this.coldOpenStreet) this.startPlayablePresentation();
@@ -4769,6 +4793,11 @@ export class Explorer {
     }
   }
 
+  /** Whether this host's app root currently carries the game's own rail ride loading sheet as a direct child. */
+  private railRideLoading(): boolean {
+    return this.host?.parentElement?.querySelector(':scope > .rail-ride[data-stage="loading"]') != null;
+  }
+
   private render(dt: number): void {
     this.host.parentElement?.classList.toggle("low-quality", this.qualityLevel === "low");
     if (this.surveyScene && this.mode === "overview") {
@@ -4785,6 +4814,9 @@ export class Explorer {
     }
     if (this.astraSkin && this.astraPending.length) this.skinStation();
     this.clearPlatformPanels();
+    // The ride's opaque loading sheet covers the whole host: the overview draw and its label layout cannot be
+    // seen, so skip only that draw (#2527). The state updates above still run; walk and guide never check it.
+    if (this.mode === "overview" && this.railRideLoading()) return;
     // A level section clips this scene draw only; a route that would cross the cut is hidden for it, never cut short.
     const cut = this.sectionCut();
     const sectioned = cut !== null && this.section.begin(this.camera, cut);
@@ -4992,7 +5024,9 @@ export class Explorer {
     this.connectors?.liftDecks?.update(this.pos);
     this.stepLiftCab(dt);
     if (this.catVerbBar) this.stepCatVerbs(dt, motion.speed);
-    this.stepAvatarRig(dt, motion.speed);
+    const stair = this.catAvatar && this.mode === "walk" && !this.catRidingEscalator()
+      ? this.stationScene?.catStairAt?.(this.pos) ?? null : null;
+    this.stepAvatarRig(dt, motion.speed, stair);
     const bar = this.catVerbBar;
     if (bar && !bar.hidden && !this.catVerbPhone.matches && this.mode === "walk") {
       const now = performance.now();
@@ -5004,15 +5038,14 @@ export class Explorer {
         bar.classList.toggle("cat-verbs-covered", overlaps);
       }
     } else this.catVerbCoverageAt = -Infinity;
-    const stair = this.catAvatar && this.mode === "walk" && !this.catRidingEscalator()
-      ? this.stationScene?.catStairAt?.(this.pos) : null;
+    let contacts: ReturnType<typeof fitCatToTreads>;
     if (this.catAvatar && this.avatarRig) {
       // Escalator steps are level, so a rider stays level however fast it climbs.
       this.catBodyPitch = stepCatBodyPitch(this.catBodyPitch, this.slope.velocity, this.mode === "overview" || this.catRidingEscalator() ? 0 : motion.speed, dt);
       const rig = this.avatarRig.root;
       rig.rotation.set(this.catBodyPitch, 0, 0);
       rig.position.y = 0;
-      if (stair) fitCatToTreads(rig, stair, this.pos, this.bodyYaw);
+      if (stair) contacts = fitCatToTreads(rig, stair, this.pos, this.bodyYaw);
     }
     const state = this.interactionController.state;
     if (state.phase === "active" && state.nearId) {
@@ -5020,7 +5053,7 @@ export class Explorer {
       if (target) this.avatar.rotation.y = Math.atan2(this.pos.x - target.position.x, this.pos.z - target.position.z);
     }
     if (this.pawShadows.length && this.avatarRig) {
-      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y, stair?.height);
+      placePawShadows(this.pawShadows, this.avatarRig.root, this.avatar, this.pos.y, stair?.height, contacts);
     }
     const shadow = this.avatarMarker?.[0];
     // The flat marker disc would cut through the next riser.
@@ -5301,8 +5334,11 @@ export class Explorer {
   }
 
   /** The rig's own clock (idle clip, 4 s to the sit) starts at the lift: nobody sees it under the loading card. */
-  private stepAvatarRig(dt: number, speed: number): void {
-    this.avatarRig?.update(this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed);
+  private stepAvatarRig(dt: number, speed: number, stair: CatStair | null = null): void {
+    if (!this.avatarRig) return;
+    const interaction = stair && this.interactionController.state;
+    const posed = !!this.catPose || (!!interaction && interaction.phase === "active" && interaction.step !== "look");
+    updateCatRig(this.avatarRig, this.cardUp ? 0 : dt, this.mode === "overview" || this.catRidingEscalator() ? 0 : speed, stair, this.pos, this.bodyYaw, posed);
   }
 
   private publishInteraction(state: InteractionState): void {
@@ -6600,12 +6636,19 @@ export class Explorer {
     this.stationAudio = null;
   }
 
+  /** Existing unlocked audio bus for modal rides; never creates a context before a user gesture. */
+  rideAudio(): { context: AudioContext; destination: AudioNode; isMuted: () => boolean } | null {
+    if (!this.audio) return null;
+    return { context: this.audio.context, destination: this.audio.master, isMuted: () => this.muted };
+  }
+
   get audioMuted(): boolean {
     return this.muted;
   }
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    if (muted && this.audio) cancelVoices(this.audio.context);
     try { localStorage.setItem("gteki.muted", muted ? "1" : "0"); } catch { /* storage unavailable */ }
     if (this.audio) this.audio.master.gain.setTargetAtTime(muted ? 0 : 1, this.audio.context.currentTime, 0.05);
   }

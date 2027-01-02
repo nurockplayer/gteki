@@ -28,6 +28,7 @@ import { createAmbience } from "./ambience.ts";
 import { createStreetAmbience } from "./street-ambience.ts";
 import { createZoneAcoustics, ZONE_ACOUSTICS } from "./zone-acoustics.ts";
 import { createStationSound } from "./station-sound.ts";
+import { createVoicePlayer } from "../../shared/voice.ts";
 import { CONTEXT_GLB, CONTEXT_ROAD_COLOR, contextVisibleAt, cutContextStairOpenings, createContextBlockers, createContextMaterial, dressContext, streetRenderY, trackCamera } from "./context.ts";
 import { EXIT35_FRAME, exit35Enu } from "./exit35-finish.ts";
 import { buildEastConcourse } from "./east-concourse.ts";
@@ -1419,6 +1420,10 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     exitStairEnclosures(THREE, toRenderer, low);
   root.userData.gteki_gtao_depth_twins = [{ mesh: stairEnclosures, twin: stairEnclosureNormal, original: stairEnclosures.material }];
 
+  // On train arrival the pilot needs street context before it can finish cutting
+  // the station. Overlap the two GLBs, keeping the same optional-context fallback.
+  const streetAsset = ctx.railArrivalNode
+    ? ctx.loadGlb(CONTEXT_GLB[ctx.quality]).catch(() => null) : null;
   let gltf: GLTF;
   let baked = true;
   try {
@@ -1434,20 +1439,27 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // Kit pieces (scene/kit/kit.json, tier by quality): visual-only instances on data the station already has.
   // They never enter `walkable` or `colliders`; a piece that fails to load leaves the procedural label board.
   // The three JR gate nodes get one REPRESENTATIVE array each (aisle count and orientation unverified; see kit.ts).
-  const kit = await loadKit(THREE, ctx, kitManifest as KitManifest, (accessFences as AccessFences).marks, low, graph as unknown as KitGraph);
-  const centralKit = ctx.previewNext ? (await import("./central-kit.ts")).default : null;
   const columns = (columnsFile as unknown as ColumnsFile).columns;
-  const columnKit = await loadColumnKit(THREE, ctx, kitManifest as KitManifest,
-    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
-  // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings; they never enter the walker's world.
+  // Curated shopfronts (#209): visual only, in the surveyed PLATEAU openings.
   const shops = (shopPlacements as unknown as { shops: Shop[] }).shops;
   const openings = (shopOpenings as unknown as { openings: Opening[] }).openings;
   const retail = ctx.previewNext ? openingShops(shops, openings) : { shops, openings };
-  const shopKit = await loadShopKit(THREE, ctx, kitManifest as KitManifest,
-    [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-    [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low);
-  // Phones keep the sign frames but not their rods: with rods all 119 frames are ~40k triangles, without ~19k.
-  const signKit = await loadSignKit(THREE, ctx, kitManifest as KitManifest, low, { omitPhoneRods: true });
+  const manifest = kitManifest as KitManifest;
+  const lightmapAsset = baked
+    ? ctx.loadTexture(LIGHTMAP[ctx.quality], { colorSpace: "srgb", flipY: false }).catch(() => null) : null;
+  const [kit, centralKit, ticketHall, shopKit, signKit] = await Promise.all([
+    loadKit(THREE, ctx, manifest, (accessFences as AccessFences).marks, low,
+      graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url)),
+    ctx.previewNext ? import("./central-kit.ts").then(module => module.default) : null,
+    ctx.previewNext ? import("./ticket-hall.ts") : null,
+    loadShopKit(THREE, ctx, manifest,
+      [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+      [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low),
+    // Phones keep the sign frames but not their rods.
+    loadSignKit(THREE, ctx, manifest, low, { omitPhoneRods: true }),
+  ]);
+  const columnKit = await loadColumnKit(THREE, ctx, manifest,
+    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
   measure("kitAssets");
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed, ctx.previewNext);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
@@ -1528,8 +1540,9 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let disposed = false;
   // The flat railway ribbons cut blue bands across the preview's continuous ground.
   const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root);
-  const contextReady = ctx.loadGlb(CONTEXT_GLB[ctx.quality]).then(
+  const contextReady = (streetAsset ?? ctx.loadGlb(CONTEXT_GLB[ctx.quality])).then(
     async (loaded) => {
+      if (!loaded) return;
       const material = createContextMaterial(THREE, { streetY, facade: true });
       const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
       if (ctx.previewNext) roadMaterial.fog = false;
@@ -1580,13 +1593,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   };
 
   // Lightmap (baked by pipeline/blender_bake_lighting.py, TEXCOORD_1). Falls back to a hemisphere rig.
-  let lightmap: THREE_NS.Texture | null = null;
-  if (baked) {
+  let lightmap = await lightmapAsset;
+  if (lightmap) {
     try {
       // WebP (from the bake PNG) stores (L / scale)^(1/2.2); sRGB decode approximates the 2.2 gamma. Cycles bakes
       // "diffuse light" (outgoing = albedo * L) while three computes irradiance * albedo / PI.
       const meta = litMeta as { encoding: { scale: number } };
-      lightmap = await ctx.loadTexture(LIGHTMAP[ctx.quality], { colorSpace: "srgb", flipY: false });
       if (low) {
         const source = lightmap.image as HTMLImageElement;
         const canvas = document.createElement("canvas");
@@ -1710,10 +1722,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let ambience: ReturnType<typeof createAmbience> | null = null;
   let streetAmbience: ReturnType<typeof createStreetAmbience> | null = null;
   let stationSound: ReturnType<typeof createStationSound> | null = null;
+  let voice: ReturnType<typeof createVoicePlayer> | null = null;
   const startAudio: NonNullable<StationScene["startAudio"]> = (audio) => {
     if (acoustics) return;
     acoustics = createZoneAcoustics(audio.context, audio.destination);
-    ambience = createAmbience(audio.context, acoustics.input);
+    voice = createVoicePlayer({ context: audio.context, destination: acoustics.input, isMuted: audio.isMuted });
+    ambience = createAmbience(audio.context, acoustics.input, undefined, { voice, isMuted: audio.isMuted });
     streetAmbience = createStreetAmbience(audio.context, acoustics.input);
     // Station sound (#859): gates are ticket_gate nodes; with no escalator or platform nodes here,
     // announcements also come from the stairs and the approach chime is heard from behind the gates.
@@ -1726,6 +1740,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       destination: acoustics.input,
       isMuted: audio.isMuted,
       stationNameJa: "池袋",
+      voice,
       sites: {
         gates: gateSites.map(siteAt),
         announce: stationNodes.filter((n) => n.kind === "ticket_gate" || n.kind === "stair_end").map(siteAt),
@@ -1746,6 +1761,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const { walkable: walkTiles, colliders: colliderTiles } = tileCollision(THREE, { walkable, colliders });
   measure("dressingAndCollisionTiles");
   const disposeCentralKit = await centralKit?.install(ctx, root, meshesByRole, walkTiles, env);
+  const disposeTicketHall = ticketHall ? await ticketHall.install(ctx, root, signs.layouts, env) : null;
   measure("centralKit");
   const rayTiles = [...walkTiles, ...colliderTiles];
   // The stand point is 1.6 m toward the passage. Probe the authored floor and nearby
@@ -1867,7 +1883,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       shopkeepers?.update(dt);
       westKeepers?.update(dt);
       southKeepers?.update(dt);
-      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness });
+      const ear = camera?.position;
+      ambience?.update({ nearby: crowd.nearby(), openness: ZONE_ACOUSTICS[zone].openness, ...(ear ? { listener: { x: ear.x, y: ear.y, z: ear.z } } : {}) });
       streetAmbience?.update();
       stationSound?.update(dt, camera);
       // The local 60-dori grade is below the highest 1F in the station bundle.
@@ -1908,6 +1925,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       stationSound?.dispose();
       ambience?.dispose();
       streetAmbience?.dispose();
+      voice?.dispose();
+      voice = null;
       acoustics?.dispose();
       cameraTrack?.dispose();
       disposed = true;
@@ -1946,6 +1965,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       envTarget.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
+      disposeTicketHall?.();
       disposePortalCuts(doorways);
       disposePortalCuts(x39Cut);
       if (depatoCeilingCut) disposePortalCuts(depatoCeilingCut);

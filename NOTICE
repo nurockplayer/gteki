@@ -471,3 +471,9 @@ REUSE.toml and the licence texts are in LICENSES/. Owner decision: Issue #123
    assets/fonts/noto-sans-jp/OFL.txt; the font's name-table copyright notice
    above is retained in the subset. See source.json for URL, size and SHA-256,
    and LICENSES/OFL-1.1.txt for the licence text.
+
+VOICEVOX Nemo
+   The human voice clips in apps/web/src/audio/voice/ were synthesized with
+   VOICEVOX Nemo Engine 0.26.0 using original GTEki scripts. The clips retain
+   the VOICEVOX Nemo terms at https://voicevox.hiroshiba.jp/nemo/term/.
+   See apps/web/src/audio/voice/SOURCES.md for voices and production details.
