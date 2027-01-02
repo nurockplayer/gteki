@@ -1045,4 +1045,4 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
 
 /** Baked navmesh walk paths for the guide (packages/godot/src/navmesh-fallback.ts --write-paths), loaded on demand. */
 export const navmeshPaths = async (): Promise<NavmeshPaths | null> =>
-  (await import("../navmesh-paths.json", { with: { type: "json" } })).default as unknown as NavmeshPaths;
+  (await import("../navmesh-paths.json")).default as unknown as NavmeshPaths;
