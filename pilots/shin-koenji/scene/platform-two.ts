@@ -14,8 +14,8 @@ type Position = { x: number; y: number; z: number };
 /** Platform 2 faces +z. The lead car points along +x and the doors face -z. */
 export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
   const [lead, middle] = await Promise.all([
-    catalogPart(new URL("./stock/m2000-lead.glb", import.meta.url)),
-    catalogPart(new URL("./stock/m2000-mid.glb", import.meta.url)),
+    catalogPart(new URL("../gteki/assets/m2000-lead.glb", import.meta.url)),
+    catalogPart(new URL("../gteki/assets/m2000-mid.glb", import.meta.url)),
   ]);
   const gates = platformDoorMotion({ THREE: T, parts, ready: { [-1]: true } });
   const root = new T.Group();

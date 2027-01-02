@@ -24,8 +24,8 @@ Platform 2 uses a six-car 2000 series train on a 120 s cycle. The train and plat
 
 ### Rolling stock catalog · 2027-01-02 JST
 
-- `scene/stock/m2000-lead.glb` adapts the GTEki train team's under-1 lead car, SHA-256 `4af577b5159c7abc29d84a767bd8a31481f52175108334603c9c1f6594b24756`. Retains the painted face and side atlas, joins the lower skirt to the existing body edge and tucks the upper sill inside the curved cab.
-- `scene/stock/m2000-mid.glb` is the matching middle variant. The r3 sample's continuous band reduced door clearance to 1.815 m. Reuse the passenger end on both halves, including the end windows, two-pane windows, door recesses and underframe. The cab and diagonal stripe are omitted. [Travel Watch's second car photograph](https://travel.watch.impress.co.jp/img/trw/docs/1147/490/html/009_o.jpg.html) was used for visual comparison only. Dimensions remain illustrative. Both variants are GTEki contributors' work, CC BY 4.0.
+- `gteki/assets/m2000-lead.glb` adapts the GTEki train team's under-1 lead car, SHA-256 `4af577b5159c7abc29d84a767bd8a31481f52175108334603c9c1f6594b24756`. Retains the painted face and side atlas, joins the lower skirt to the existing body edge and tucks the upper sill inside the curved cab.
+- `gteki/assets/m2000-mid.glb` is the matching middle variant. The r3 sample's continuous band reduced door clearance to 1.815 m. Reuse the passenger end on both halves, including the end windows, two-pane windows, door recesses and underframe. The cab and diagonal stripe are omitted. [Travel Watch's second car photograph](https://travel.watch.impress.co.jp/img/trw/docs/1147/490/html/009_o.jpg.html) was used for visual comparison only. Dimensions remain illustrative. Both variants are GTEki contributors' work, CC BY 4.0.
 - `scene/platform-two.ts` loads both via `catalogPart` to preserve the atlas and UVs. The separate leaves carry the lower 85 mm of the stripe, leaving 1.90 m from floor to lintel. Gate cabinets and moving leaves reuse the existing platform-half kit on both tiers.
 
 ## Visual evidence

@@ -48,6 +48,10 @@ export const manifest: StationManifestFile = {
     frame: "ENU", datasetVersion: stationId + "-" + day, generatedAt: day, synthetic: false,
   },
   sources: [k.notes, {
+    ...k.notes, id: "m03-2000", title: "GTEki Marunouchi 2000 series", attribution: "GTEki contributors",
+    license: { name: "CC BY 4.0", url: "https://creativecommons.org/licenses/by/4.0/" }, modified: true,
+    datasetDate: "2027-01-02",
+  }, {
     ...PLATEAU, id: buildings, title: "杉並区 2025 建築物モデル", retrievedAt: "2026-12-27T04:52:00+09:00",
     url: "https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025",
     attribution: city.credit, sha256: Object.fromEntries(city.tiles.map(t => [t.file, t.sha256])),
@@ -72,7 +76,12 @@ export const manifest: StationManifestFile = {
   spawnHeadings: { exit1: 0, exit2: 180, platform1: 0, platform2: 180 },
   assets: [{ id: "m03-context", uri: "assets/city.glb", format: "glb", floorIds: ["street"], role: "visual", sourceIds: [buildings],
     derivation: "stations/shared/plateau-city/build.py, LOD1 shells with individual bases levelled. No interior or collision.",
-    derivationSummary: text("杉並区の建物外形を加工", "Processed Suginami building shells") }],
+    derivationSummary: text("杉並区の建物外形を加工", "Processed Suginami building shells") }, {
+    id: "m03-train", uri: "assets/m2000-lead.glb", files: ["assets/m2000-mid.glb"], format: "glb",
+    floorIds: ["b1"], role: "visual", sourceIds: ["m03-2000"],
+    derivation: "GTEki 2000 series under-1 shell with reshaped skirt and cheeks. Middle car repeats the passenger end.",
+    derivationSummary: text("丸ノ内線2000系を模式的に再現", "Illustrative Marunouchi 2000 series cars"),
+  }],
 };
 if (import.meta.url === pathToFileURL(process.argv[1]!).href) {
   const parsed = parseStationFiles(manifest, graph, places);

@@ -409,7 +409,8 @@ it("publishes exactly the two Koenji trials and isolates them from private routi
   expect(shipped.filter((s: any) => s.trial).map((s: any) => s.dir)).toEqual(pilots);
   // The station files and the PLATEAU shells pass the same publication rules as every other station.
   const published = publishableAssets(shipped);
-  for (const id of pilots) expect([...published.get(id)]).toEqual(["assets/city.glb"]);
+  expect([...published.get("koenji")]).toEqual(["assets/city.glb"]);
+  expect([...published.get("shin-koenji")]).toEqual(["assets/city.glb", "assets/m2000-lead.glb", "assets/m2000-mid.glb"]);
   const code = (roots: string[], options: object) => {
     const plugin = gtekiStations(roots, options);
     plugin.configResolved({ command: "serve", root: root("apps/web") });
