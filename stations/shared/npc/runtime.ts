@@ -56,8 +56,9 @@ function commuterShade(surface: T.MeshPhysicalMaterial, twin?: T.MeshNormalMater
     }
     patch(mat, surface);
     mesh.material = mat;
-    if (twin && !mat.alphaTest) {
+    if (twin) {
       const normal = twin.clone();
+      normal.side = mat.side;
       patch(normal, twin);
       mesh.userData.gteki_gtao_twin = normal;
     }
@@ -98,6 +99,28 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
   const group = new T.Group();
   group.name = "npc-commuters";
   group.userData.gteki_role = "ambient_crowd";
+  // The composer retains this array even when it registers the station before the first load.
+  const depthTwins: { root: T.Group; mesh: T.Mesh; twin: T.Material; original: T.Material }[] = [];
+  if (twin) group.userData.gteki_gtao_depth_twins = depthTwins;
+
+  function attach({ root }: NpcActor) {
+    if (twin) root.traverse(mesh => {
+      if (!(mesh instanceof T.Mesh) || !mesh.userData.gteki_gtao_twin) return;
+      depthTwins.push({ root, mesh, twin: mesh.userData.gteki_gtao_twin, original: mesh.material });
+      // A later composer rebuild must not also snapshot this mesh as a permanent twin.
+      delete mesh.userData.gteki_gtao_twin;
+    });
+    group.add(root);
+  }
+
+  function retire(actor: NpcActor | undefined) {
+    if (!actor) return;
+    for (let i = depthTwins.length - 1; i >= 0; i--) {
+      if (depthTwins[i]!.root === actor.root) depthTwins.splice(i, 1);
+    }
+    actor.dispose();
+  }
+
   const library = new NpcLibrary(file =>
     import.meta.env.BASE_URL + catalog.assetBase + file + (import.meta.env.PROD ? ".gz" : ""));
   const dress = commuterShade(surface, twin);
@@ -164,7 +187,7 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
       wanted.clear();
       for (const c of nearby) wanted.add(c.index);
       for (const [i, slot] of active) if (!wanted.has(i)) {
-        slot.actor?.dispose();
+        retire(slot.actor);
         slot.pending?.dispose();
         active.delete(i);
       }
@@ -179,10 +202,10 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
         if (tier !== slot.requested) request(slot, c.index, tier);
         // Swap on the frame that poses the replacement. Never leave a gap while loading.
         if (slot.pending) {
-          slot.actor?.dispose();
+          retire(slot.actor);
           slot.actor = slot.pending;
           slot.pending = undefined;
-          group.add(slot.actor.root);
+          attach(slot.actor);
         }
         const a = slot.actor;
         if (!a) {
@@ -214,7 +237,7 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
     },
     dispose() {
       for (const slot of active.values()) {
-        slot.actor?.dispose();
+        retire(slot.actor);
         slot.pending?.dispose();
       }
       active.clear();
