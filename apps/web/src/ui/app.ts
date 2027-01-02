@@ -2907,7 +2907,8 @@ export class App {
     for (const id of ids.slice(0, 6)) {
       const label = this.nodeLabel(b, id);
       const chip = el("button", "chip", `${this.t.startHere}: ${label}`);
-      chip.addEventListener("click", () => this.setOrigin({ kind: "node", nodeId: id, label }));
+      const oedo = (this.s.entry?.key ?? this.s.loaded?.key) === "shinjuku" ? b.pois.find((p) => p.id === OEDO_PLATFORM && p.connectorNodeIds.includes(id)) : undefined;
+      chip.addEventListener("click", () => this.setOrigin(oedo ? { kind: "poi", poi: oedo } : { kind: "node", nodeId: id, label }));
       this.ui.spawnChips.append(chip);
     }
     if (this.explorer.currentMode !== "overview") {
