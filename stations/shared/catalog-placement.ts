@@ -4,7 +4,20 @@ import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 /** Library GLBs embed their textures. Node walk replays only need geometry. */
 export async function catalogPart(url: URL) {
   const loader = new GLTFLoader();
-  if (url.protocol !== "file:") return (await loader.loadAsync(url.href)).scene;
+  if (url.protocol !== "file:") {
+    const prod = (import.meta as { env?: { PROD?: boolean } }).env?.PROD === true;
+    if (prod && url.pathname.endsWith(".glb")) {
+      const response = await fetch(`${url.href}.gz`);
+      if (response.ok) {
+        const body = response.headers.get("Content-Encoding") === "gzip"
+          ? response.body!
+          : response.body!.pipeThrough(new DecompressionStream("gzip"));
+        const buffer = await new Response(body).arrayBuffer();
+        return (await loader.parseAsync(buffer, "")).scene;
+      }
+    }
+    return (await loader.loadAsync(url.href)).scene;
+  }
   const fs = "node:fs/promises";
   const { readFile } = await import(/* @vite-ignore */ fs);
   const bytes: Uint8Array = await readFile(url);

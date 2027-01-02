@@ -722,6 +722,7 @@ export function lazyKitCatalog(
   root: THREE_NS.Object3D,
   env: THREE_NS.Texture,
   toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3,
+  onAttach?: (group: THREE_NS.Group) => void,
 ) {
   const wanted = tierParts(placements, low);
   // Batches A and B load and attach one id at a time; batch C's strips merge, so they load after them and attach
@@ -747,6 +748,7 @@ export function lazyKitCatalog(
     if (group.children.length) {
       groups.push(group);
       root.add(group);
+      onAttach?.(group);
       visibility.add(group);
     }
   };

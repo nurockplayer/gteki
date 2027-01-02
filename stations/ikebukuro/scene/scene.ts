@@ -1445,21 +1445,26 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   const openings = (shopOpenings as unknown as { openings: Opening[] }).openings;
   const retail = ctx.previewNext ? openingShops(shops, openings) : { shops, openings };
   const manifest = kitManifest as KitManifest;
+  // Load the 2K lightmap first on both tiers; desktop upgrades seamlessly to the 4K bake once the visitor moves.
   const lightmapAsset = baked
-    ? ctx.loadTexture(LIGHTMAP[ctx.quality], { colorSpace: "srgb", flipY: false }).catch(() => null) : null;
-  const [kit, centralKit, ticketHall, shopKit, signKit] = await Promise.all([
+    ? ctx.loadTexture(LIGHTMAP.low, { colorSpace: "srgb", flipY: false }).catch(() => null) : null;
+  const shopInputs = {
+    shops: [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
+    openings: [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[],
+  };
+  const [kit, centralKit, ticketHall, eagerShopKit, signKit] = await Promise.all([
     loadKit(THREE, ctx, manifest, (accessFences as AccessFences).marks, low,
-      graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url)),
+      graph as unknown as KitGraph, new URL("../../../assets/library/jp-station/silver-green.glb", import.meta.url), ctx.previewNext === true),
     ctx.previewNext ? import("./central-kit.ts").then(module => module.default) : null,
     ctx.previewNext ? import("./ticket-hall.ts") : null,
-    loadShopKit(THREE, ctx, manifest,
-      [...retail.shops, ...(ctx.privateShops?.shops ?? [])] as Shop[],
-      [...retail.openings, ...(ctx.privateShops?.openings ?? [])] as Opening[], low),
+    ctx.previewNext ? null : loadShopKit(THREE, ctx, manifest, shopInputs.shops, shopInputs.openings, low),
     // Phones keep the sign frames but not their rods.
     loadSignKit(THREE, ctx, manifest, low, { omitPhoneRods: true }),
   ]);
-  const columnKit = await loadColumnKit(THREE, ctx, manifest,
-    centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns, low);
+  const nonCentralColumns = centralKit ? columns.filter(c => !centralKit.columns.has(c.id)) : columns;
+  const deferredSquareColumns = ctx.previewNext && !low ? nonCentralColumns.filter(c => c.kit === "gteki_column_square_600") : [];
+  const eagerColumns = deferredSquareColumns.length ? nonCentralColumns.filter(c => c.kit !== "gteki_column_square_600") : nonCentralColumns;
+  const columnKit = await loadColumnKit(THREE, ctx, manifest, eagerColumns, low);
   measure("kitAssets");
   const fences = buildAccessFences(THREE, accessFences as AccessFences, toRenderer, kit.railed, ctx.previewNext);
   const { walkable, colliders, extra, meshesByRole, bridges } = assembleCollision(THREE, gltf.scene, {
@@ -1540,35 +1545,41 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   let disposed = false;
   // The flat railway ribbons cut blue bands across the preview's continuous ground.
   const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root);
-  const contextReady = (streetAsset ?? ctx.loadGlb(CONTEXT_GLB[ctx.quality])).then(
-    async (loaded) => {
-      if (!loaded) return;
-      const material = createContextMaterial(THREE, { streetY, facade: true });
-      const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
-      if (ctx.previewNext) roadMaterial.fog = false;
-      dressContext(loaded.scene, material, roadMaterial);
-      const releaseDressing = ctx.previewNext ? await addLandmarks(ctx, loaded.scene, roadMaterial)
-        : addStreetMatte(THREE, loaded.scene, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"));
-      await cutContextStairOpenings(THREE, loaded.scene, ctx.bundle);
-      if (disposed) {
-        releaseDressing?.();
-        loaded.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
-        material.dispose();
-        roadMaterial.dispose();
-        return;
-      }
-      disposeStreetDressing = releaseDressing;
-      loaded.scene.name = "street-context";
-      // This subtree draws Ikebukuro's own (PLATEAU) road surface, so the explorer's pavement plane yields (#181).
-      loaded.scene.userData.gteki_street_surface = true;
-      loaded.scene.visible = false;
-      contextBlockers.fill(loaded.scene);
-      context = loaded.scene;
-      contextMaterial = material;
-      contextRoadMaterial = roadMaterial;
-    },
-    () => undefined,
-  );
+  let contextPending: Promise<void> | null = null;
+  const ensureContext = (): Promise<void> => {
+    if (contextPending) return contextPending;
+    contextPending = (streetAsset ?? ctx.loadGlb(CONTEXT_GLB[ctx.quality])).then(
+      async (loaded) => {
+        if (!loaded) return;
+        const material = createContextMaterial(THREE, { streetY, facade: true });
+        const roadMaterial = createContextMaterial(THREE, { color: CONTEXT_ROAD_COLOR });
+        if (ctx.previewNext) roadMaterial.fog = false;
+        dressContext(loaded.scene, material, roadMaterial);
+        const releaseDressing = ctx.previewNext ? await addLandmarks(ctx, loaded.scene, roadMaterial)
+          : addStreetMatte(THREE, loaded.scene, streetPoints.filter((_, i) => streetNodes[i]!.kind === "exit"));
+        await cutContextStairOpenings(THREE, loaded.scene, ctx.bundle);
+        if (disposed) {
+          releaseDressing?.();
+          loaded.scene.traverse((o) => (o as THREE_NS.Mesh).geometry?.dispose());
+          material.dispose();
+          roadMaterial.dispose();
+          return;
+        }
+        disposeStreetDressing = releaseDressing;
+        loaded.scene.name = "street-context";
+        // This subtree draws Ikebukuro's own (PLATEAU) road surface, so the explorer's pavement plane yields (#181).
+        loaded.scene.userData.gteki_street_surface = true;
+        loaded.scene.visible = false;
+        contextBlockers.fill(loaded.scene);
+        context = loaded.scene;
+        contextMaterial = material;
+        contextRoadMaterial = roadMaterial;
+      },
+      () => undefined,
+    );
+    return contextPending;
+  };
+  if (streetAsset) void ensureContext();
   // Camera-less hosts can still fall back to the last floor draw.
   const probe = meshesByRole.get("floor")?.[0] ?? [...meshesByRole.values()].flat()[0] ?? null;
   const cameraTrack = probe ? trackCamera(probe) : null;
@@ -1593,12 +1604,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   };
 
   // Lightmap (baked by pipeline/blender_bake_lighting.py, TEXCOORD_1). Falls back to a hemisphere rig.
+  const lightmapIntensity = (litMeta as { encoding: { scale: number } }).encoding.scale * Math.PI * LIGHTMAP_GAIN;
   let lightmap = await lightmapAsset;
   if (lightmap) {
     try {
       // WebP (from the bake PNG) stores (L / scale)^(1/2.2); sRGB decode approximates the 2.2 gamma. Cycles bakes
       // "diffuse light" (outgoing = albedo * L) while three computes irradiance * albedo / PI.
-      const meta = litMeta as { encoding: { scale: number } };
       if (low) {
         const source = lightmap.image as HTMLImageElement;
         const canvas = document.createElement("canvas");
@@ -1609,11 +1620,28 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         lightmap.needsUpdate = true;
       }
       lightmap.channel = 1;
-      mats.setLightmap(lightmap, meta.encoding.scale * Math.PI * LIGHTMAP_GAIN);
+      mats.setLightmap(lightmap, lightmapIntensity);
     } catch {
       lightmap = null;
     }
   }
+  let hiResLightmapPending: Promise<void> | null = null;
+  const ensureHiResLightmap = (): Promise<void> => {
+    if (low || !baked || !lightmap) return Promise.resolve();
+    if (hiResLightmapPending) return hiResLightmapPending;
+    hiResLightmapPending = ctx.loadTexture(LIGHTMAP.high, { colorSpace: "srgb", flipY: false }).then(
+      (hiRes) => {
+        if (disposed) { hiRes.dispose(); return; }
+        hiRes.channel = 1;
+        const prev = lightmap;
+        lightmap = hiRes;
+        mats.setLightmap(hiRes, lightmapIntensity);
+        prev?.dispose();
+      },
+      () => undefined,
+    );
+    return hiResLightmapPending;
+  };
   root.add(new THREE.HemisphereLight(0xfff4e6, 0x5a544b, lightmap ? 0.06 : 1.35));
   measure("lightmapAndShell");
 
@@ -1638,10 +1666,53 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     root.add(reveal);
   }
 
+  const runLateAttach = (group: THREE_NS.Object3D) => {
+    const listeners = root.userData.onLateAttach as Array<(g: THREE_NS.Object3D) => void> | undefined;
+    if (listeners) for (const fn of listeners) fn(group);
+  };
   const builtKit = kit.build(THREE, env, toRenderer);
   root.add(builtKit.group);
+  let otherGatesPending: Promise<void> | null = kit.loadOtherGates ? null : Promise.resolve();
+  const ensureOtherGates = (): Promise<void> => {
+    if (otherGatesPending) return otherGatesPending;
+    otherGatesPending = kit.loadOtherGates!(THREE, env, toRenderer, builtKit.group, builtKit.cameraGateAisles);
+    return otherGatesPending;
+  };
   root.add(columnKit.build(THREE, env, toRenderer).group);
-  root.add(shopKit.build(THREE, env, toRenderer).group);
+  let squareColumnKit: Awaited<ReturnType<typeof loadColumnKit>> | null = null;
+  let squareColumnsPending: Promise<void> | null = deferredSquareColumns.length ? null : Promise.resolve();
+  const ensureSquareColumns = (): Promise<void> => {
+    if (squareColumnsPending) return squareColumnsPending;
+    squareColumnsPending = loadColumnKit(THREE, ctx, manifest, deferredSquareColumns, low).then(
+      (loaded) => {
+        if (disposed) { loaded.dispose(); return; }
+        squareColumnKit = loaded;
+        const group = loaded.build(THREE, env, toRenderer).group;
+        root.add(group);
+        runLateAttach(group);
+      },
+      () => undefined,
+    );
+    return squareColumnsPending;
+  };
+  let shopKit = eagerShopKit;
+  if (shopKit) root.add(shopKit.build(THREE, env, toRenderer).group);
+  let shopKitPending: Promise<void> | null = shopKit ? Promise.resolve() : null;
+  const ensureShopKit = (): Promise<void> => {
+    if (shopKitPending) return shopKitPending;
+    shopKitPending = loadShopKit(THREE, ctx, manifest, shopInputs.shops, shopInputs.openings, low).then(
+      (built) => {
+        if (disposed) { built.dispose(); return; }
+        shopKit = built;
+        const group = shopKit.build(THREE, env, toRenderer).group;
+        root.add(group);
+        runLateAttach(group);
+        if (ctx.previewNext) scene.shopBays = collectShopBays(root);
+      },
+      () => undefined,
+    );
+    return shopKitPending;
+  };
   const shopStrips = ctx.previewNext ? previewShopStrips.map(strip => buildShopStrip(THREE, strip, toRenderer, low)) : [];
   for (const strip of shopStrips) root.add(strip.mesh);
   const passageDressing = ctx.previewNext ? buildPassageDressing(THREE, toRenderer) : null;
@@ -1671,8 +1742,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     southDressing.add(passageDressing.southPassage, ...southStrips.map(strip => strip.mesh), ...southKeepers.meshes);
     root.add(southDressing);
   }
-  // Surveyed stair/escalator dressing is visual only. Load after the attached scene's first frame, one GLB at a time.
-  const catalogKit = lazyKitCatalog(THREE, ctx, (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements, low, root, env, toRenderer);
+  // Surveyed stair/escalator dressing is visual only. Stream once the walker nears any placement (CULL_M = 50 m).
+  const catalogList = (kitPlacements as unknown as { placements: CatalogPlacement[] }).placements;
+  const catalogAnchors = catalogList.map((p) => toRenderer(p.origin[0], p.origin[1], p.origin[2]));
+  const shopAnchors = shopInputs.openings.map((o) => toRenderer(o.centre[0], o.centre[1], o.centre[2]));
+  const catalogKit = lazyKitCatalog(THREE, ctx, catalogList, low, root, env, toRenderer, runLateAttach);
 
   // Low quality paints signs at LOW_TEXEL_SCALE (~168 px/m) instead of 300: under a third of the texture memory, still legible at phone size.
   const signSpecs = [...(signage as { signs: SignSpec[] }).signs];
@@ -1842,6 +1916,16 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(x35Rails.mesh);
   const x35Hall = ctx.previewNext ? buildExit35Hall(THREE, low, toRenderer) : null;
   if (x35Hall) root.add(x35Hall.group);
+  let catalogStarted = false;
+  let initialApproach: THREE_NS.Vector3 | null = null;
+  const nearAny = (position: THREE_NS.Vector3, points: readonly THREE_NS.Vector3[], radiusM: number) => {
+    const r2 = radiusM * radiusM;
+    for (const p of points) {
+      const dx = position.x - p.x, dz = position.z - p.z;
+      if (dx * dx + dz * dz <= r2) return true;
+    }
+    return false;
+  };
   const scene: StationScene = {
     root,
     ...(ctx.previewNext && {
@@ -1861,17 +1945,30 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
     ...(lightmap ? { generatedMeshEnvMap: env } : {}),
     startAudio,
     setAcousticZone: (next: AcousticZone) => { zone = next; acoustics?.setZone(next); streetAmbience?.setZone(next); },
-    settled: async () => { await catalogKit.settled(); await contextReady; },
+    settled: async () => { await Promise.all([catalogKit.settled(), ensureContext(), ensureShopKit(), ensureHiResLightmap(), ensureOtherGates(), ensureSquareColumns()]); },
     ...(ctx.previewNext ? { surveyCity: async () => {
-      const [, { surveyCity }] = await Promise.all([contextReady, import("./surveyCity.ts")]);
+      const [, { surveyCity }] = await Promise.all([ensureContext(), import("./surveyCity.ts")]);
       return !disposed && context ? surveyCity(context) : null;
     } } : {}),
     daylightAt: onExit35Flight,
-    approach: streetGate.approach,
+    approach: (position) => {
+      streetGate.approach(position);
+      if (!initialApproach) initialApproach = position.clone();
+      else if (initialApproach.distanceToSquared(position) > 0.25) {
+        if (!hiResLightmapPending) void ensureHiResLightmap();
+        if (!otherGatesPending) void ensureOtherGates();
+        if (!squareColumnsPending) void ensureSquareColumns();
+      }
+      if (!catalogStarted && nearAny(position, catalogAnchors, 60)) {
+        catalogStarted = true;
+        catalogKit.start();
+      }
+      if (!shopKitPending && nearAny(position, shopAnchors, 60)) void ensureShopKit();
+      if (!contextPending && (onExit35Flight(position) || nearAny(position, streetExitTops, 55))) void ensureContext();
+    },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),
     update: (dt, elapsed, camera) => {
-      catalogKit.start();
       if (camera) catalogKit.update(camera);
       if (camera) {
         westDressing.visible = camera.position.x < westApproachX;
@@ -1893,6 +1990,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       const eye = camera?.position;
       const showStreet = streetGate.visible(camera, grade) ||
         !!(ctx.previewNext && sunshineWestPlaza && eye && passage.byFlight(eye.x, eye.y, eye.z));
+      if (showStreet && !contextPending) void ensureContext();
       if (context) setContext(showStreet);
       const full = propMarkers.some((o) => o.visible);
       if (full !== propFull) {
@@ -1949,7 +2047,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       finishes.dispose();
       kit.dispose();
       columnKit.dispose();
-      shopKit.dispose();
+      squareColumnKit?.dispose();
+      shopKit?.dispose();
       for (const strip of shopStrips) strip.dispose();
       for (const strip of westStrips) strip.dispose();
       westKeepers?.dispose();

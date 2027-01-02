@@ -291,6 +291,8 @@ export interface LoadedKit {
   gates: readonly GatePlacement[];
   /** Build the instanced rails and gate arrays. `env` lights them (the scene's own PMREM environment). */
   build(THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3): { group: THREE_NS.Group; stats: KitStats; cameraGateAisles: CameraGateAisle[] };
+  /** Load any deferred non-Central-2 gate arrays and camera cabinet bounds into the built group. */
+  loadOtherGates?: (THREE: ThreeNS, env: THREE_NS.Texture, toRenderer: (x: number, y: number, z: number) => THREE_NS.Vector3, group: THREE_NS.Group, cameraGateAisles: CameraGateAisle[]) => Promise<void>;
   dispose(): void;
 }
 
@@ -305,6 +307,7 @@ export async function loadKit(
   low: boolean,
   graph?: KitGraph,
   central2Url?: URL,
+  deferOtherGates = false,
 ): Promise<LoadedKit> {
   const gltfs: GLTF[] = [];
   const owned: { dispose(): void }[] = [];
@@ -337,45 +340,137 @@ export async function loadKit(
   const cabinets: THREE_NS.Box3[] = [];
   let gateMerged: { geometry: THREE_NS.BufferGeometry; material: THREE_NS.Material }[] = [];
   const central2: typeof gateMerged = [];
+  let deferredGateSpec: { id: string; wanted: GatePlacement[] } | null = null;
+  const loadStockGates = async (id: string, wanted: GatePlacement[]) => {
+    const gateParts = await fetchParts(id);
+    if (!gateParts.length) return false;
+    const gltf = gltfs[gltfs.length - 1]!;
+    const inverse = new THREE.Matrix4().copy((gltf.scene.children[0] ?? gltf.scene).matrixWorld).invert();
+    gltf.scene.traverse((object) => {
+      const mesh = object as THREE_NS.Mesh;
+      if (!mesh.isMesh || !/^COL_cabinet_/.test(mesh.name)) return;
+      mesh.geometry.computeBoundingBox();
+      cabinets.push(mesh.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld)));
+    });
+    gateMerged = mergeByMaterial(THREE, gateParts);
+    for (const m of gateMerged) owned.push(m.geometry);
+    gates = gateMerged.length ? wanted : [];
+    return gates.length > 0;
+  };
+  const loadCentral2Bank = async () => {
+    if (!central2Url) return false;
+    // The library variant is pre-batched in the same local frame as the stock plate.
+    // Retain the original camera envelopes, fare graph and representative placement.
+    try {
+      const bank = await catalogPart(central2Url);
+      owned.push({ dispose: () => disposePlacement(bank) });
+      bank.traverse(o => {
+        if (o instanceof THREE.Mesh) central2.push({ geometry: o.geometry, material: o.material });
+      });
+      return central2.length > 0;
+    } catch (err) {
+      console.warn("[ikebukuro] Central 2 finish unavailable, keeping the standard array", err);
+      return false;
+    }
+  };
   const gate = Object.entries(kit.pieces).find(([, p]) => p.use === GATE_ARRAY_USE);
   if (gate && graph) {
     const wanted = gatePlacements(gate[0], gate[1], graph);
     if (wanted.length) {
-      const gateParts = await fetchParts(gate[0]);
-      if (gateParts.length) {
-        const gltf = gltfs[gltfs.length - 1]!;
-        const inverse = new THREE.Matrix4().copy((gltf.scene.children[0] ?? gltf.scene).matrixWorld).invert();
-        gltf.scene.traverse((object) => {
-          const mesh = object as THREE_NS.Mesh;
-          if (!mesh.isMesh || !/^COL_cabinet_/.test(mesh.name)) return;
-          mesh.geometry.computeBoundingBox();
-          cabinets.push(mesh.geometry.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inverse, mesh.matrixWorld)));
-        });
-        gateMerged = mergeByMaterial(THREE, gateParts);
-        for (const m of gateMerged) owned.push(m.geometry);
-        gates = gateMerged.length ? wanted : [];
-        if (central2Url && gates.some(g => g.node === "g_jr_c2")) {
-          // The library variant is pre-batched in the same local frame as the stock plate.
-          // Retain the original camera envelopes, fare graph and representative placement.
-          try {
-            const bank = await catalogPart(central2Url);
-            owned.push({ dispose: () => disposePlacement(bank) });
-            bank.traverse(o => {
-              if (o instanceof THREE.Mesh) central2.push({ geometry: o.geometry, material: o.material });
-            });
-          } catch (err) {
-            console.warn("[ikebukuro] Central 2 finish unavailable, keeping the standard array", err);
-          }
-        }
+      if (deferOtherGates && central2Url && wanted.some(g => g.node === "g_jr_c2") && await loadCentral2Bank()) {
+        gates = wanted;
+        deferredGateSpec = { id: gate[0], wanted };
+      } else if (await loadStockGates(gate[0], wanted) && central2Url && gates.some(g => g.node === "g_jr_c2")) {
+        await loadCentral2Bank();
       }
     }
   }
 
+  let disposed = false;
+  let otherGatesPending: Promise<void> | null = null;
   const railed = new Set(placements.map((p) => p.mark));
   return {
     railed,
     placements,
     gates,
+    ...(deferredGateSpec ? {
+      loadOtherGates(THREE, env, toRenderer, group, cameraGateAisles) {
+        if (otherGatesPending) return otherGatesPending;
+        const spec = deferredGateSpec!;
+        otherGatesPending = loadStockGates(spec.id, spec.wanted).then((ok) => {
+          if (!ok || disposed) return;
+          const origin = toRenderer(0, 0, 0);
+          const lit = new Map<THREE_NS.Material, THREE_NS.Material>();
+          const litOf = (src: THREE_NS.Material) => {
+            let m = lit.get(src);
+            if (!m) {
+              m = src.clone();
+              const std = m as THREE_NS.MeshStandardMaterial;
+              if (std.isMeshStandardMaterial) {
+                std.envMap = env;
+                std.envMapIntensity = KIT_ENV_INTENSITY;
+              }
+              lit.set(src, m);
+              owned.push(m);
+            }
+            return m;
+          };
+          const base = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+          const note = `${GATE_ARRAY_LABEL.ja} / ${GATE_ARRAY_LABEL.en}`;
+          const gg = (group.getObjectByName("ikebukuro_kit_gate_arrays") as THREE_NS.Group | undefined) ?? group;
+          const place = gates.map((g) => {
+            const centre = toRenderer(g.x, g.y, g.z + g.lift);
+            const d = toRenderer(g.dir[0], g.dir[1], 0).sub(origin);
+            const yaw = Math.atan2(-d.x, -d.z);
+            const shift = new THREE.Matrix4().makeTranslation(-g.aisleCentreX, 0, g.depth / 2);
+            return { centre, yaw, shift };
+          });
+          // Register cabinet envelopes for Central 2 as well once the stock cabinet boxes arrive.
+          if (cabinets.length) {
+            const c2 = gates.findIndex(g => g.node === "g_jr_c2");
+            if (c2 >= 0) {
+              const w = place[c2]!;
+              q.setFromAxisAngle(up, w.yaw);
+              s.set(1, 1, 1);
+              base.compose(w.centre, q, s).multiply(w.shift);
+              const envelope = new THREE.Box3();
+              for (const box of cabinets) envelope.union(box);
+              cameraGateAisles.push({ node: gates[c2]!.node, worldToLocal: new THREE.Matrix4().fromArray(new Float32Array(base.elements)).invert(), cabinets, envelope });
+            }
+          }
+          const sets: [string, number[]][] = low
+            ? [["all", place.map((_, i) => i)]]
+            : [...tileGroups(place.map((w) => ({ x: w.centre.x, z: w.centre.z })), tileSize(false))].sort(([a], [b]) => (a < b ? -1 : 1));
+          const site = gates.findIndex(g => g.node === "g_jr_c2");
+          for (const entry of sets) entry[1] = entry[1].filter(i => i !== site);
+          for (const [key, idx] of sets) {
+            if (!idx.length) continue;
+            for (const part of gateMerged) {
+              const im = new THREE.InstancedMesh(part.geometry, litOf(part.material), idx.length);
+              owned.push(im);
+              im.name = `kit_gate_array:${key}`;
+              im.userData = { gteki_role: "kit_gate_array", gteki_note: note, gteki_label: { ...GATE_ARRAY_LABEL }, gteki_nodes: idx.map((i) => gates[i]!.node) };
+              idx.forEach((wi, i) => {
+                const w = place[wi]!;
+                q.setFromAxisAngle(up, w.yaw);
+                s.set(1, 1, 1);
+                base.compose(w.centre, q, s).multiply(w.shift);
+                im.setMatrixAt(i, base);
+                if (part === gateMerged[0] && cabinets.length) {
+                  const envelope = new THREE.Box3();
+                  for (const box of cabinets) envelope.union(box);
+                  cameraGateAisles.push({ node: gates[wi]!.node, worldToLocal: new THREE.Matrix4().fromArray(new Float32Array(base.elements)).invert(), cabinets, envelope });
+                }
+              });
+              im.instanceMatrix.needsUpdate = true;
+              im.computeBoundingSphere();
+              gg.add(im);
+            }
+          }
+        });
+        return otherGatesPending;
+      },
+    } : {}),
     build(THREE, env, toRenderer) {
       const group = new THREE.Group();
       const cameraGateAisles: CameraGateAisle[] = [];
@@ -504,6 +599,7 @@ export async function loadKit(
       return { group, stats, cameraGateAisles };
     },
     dispose() {
+      disposed = true;
       for (const o of owned) o.dispose();
       for (const gltf of gltfs)
         gltf.scene.traverse((o) => {

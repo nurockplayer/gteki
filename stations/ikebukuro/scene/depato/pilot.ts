@@ -596,22 +596,29 @@ export async function buildPilotScene(ctx: SceneContext, base: BuildScene, detai
     }
     return loaded;
   } });
-  // The background catalog adds merged stair nosings; cut them after attachment too.
-  await scene.settled?.();
   scene.root.updateMatrixWorld(true);
   const stationCuts = [room, annex, entrance, ...rolloutRooms, ...rolloutDoors, tobuLanding];
   cutRegions([scene.root, ...scene.walkable, ...(scene.colliders ?? [])], stationCuts, resources);
   // The directory still needs the original bay order. Keep the subsequent
   // dresser from furnishing a front removed by the department store cut.
-  const kit = scene.root.getObjectByName("ikebukuro_kit_shops");
-  if (kit?.userData.shopBays) {
+  const markCutShopBays = (target: import("three").Object3D) => {
+    const kit = target.name === "ikebukuro_kit_shops" ? target : target.getObjectByName("ikebukuro_kit_shops");
+    if (!kit?.userData.shopBays) return;
     const bays: NonNullable<typeof scene.shopBays> = kit.userData.shopBays;
     const point = new THREE.Vector3();
     kit.userData.cutShopBays = new Set(bays.filter(bay => [-.95, 0, .95].some(side => {
       point.set(side * bay.box.max.x, 1, .025).applyMatrix4(bay.matrixWorld);
       return stationCuts.some(cut => cut.bounds.containsPoint(point) && cut.planes.every(distance => distance(point) >= 0));
     })));
-  }
+  };
+  markCutShopBays(scene.root);
+  // The background catalog and deferred shop kit attach after landing; cut them on attachment instead of blocking ready.
+  const lateListeners = (scene.root.userData.onLateAttach ??= []) as Array<(group: import("three").Object3D) => void>;
+  lateListeners.push((group) => {
+    group.updateMatrixWorld(true);
+    cutRegions([group], stationCuts, resources);
+    markCutShopBays(group);
+  });
   // The PLATEAU streets are visual. Give the Lumine and Esola approaches continuous walking support.
   const [esolaInwardX, esolaInwardZ] = esola.entrances[0]!.inward as PlanPoint;
   const pavementMaterial = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
