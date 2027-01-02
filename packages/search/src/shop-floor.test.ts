@@ -15,6 +15,102 @@ describe("exact directory brand with a shop floor", () => {
   const tokyo = stationSearch("tokyo");
   const ikebukuro = stationSearch("ikebukuro");
   const shinjuku = stationSearch("shinjuku");
+  const shibuya = stationSearch("shibuya");
+
+  it.each(["渋谷駅 PUPPET SUNSUN STORE 2F", "PUPPET SUNSUN STORE 2F"])("finds a printed brand before its trailing reading for %s", (query) => {
+    const hits = shibuya(query);
+    expect(hits).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: {
+        id: "tenant-sby-shinqs-puppet_sunsun_store-2f",
+        name: "PUPPET SUNSUN STORE（パペットスンスンストア）",
+        floorLabel: "2F",
+      },
+      routable: false,
+    }]);
+    expect(hits).toHaveLength(1);
+  });
+
+  it("keeps the full printed name with its floor", () => {
+    expect(shibuya("渋谷駅 PUPPET SUNSUN STORE（パペットスンスンストア） 2F")[0]).toMatchObject({
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-puppet_sunsun_store-2f", floorLabel: "2F" },
+      routable: false,
+    });
+  });
+
+  it("rejects another floor and unrelated parenthesized qualifiers", () => {
+    expect(shibuya("PUPPET SUNSUN STORE 3F")).toEqual([]);
+    expect(shibuya("渋谷駅 PUPPET SUNSUN STORE 3F")).toEqual([]);
+    expect(shibuya("東急フードショーエッジ 1F")).toEqual([]);
+    expect(shibuya("カルティエ 2F")).toEqual([]);
+  });
+
+  it("finds another real printed brand before its trailing reading", () => {
+    expect(shibuya("CA4LA 2F")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-ca4la-2f", name: "CA4LA（カシラ）", floorLabel: "2F" },
+      routable: false,
+    }]);
+    expect(shibuya("AXXZIA B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-axxzia-b1", name: "AXXZIA（アクシージア）", floorLabel: "B1" },
+      routable: false,
+    }]);
+  });
+
+  it("keeps the exact plain brand when another store uses the reading form", () => {
+    expect(shibuya("POLA 6F")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-scramble-square" },
+      tenant: { id: "tenant-sby-square-606-6f", name: "POLA", floorLabel: "6F" },
+      routable: false,
+    }]);
+    expect(shibuya("POLA（ポーラ） B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-pola-b1", name: "POLA（ポーラ）", floorLabel: "B1" },
+      routable: false,
+    }]);
+    expect(shibuya("POLA B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-pola-b1", name: "POLA（ポーラ）", floorLabel: "B1" },
+      routable: false,
+    }]);
+    expect(shibuya("POLA 3F")).toEqual([]);
+    expect(shibuya("ACSEINE B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-acseine-b1", name: "ACSEINE（アクセーヌ）", floorLabel: "B1" },
+      routable: false,
+    }]);
+    expect(shibuya("RMK B1")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-rmk-b1", name: "RMK（アールエムケー）", floorLabel: "B1" },
+      routable: false,
+    }]);
+  });
+
+  it("finds verified Han brands with katakana readings but not qualifiers", () => {
+    expect(shibuya("四陸 B3")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-four_rue-b3", name: "四陸（フォールー）", floorLabel: "B3" },
+      routable: false,
+    }]);
+    expect(shibuya("渋谷駅 四陸 B3")).toMatchObject([{
+      poi: { id: "shop-sby-shibuya-hikarie" },
+      tenant: { id: "tenant-sby-shinqs-four_rue-b3", floorLabel: "B3" },
+    }]);
+    expect(shibuya("四陸 2F")).toEqual([]);
+    expect(tokyo("雪梅花 B1F")).toMatchObject([{
+      poi: { id: "shop-tyo-marunouchi-building" },
+      tenant: { id: "tenant-tyo-marunouchi-building-024", name: "雪梅花（シュエメイホァ）", floorLabel: "B1F" },
+    }]);
+    expect(tokyo("東京駅 雪梅花 B1")).toMatchObject([{
+      poi: { id: "shop-tyo-marunouchi-building" },
+      tenant: { id: "tenant-tyo-marunouchi-building-024", floorLabel: "B1F" },
+    }]);
+    expect(tokyo("雪梅花 2F")).toEqual([]);
+    expect(tokyo("化粧品 7F")).toEqual([]);
+    expect(shinjuku("補聴器 7F")).toEqual([]);
+  });
 
   it.each([["俄", "1F", "本館1階"], ["箸", "6F", "6階"]])("keeps the exact single-character brand %s after a station prefix", (name, level, floorLabel) => {
     expect(shinjuku(`新宿駅 ${name} ${level}`)[0]?.tenant).toMatchObject({ name, floorLabel });
