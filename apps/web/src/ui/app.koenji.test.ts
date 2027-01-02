@@ -11,7 +11,7 @@ import sjPois from "../../../../stations/shinjuku/gteki/pois.json" with { type: 
 import sjTenants from "../../../../stations/shinjuku/gteki/tenants.json" with { type: "json" };
 import { rapidDoors, type RapidDoor } from "../../../../pilots/koenji/scene/rapid-line.ts";
 import { Explorer } from "../explorer/explorer.ts";
-import type { StationEntry } from "../registry.ts";
+import type { LoadedStation, StationEntry } from "../registry.ts";
 import { App } from "./app.ts";
 import type { RailRideDemo } from "./railRideDemo.ts";
 
@@ -41,14 +41,29 @@ function entry(key: string, bundle: StationBundle): StationEntry {
 }
 type Boarding = { track: number; door: number; car: number; service: string };
 type Shell = {
-  s: { entries: StationEntry[]; entry: StationEntry; lang: string };
+  s: { entries: StationEntry[]; entry: StationEntry; lang: string; loaded: LoadedStation | null };
   stationReady: boolean; explorer: Explorer; railRide: unknown; railRideLoading: boolean; southThrough: unknown;
   loadRailRoutes: () => Promise<typeof import("./railRoutes.ts")>;
   loadRailRideDemo: () => Promise<typeof import("./railRideDemo.ts")>;
   layout(): void; renderHud(): void; refreshAll(): void; openStation(e: StationEntry): Promise<void>;
+  startRailRide(walk?: undefined, chosen?: Ride[1]): Promise<void>;
   onWalkPosition(x: number, y: number, z: number): void;
   boardPrompt: Boarding | null; boarded: Boarding | null; dispose(): void;
 };
+function loadedStation(key: string, bundle: StationBundle, sceneImportError: string | null = null): LoadedStation {
+  return { key, bundle, issues: [], scene: null, sceneImportError, assetUrls: new Map() };
+}
+function deferred<T>() {
+  let resolve!: (value: T) => void, reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej; });
+  return { promise, resolve, reject };
+}
+function watchUnhandledRejections() {
+  const seen: unknown[] = [];
+  const on = (reason: unknown) => { seen.push(reason); };
+  process.on("unhandledRejection", on);
+  return { seen, stop: () => process.off("unhandledRejection", on) };
+}
 
 function mount() {
   const root = document.createElement("div");
@@ -467,6 +482,8 @@ it("sets the rider on platform 4 beside the door when the automatic ride closes 
   await a.openStation(stop);
   train.ready = true; train.track = 4; train.phase = "closed"; train.service = "stop-7";
   const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
+  // The background load and the arrival retry both fail.
+  vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph")).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
   inside(door);
   await vi.dynamicImportSettled();
   expect(rides).toHaveLength(1);
@@ -474,7 +491,6 @@ it("sets the rider on platform 4 beside the door when the automatic ride closes 
   train.phase = "leaving";
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
     expect(await arrive("shinjuku", "platform-8", { track: 4, door: door.index, car: door.car, service: "stop-7" })).toBe(false);
     close();
     expect(a.railRide).toBeNull();
@@ -490,15 +506,16 @@ it.each(["station file", "platform floor"] as const)("returns to Koenji platform
   const door = rapidDoors.find(d => d.track === 4 && d.index === 32)!;
   const btn = stand(door);
   const pose = ex.getPose();
+  const home = a.s.entries[0]!; // Shinjuku
+  // A station-file failure fails both the background load and the arrival retry.
+  if (failure === "station file") vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph")).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
   btn.click();
   await vi.dynamicImportSettled();
   expect(rides).toHaveLength(1);
   const [, , , arrive, close, , , boarded] = rides[0]!;
-  const home = a.s.entries[0]!; // Shinjuku
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
-    if (failure === "station file") vi.mocked(home.load).mockRejectedValueOnce(new Error("404 shinjuku/graph"));
-    else vi.spyOn(ex, "walkFromSouthFloor").mockReturnValueOnce(false);
+    if (failure === "platform floor") vi.spyOn(ex, "walkFromSouthFloor").mockReturnValueOnce(false);
     expect(await arrive("shinjuku", "platform-8", boarded)).toBe(false);
     expect(a.s.entry).toBe(stop);
     expect(a.stationReady).toBe(true);
@@ -518,4 +535,203 @@ it.each(["station file", "platform floor"] as const)("returns to Koenji platform
     expect(rides).toHaveLength(2);
     expect(rides[1]![7]).toEqual({ track: 4, door: door.index, car: door.car, service: "stop-2" });
   } finally { warn.mockRestore(); }
+});
+
+it("starts loading Shinjuku once the Koenji ride starts and reuses that in-flight load on arrival", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const loaded = loadedStation("shinjuku", sj);
+  const pending = deferred<LoadedStation>();
+  vi.mocked(home.load).mockReset().mockReturnValue(pending.promise);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = doors[4], btn = stand(door);
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(home.load).toHaveBeenCalledTimes(1);
+  expect(home.load).toHaveBeenCalledWith(true, undefined);
+  const [, , , arrive, , , , boarded] = rides[0]!;
+  vi.spyOn(ex, "walkFromSouthFloor").mockReturnValue(true);
+  let settled = false;
+  const attempt = arrive("shinjuku", "platform-8", boarded).then((ok: boolean) => { settled = true; return ok; });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(settled).toBe(false);
+  expect(home.load).toHaveBeenCalledTimes(1);
+  pending.resolve(loaded);
+  expect(await attempt).toBe(true);
+  expect(home.load).toHaveBeenCalledTimes(1);
+  expect(a.s.entry).toBe(home);
+  expect(a.s.loaded?.key).toBe("shinjuku");
+  expect(a.stationReady).toBe(true);
+});
+
+it("handles a failed background destination load with no unhandled rejection and retries it on arrival", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const loaded = loadedStation("shinjuku", sj);
+  const pending = deferred<LoadedStation>();
+  vi.mocked(home.load).mockReset().mockReturnValueOnce(pending.promise).mockResolvedValueOnce(loaded);
+  const unhandled = watchUnhandledRejections();
+  try {
+    train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+    const door = doors[4], btn = stand(door);
+    btn.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(1);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    pending.reject(new Error("404 shinjuku/graph"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(unhandled.seen).toEqual([]);
+    vi.spyOn(ex, "walkFromSouthFloor").mockReturnValue(true);
+    const [, , , arrive, , , , boarded] = rides[0]!;
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+    expect(home.load).toHaveBeenCalledTimes(2);
+    expect(home.load).toHaveBeenNthCalledWith(2, true, undefined);
+    expect(a.s.entry).toBe(home);
+  } finally { unhandled.stop(); }
+});
+
+it("keeps the loaded destination for a retry after a late arrival failure", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const loaded = loadedStation("shinjuku", sj);
+  vi.mocked(home.load).mockReset().mockResolvedValue(loaded);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = doors[4], btn = stand(door);
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(home.load).toHaveBeenCalledTimes(1);
+  const walk = vi.spyOn(ex, "walkFromSouthFloor").mockReturnValueOnce(false).mockReturnValue(true);
+  const [, , , arrive, , , , boarded] = rides[0]!;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(false);
+    expect(a.s.entry).toBe(stop);
+    expect(a.stationReady).toBe(true);
+    expect(ex.currentMode).toBe("walk");
+    expect(home.load).toHaveBeenCalledTimes(1);
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    expect(walk).toHaveBeenCalled();
+    expect(a.s.entry).toBe(home);
+  } finally { warn.mockRestore(); }
+});
+
+it("keeps the scene import error on arrival and loads again on retry", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const broken = loadedStation("shinjuku", sj, "scene module failed"), loaded = loadedStation("shinjuku", sj);
+  vi.mocked(home.load).mockReset().mockResolvedValueOnce(broken).mockResolvedValueOnce(loaded);
+  train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+  const door = doors[4], btn = stand(door);
+  btn.click();
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(home.load).toHaveBeenCalledTimes(1);
+  vi.spyOn(ex, "walkFromSouthFloor").mockReturnValue(true);
+  const [, , , arrive, , , , boarded] = rides[0]!;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(false);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls.join(" ")).toMatch(/scene import threw.*scene module failed/i);
+    expect(a.s.entry).toBe(stop);
+    expect(await arrive("shinjuku", "platform-8", boarded)).toBe(true);
+    expect(home.load).toHaveBeenCalledTimes(2);
+    expect(a.s.entry).toBe(home);
+  } finally { warn.mockRestore(); }
+});
+
+it("loads the actual arrival station when it differs from the preloaded one", async () => {
+  const { a, ex, home, stop } = mount();
+  const ikebukuro = entry("ikebukuro", sj);
+  a.s.entries.push(ikebukuro);
+  const loadedIke = loadedStation("ikebukuro", sj), loadedKj = loadedStation("koenji", kj);
+  vi.mocked(ikebukuro.load).mockReset().mockResolvedValue(loadedIke);
+  vi.mocked(stop.load).mockReset().mockResolvedValue(loadedKj);
+  const link = (await a.loadRailRoutes()).southPlatformRide(15);
+  await a.startRailRide(undefined, link);
+  await vi.dynamicImportSettled();
+  expect(rides).toHaveLength(1);
+  expect(ikebukuro.load).toHaveBeenCalledTimes(1);
+  expect(ikebukuro.load).toHaveBeenCalledWith(true, undefined);
+  const [, , , arrive] = rides[0]!;
+  vi.spyOn(ex, "walkFromNode").mockReturnValue(true);
+  const arrivalNode = kj.nodes[0]!.id;
+  expect(await arrive("koenji", arrivalNode)).toBe(true);
+  expect(stop.load).toHaveBeenCalledTimes(1);
+  expect(stop.load).toHaveBeenCalledWith(true, undefined);
+  expect(ikebukuro.load).toHaveBeenCalledTimes(1);
+  expect(a.s.entry).toBe(stop);
+});
+
+it("cancels a pending destination load without side effects and starts a fresh load next ride", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const loaded = loadedStation("shinjuku", sj);
+  const pending = deferred<LoadedStation>();
+  vi.mocked(home.load).mockReset().mockReturnValueOnce(pending.promise).mockResolvedValue(loaded);
+  const unhandled = watchUnhandledRejections();
+  try {
+    train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+    const door = doors[4], btn = stand(door);
+    btn.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(1);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    const loadStation = vi.spyOn(ex, "loadStation");
+    const [, , , arrive, close] = rides[0]!;
+    close();
+    expect(a.railRide).toBeNull();
+    expect(await arrive("shinjuku", "platform-8", undefined)).toBe(false);
+    pending.reject(new Error("cancelled load"));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(unhandled.seen).toEqual([]);
+    expect(loadStation).not.toHaveBeenCalled();
+    expect(a.s.entry).toBe(stop);
+    expect(a.stationReady).toBe(true);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    train.service = "stop-2";
+    const next = stand(door);
+    expect(next.hidden).toBe(false);
+    next.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(2);
+    expect(home.load).toHaveBeenCalledTimes(2);
+    rides[1]![4]();
+  } finally { unhandled.stop(); }
+});
+
+it("drops a pending destination load on a station switch without touching the new station", async () => {
+  const { a, ex, train, stop, home, doors, stand } = mount();
+  await a.openStation(stop);
+  const loaded = loadedStation("shinjuku", sj);
+  const pending = deferred<LoadedStation>();
+  vi.mocked(home.load).mockReset().mockReturnValueOnce(pending.promise).mockResolvedValue(loaded);
+  const unhandled = watchUnhandledRejections();
+  try {
+    train.ready = true; train.track = 4; train.phase = "open"; train.service = "stop-1";
+    const door = doors[4], btn = stand(door);
+    btn.click();
+    await vi.dynamicImportSettled();
+    expect(rides).toHaveLength(1);
+    expect(home.load).toHaveBeenCalledTimes(1);
+    const ride = a.railRide;
+    const arrive = rides[0]![3];
+    await a.openStation(stop);
+    expect(a.railRide).toBeNull();
+    const loadStation = vi.spyOn(ex, "loadStation");
+    pending.resolve(loaded);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(unhandled.seen).toEqual([]);
+    expect(loadStation).not.toHaveBeenCalled();
+    expect(a.s.entry).toBe(stop);
+    expect(a.s.loaded?.key).toBe("koenji");
+    expect(a.stationReady).toBe(true);
+    expect(await arrive("shinjuku", "platform-8", undefined)).toBe(false);
+    expect(ride).not.toBe(a.railRide);
+    expect(home.load).toHaveBeenCalledTimes(1);
+  } finally { unhandled.stop(); }
 });

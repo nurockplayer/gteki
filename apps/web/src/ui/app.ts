@@ -1,4 +1,4 @@
-import { ESCALATOR_MPS, type StationBoarding } from "@gteki/scene-api";
+import { ESCALATOR_MPS, type StationBoarding, type StationLook } from "@gteki/scene-api";
 import { createRouter, DEFAULT_PROFILE, describeRoute, destinationNodeIds, explainNoPathBetween, floorDisplayName, instructionPoints, nodeDisplayZ, routeBetween, routePolyline, ROUTE_PACE } from "@gteki/navigation";
 import type { Instruction, NoPathCause, PolylinePoint, RouteFailure, RouteProfile, RouteResult, Router } from "@gteki/navigation";
 import type { Poi, Source, StationBundle, Tenant } from "@gteki/schema";
@@ -357,6 +357,19 @@ export class App {
   private loadRailRoutes = () => import("./railRoutes.ts");
   private loadRailRideDemo = () => import("./railRideDemo.ts");
   private loadRidePicker = () => import("./ridePicker.ts");
+  /**
+   * The active ride's destination data and scene module load, started before alighting and reused on arrival.
+   * A rejected load stays resolved as `ok: false` so it is never an unhandled rejection; the arrival retries it.
+   */
+  private railLoad: {
+    ride: RailRideDemo;
+    station: StationEntry;
+    previewNext: boolean;
+    look: StationLook | undefined;
+    /** Started in the background before arrival: a failed one is tried again once on arrival. */
+    preload: boolean;
+    promise: Promise<{ ok: true; loaded: LoadedStation } | { ok: false; error: unknown }>;
+  } | null = null;
   private readonly ui = {
     stationSelect: el("select", "station-select"),
     banner: el("div", "banner"),
@@ -456,6 +469,7 @@ export class App {
     this.boarded = null;
     this.railRide?.dispose();
     this.railRide = null;
+    this.railLoad = null;
     this.closeLevels({ focus: false, reframe: false });
     this.ui.minimap.dispose();
   }
@@ -1158,7 +1172,7 @@ export class App {
   private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide: LoadedStation | false = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
-    if (!fromRide) { this.railRide?.dispose(); this.railRide = null; }
+    if (!fromRide) { this.railRide?.dispose(); this.railRide = null; this.railLoad = null; }
     // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
     this.closeLevels({ focus: false, reframe: false });
@@ -2564,6 +2578,38 @@ export class App {
     if (spot) this.explorer.walkFrom(spot, spot.headingDeg, "platform");
   }
 
+  /** One destination load per ride and options: the same in-flight or finished load is reused on arrival. */
+  private railLoadFor(ride: RailRideDemo, station: StationEntry, preload = false) {
+    const previewNext = this.explorer.previewNext, look = this.explorer.requestedLook;
+    const held = this.railLoad;
+    if (held && held.ride === ride && held.station === station && held.previewNext === previewNext && held.look === look) return held;
+    const promise = station.load(previewNext, look).then(
+      (loaded): { ok: true; loaded: LoadedStation } => ({ ok: true, loaded }),
+      (error: unknown): { ok: false; error: unknown } => ({ ok: false, error }),
+    );
+    return (this.railLoad = { ride, station, previewNext, look, preload, promise });
+  }
+
+  /** The ride destination, reusing its background load. A failed preload is tried again on arrival. */
+  private async railDestination(ride: RailRideDemo, station: StationEntry): Promise<LoadedStation> {
+    const first = this.railLoadFor(ride, station);
+    let held = first;
+    let result = await first.promise;
+    if (!result.ok) {
+      if (this.railLoad === first) this.railLoad = null;
+      // Only a background preload gets a second chance here; an arrival load reports its own failure.
+      if (!first.preload || this.railRide !== ride) throw result.error;
+      held = this.railLoadFor(ride, station);
+      result = await held.promise;
+      if (!result.ok) {
+        if (this.railLoad === held) this.railLoad = null;
+        throw result.error;
+      }
+    }
+    if (result.loaded.sceneImportError && this.railLoad === held) this.railLoad = null;
+    return result.loaded;
+  }
+
   /** Short playable JR ride: a ride scene, not a surveyed station-to-platform path. */
   private async startRailRide(walk?: typeof this.exitWalk, chosen?: RailDemoLink, track?: 14 | 15, inside?: StationBoarding): Promise<void> {
     const generation = this.openGeneration;
@@ -2663,7 +2709,7 @@ export class App {
           try {
             // Keep the departure walk intact until the station data and scene module are available.
             step = "station.load";
-            const loaded = await destination.load(this.explorer.previewNext, this.explorer.requestedLook);
+            const loaded = await this.railDestination(ride, destination);
             if (this.railRide !== ride) return false;
             if (loaded.sceneImportError) return failed("scene import threw", loaded.sceneImportError);
             step = "openStation";
@@ -2738,6 +2784,7 @@ export class App {
           // The arrived sheet can outlast the stop. Start the dwell only on release.
           if (landing && this.explorer.yoyogi === landing) landing.alight();
           this.railRide = null;
+          this.railLoad = null;
           // Leaving the automatic ride before arrival sets the rider down beside the door they used.
           if (inside && this.s.entry?.key === link.from) this.stepOffRide(inside);
           if (boardsAt(this.s.entry?.key)) this.updateBoard();
@@ -2750,10 +2797,15 @@ export class App {
         this.explorer.rideAudio?.() ?? null,
       );
       this.railRide = ride;
+      this.railLoad = null;
+      // A ride whose destination cannot be left earlier is fixed now: warm its data and scene module while riding.
+      const arrival = this.s.entries.find(e => e.key === link.to);
+      if (arrival && !link.via?.some(s => s.alight)) this.railLoadFor(ride, arrival, true);
       if (boardsAt(link.from)) this.updateBoard();
     } catch (error) {
       this.railRide?.dispose();
       this.railRide = null;
+      this.railLoad = null;
       this.toast(String(error), 5000);
     } finally {
       this.railRideLoading = false;
