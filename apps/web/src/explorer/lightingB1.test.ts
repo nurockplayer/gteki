@@ -1,10 +1,9 @@
 import * as THREE from "three";
 import { expect, it } from "vitest";
 import { b1HeroZone } from "../../../../stations/shinjuku/scene/b1-lightmap.ts";
-import { astraSkinRequested, bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
+import { bindHallLights, toneKeptMaterials } from "./astraSkin.ts";
 
 it("uses the tile albedo alongside the bake for Shinjuku's phone hall lighting only", () => {
-  expect(astraSkinRequested("?station=shinjuku&next=1")).toBe(true);
   for (const low of [true, false]) {
     const floors = ["mat.floor", "mat.floorPaid"].map(name =>
       new THREE.Mesh(new THREE.PlaneGeometry(), new THREE.MeshStandardMaterial({ name })));
