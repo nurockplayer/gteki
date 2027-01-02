@@ -17,7 +17,8 @@ import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { inside, Nav, type P2, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { outward } from "../../../apps/web/src/grand/street.ts";
+import { buildStreet, outward } from "../../../apps/web/src/grand/street.ts";
+import polygonClipping from "polygon-clipping";
 import { B1_GATES, buildNav, CORRIDOR, deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, WORKS, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
@@ -30,7 +31,7 @@ import rollout from "../data/depato-rollout.json" with { type: "json" };
 import surface from "../data/surface.json" with { type: "json" };
 import eastDistrict from "../../../apps/web/src/grand/east-district.json" with { type: "json" };
 import { DECK_RING, PAVED, STAIRS } from "../scene/areas/west-street.ts";
-import type { DressMark, WestStreetDress } from "../scene/areas/west-street-dress.ts";
+import { dressWestStreet, type DressMark, type WestStreetDress } from "../scene/areas/west-street-dress.ts";
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { attachDepatoPreview } from "../scene/depato.ts";
 import { attachRailScene } from "../scene/rail-registry.ts";
@@ -823,6 +824,107 @@ describe("the west side streets in the Explorer", () => {
       expect(crosses(m.a, m.b, c, e), `${m.kind} S(${au.toFixed(1)},${aw.toFixed(1)})->S(${bu.toFixed(1)},${bw.toFixed(1)}) crosses walk S(${cu.toFixed(1)},${cw.toFixed(1)})->S(${eu.toFixed(1)},${ew.toFixed(1)})`).toBe(false);
     }
     for (const r of dress.rails) for (const [x, z] of across(r)) for (const [c, e] of segs) expect(dseg(x, z, c, e), "rail near a walk").toBeGreaterThanOrEqual(0.3);
+  });
+
+  it("makes the Exit 1 walking side legible in the first metres and keeps the opening clear", () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const exitNode = S.from(-59.9, -211.96), [, ew] = exitNode, [, nw] = exitNode;
+    const along = (m: DressMark, n = 21) => Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1);
+      return S.from(m.a[0] + (m.b[0] - m.a[0]) * t, m.a[1] + (m.b[1] - m.a[1]) * t);
+    });
+    const of = (kind: DressMark["kind"]) => dress.marks.filter(m => m.kind === kind);
+    const samples = dress.marks.flatMap(m => along(m, 5).flatMap(([u, w]) => [-m.width / 2, 0, m.width / 2].map(off => S.to(u + off, w))));
+    const nearKerb = of("kerb").map(m => along(m)).find(pts => pts.some(([u, w]) => w <= ew && w >= ew - 7.5 && u > -149 && u < -146.5));
+    expect(nearKerb, "kerb along the Exit 1 walking side within 7.5 m").toBeDefined();
+    const ku = nearKerb!.reduce((s, p) => s + p[0], 0) / nearKerb!.length;
+    const edgeAhead = (w0: number) => of("edge").map(m => along(m)).some(pts => pts.some(([u, w]) => w <= w0 && w >= w0 - 7.5 && u - ku > 0.35 && u - ku < 0.65));
+    expect(edgeAhead(ew), "white edge line on the road side within 7.5 m of Exit 1").toBe(true);
+    const p2 = S.from(-61.6, -249.4), [, w2] = p2;
+    expect(of("kerb").map(m => along(m)).some(pts => pts.some(([u, w]) => w <= w2 && w >= w2 - 7.5 && Math.abs(u - ku) < 0.4)), "kerb at the second route point").toBe(true);
+    expect(edgeAhead(w2), "edge line at the second route point").toBe(true);
+    const pave = of("pave").map(m => along(m));
+    expect(pave.some(pts => pts.some(([u, w]) => w <= nw + 0.1 && w >= nw - 1.2 && u > -160 && u < -148)), "paving from the Exit 1 mouth").toBe(true);
+    // Drawn, not just counted: kerb cap, its darker face, the white edge line and the paving are all hit by rays.
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const shot = (x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number) => {
+      ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz).normalize());
+      ray.near = 0; ray.far = far;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit) return null;
+      const mesh = hit.object as THREE.InstancedMesh;
+      const col = mesh.instanceColor && hit.instanceId != null ? new THREE.Color().fromBufferAttribute(mesh.instanceColor, hit.instanceId) : null;
+      return { y: hit.point.y, hex: col?.getHexString() ?? "" };
+    };
+    const wAt = ew - 3.5, [kx, kz] = S.to(ku, wAt), [rx, rz] = S.to(ku + 1, wAt);
+    const cap = shot(kx, 0.5, kz, 0, -1, 0, 0.8);
+    expect(cap?.hex, "lit kerb top").toBe("aba79f");
+    const face = shot(rx, 0.06, rz, kx - rx, 0, kz - rz, 2);
+    expect(face?.hex, "darker kerb face").toBe("6f6b63");
+    const lum = (hex: string) => { const c = new THREE.Color(`#${hex}`); return c.r + c.g + c.b; };
+    expect(lum(face!.hex), "kerb face darker than its top").toBeLessThan(lum(cap!.hex));
+    const [ex, ez] = S.to(ku + 0.5, wAt);
+    expect(shot(ex, 0.5, ez, 0, -1, 0, 0.8)?.hex, "white edge stripe on the carriageway").toBe("d6d4cc");
+    const [px, pz] = S.to(-154.5, wAt);
+    expect(["b8b0a1", "a39b8c"], "paved walking strip").toContain(shot(px, 0.5, pz, 0, -1, 0, 0.8)?.hex);
+    // The stair opening and the crossing where the return walk meets the kerb line stay clear.
+    const hole = STAIRS[0]!;
+    expect(samples.some(([x, z]) => inside(hole, x, z)), "dress marks inside the Exit 1 stair opening").toBe(false);
+    const holeMinW = Math.min(...hole.map(p => S.from(p[0], p[1])[1]));
+    expect(Math.max(...pave.map(pts => Math.max(...pts.map(([, w]) => w)))), "paving past the stair mouth").toBeLessThanOrEqual(holeMinW - 0.1);
+    const there = spots.get("west-plaza")!;
+    const back = [...both.route(S, there, exit1)!, exit1].map(p => S.from(p.x, p.z));
+    let crossW: number | null = null;
+    for (let i = 1; i < back.length; i++) {
+      const [u0, w0] = back[i - 1]!, [u1, w1] = back[i]!;
+      if ((u0 - ku) * (u1 - ku) <= 0 && u0 !== u1) { crossW = w0 + (w1 - w0) * (ku - u0) / (u1 - u0); break; }
+    }
+    expect(crossW, "return walk crosses the kerb line").not.toBeNull();
+    for (const pts of of("kerb").concat(of("taper")).map(m => along(m))) {
+      expect(pts.some(([u, w]) => Math.abs(u - ku) < 0.6 && Math.abs(w - crossW!) < 0.5), "kerb across the return walk").toBe(false);
+    }
+  });
+
+  it("attributes road clipping failures to the source road and keeps the rest of the street", () => {
+    const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
+    const roads = (surface.roads as unknown as { id: string; rings: number[][][] }[]);
+    const build = (kit: Kit) => { const root = new THREE.Group(); return { root, dress: dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING) }; };
+    const base = build(new Kit("s1-base"));
+    const baseStreet = new THREE.Group();
+    buildStreet(baseStreet, new Kit("s1-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame);
+    const baseVerts = (() => { let n = 0; baseStreet.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material & { type?: string }).type === "MeshStandardMaterial" && o.geometry.getAttribute("position")) n += o.geometry.getAttribute("position").count; }); return n; })();
+    const fake = { id: "test-degenerate-road", rings: [[]] };
+    roads.push(fake);
+    try {
+      // A genuine clipping failure fails tests naming its road and cause, in both the dress and the street builder.
+      let thrown: unknown;
+      try { build(new Kit("s1-bad")); } catch (e) { thrown = e; }
+      expect(String(thrown), "clipping error names its source road").toContain(fake.id);
+      expect(String(thrown), "clipping error carries the clipping cause").toContain("Input geometry is not a valid Polygon or MultiPolygon");
+      expect((thrown as Error).cause, "clipping error keeps the cause").toBeInstanceOf(Error);
+      let thrownStreet: unknown;
+      try { buildStreet(new THREE.Group(), new Kit("s1-bad-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame); } catch (e) { thrownStreet = e; }
+      expect(String(thrownStreet), "street clipping error names its source road").toContain(fake.id);
+      expect(String(thrownStreet), "street clipping error carries the clipping cause").toContain("Input geometry is not a valid Polygon or MultiPolygon");
+      expect((thrownStreet as Error).cause, "street clipping error keeps the cause").toBeInstanceOf(Error);
+      // An unrelated programming error in a clipping call still retains its message.
+      const spy = vi.spyOn(polygonClipping, "difference").mockImplementation(() => { throw new TypeError("programming bug"); });
+      try { expect(() => build(new Kit("s1-type"))).toThrow(/programming bug/); } finally { spy.mockRestore(); }
+      // In production the failing road is reported and skipped; every other road still draws.
+      vi.stubEnv("MODE", "production");
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const prod = build(new Kit("s1-prod"));
+        expect(err.mock.calls.map(c => c.map(String).join(" ")).some(s => s.includes(fake.id) && s.includes("Input geometry is not a valid Polygon or MultiPolygon"))).toBe(true);
+        expect(JSON.stringify(prod.dress.marks)).toBe(JSON.stringify(base.dress.marks));
+        const prodStreet = new THREE.Group();
+        buildStreet(prodStreet, new Kit("s1-prod-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame);
+        let verts = 0;
+        prodStreet.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material & { type?: string }).type === "MeshStandardMaterial" && o.geometry.getAttribute("position")) verts += o.geometry.getAttribute("position").count; });
+        expect(verts, "rest of the street still draws").toBe(baseVerts);
+      } finally { vi.unstubAllEnvs(); err.mockRestore(); }
+    } finally { roads.pop(); }
   });
 
   it("leaves nothing drawn and gives the Explorer its paving back after three visits", async () => {

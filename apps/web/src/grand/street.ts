@@ -10,6 +10,13 @@ import { Kit, lamp, material, text } from "./kit.ts";
 import { inside, type Frame, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
 
+/** A clipping failure names its source road and cause; tests fail on it, production reports it and skips only that road. */
+function reportClipError(id: string, cause: unknown): void {
+  const why = cause instanceof Error ? cause.message : String(cause);
+  if (import.meta.env?.MODE === "test") throw new Error(`street clipping failed for road ${id}: ${why}`, { cause });
+  console.error(`street clipping failed for road ${id}: ${why}`);
+}
+
 interface Region { x0: number; z0: number; W: number; H: number }
 /** The square metres around a ring. */
 function region(ring: readonly P2[]): Region {
@@ -98,7 +105,15 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];
   for (const r of [...surface.roads, ...east.roads]) {
     const lane = r.rings[0]!.map(p => [p[0]!, -p[1]!] as [number, number]); roads.push(lane);
-    try { for (const poly of whole ? polygonClipping.difference([lane], ...cut) : polygonClipping.intersection(polygonClipping.difference([lane], ...cut), [ring.map(p => [p[0], p[1]] as [number, number])])) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012)); } catch { /* a degenerate source ring draws nothing */ }
+    let diff: ReturnType<typeof polygonClipping.difference>, clipped: ReturnType<typeof polygonClipping.intersection>;
+    try { diff = polygonClipping.difference([lane], ...cut); }
+    catch (e) { reportClipError(r.id, e); continue; }
+    if (whole) clipped = diff;
+    else {
+      try { clipped = polygonClipping.intersection(diff, [ring.map(p => [p[0], p[1]] as [number, number])]); }
+      catch (e) { reportClipError(r.id, e); continue; }
+    }
+    for (const poly of clipped) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012));
   }
   const road = new THREE.Mesh(mergeGeometries(pieces)!, material("asphalt", { rough: 0.9 })); road.geometry.computeVertexNormals(); road.receiveShadow = true; tint(road, 0x85868a); root.add(road);
   const onRoad = (x: number, z: number) => roads.some(r => inside(r, x, z)), taken = (x: number, z: number) => holes.some(h => inside(h, x, z)) || inside(WORKS, x, z) || blocks.some(b => inside(b.ring, x, z)) || (!whole && !inside(ring, x, z));

@@ -14,13 +14,25 @@ import { stableHypot } from "../stable-hypot.ts";
  * new walkable surface, and no texture or download.
  */
 
-export interface DressMark { kind: "kerb" | "edge" | "dash" | "stripe"; a: P2; b: P2; width: number }
+export interface DressMark { kind: "kerb" | "edge" | "dash" | "stripe" | "pave" | "taper"; a: P2; b: P2; width: number }
 export interface DressRail { a: P2; b: P2; width: number; posts: number }
 export interface WestStreetDress { marks: DressMark[]; rails: DressRail[] }
 
-const KERB = 0xaba79f, LINE = 0xd6d4cc, STEEL = 0xb4bec3, DARK = 0x21313b, GOLD = 0xe9ad36, PANEL = 0x536178;
+/** A clipping failure names its source road and cause; tests fail on it, production reports it and skips only that road. */
+function reportClipError(id: string, cause: unknown): void {
+  const why = cause instanceof Error ? cause.message : String(cause);
+  if (import.meta.env?.MODE === "test") throw new Error(`west street clipping failed for road ${id}: ${why}`, { cause });
+  console.error(`west street clipping failed for road ${id}: ${why}`);
+}
+
+const KERB = 0xaba79f, KERB_FACE = 0x6f6b63, LINE = 0xd6d4cc, STEEL = 0xb4bec3, DARK = 0x21313b, GOLD = 0xe9ad36, PANEL = 0x536178;
+const WALK_STONE = 0xb8b0a1;
 /** Kerb height and width, paint lift and rail proportions, as in astraShinjukuStreet.ts. */
-const KERB_Y = 0.035, KERB_H = 0.19, KERB_W = 0.2, PAINT_Y = 0.02;
+const KERB_Y = 0.035, KERB_H = 0.19, KERB_W = 0.2, PAINT_Y = 0.02, KERB_TOP = KERB_Y + KERB_H / 2;
+// Illustrative walking strip on the west side leading from Exit 1 to the west plaza: the kerb line is 1.2 m clear of
+// every stored walk and inferred from the road shapes, not surveyed. Its wider walking-side gap (w about 157–182)
+// spans both the stored walks and the rounded routes planned in the area test.
+const WALK_SIDE_U = -147.8, WALK_WEST_END = 142.4, TAPER_LEN = 1.0, WALK_SIDE_CUT = 2.5;
 const RAIL_OFF = 0.4, RAIL_POST_MAX = 1.43, RAIL_REACH = 60, RAIL_SHORTEST = 2.2, EXIT_CLEAR = 6;
 const LANE_IN = 3.25, LANES = 5, LANE_GAP = 2.6, DASH_LEN = 3, DASH_W = 0.13, EDGE_IN = 0.5, EDGE_W = 0.15;
 const WALK_CUT = 1.2, RAIL_ROUTE = 3;
@@ -39,11 +51,18 @@ const ringDist = (x: number, z: number, ring: readonly P2[]) => inside(ring, x, 
 
 /** The road union inside the paved ring, with the same holes buildStreet cuts out of it. */
 function roadField(paved: readonly P2[], holes: readonly (readonly P2[])[]) {
-  const lanes = (surface.roads as { rings: number[][][] }[]).map(r => r.rings[0]!.map((p): P2 => [p[0]!, -p[1]!]));
+  const source = surface.roads as { id: string; rings: number[][][] }[];
+  const lanes = source.map(r => r.rings[0]!.map((p): P2 => [p[0]!, -p[1]!]));
   const cut = holes.map(h => P(h));
   const pieces: Poly[] = [];
-  for (const lane of lanes) {
-    try { for (const poly of polygonClipping.intersection(polygonClipping.difference(P(lane), ...cut), P(paved))) pieces.push(poly as Poly); } catch { /* a lane outside the area adds nothing */ }
+  for (let i = 0; i < lanes.length; i++) {
+    const lane = lanes[i]!, id = source[i]!.id;
+    let diff: ReturnType<typeof polygonClipping.difference>, clipped: ReturnType<typeof polygonClipping.intersection>;
+    try { diff = polygonClipping.difference(P(lane), ...cut); }
+    catch (e) { reportClipError(id, e); continue; }
+    try { clipped = polygonClipping.intersection(diff, P(paved)); }
+    catch (e) { reportClipError(id, e); continue; }
+    for (const poly of clipped as Poly[]) pieces.push(poly);
   }
   const union = (pieces.length ? polygonClipping.union(pieces[0]!, ...pieces.slice(1)) : []) as unknown as Poly[];
   const polys = union.map(poly => ({ outer: poly[0]!.map((p): P2 => [p[0], p[1]]), holes: poly.slice(1).map(h => h.map((p): P2 => [p[0], p[1]])) }));
@@ -80,20 +99,20 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   // 7 s; the area's test plans them afresh and fails when a kerb or rail stands in one.
   const segs = (walks as unknown as P2[][]).flatMap(r => r.slice(1).map((q, i) => ({ ax: r[i]![0], az: r[i]![1], bx: q[0], bz: q[1] })));
   const routeDist = (x: number, z: number) => { let m = Infinity; for (const s of segs) { const d = dist(x, z, s.ax, s.az, s.bx, s.bz); if (d < m) m = d; } return m; };
-  const meets = (a: P2, b: P2, s: (typeof segs)[number]) => {
+  const meets = (a: P2, b: P2, s: (typeof segs)[number], cut = WALK_CUT) => {
     const d1 = (b[0] - a[0]) * (s.az - a[1]) - (b[1] - a[1]) * (s.ax - a[0]), d2 = (b[0] - a[0]) * (s.bz - a[1]) - (b[1] - a[1]) * (s.bx - a[0]);
     const d3 = (s.bx - s.ax) * (a[1] - s.az) - (s.bz - s.az) * (a[0] - s.ax), d4 = (s.bx - s.ax) * (b[1] - s.az) - (s.bz - s.az) * (b[0] - s.ax);
     if (d1 * d2 < 0 && d3 * d4 < 0) return true;
-    return Math.min(dist(a[0], a[1], s.ax, s.az, s.bx, s.bz), dist(b[0], b[1], s.ax, s.az, s.bx, s.bz), dist(s.ax, s.az, a[0], a[1], b[0], b[1]), dist(s.bx, s.bz, a[0], a[1], b[0], b[1])) < WALK_CUT;
+    return Math.min(dist(a[0], a[1], s.ax, s.az, s.bx, s.bz), dist(b[0], b[1], s.ax, s.az, s.bx, s.bz), dist(s.ax, s.az, a[0], a[1], b[0], b[1]), dist(s.bx, s.bz, a[0], a[1], b[0], b[1])) < cut;
   };
-  /** The parts of a segment that stay `WALK_CUT` clear of every walking route, trimmed off shared corners. */
-  const cuts = (a: P2, b: P2): [P2, P2][] => {
+  /** The parts of a segment that stay `cut` clear of every walking route, trimmed off shared corners. */
+  const cuts = (a: P2, b: P2, cut = WALK_CUT): [P2, P2][] => {
     const dx = b[0] - a[0], dz = b[1] - a[1], L = stableHypot(dx, dz), trimA = 0.1 / L, piece = (s0: number, e0: number): [P2, P2] => [[a[0] + dx * s0, a[1] + dz * s0], [a[0] + dx * e0, a[1] + dz * e0]];
-    if (!segs.some(s => meets(a, b, s))) return (1 - 2 * trimA) * L >= 0.5 ? [piece(trimA, 1 - trimA)] : [];
+    if (!segs.some(s => meets(a, b, s, cut))) return (1 - 2 * trimA) * L >= 0.5 ? [piece(trimA, 1 - trimA)] : [];
     const n = Math.max(2, Math.ceil(L / 0.1)), out: [P2, P2][] = [];
     let start = -1;
     for (let i = 0; i <= n; i++) {
-      const t = i / n, keep = routeDist(a[0] + dx * t, a[1] + dz * t) >= WALK_CUT;
+      const t = i / n, keep = routeDist(a[0] + dx * t, a[1] + dz * t) >= cut;
       if (keep && start < 0) start = t;
       if (!keep || i === n) {
         if (start >= 0) {
@@ -109,7 +128,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   // Kerbs: road boundary edges clipped to the paved ring, kept where the road is on exactly one side, the kerb's
   // whole footprint is on free ground (not in a building, stair opening, the works, the deck or the corridor) and
   // its pavement side is clear.
-  const kerbs: { a: P2; b: P2; pav: P2; len: number; u: P2 }[] = [];
+  const kerbs: { a: P2; b: P2; pav: P2; len: number; u: P2; mine?: boolean }[] = [];
   for (const e of edges) {
     const dx = e.b[0] - e.a[0], dz = e.b[1] - e.a[1], len = stableHypot(dx, dz);
     if (len < 0.8) continue;
@@ -125,12 +144,47 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     if (!ok) continue;
     for (const [a, b] of cuts(e.a, e.b)) kerbs.push({ a, b, pav, len: stableHypot(b[0] - a[0], b[1] - a[1]), u: [ux, uz] });
   }
+
+  // Walking-side kerb from the Exit 1 mouth along the stored outbound walks, with a generous level gap at the
+  // return walks where they cross the kerb line.
+  const [sx0, sz0] = S.to(0, 0), [sx1, sz1] = S.to(1, 0), sl = stableHypot(sx1 - sx0, sz1 - sz0);
+  const eastU: P2 = [(sx1 - sx0) / sl, (sz1 - sz0) / sl], westPav: P2 = [-eastU[0], -eastU[1]];
+  const exitHole = stairs[0]!;
+  const walkW0 = Math.min(...exitHole.map(p => S.from(p[0], p[1])[1])) - 0.3;
+  const westKerbs: typeof kerbs = [];
+  for (const [a, b] of cuts(S.to(WALK_SIDE_U, walkW0), S.to(WALK_SIDE_U, WALK_WEST_END), WALK_SIDE_CUT)) {
+    const len = stableHypot(b[0] - a[0], b[1] - a[1]);
+    if (len < 0.5) continue;
+    const k = { a, b, pav: westPav, len, u: [(b[0] - a[0]) / len, (b[1] - a[1]) / len] as P2, mine: true };
+    kerbs.push(k); westKerbs.push(k);
+  }
   const kerbDist = (x: number, z: number) => Math.min(...kerbs.map(k => dist(x, z, k.a[0], k.a[1], k.b[0], k.b[1])));
 
   const marks: DressMark[] = [];
+  const kerbDraw = (a: P2, b: P2, top: number) => {
+    // The face stops below the cap's top so their upward faces are not coplanar.
+    bar(kit, stone, KERB_FACE, a, b, KERB_W - 0.02, top + 0.04, (top - 0.08) / 2);
+    bar(kit, stone, KERB, a, b, KERB_W + 0.02, 0.03, top - 0.015);
+  };
+  const taperAt = (end: P2, dir: P2) => {
+    const n = 4, sl = TAPER_LEN / n;
+    for (let i = 0; i < n; i++) {
+      const c0: P2 = [end[0] + dir[0] * sl * i, end[1] + dir[1] * sl * i], c1: P2 = [end[0] + dir[0] * sl * (i + 1), end[1] + dir[1] * sl * (i + 1)];
+      kerbDraw(c0, c1, 0.03 + (i / (n - 1)) * (KERB_TOP - 0.03));
+    }
+    marks.push({ kind: "taper", a: end, b: [end[0] + dir[0] * TAPER_LEN, end[1] + dir[1] * TAPER_LEN], width: KERB_W + 0.02 });
+  };
   for (const k of kerbs) {
     marks.push({ kind: "kerb", a: k.a, b: k.b, width: KERB_W });
-    bar(kit, stone, KERB, k.a, k.b, KERB_W, KERB_H, KERB_Y);
+    if (k.mine) {
+      if (k.len > 2 * TAPER_LEN + 0.4) {
+        const a: P2 = [k.a[0] + k.u[0] * TAPER_LEN, k.a[1] + k.u[1] * TAPER_LEN], b: P2 = [k.b[0] - k.u[0] * TAPER_LEN, k.b[1] - k.u[1] * TAPER_LEN];
+        kerbDraw(a, b, KERB_TOP);
+        taperAt(k.a, k.u); taperAt(k.b, [-k.u[0], -k.u[1]]);
+      } else kerbDraw(k.a, k.b, KERB_TOP);
+    } else {
+      bar(kit, stone, KERB, k.a, k.b, KERB_W, KERB_H, KERB_Y);
+    }
     const rd: P2 = [-k.pav[0], -k.pav[1]];
     // White edge line 0.5 m inside the kerb, stopping short of both ends.
     if (k.len >= 4) {
@@ -142,6 +196,35 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
         bar(kit, paint, LINE, ta, tb, EDGE_W, 0.012, PAINT_Y);
       }
     }
+  }
+
+  // Paved walking strip at grade from the Exit 1 mouth along the building frontage to the side-street corner, in
+  // 2 m slabs whose west edge follows the nearest free ground so it meets the buildings without entering them.
+  const westEdgeAt = (w: number) => {
+    for (let u = -165; u <= -158; u += 0.2) { const [x, z] = S.to(u, w); if (free(x, z)) return u; }
+    return -158;
+  };
+  let wTop = walkW0;
+  while (wTop > WALK_WEST_END + 0.01) {
+    const wBot = Math.max(WALK_WEST_END, wTop - 2), steps = Math.max(1, Math.ceil((wTop - wBot) / 0.25));
+    let u0 = -165;
+    for (let i = 0; i <= steps; i++) u0 = Math.max(u0, westEdgeAt(wBot + ((wTop - wBot) * i) / steps) + 0.1);
+    const width = WALK_SIDE_U - u0, [ax, az] = S.to((u0 + WALK_SIDE_U) / 2, wTop), [bx, bz] = S.to((u0 + WALK_SIDE_U) / 2, wBot);
+    if (width > 1 && stableHypot(bx - ax, bz - az) > 0.2) {
+      bar(kit, stone, WALK_STONE, [ax, az], [bx, bz], width, 0.02, 0.008);
+      marks.push({ kind: "pave", a: [ax, az], b: [bx, bz], width });
+    }
+    wTop = wBot;
+  }
+  // Continuous white edge stripe across the kerb gap where the return walks cross.
+  for (let i = 0; i + 1 < westKerbs.length; i++) {
+    const a = westKerbs[i]!, b = westKerbs[i + 1]!;
+    const wHi = S.from(a.b[0], a.b[1])[1] + 0.6, wLo = S.from(b.a[0], b.a[1])[1] - 0.6;
+    if (wHi - wLo < 0.2) continue;
+    const ta = S.to(WALK_SIDE_U + EDGE_IN, wHi), tb = S.to(WALK_SIDE_U + EDGE_IN, wLo);
+    if ([0, 0.5, 1].some(t => { const x = ta[0] + (tb[0] - ta[0]) * t, z = ta[1] + (tb[1] - ta[1]) * t; return !roadOn(x, z) || !free(x, z); })) continue;
+    marks.push({ kind: "edge", a: ta, b: tb, width: EDGE_W });
+    bar(kit, paint, LINE, ta, tb, EDGE_W, 0.012, PAINT_Y);
   }
 
   // Crossing at the west plaza's south-east edge, across the diagonal road band below it.
@@ -202,7 +285,7 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
   const sc: P2 = [s0.reduce((s, p) => s + p[0], 0) / s0.length, s0.reduce((s, p) => s + p[1], 0) / s0.length];
   const rails: DressRail[] = [];
   for (const k of kerbs) {
-    if (k.len < RAIL_SHORTEST) continue;
+    if (k.mine || k.len < RAIL_SHORTEST) continue;
     const mid: P2 = [(k.a[0] + k.b[0]) / 2, (k.a[1] + k.b[1]) / 2];
     if (stableHypot(mid[0] - sc[0], mid[1] - sc[1]) > RAIL_REACH) continue;
     const [au, aw] = S.from(k.a[0], k.a[1]), [bu, bw] = S.from(k.b[0], k.b[1]);
