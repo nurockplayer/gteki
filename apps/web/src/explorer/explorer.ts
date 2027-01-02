@@ -2921,6 +2921,14 @@ export class Explorer {
       backend: { isWebGPUBackend: boolean; device: { queue: { onSubmittedWorkDone(): Promise<void> } } };
     };
     if (!backend?.isWebGPUBackend) throw new Error("Rail landing requires WebGPU");
+    if (this.astraFilm) {
+      // Resolve the walk camera, culling and approach-loaded JR batches before
+      // compiling. The first submitted frame still runs the normal walk loop.
+      this.step(0, this.timer.getElapsed());
+      if (this.astraPending.length) this.skinStation();
+      this.camera.updateMatrixWorld();
+      await this.astraFilm.prepare(this.scene);
+    }
     this.frame();
     await backend.device.queue.onSubmittedWorkDone();
   }

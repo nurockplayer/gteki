@@ -59,7 +59,7 @@ export function gradeFilm(c: readonly number[], day: boolean, vignette = 1): [nu
   }) as [number, number, number];
 }
 
-export type NativeFilm = ((scene: THREE.Scene, polishY?: number) => void) & { dispose(): void };
+export type NativeFilm = ((scene: THREE.Scene, polishY?: number) => void) & { prepare(scene: THREE.Scene): Promise<void>; dispose(): void };
 
 export function createNativeFilm(
   renderer: Renderer,
@@ -289,6 +289,19 @@ export function createNativeFilm(
     renderer.setRenderTarget(null);
     renderer.render(post, ortho);
   }) as NativeFilm;
+  // The landing owns a paused renderer. Compile with the same colour and depth
+  // formats as the first walk frame so the GPU can build pipelines between train frames.
+  film.prepare = async scene => {
+    renderer.getDrawingBufferSize(size);
+    rt.setSize(size.x, size.y);
+    renderer.setRenderTarget(rt);
+    try {
+      await renderer.compileAsync(scene, camera);
+    } finally {
+      renderer.setRenderTarget(null);
+    }
+    await renderer.compileAsync(post, ortho);
+  };
   film.dispose = () => {
     rt.dispose();
     quad.geometry.dispose();

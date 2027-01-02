@@ -267,3 +267,16 @@ describe("native Astra film", () => {
     expect(geoDisposed).toBe(1);
   });
 });
+
+it("precompiles the actual walk target and screen pass before the first submit", async () => {
+  const renderer = fakeRenderer();
+  const scene = new THREE.Scene();
+  const compiled: unknown[] = [];
+  Object.assign(renderer, {
+    compileAsync: async (world: THREE.Scene) => { compiled.push([world, renderer.calls.at(-1)?.target]); },
+  });
+  const film = createNativeFilm(renderer, camera(), true, false)!;
+  await film.prepare(scene);
+  expect(compiled).toEqual([[scene, expect.any(THREE.RenderTarget)], [expect.any(THREE.Scene), null]]);
+  film.dispose();
+});
