@@ -683,7 +683,7 @@ test("Ikebukuro phone topbar keeps the preview switch on row 2 clear of the Cent
         brand: box(".brand"),
         actions: box(".top-actions"),
         switcher: box(".station-switch"),
-        preview: box("a.layer-preview"),
+        preview: box("span.layer-preview"),
       };
     });
     // Row 1: brand + utilities; Row 2: station switch + preview toggle side by side, clear of the Central 2 sign (y >= 103 px).
