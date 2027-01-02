@@ -39,11 +39,13 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     return mesh;
   }
   const leaves: { node: InstanceType<Three["Group"]>; x: number; sign: number }[] = [];
-  for (const car of cars) {
-    slab(car, floor, 0, 1.015, 0, 17.5, 0.1, 2.76);
-    slab(car, lining, 0, 3.24, 0, 17.4, 0.08, 2.42);
+  for (const [i, car] of cars.entries()) {
+    // Keep the interior clear of the curved nose and the windscreen.
+    const cab = i === 0 ? 1 : i === 5 ? -1 : 0;
+    slab(car, floor, -cab * 0.48, 1.015, 0, cab ? 16.42 : 17.36, 0.1, 2.68);
+    slab(car, lining, -cab * 0.48, 3.22, 0, cab ? 16.42 : 17.36, 0.06, 2.36);
     for (const side of [-1, 1]) {
-      slab(car, lining, side * 8.26, 2.1, 0, 0.05, 2.06, 2.4);
+      slab(car, lining, side * (side === cab ? 7.71 : 8.26), 2.1, 0, 0.05, 2.06, 2.28);
       for (const centre of [-6, 0, 6]) {
         // Only the upper part of the stripe is fixed. The lower 85 mm travels with the leaves.
         slab(car, band, centre, 3.0575, side * 1.38, 1.4, 0.185, 0.027);
@@ -108,7 +110,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     const x = 45 - i * 18;
     volume(x, carZ, 17.5, 2.78, "car", true);
     volume(x, -1.16, 17.5, 0.1, "car");
-    for (const sign of [-1, 1]) volume(x + sign * 8.26, carZ, 0.1, 2.78, "car");
+    for (const sign of [-1, 1]) volume(x + sign * ((i === 0 && sign === 1) || (i === 5 && sign === -1) ? 7.71 : 8.26), carZ, 0.1, 2.78, "car");
   }
   let clock = 0, open = false, standing = false, service = "";
   function update(elapsed: number) {

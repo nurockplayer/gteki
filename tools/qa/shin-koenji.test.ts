@@ -471,6 +471,17 @@ it.each(["high", "low"] as const)("walks through the two aligned doors only at a
       expect(hold(-1, -9, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
     }
     at(80);
+    const train = scene.root.getObjectByName("M03 platform 2");
+    const artwork: any[] = [];
+    train.traverse((mesh: any) => { if (mesh.name === "VIS_art_side") artwork.push(mesh); });
+    expect(artwork).toHaveLength(6);
+    for (const side of artwork) {
+      expect(side.material.map?.isTexture).toBe(true);
+      expect(side.geometry.attributes.uv.count).toBe(side.geometry.attributes.position.count);
+      side.geometry.computeBoundingBox();
+      expect(side.geometry.boundingBox.min.z).toBeLessThan(-7);
+      expect(side.geometry.boundingBox.max.z).toBeGreaterThan(7);
+    }
     expect(hold(1, -9, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
     expect(hold(-1, -10.5, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
     expect(hold(-1, -9, 5.3, 0, -1, 2.7).z).toBeLessThan(3);
