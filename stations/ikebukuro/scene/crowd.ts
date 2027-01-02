@@ -8,6 +8,7 @@ import type { StationScene } from "@gteki/scene-api";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { buildTripTable, pickDestination, queueLimit } from "./crowd-trips.ts";
 import type { TimeBand } from "./time-band.ts";
+import { createNpcCast, type NpcStation } from "../../shared/npc/runtime.ts";
 
 interface P3 { x: number; y: number; z: number | null }
 interface Edge { id: string; from: string; to: string; verification: string; geometry: P3[]; steps?: boolean; mode?: string }
@@ -965,6 +966,7 @@ export function buildCrowd(
   openingWalk?: { id: string; forward: boolean; inCorridor(position: { x: number; z: number }): boolean; seeds?(pathId: string): boolean },
   // Preferred starts on verified paths, measured from geometry[0]. Offset is to the walker's right in metres.
   arrivals?: readonly { id: string; fraction: number; forward: boolean; offset: number }[],
+  site?: NpcStation,
 ) {
   const preset = band ? CROWD_BANDS[band] : { density: 1, suitBias: 0, toGate: 0.5 };
   const ambientCount = maxCount === 0 ? 0 : Math.max(1, Math.round(maxCount * preset.density));
@@ -1175,7 +1177,7 @@ export function buildCrowd(
   // QA captures keep commuters out of both stations, regardless of elapsed frames.
   const params = new URLSearchParams(globalThis.location?.search);
   group.visible = params.get("qaCrowd") !== "off";
-  const shadows = contact && new THREE.InstancedMesh(contact.geometry, contact.material, count);
+  const shadows = contact && new THREE.InstancedMesh(contact.geometry, contact.material, site && !low ? count * 3 : count);
   if (shadows) {
     shadows.name = "commuter-contact-shadows";
     shadows.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1885,14 +1887,21 @@ export function buildCrowd(
     const who = part.slots ? part.slots[i]! : i;
     if (who >= 0) part.mesh.setMatrixAt(who * part.per + side, m);
   };
-  const hide = (i: number) => {
-    shadows?.setMatrixAt(i, hidden);
-    dressing[i - ambientCount]?.wear?.(clock, 0);
+  const hideParts = (i: number) => {
     if (lowMesh) { lowMesh.setMatrixAt(i, hidden); return; }
     for (const part of parts) {
       if (part.per === 2) { put(part, i, 0, hidden); put(part, i, 1, hidden); } else put(part, i, 0, hidden);
     }
   };
+
+  const hide = (i: number) => {
+    shadows?.setMatrixAt(i, hidden);
+    dressing[i - ambientCount]?.wear?.(clock, 0);
+    hideParts(i);
+  };
+  const cast = site && band && typeof document !== "undefined"
+    ? createNpcCast(site, band, low, M.bag, normalTwin) : undefined;
+  if (cast) group.add(cast.group);
 
   /** Two-bone leg to an ankle target given in the pelvis frame; writes the thigh quaternion and the knee flexion. */
   function legIK(s: number, tx: number, ty: number, tz: number, qThigh: THREE_NS.Quaternion): number {
@@ -2750,6 +2759,12 @@ export function buildCrowd(
         continue;
       }
       target?.copy(pos);
+      // Retain authored actors, cat responses and slope IK. The shared visual layer only
+      // replaces the body once ready. All sight lines, footsteps and shadows stay here.
+      if (cast && !person && !answer && !p.sloped) {
+        // Only bobPhase accumulates distance without artificial queue-stop phase easing.
+        cast.consider(i, p, nearDistanceSq, pos, heading, a.bobPhase * 1.45 / TAU, pace[i]!, renderFade, inView(pos));
+      }
       if (lowMesh) {
         lowMesh.setMatrixAt(i, base);
         lowPhase!.setX(i, a.phase);
@@ -2771,6 +2786,23 @@ export function buildCrowd(
         } else shadows.setMatrixAt(i, hidden);
       }
     }
+    let slot = count;
+    cast?.finish(elapsed, (i, actor) => {
+      hideParts(i);
+      if (!shadows || low || actor.tier !== "full" || actor.fade.value <= 0) return;
+      const y = actor.root.position.y;
+      actor.root.updateMatrixWorld(true);
+      for (const { ankle, toe } of actor.feet) {
+        pos.setFromMatrixPosition(ankle.matrixWorld);
+        dir.setFromMatrixPosition(toe.matrixWorld);
+        pos.lerp(dir, .58);
+        const contact = clamp((.14 - (pos.y - y)) / .09, 0, 1) * Math.min(1, actor.fade.value);
+        if (contact <= 0) continue;
+        shadows.setMatrixAt(slot++, mT.makeRotationY(actor.root.rotation.y)
+          .scale(vsc.set(.32 * contact, 1, .61 * contact)).setPosition(pos.x, y + .017, pos.z));
+      }
+    });
+    if (shadows) shadows.count = slot;
     slewFrom = null;
     if (lowMesh) {
       lowMesh.instanceMatrix.needsUpdate = true;
@@ -2800,6 +2832,7 @@ export function buildCrowd(
     const neck = CHEST_Y + HEAD_PIVOT_DY;
     setCommuterUpperBodySource(visit => {
       if (!group.visible) return;
+      cast?.visitUpperBody(visit);
       const torsoMesh = lowMesh ?? P.torso.mesh;
       for (let i = 0; i < torsoMesh.count; i++) {
         torsoMesh.getMatrixAt(i, matrix);
@@ -2901,6 +2934,7 @@ export function buildCrowd(
     /** People currently standing in gate lines (for tests and QA). */
     queued: () => queued,
     dispose() {
+      cast?.dispose();
       owned.forEach((g) => g.dispose());
       Object.values(M).forEach((m) => m.dispose());
       parts.forEach((p) => p.mesh.dispose());

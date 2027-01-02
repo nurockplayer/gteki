@@ -111,6 +111,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Ikebukuro shop kit (2026-12-14 JST): shared shopfront kit, signs and `loadShopKit` in `stations/ikebukuro/scene/kit_shops.ts` (Shinjuku imports it, so it stays in its cold open); the `?next=1` counter strips in `stations/ikebukuro/scene/kit_shop_strip.ts`, imported only by the Ikebukuro scene; shops with no verified tenant at their bay use the shared shuttered-bay kit in `stations/shared/shuttered-bay.ts` (2026-12-16 JST) · [[web-explorer]]
 - Ikebukuro rail preview (2026-11-26 JST): next-only rail data and approach-loaded scene lanes · `stations/ikebukuro/scene/rail.ts` · [[ikebukuro-rail]]
 - Street ambience (#861): synthesized traffic bed and pedestrian-signal chirp, crossfaded by acoustic zone and wired into both explorer stations · `stations/ikebukuro/scene/street-ambience.ts` · no note yet (station lead)
+- Shared commuter cast (JP-01, 2027-01-02 JST): rigged people drawn over the nearest walkers of a `buildCrowd` crowd, with paths, queues and sight lines left in the crowd; wired into Ikebukuro only · `stations/shared/npc/runtime.ts`, `actor.ts`, `profiles.ts` · no note yet
 - Shinjuku explorer crowd (#938): the graph's verified walk, stairs, ramp and gate edges adapted for Ikebukuro's `buildCrowd`, wired into the explorer scene as instanced commuters; no escalator or lift riders, no gate queues here · `stations/shinjuku/gteki/explorer-crowd.ts` · no note yet (station lead)
 
 ### Tools (`tools/`)

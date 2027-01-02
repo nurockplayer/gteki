@@ -1,0 +1,169 @@
+{
+  "version": 1,
+  "people": [
+    {
+      "id": "sora",
+      "name": "蒼",
+      "enabled": true,
+      "style": "formal",
+      "accessory": "briefcase"
+    },
+    {
+      "id": "mio",
+      "name": "美緒",
+      "enabled": true,
+      "style": "smart",
+      "accessory": "tote"
+    },
+    {
+      "id": "naoto",
+      "name": "直人",
+      "enabled": true,
+      "style": "smart",
+      "accessory": "briefcase"
+    },
+    {
+      "id": "kaede",
+      "name": "楓",
+      "enabled": true,
+      "style": "smart",
+      "accessory": "none"
+    },
+    {
+      "id": "haru",
+      "name": "陽",
+      "enabled": true,
+      "style": "casual",
+      "accessory": "none"
+    },
+    {
+      "id": "rin",
+      "name": "凛",
+      "enabled": true,
+      "style": "formal",
+      "accessory": "tote"
+    },
+    {
+      "id": "kei",
+      "name": "圭",
+      "enabled": true,
+      "style": "casual",
+      "accessory": "tote"
+    },
+    {
+      "id": "yui",
+      "name": "結衣",
+      "enabled": true,
+      "style": "formal",
+      "accessory": "none"
+    },
+    {
+      "id": "takumi",
+      "name": "匠",
+      "enabled": true,
+      "style": "formal",
+      "accessory": "none"
+    },
+    {
+      "id": "aki",
+      "name": "明希",
+      "enabled": true,
+      "style": "casual",
+      "accessory": "tote"
+    }
+  ],
+  "lod": {
+    "desktop": {
+      "full": 6,
+      "mobile": 14,
+      "limit": 12
+    },
+    "phone": {
+      "full": 0,
+      "mobile": 10,
+      "limit": 6
+    }
+  },
+  "profiles": [
+    {
+      "station": "*",
+      "area": "*",
+      "band": "*",
+      "weights": [
+        34,
+        38,
+        28
+      ]
+    },
+    {
+      "station": "*",
+      "area": "*",
+      "band": "morning",
+      "weights": [
+        55,
+        35,
+        10
+      ]
+    },
+    {
+      "station": "*",
+      "area": "gate",
+      "band": "morning",
+      "weights": [
+        64,
+        30,
+        6
+      ]
+    },
+    {
+      "station": "ikebukuro",
+      "area": "*",
+      "band": "midday",
+      "weights": [
+        26,
+        38,
+        36
+      ]
+    },
+    {
+      "station": "ikebukuro",
+      "area": "gate",
+      "band": "evening",
+      "weights": [
+        43,
+        36,
+        21
+      ]
+    },
+    {
+      "station": "shinjuku",
+      "area": "*",
+      "band": "morning",
+      "weights": [
+        63,
+        30,
+        7
+      ]
+    },
+    {
+      "station": "shinjuku",
+      "area": "street",
+      "band": "midday",
+      "weights": [
+        20,
+        35,
+        45
+      ]
+    },
+    {
+      "station": "shinjuku",
+      "area": "gate",
+      "band": "evening",
+      "weights": [
+        51,
+        32,
+        17
+      ]
+    }
+  ]
+}
