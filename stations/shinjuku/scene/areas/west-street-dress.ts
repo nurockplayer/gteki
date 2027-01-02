@@ -193,13 +193,11 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
     bar(kit, stone, KERB_FACE, a, b, KERB_W - 0.02, top + 0.04, (top - 0.08) / 2);
     bar(kit, stone, KERB, a, b, KERB_W + 0.02, 0.03, top - 0.015);
   };
+  const tapers: { a: P2; b: P2 }[] = [];
   const taperAt = (end: P2, dir: P2) => {
-    const n = 4, sl = TAPER_LEN / n;
-    for (let i = 0; i < n; i++) {
-      const c0: P2 = [end[0] + dir[0] * sl * i, end[1] + dir[1] * sl * i], c1: P2 = [end[0] + dir[0] * sl * (i + 1), end[1] + dir[1] * sl * (i + 1)];
-      kerbDraw(c0, c1, 0.03 + (i / (n - 1)) * (KERB_TOP - 0.03));
-    }
-    marks.push({ kind: "taper", a: end, b: [end[0] + dir[0] * TAPER_LEN, end[1] + dir[1] * TAPER_LEN], width: KERB_W + 0.02 });
+    const b: P2 = [end[0] + dir[0] * TAPER_LEN, end[1] + dir[1] * TAPER_LEN];
+    tapers.push({ a: end, b });
+    marks.push({ kind: "taper", a: end, b, width: KERB_W + 0.02 });
   };
   for (const k of kerbs) {
     marks.push({ kind: "kerb", a: k.a, b: k.b, width: KERB_W });
@@ -223,6 +221,42 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
         bar(kit, paint, LINE, ta, tb, EDGE_W, 0.012, PAINT_Y);
       }
     }
+  }
+
+  // One watertight sloped prism per taper: its top and sides share the full width, the top falls linearly from
+  // KERB_TOP at the straight kerb to the stone paving top at the terminal end, and the base stays at the kerb's
+  // own underside so nothing floats or cracks. Batched into one mesh with vertex colours.
+  if (tapers.length) {
+    const top = new THREE.Color(KERB), side = new THREE.Color(KERB_FACE);
+    const pos: number[] = [], col: number[] = [], index: number[] = [];
+    const add = (x: number, y: number, z: number, c: THREE.Color) => { pos.push(x, y, z); col.push(c.r, c.g, c.b); return pos.length / 3 - 1; };
+    const tri = (a: number, b: number, c: number) => index.push(a, b, c);
+    const quad = (a: number, b: number, c: number, d: number) => { tri(a, b, c); tri(a, c, d); };
+    const PAVE_TOP = 0.018, BOTTOM = -0.06, hw = (KERB_W + 0.02) / 2;
+    for (const { a: p0, b: p1 } of tapers) {
+      const dx = p1[0] - p0[0], dz = p1[1] - p0[1], l = stableHypot(dx, dz), cx = (-dz / l) * hw, cz = (dx / l) * hw;
+      const L0t = add(p0[0] + cx, PAVE_TOP, p0[1] + cz, top), R0t = add(p0[0] - cx, PAVE_TOP, p0[1] - cz, top);
+      const L1t = add(p1[0] + cx, KERB_TOP, p1[1] + cz, top), R1t = add(p1[0] - cx, KERB_TOP, p1[1] - cz, top);
+      const L0b = add(p0[0] + cx, BOTTOM, p0[1] + cz, side), R0b = add(p0[0] - cx, BOTTOM, p0[1] - cz, side);
+      const L1b = add(p1[0] + cx, BOTTOM, p1[1] + cz, side), R1b = add(p1[0] - cx, BOTTOM, p1[1] - cz, side);
+      quad(L0t, L1t, R1t, R0t);
+      quad(L0t, L0b, L1b, L1t);
+      quad(R0t, R1t, R1b, R0b);
+      quad(L0t, R0t, R0b, L0b);
+      tri(L1t, R1b, R1t); tri(L1t, L1b, R1b);
+      tri(L0b, R0b, R1b); tri(L0b, R1b, L1b);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(index);
+    g.computeVertexNormals();
+    const mat = stone.clone();
+    mat.onBeforeCompile = stone.onBeforeCompile;
+    const key = stone.customProgramCacheKey() + "-vc";
+    mat.customProgramCacheKey = () => key;
+    mat.vertexColors = true;
+    kit.mesh(g, mat).name = "west-street-kerb-taper";
   }
 
   // Paved walking strip at grade from the Exit 1 mouth along the building frontage to the side-street corner, in

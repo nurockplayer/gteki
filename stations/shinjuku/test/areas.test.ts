@@ -886,6 +886,97 @@ describe("the west side streets in the Explorer", () => {
     }
   });
 
+  it("ramps each end of the walking-side kerb linearly down to the paving and keeps the level opening clear", () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const tapers = dress.marks.filter(m => m.kind === "taper"), kerbs = dress.marks.filter(m => m.kind === "kerb");
+    expect(tapers.length, "walking-side kerb tapers").toBe(4);
+    const taperMesh = root.getObjectByName("west-street-kerb-taper") as THREE.Mesh;
+    expect(taperMesh, "taper mesh").toBeDefined();
+    const over = (x: number, z: number) => {
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      return ray.intersectObject(taperMesh, false)[0];
+    };
+    const TOP0 = 0.018, TOP1 = 0.13;
+    for (const m of tapers) {
+      const dx = m.b[0] - m.a[0], dz = m.b[1] - m.a[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+      expect(l, "taper length").toBeCloseTo(1, 3);
+      for (const t of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+        const expected = TOP0 + (TOP1 - TOP0) * t;
+        for (const off of [-(m.width / 2 - 0.01), 0, m.width / 2 - 0.01]) {
+          const hit = over(m.a[0] + dx * t + nx * off, m.a[1] + dz * t + nz * off);
+          expect(hit, `taper top at t ${t}, offset ${off}`).toBeDefined();
+          expect(hit!.point.y, `taper top at t ${t}, offset ${off}`).toBeCloseTo(expected, 3);
+        }
+      }
+      // Top and side share the full width: no lip, and the side face stands directly under the top's edge.
+      const t = 0.5, y = TOP0 + (TOP1 - TOP0) * t, cx = m.a[0] + dx * t, cz = m.a[1] + dz * t;
+      for (const sgn of [-1, 1]) {
+        ray.set(new THREE.Vector3(cx + nx * sgn * 0.6, y - 0.01, cz + nz * sgn * 0.6), new THREE.Vector3(-nx * sgn, 0, -nz * sgn));
+        ray.near = 0; ray.far = 1.2;
+        const side = ray.intersectObject(taperMesh, false)[0];
+        expect(side, `taper side at ${sgn}`).toBeDefined();
+        expect(Math.hypot(side!.point.x - cx, side!.point.z - cz), "taper side flush with the top edge").toBeCloseTo(m.width / 2, 2);
+      }
+      // Beyond the join the straight kerb stays level at KERB_TOP.
+      ray.set(new THREE.Vector3(m.b[0] + (dx / l) * 0.25, 0.5, m.b[1] + (dz / l) * 0.25), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      const level = ray.intersectObject(root, true)[0];
+      expect(level, "straight kerb past the join").toBeDefined();
+      expect(level!.point.y, "level kerb past the join").toBeCloseTo(TOP1, 3);
+      for (const p of [m.a, m.b]) expect(Math.abs(S.from(p[0], p[1])[0] + 147.8), "taper on the walking-side kerb line").toBeLessThan(0.05);
+    }
+    // The level opening between the two walking-side kerb pieces stays clear of kerb and taper geometry.
+    const walking = kerbs.map(m => ({ a: S.from(m.a[0], m.a[1]), b: S.from(m.b[0], m.b[1]) }))
+      .filter(({ a, b }) => Math.abs(a[0] + 147.8) < 0.05 && Math.abs(b[0] + 147.8) < 0.05)
+      .map(({ a, b }) => [Math.min(a[1], b[1]), Math.max(a[1], b[1])] as [number, number]).sort((a, b) => a[0] - b[0]);
+    expect(walking.length, "walking-side kerb pieces").toBe(2);
+    const gap0 = walking[0]![1], gap1 = walking[1]![0];
+    expect(gap1 - gap0, "level opening width").toBeGreaterThan(15);
+    for (let w = gap0 + 0.4; w <= gap1 - 0.4; w += 2) {
+      const [x, z] = S.to(-147.8, w);
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      for (const hit of ray.intersectObject(root, true)) expect(hit.point.y, `geometry above the level opening at w ${w.toFixed(1)}`).toBeLessThan(0.03);
+    }
+  });
+
+  it("slopes the deck retaining wall continuously between the deck's own end heights with its base fixed", () => {
+    const wall = drawing()!.getObjectByName("west-street-deck-wall") as THREE.Mesh;
+    expect(wall, "deck retaining wall mesh").toBeDefined();
+    wall.geometry.computeBoundingBox();
+    expect(wall.geometry.boundingBox!.min.y, "retaining wall base").toBeCloseTo(-0.4, 3);
+    const topAt = (x: number, z: number, expected: number) => {
+      ray.set(new THREE.Vector3(x, expected + 1.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 3;
+      return ray.intersectObject(wall, false)[0];
+    };
+    // Both ramps, north and south edges, at the joins between the old flat-topped ~4 m panels.
+    for (const [i, at] of [[0, [6, 14, 22]], [6, [4, 12, 20, 24]]] as const) {
+      const [p, q] = [DECK[i]!, DECK[i + 1]!], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4);
+      for (const side of [deckEdge.north, deckEdge.south]) {
+        const A = side[i]!, B = side[i + 1]!;
+        for (const t of at) {
+          const f = t / n, x = A[0] + (B[0] - A[0]) * f, z = A[1] + (B[1] - A[1]) * f;
+          const expected = p[2] + (q[2] - p[2]) * f - 0.4;
+          const hit = topAt(x, z, expected);
+          expect(hit, `wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeDefined();
+          expect(Math.abs(hit!.point.y - expected), `sloping wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeLessThan(0.003);
+        }
+      }
+    }
+    // Half-metre thickness centred on the deck edge on the level plateau.
+    for (const side of [deckEdge.north, deckEdge.south]) {
+      const A = side[3]!, B = side[4]!, dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+      const x = A[0] + dx * 0.5, z = A[1] + dz * 0.5;
+      ray.set(new THREE.Vector3(x + nx, 3, z + nz), new THREE.Vector3(-nx, 0, -nz));
+      ray.near = 0; ray.far = 2;
+      const hit = ray.intersectObject(wall, false)[0];
+      expect(hit, "retaining wall side").toBeDefined();
+      expect(hit!.distance, "retaining wall half thickness").toBeCloseTo(0.75, 2);
+    }
+  });
+
   it("paves the Exit 1 landing across the mouth and the west flank without covering the stair", () => {
     const root = drawing()!;
     const meshes: THREE.Mesh[] = [];
