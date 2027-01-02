@@ -611,6 +611,61 @@ describe("stairwell cuts", () => {
     result.dispose();
   });
 
+  it("draws no guard or edge band inside a parallel flight's overlapping opening, and keeps the walls (#1976)", () => {
+    // Two parallel flights 1.8 m apart, each opening 2.2 m wide: the openings overlap by 0.4 m at the upper floor.
+    const stair = (id: string, y: number) => {
+      const from = { x: 0, y, z: 0 }, to = { x: 10, y, z: 4 };
+      const built = createSyntheticBundle([syntheticEdge(id, "start", "upper", { mode: "stairs", lengthM: 10.8, geometry: [from, to] })]);
+      const moved = { ...built, nodes: built.nodes.map((node) => node.id === "upper" ? { ...node, position: to } : node.id === "start" ? { ...node, position: from } : node) };
+      return stairwellWells(moved, traversable)[0]!;
+    };
+    const wells = [stair("left", 0), stair("right", 1.8)];
+    const s = scene();
+    const result = cutStairwells(s.root, wells, { tier: "high" });
+    expect(result.stats.wells).toBe(2);
+    // Walking is as before: every rail line of each well is still a wall, the inner ones included.
+    const lines = wells.flatMap((well) => wellRails(well, well.rects, undefined, wells));
+    expect(result.walls).toEqual(lines.map(([a, b]) => ({ ax: a.x, az: a.z, bx: b.x, bz: b.z, yMin: 4, yMax: 5.1 })));
+    expect(result.walls).toHaveLength(6);
+    // What is drawn: the display sibling where one exists, else the mesh itself.
+    const drawn = (name: string): THREE.Vector3[] => {
+      const base = result.finish!.getObjectByName(name) as THREE.Mesh;
+      const mesh = (result.finish!.getObjectByName(`${name}-finish`) as THREE.Mesh | undefined) ?? base;
+      const position = mesh.geometry.getAttribute("position"), index = mesh.geometry.index;
+      return Array.from({ length: index ? index.count : position.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(position, index ? index.getX(i) : i));
+    };
+    const local = (well: StairwellWell, p: THREE.Vector3) => {
+      const rect = well.rects[0]!, d = p.clone().sub(rect.center);
+      return { along: d.dot(rect.along), across: d.dot(rect.across), rect };
+    };
+    // Inside a well's opening through the upper slab: past its deep end (x 1.75) and clear of its two sides.
+    const inOpening = (well: StairwellWell, p: THREE.Vector3) => {
+      const { along, across, rect } = local(well, p);
+      return p.y > 3.5 && p.x > 1.8 && along < rect.halfLength - 0.05 && Math.abs(across) < rect.halfWidth - 0.05;
+    };
+    const rail = drawn("greybox-stairwell-rail"), glass = drawn("greybox-stairwell-glass"), band = drawn("greybox-stairwell-band");
+    for (const points of [rail, glass, band]) {
+      expect(points.length).toBeGreaterThan(0);
+      for (let i = 0; i < points.length; i += 3) {
+        const centre = points[i]!.clone().add(points[i + 1]!).add(points[i + 2]!).divideScalar(3);
+        expect(wells.some((well) => inOpening(well, centre))).toBe(false);
+      }
+    }
+    // The outside of the pair is still guarded: each flight's outer side and its deep end.
+    for (const [well, other] of [[wells[0]!, wells[1]!], [wells[1]!, wells[0]!]] as const) {
+      const rect = well.rects[0]!, side = Math.sign(-local(well, other.rects[0]!.center).across);
+      const outer = rect.center.clone().addScaledVector(rect.across, side * rect.halfWidth);
+      const deepEnd = new THREE.Vector3(1.75, 0, rect.center.z + rect.across.z * side * 0.5);
+      // A drawn triangle of each runs past the point: its plan bounding box, grown 0.15 m, holds it.
+      const covers = (points: THREE.Vector3[], at: THREE.Vector3) => points.some((_, i) => i % 3 === 0 && (["x", "z"] as const).every((axis) => {
+        const values = [points[i]![axis], points[i + 1]![axis], points[i + 2]![axis]];
+        return at[axis] > Math.min(...values) - 0.15 && at[axis] < Math.max(...values) + 0.15;
+      }));
+      for (const at of [outer, deepEnd]) for (const points of [rail, glass]) expect(covers(points, at)).toBe(true);
+    }
+    result.dispose();
+  });
+
   it("rails the outer sides of both opened pieces and puts every rail in collision", () => {
     const split = flight([{ x: 0, y: 0, z: 0 }, { x: 5, y: 0, z: 2 }, { x: 10, y: 0, z: 4 }]);
     const s = scene();
