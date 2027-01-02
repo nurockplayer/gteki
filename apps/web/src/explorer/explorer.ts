@@ -2344,6 +2344,7 @@ export class Explorer {
       if (leaving) this.releasedTextures = releaseSceneTextures(this.stationScene.root, { freeCanvases: true });
       this.stationScene.dispose();
       this.platformPanels.length = 0;
+      this.southPlatformPanels = [];
       this.stationScene = null;
     }
     if (this.graph) { this.world.remove(this.graph.root); this.overlays.remove(this.graph.overlay); this.graph.dispose(); this.graph = null; }
@@ -3448,6 +3449,9 @@ export class Explorer {
     this.southWalk?.leg.dispose();
     const leg = walk.build(this.coreEnv());
     this.scene.add(leg.group);
+    const panels: THREE.Object3D[] = [];
+    leg.group.traverse((o) => { if (o.userData.gteki_identity?.protectOnly) panels.push(o); });
+    this.southPlatformPanels = panels;
     this.southWalk = { leg, entry, stationCamera };
     return leg;
   }
@@ -4709,6 +4713,7 @@ export class Explorer {
   }
 
   private readonly platformPanels: THREE.Object3D[] = [];
+  private southPlatformPanels: THREE.Object3D[] = [];
   private panelShift = 0;
 
   /** Reframe the walk without moving the camera or the controls. Always measure in the unshifted view. */
@@ -4716,12 +4721,14 @@ export class Explorer {
     const cam = this.camera;
     const { w, h } = this.viewSize;
     let shift = 0;
+    const panels = this.southPlatformPanels.length ? [...this.platformPanels, ...this.southPlatformPanels] : this.platformPanels;
     // Landscape only: in portrait the shift would push the cat behind the bottom panel.
-    if (this.mode !== "overview" && this.platformPanels.length && h && w > h) {
+    if (this.mode !== "overview" && panels.length && h && w > h) {
       cam.updateMatrixWorld();
       const inset = (parseFloat(this.host.parentElement?.style.getPropertyValue("--topbar-bottom") ?? "") || 0) + 6;
       const p = new THREE.Vector3(), normal = new THREE.Vector3();
-      for (const panel of this.platformPanels) {
+      for (const panel of panels) {
+        if (!objectVisible(panel)) continue;
         // Kit faces are unit planes with their dimensions in the world matrix.
         const m = panel.matrixWorld;
         p.setFromMatrixPosition(m).sub(cam.position);

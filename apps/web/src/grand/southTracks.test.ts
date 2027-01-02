@@ -221,4 +221,35 @@ describe("South hall boards for platform 15", () => {
     }
     expect(cross).toEqual([]);
   });
+
+  it("exposes protectOnly panels for the five Track 15 boards so desktop Explorer shifts them below the top bar (#2869)", async () => {
+    const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
+    vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
+    try {
+      const { Explorer } = await import("../explorer/explorer.ts");
+      const hall = buildSouthHall(1, EXPLORER_SOUTH, null);
+      hall.updateMatrixWorld(true);
+      const panels: THREE.Object3D[] = [];
+      hall.traverse(o => { if (o.userData.gteki_identity?.protectOnly) panels.push(o); });
+      expect(panels).toHaveLength(10);
+
+      // Stand at the top of platform 12 stairs at the follow camera's height and downward pitch, where p15-12 sits behind the top bar.
+      const at = head(12), [cx, cz] = S.to(at.u, at.w), [tx, tz] = S.to(at.u, 92);
+      const camera = new THREE.PerspectiveCamera(55, 1440 / 900, 0.1, 200);
+      camera.position.set(cx, Y.south + 0.9, cz);
+      camera.lookAt(tx, Y.south + 0.1, tz);
+      camera.updateMatrixWorld(true);
+      const explorer = Object.assign(Object.create(Explorer.prototype), {
+        camera, mode: "walk", viewSize: { w: 1440, h: 900 },
+        host: { parentElement: { style: { getPropertyValue: (k: string) => k === "--topbar-bottom" ? "72" : "" } } },
+        platformPanels: [], southPlatformPanels: panels, panelShift: 0, declutterDirty: false,
+      });
+      explorer.clearPlatformPanels();
+      expect(explorer.panelShift).toBeGreaterThan(0);
+      // Hidden hall (player away from South walk) does not shift the camera.
+      hall.visible = false;
+      explorer.clearPlatformPanels();
+      expect(explorer.panelShift).toBe(0);
+    } finally { vi.unstubAllGlobals(); }
+  });
 });
