@@ -180,8 +180,8 @@ const routes = [
   ["passage", "door-lumine-2-shinjuku"], ["passage", "door-keio-shinjuku-b1"], ["east-plaza", "door-isetan-shinjuku-main"],
 ] as [string, string][];
 
-// Room for a busy host only: walks of 4 s took 62 s on one and 466 s on another; follow() itself throws when a walk stops advancing.
-vi.setConfig({ testTimeout: 900_000 });
+// Room for a busy host only: walks of 4 s took 62 s on one. follow() itself throws when a walk stops advancing.
+vi.setConfig({ testTimeout: 180_000 });
 
 describe("a Grand area under the Explorer's walker", () => {
   it.each(routes.flatMap(([a, b]) => [[a, b], [b, a]]))("walks from %s to %s", (a, b) => {
