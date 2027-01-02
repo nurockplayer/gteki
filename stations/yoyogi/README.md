@@ -45,3 +45,10 @@ Doors count 1–12 from the cab. Local centres at height 4 are X = −5.1, Z = �
 Each 60 s cycle starts with 30 s fully open, 1.5 s closing, 0.5 s shut, 12 s accelerating away, 2 s out of view, 12 s decelerating, 0.5 s shut and 1.5 s opening. At scene time zero track 2 is open and track 1 starts its approach. These clocks describe platform scenery only. The rider's choice aboard a through service belongs to the ride UI.
 
 CPU geometry previews at eye height covered the island, descent, gates, frontage, crossing and track 1. They omit texture lettering, actual lighting and browser camera behaviour. The lead checks the integrated ride, signs, phone and desktop framing in Explorer.
+
+## West hall · 2027-01-02 JST
+
+The [Tensho west exit photo](https://www.tensho-office.com/wp/wp-content/uploads/2023/05/yoyogi_sta_ac1_1000.jpg) shows a green booth surround, metal gates with dark decks and long ceiling lights. Reference only. Keep the existing illustrative 4w1 centres, tactile route and collision. Use [shared equipment](../../docs/assets/reuse.md) on both tiers: two paper and three IC cabinets, two local inserts and one recharge insert on the 0.973 m counter, and the window scaled to 90% width inside the 1.94 m booth. The machine mix is illustrative. No new GLBs, fares or routing claims.
+
+ChatGPT Image (image_gen) finish study only, not shipped. Prompt:
+Create a compact 1024 by 680 material reference sheet based on this Yoyogi West Exit photo. Three closely framed realistic studies: stainless dark-deck fare reader seen obliquely, front view of a jade green staffed counter with intercom and lit desk, and three Japanese commuter ticket machines recessed into one continuous metal counter with small ledges and glass screens in the same environment. No annotations, no logos, no people. Reference for finish only.

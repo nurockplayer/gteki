@@ -412,7 +412,7 @@ workstreams:
       - id: all-floors
         title: 3. Every floor walkable (end goal)
       - id: floor-data
-        title: "Floor data — REVIEW, PR #1509 at the gate; data accepted by lead"
+        title: "Floor data — PASS, PR #1509 merged (2026-11-22 JST); data accepted by lead"
     current_phase: exterior
     next_step: Judge exterior frames; interior pilot is in progress (no PR yet). Prove the generator on Seibu Ikebukuro B1 + 1F, then roll out.
     context:
@@ -553,8 +553,10 @@ workstreams:
       - id: DEP-DATA-1
         requirement: both JSON files exist
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509
@@ -563,8 +565,10 @@ workstreams:
       - id: DEP-DATA-2
         requirement: every store above has every public floor with category + label
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509
@@ -573,8 +577,10 @@ workstreams:
       - id: DEP-DATA-3
         requirement: B1/B2 food floors and 1F have their tenant lists
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509
@@ -583,8 +589,10 @@ workstreams:
       - id: DEP-DATA-4
         requirement: the PR body has a per-store table (floors
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509
@@ -593,8 +601,10 @@ workstreams:
       - id: DEP-DATA-5
         requirement: tenant counts
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509
@@ -603,8 +613,10 @@ workstreams:
       - id: DEP-DATA-6
         requirement: GAPs)
         judge: Station lead
-        status: REVIEW
-        status_detail: "PR #1509 at the gate; data accepted by lead. Recorded GAPs remain."
+        status: PASS
+        status_detail: "PR #1509 merged 2026-11-22 04:08 JST; floor data accepted by gteki-lead (2026-11-22 03:20 JST). Recorded GAPs remain."
+        verified_at: 2026-11-22 04:08 JST
+        verified_sha: b99e7f0b2454fd6c9698ddab38f9a7083af9f8cd
         evidence:
           - label: "PR #1509"
             url: https://github.com/nurockplayer/gteki/pull/1509

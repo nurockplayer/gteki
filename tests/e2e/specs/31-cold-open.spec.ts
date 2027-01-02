@@ -674,3 +674,30 @@ test("real Explorer: Ikebukuro Central landing, station switch and preview contr
   await expect(page.locator(".cold-open")).toBeHidden();
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.phase())).toBe("ready");
 });
+
+test("Ikebukuro phone topbar keeps the preview switch on row 2 clear of the Central 2 sign @phone", async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith("phone"), "phone viewport layout check (#2881)");
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const lang of ["en", "ja"] as const) {
+    await ready(page, `/?station=ikebukuro&lang=${lang}`, info);
+    const layout = await page.evaluate(() => {
+      const box = (sel: string) => {
+        const r = document.querySelector(sel)!.getBoundingClientRect();
+        return { top: r.top, bottom: r.bottom, left: r.left, right: r.right, width: r.width };
+      };
+      return {
+        topbar: box(".topbar"),
+        brand: box(".brand"),
+        actions: box(".top-actions"),
+        switcher: box(".station-switch"),
+        preview: box("a.layer-preview"),
+      };
+    });
+    // Row 1: brand + utilities; Row 2: station switch + preview toggle side by side, clear of the Central 2 sign (y >= 103 px).
+    expect(Math.abs(layout.switcher.top - layout.preview.top), `${lang}: preview switch stays on row 2 beside station switch`).toBeLessThanOrEqual(4);
+    expect(layout.switcher.right, `${lang}: station switch does not overlap preview switch`).toBeLessThanOrEqual(layout.preview.left + 1);
+    expect(layout.preview.right, `${lang}: preview switch fits within 390 px viewport`).toBeLessThanOrEqual(390);
+    expect(layout.topbar.bottom, `${lang}: two-row topbar stays above Central 2 sign`).toBeLessThanOrEqual(98);
+  }
+});
+

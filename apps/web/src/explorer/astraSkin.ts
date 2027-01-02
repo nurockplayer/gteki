@@ -10,11 +10,6 @@ import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 
 export type AstraFinish = "paint" | "alloy" | "lit" | "glass";
 
-/** All station links use Astra, including bookmarks with an obsolete skin parameter. */
-export function astraSkinRequested(_search: string): boolean {
-  return true;
-}
-
 /** Value noise shared by the Astra shaders. */
 export const astraNoiseGLSL = /* glsl */ `
 float hash(vec2 p) {

@@ -7,7 +7,6 @@ export function resolveStationLook(params: URLSearchParams, now = new Date()): S
   const look = params.get("look");
   if (look === "day" || look === "anime") return "day";
   if (look === "night" || look === "dusk") return "night";
-  if (look === "legacy") return;
   const band = params.get("qaTimeBand");
   if (band === "morning" || band === "midday" || band === "day" || band === "afternoon") return "day";
   if (band === "evening" || band === "night" || band === "dusk") return "night";

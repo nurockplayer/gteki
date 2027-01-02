@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
+import { catalogPart } from "../../../../stations/shared/catalog-placement.ts";
+import { placeEquipmentBank } from "../../../../stations/shared/equipment-bank.ts";
 import rollout from "../../../../stations/shinjuku/data/depato-rollout.json";
 import type { City } from "./city.ts";
 import { dragLook } from "./dragLook.ts";
 import { clock, dispose } from "./kit.ts";
 import { Frame, GUIDE_REACH, Nav, type Floor, type Spot } from "./nav.ts";
-import { ISLANDS, LINES, S, TRACKS, buildNav, places, seesB1, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
+import { ISLANDS, LINES, S, TRACKS, WEST_LOCKERS, Y, buildNav, places, seesB1, storeDoors, trackNo, type Place, type Track } from "./plan.ts";
 import { crowd } from "./crowd.ts";
 import { People, view } from "./people.ts";
 import { RIDES, Ride, type RideId } from "./ride.ts";
@@ -63,7 +65,22 @@ let station: Station, city: City, traffic: Traffic, nav: Nav, walkers: People, s
 async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
   const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
-  station = buildStation(); await progress(0.62);
+  station = buildStation();
+  const [locker, lockerB] = await Promise.all([
+    catalogPart(low
+      ? new URL("../../../../assets/library/coin-locker/mobile/coin-locker.glb", import.meta.url)
+      : new URL("../../../../assets/library/coin-locker/full/coin-locker.glb", import.meta.url)),
+    catalogPart(low
+      ? new URL("../../../../assets/library/coin-locker/mobile/bank-b/coin-locker.glb", import.meta.url)
+      : new URL("../../../../assets/library/coin-locker/full/bank-b/coin-locker.glb", import.meta.url)),
+  ]);
+  const { first, width, count, back } = WEST_LOCKERS;
+  const bays = Array.from({ length: count }, (_, i) => {
+    const [x, z] = S.to(first + i * width, back);
+    return new THREE.Matrix4().makeRotationY(S.angle + Math.PI).setPosition(x, Y.b1, z);
+  });
+  placeEquipmentBank(station.b1, [[locker, bays.filter((_, i) => i % 2 === 0)], [lockerB, bays.filter((_, i) => i % 2 === 1)]]);
+  await progress(0.62);
   // `?train=classic` keeps the built-in trains; `?livery=keihin` dresses the Saikyō trains in another line's colours.
   const livery = q.get("livery");
   if (q.get("train") !== "classic") await loadShells(isLivery(livery) ? { saikyo: livery } : {}).catch((e: unknown) => console.warn("Car bodies did not load; using the built-in trains.", e));

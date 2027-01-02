@@ -299,7 +299,6 @@ AstraFinish	type	apps/web/src/explorer/astraSkin.ts
 AstraSkin	class	apps/web/src/explorer/astraSkin.ts
 astraFinishFor	function	apps/web/src/explorer/astraSkin.ts
 astraNoiseGLSL	const	apps/web/src/explorer/astraSkin.ts
-astraSkinRequested	function	apps/web/src/explorer/astraSkin.ts
 astraStationFrame	function	apps/web/src/explorer/astraSkin.ts
 astraSteelGLSL	const	apps/web/src/explorer/astraSkin.ts
 bindHallLights	function	apps/web/src/explorer/astraSkin.ts
@@ -1136,6 +1135,7 @@ TRACKS	const	apps/web/src/grand/plan.ts
 Track	interface	apps/web/src/grand/plan.ts
 TrainState	interface	apps/web/src/grand/plan.ts
 WELL	const	apps/web/src/grand/plan.ts
+WEST_LOCKERS	const	apps/web/src/grand/plan.ts
 WORKS	const	apps/web/src/grand/plan.ts
 Y	const	apps/web/src/grand/plan.ts
 buildNav	function	apps/web/src/grand/plan.ts
