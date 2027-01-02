@@ -191,9 +191,12 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
         tri(L0b, R0b, R1b); tri(L0b, R1b, L1b);
       }
     }
+    // Non-indexed triangles give every planar face its own normal: sharing the top and underside normals with
+    // the vertical sides would lean the side normals and shear the stone tile joints on the slopes.
+    const p: number[] = [];
+    for (const vi of idx) p.push(pos[vi * 3]!, pos[vi * 3 + 1]!, pos[vi * 3 + 2]!);
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setIndex(idx);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
     g.computeVertexNormals();
     const wallMat = M.stone.clone();
     wallMat.onBeforeCompile = M.stone.onBeforeCompile;

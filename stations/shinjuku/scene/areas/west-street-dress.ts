@@ -246,10 +246,16 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
       tri(L1t, R1b, R1t); tri(L1t, L1b, R1b);
       tri(L0b, R0b, R1b); tri(L0b, R1b, L1b);
     }
+    // Non-indexed triangles give every planar face its own normal: sharing the top and underside normals with
+    // the vertical sides would lean the side normals and shear the stone tile pattern on the taper.
+    const p: number[] = [], c: number[] = [];
+    for (const vi of index) {
+      p.push(pos[vi * 3]!, pos[vi * 3 + 1]!, pos[vi * 3 + 2]!);
+      c.push(col[vi * 3]!, col[vi * 3 + 1]!, col[vi * 3 + 2]!);
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(index);
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(c, 3));
     g.computeVertexNormals();
     const mat = stone.clone();
     mat.onBeforeCompile = stone.onBeforeCompile;

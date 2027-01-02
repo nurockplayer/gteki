@@ -917,6 +917,9 @@ describe("the west side streets in the Explorer", () => {
         const side = ray.intersectObject(taperMesh, false)[0];
         expect(side, `taper side at ${sgn}`).toBeDefined();
         expect(Math.hypot(side!.point.x - cx, side!.point.z - cz), "taper side flush with the top edge").toBeCloseTo(m.width / 2, 2);
+        // The side face is plumb on its own: a normal touched by the sloping top would shear the stone tiles.
+        expect(Math.abs(side!.normal.y), `taper side plumb at ${sgn}`).toBeLessThan(0.001);
+        expect(side!.normal.x * nx * sgn + side!.normal.z * nz * sgn, `taper side faces outward at ${sgn}`).toBeGreaterThan(0.999);
       }
       // Beyond the join the straight kerb stays level at KERB_TOP.
       ray.set(new THREE.Vector3(m.b[0] + (dx / l) * 0.25, 0.5, m.b[1] + (dz / l) * 0.25), new THREE.Vector3(0, -1, 0));
@@ -1080,6 +1083,23 @@ describe("the west side streets in the Explorer", () => {
           const hit = topAt(x, z, expected);
           expect(hit, `wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeDefined();
           expect(Math.abs(hit!.point.y - expected), `sloping wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeLessThan(0.003);
+        }
+      }
+    }
+    // Side faces stay plumb on the slopes: the stone projection keys off the surface normal, so a side
+    // normal shared with the sloping top would shear the tile joints.
+    for (const [i, f] of [[0, 0.5], [6, 0.5]] as const) {
+      const top = DECK[i]![2] + (DECK[i + 1]![2] - DECK[i]![2]) * f - 0.4;
+      for (const side of [deckEdge.north, deckEdge.south]) {
+        const A = side[i]!, B = side[i + 1]!, dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+        const x = A[0] + dx * f, z = A[1] + dz * f;
+        for (const frac of [0.25, 0.75]) {
+          ray.set(new THREE.Vector3(x + nx, -0.4 + (top + 0.4) * frac, z + nz), new THREE.Vector3(-nx, 0, -nz));
+          ray.near = 0; ray.far = 2;
+          const hit = ray.intersectObject(wall, false)[0];
+          expect(hit, `sloping wall side on stretch ${i} at frac ${frac}`).toBeDefined();
+          expect(Math.abs(hit!.normal.y), `sloping wall side plumb on stretch ${i} at frac ${frac}`).toBeLessThan(0.003);
+          expect(hit!.normal.x * nx + hit!.normal.z * nz, `sloping wall side faces outward on stretch ${i} at frac ${frac}`).toBeGreaterThan(0.999);
         }
       }
     }
