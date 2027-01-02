@@ -1330,6 +1330,15 @@ export class Explorer {
       : null;
   }
 
+  /** The closed doorway the walker is waiting beside at this station (track and door), or null. */
+  get boardingWait(): ((p: { x: number; y: number; z: number }) => { track: number; door: number } | null) | null {
+    if (this.phase !== "ready" || this.sceneError) return null;
+    const waitingAt = (this.stationScene as (StationScene & { yoyogi?: YoyogiScene["yoyogi"] }) | null)?.yoyogi?.waitingAt;
+    return waitingAt
+      ? p => { const at = waitingAt(p); return at && { track: at.platform, door: at.door }; }
+      : null;
+  }
+
   /** The closed train door the walker is inside at this station, or null. */
   get aboard(): StationScene["aboardAt"] | null {
     if (this.phase !== "ready" || this.sceneError) return null;

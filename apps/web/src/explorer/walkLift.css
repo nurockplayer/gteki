@@ -48,7 +48,7 @@
 }
 /* The JR rail ride demo (.rail-launch, unsurveyed boarding) must not invite boarding from inside a subway lift car:
    hidden while the car's floor buttons or ride readout are shown, back when they close. */
-.app:has(.walk-lift:not([hidden])) .rail-launch { display: none; }
+.app:has(.walk-lift:not([hidden])) :is(.rail-launch, .rail-wait) { display: none; }
 /* The landing's action dock (.cold-open: search & route, 3D map, walk to the platform, store floors, the WASD hint) stays
    up while the walker walks on from Shinjuku gate 1 or Ikebukuro Central 2, until one of its own actions dismisses it,
    so it stood over the car. It is hidden while the floor buttons or the ride readout are shown, and back when they close.

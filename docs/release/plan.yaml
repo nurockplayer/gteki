@@ -628,7 +628,7 @@ workstreams:
       - id: shops
         title: 每站三店與全線回歸
     current_phase: pilot
-    next_step: 山手線主責先釐清新宿地下 1 樓吊牌被遮住的原因，交全案主責決定修訂範圍。池袋品質試行同步進行。
+    next_step: 新宿 P4（#2769、#2818）與代々木西口設備（#2826、#2883）已合併上 main，原新宿 B1 舊通道吊牌遮擋阻塞已移除。請在單一候選版以 ego-lite 桌機與手機版重走 JY18-EXIT 並完成獨立複核，確認後解鎖 JY17-EXIT、JY18-SHOP 與 JY19-EXIT。池袋品質試行同步進行。
     context:
       - 每站分開驗收出站往返與逛店。商圈及業種是取材方向，須先查證，示意場景不提供實地導航。
       - 各列依可玩旅程排序。僅計入同一候選版本的桌機、手機版（ego-lite）與獨立審查證據。既有發版門檻不變。
@@ -643,11 +643,13 @@ workstreams:
       - id: JY18-EXIT
         requirement: JY18 代々木｜從JY17 新宿抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與手機版（ego-lite），獨立複核
-        status: BLOCKED
-        status_detail: 2026-12-29 18:18 JST 本機候選版 6bc8c1c68 經兩次修復後，從新宿地下 1 樓往 JR 南口的第一段樓梯回望，木紋面仍遮住「都営線・京王新線」吊牌的日文下半部與英文。待新證據或修訂任務確認後，山手線主責須在同版往返及轉身時確認兩行文字完整可讀、切站後場景正常，再重驗新宿與代々木往返。
+        status: STALE
+        status_detail: "2027-01-02 17:35 JST 盤點解除舊阻塞：原 2026-12-29 18:18 JST 新宿 B1 舊旋轉副本吊牌遮擋已由新宿 P4（#2769、#2818）取代，車上自由上下車、代々木 1/2 番線進離站與西口設備（#2826、#2883）均已合併，並補上代々木關門候車提示（#2816 #4）與新宿 14 番線代々木方向標示。待單一候選版完成 ego-lite 桌機與手機版完整往返、轉身、同向續乘實走及獨立複核；#2816 #1（發版舊 chunk 404）與 #6（/grand）另行追蹤，#5（南口扶梯鏡頭）於實走確認。"
         references:
           - label: 新宿地下 1 樓重現步驟與兩次修復紀錄
             url: https://github.com/nurockplayer/gteki/issues/2682#issuecomment-8180613978
+          - label: 代々木往返實走缺陷清單 #2816
+            url: https://github.com/nurockplayer/gteki/issues/2816
       - id: JY17-EXIT
         requirement: JY17 新宿｜從JY18 代々木抵達，走過改札到街上，再回月台搭回出發站。
         judge: 一般入口連續實走，桌機與手機版（ego-lite），獨立複核

@@ -87,6 +87,14 @@ function mount() {
       }
       return null;
     },
+    waitingAt({ x, y, z }) {
+      if (train.service) return null;
+      for (const platform of [1, 2] as const) {
+        const p = yy.nodes.find(n => n.id === "platform-" + platform)!.position;
+        if (x === p.x && y === p.y && z === p.z) return { platform, door: train.door };
+      }
+      return null;
+    },
   };
   const built = { root: world, yoyogi, update(_dt: number, t: number) { train.time = t; } };
   const ex = Object.assign(Object.create(Explorer.prototype), {
@@ -444,7 +452,7 @@ it.each(["en", "ja"])("lets a walker without a route board at any open door of 1
       at(aisle.x, aisle.z, -aisle.y);
       expect(board()).toBeNull();
       at(door.x, door.z, -door.y);
-      expect(board()?.textContent).toMatch(no === 14 ? /14.*東京|Tokyo · 14/ : /15.*池袋|Ikebukuro · 15/);
+      expect(board()?.textContent).toMatch(no === 14 ? /14.*代々木.*東京|Yoyogi.*Tokyo · 14/ : /15.*池袋|Ikebukuro · 15/);
       at(aisle.x, aisle.z, -aisle.y);
       expect(board()).toBeNull();
       at(door.x, door.z, -door.y);
@@ -770,4 +778,52 @@ it("also leaves the follow camera on the ride into Shinjuku platform 15", async 
   expect(shot.held()).toBeNull();
   expect(ex.setOpeningShot).not.toHaveBeenCalledWith(openingPose);
   close();
+});
+
+it("shows a polite waiting hint at closed Yoyogi doors and hides it when doors open or on leaving", async () => {
+  const { a, ex, stop, home, tokyo, stand, root, train, frame } = mount();
+  await a.openStation(stop);
+  train.service = null;
+  const btn = stand(1);
+  const wait = root.querySelector<HTMLElement>(".rail-wait")!;
+  expect(btn.hidden).toBe(true);
+  expect(wait.hidden).toBe(false);
+  expect(wait.getAttribute("role")).toBe("status");
+  expect(wait.getAttribute("aria-live")).toBe("polite");
+  expect(wait.textContent).toMatch(/Track 1.*Wait/i);
+
+  // Language switch updates the waiting hint in place.
+  root.querySelector<HTMLButtonElement>(".lang")!.click();
+  expect(wait.hidden).toBe(false);
+  expect(wait.textContent).toMatch(/1番線.*新宿.*お待ちください/);
+
+  // Platform 2 also hints while its train doors are closed.
+  stand(2);
+  expect(btn.hidden).toBe(true);
+  expect(wait.hidden).toBe(false);
+  expect(wait.textContent).toMatch(/2番線.*渋谷.*お待ちください/);
+
+  // When doors open, the boarding button replaces the waiting hint.
+  frame(60, Symbol());
+  expect(btn.hidden).toBe(false);
+  expect(wait.hidden).toBe(true);
+
+  // Closing again restores the waiting hint; overview, stepping away, or missing destination hides it.
+  frame(91, null);
+  expect(btn.hidden).toBe(true);
+  expect(wait.hidden).toBe(false);
+  ex.setMode("overview");
+  expect(wait.hidden).toBe(true);
+  stand(1, "walk");
+  expect(wait.hidden).toBe(false);
+  ex.pos.x += 2;
+  a.onWalkPosition(ex.pos.x, -ex.pos.z, ex.pos.y);
+  expect(wait.hidden).toBe(true);
+  stand(1, "walk");
+  a.s.entries = a.s.entries.filter(e => e !== home);
+  a.renderHud();
+  expect(wait.hidden).toBe(true);
+  a.s.entries = a.s.entries.filter(e => e !== tokyo);
+  stand(2, "walk");
+  expect(wait.hidden).toBe(true);
 });
