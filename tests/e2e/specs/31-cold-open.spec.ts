@@ -485,8 +485,9 @@ test(`${url}: cold open starts a route and guide @phone`, async ({ page }, info)
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.audio().state)).toBe("running");
   await expect(page.locator(".cold-open")).toBeHidden();
   if (url === "/?station=shinjuku&next=0") {
-    expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(false);
-    await expect(page.locator('[data-verb="swat"]')).toBeHidden();
+    // An old bookmark opens the current walk, and its address no longer names the retired one.
+    expect(new URL(page.url()).searchParams.has("next")).toBe(false);
+    expect(await page.evaluate(() => Boolean((window as any).__gteki.scanProbe().explorer.world.getObjectByName("episode-fruit-owner")))).toBe(true);
   }
 });
 
@@ -574,8 +575,10 @@ test("Shinjuku opens the real Explorer with the B1 gate 1 → Oedo guide @phone"
   expectGateOne(state.endpoints.first);
   await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("aria-current", "page");
   await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=/);
-  await expect(page.locator("a.layer-preview")).toHaveAttribute("href", /station=shinjuku&next=0&lang=/);
-  await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "1");
+  await expect(page.locator("a.layer-preview")).toHaveCount(0);
+  // The unverified-preview notice stays as plain text; it no longer links to a second walk.
+  await expect(page.locator(".layer-preview")).toBeVisible();
+  await expect(page.locator(".layer-preview")).toContainText("Preview");
   expect(new URL(page.url()).searchParams.has("play")).toBe(false);
   await page.locator(".cold-open .primary").click({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode())).toBe("guide");
@@ -629,7 +632,7 @@ test(`${url}: Ikebukuro Central landing without a sample route @phone`, async ({
   await expect(page.locator(".panel")).toBeHidden();
 });
 
-test("real Explorer: Ikebukuro Central landing, station switch and preview control @phone", async ({ page }, info) => {
+test("real Explorer: an old Ikebukuro bookmark lands at Central on the current walk @phone", async ({ page }, info) => {
   await ready(page, "/?station=ikebukuro&next=0&jump=central&lang=en", info);
   expect(await page.locator(".station-select").inputValue()).toBe("ikebukuro");
   const state = await page.evaluate(() => {
@@ -648,26 +651,16 @@ test("real Explorer: Ikebukuro Central landing, station switch and preview contr
   await expect(card.locator(".cold-open-search")).toBeVisible();
   await expect(page.locator("#world")).toHaveCount(0);
   await expect(page.locator('.station-switch-link[data-station="ikebukuro"]')).toHaveAttribute("aria-current", "page");
-  await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("href", /station=shinjuku&next=0&lang=en/);
-  const preview = page.locator("a.layer-preview");
-  await expect(preview).toHaveAttribute("data-on", "0");
-  await expect(preview).toContainText("Preview");
-  await expect(preview).toHaveAttribute("href", /station=ikebukuro&jump=central&lang=en/);
-  await preview.click({ noWaitAfter: true });
-  await page.waitForURL(url => url.searchParams.get("station") === "ikebukuro" && !url.searchParams.has("next"), { waitUntil: "commit", timeout: 120_000 });
-  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
-  await expect(preview).toHaveAttribute("data-on", "1");
-  await expect(preview).toHaveAttribute("aria-label", /back to verified map/);
-  const back = new URL((await preview.getAttribute("href"))!, page.url());
-  expect(back.searchParams.get("station")).toBe("ikebukuro");
-  expect(back.searchParams.get("lang")).toBe("en");
-  expect(back.searchParams.get("next")).toBe("0");
-  await preview.click({ noWaitAfter: true });
-  await page.waitForURL(url => url.searchParams.get("next") === "0", { waitUntil: "commit", timeout: 120_000 });
-  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
-  expect(new URL(page.url()).searchParams.get("next")).toBe("0");
-  await expect(page.locator("a.layer-preview")).toHaveAttribute("data-on", "0");
-  // Back on the standard map: the overview button still opens the 3D overview.
+  await expect(page.locator('.station-switch-link[data-station="shinjuku"]')).toHaveAttribute("href", /station=shinjuku&lang=en/);
+  await expect(page.locator("a.layer-preview")).toHaveCount(0);
+  // The unverified-preview notice stays as plain text; it no longer links to a second walk.
+  await expect(page.locator(".layer-preview")).toBeVisible();
+  await expect(page.locator(".layer-preview")).toContainText("Preview");
+  const address = new URL(page.url()).searchParams;
+  expect(address.has("next")).toBe(false);
+  expect(address.get("station")).toBe("ikebukuro");
+  expect(address.get("jump")).toBe("central");
+  expect(address.get("lang")).toBe("en");
   await expect(page.locator(".cold-open-overview")).toBeVisible({ timeout: 60_000 });
   await page.locator(".cold-open-overview").click({ timeout: 60_000 });
   await expect.poll(() => page.evaluate(() => (window as any).__gteki.mode()), { timeout: 60_000 }).toBe("overview");

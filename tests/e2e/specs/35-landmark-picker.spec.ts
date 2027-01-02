@@ -9,13 +9,12 @@ test.use({
   screenshot: "off",
 });
 
-async function jumpFromColdOpen(page: Page, landmark: string, next = false) {
-  await page.goto(next ? "/?station=shinjuku&lang=en" : "/?station=shinjuku&lang=en&next=0");
+async function jumpFromColdOpen(page: Page, landmark: string) {
+  await page.goto("/?station=shinjuku&lang=en");
   await expect(page.getByRole("button", { name: "Walk to the platform", exact: true })).toBeVisible({ timeout: 120_000 });
   await page.locator(".top-more > summary").click();
   const picker = page.getByRole("navigation", { name: "Choose a place" });
   await expect(picker).toBeVisible();
-  if (!next) await expect(picker.getByRole("link", { name: "Sunshine City", exact: true })).toHaveCount(0);
   await picker.getByRole("link", { name: landmark, exact: true }).click();
   await page.waitForFunction(() => {
     const game = (window as any).__gteki;
@@ -60,7 +59,7 @@ test("jumps to the Ikebukuro Central Passage", async ({ page }) => {
 });
 
 test("jumps to the Sunshine City west plaza", async ({ page }) => {
-  await jumpFromColdOpen(page, "Sunshine City", true);
+  await jumpFromColdOpen(page, "Sunshine City");
   await expect(page).toHaveURL(/\?station=ikebukuro&jump=sunshine&lang=en$/);
   const { x, y } = await hooks.avatar(page);
   expect(Math.hypot(x - 599, y - 26)).toBeLessThan(2);
