@@ -886,6 +886,43 @@ describe("the west side streets in the Explorer", () => {
     }
   });
 
+  it("paves the Exit 1 landing across the mouth and the west flank without covering the stair", () => {
+    const root = drawing()!;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const landing = (x: number, z: number, far: number) => {
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = far;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit) return null;
+      const mesh = hit.object as THREE.Mesh;
+      const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+      const col = mesh instanceof THREE.InstancedMesh && mesh.instanceColor && hit.instanceId != null
+        ? new THREE.Color().fromBufferAttribute(mesh.instanceColor, hit.instanceId)
+        : mat.color.clone();
+      return { y: hit.point.y, hex: col.getHexString() };
+    };
+    // Step-out line: first 0.3 m south of the z=-212 rim, across the stair mouth width.
+    for (const x of [-60.6, -59.5, -58.4]) for (const z of [-212.1, -212.2, -212.3]) {
+      const h = landing(x, z, 0.7);
+      expect(h?.hex, `stone landing at (${x}, ${z})`).toBe("b8b0a1");
+      expect(h!.y, `landing grade at (${x}, ${z})`).toBeGreaterThan(0.01);
+      expect(h!.y, `landing grade at (${x}, ${z})`).toBeLessThan(0.025);
+    }
+    // West flank between the stair and the shop frontage, up to the stair rear.
+    for (const [x, z] of [[-62.5, -212.1], [-63.0, -211.0], [-64.0, -209.0], [-65.0, -208.0], [-62.5, -207.4], [-65.3, -211.4]] as const) {
+      const h = landing(x, z, 0.7);
+      expect(h?.hex, `stone flank at (${x}, ${z})`).toBe("b8b0a1");
+      expect(h!.y, `flank grade at (${x}, ${z})`).toBeGreaterThan(0.01);
+      expect(h!.y, `flank grade at (${x}, ${z})`).toBeLessThan(0.025);
+    }
+    // No new geometry over the stair void.
+    for (const x of [-60.4, -59.5, -58.4]) for (const z of [-211.6, -209.5, -207.4]) {
+      const hit = landing(x, z, 0.55);
+      expect(hit, `stair void open at (${x}, ${z})`).toBeNull();
+    }
+  });
+
   it("attributes road clipping failures to the source road and keeps the rest of the street", () => {
     const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
     const roads = (surface.roads as unknown as { id: string; rings: number[][][] }[]);

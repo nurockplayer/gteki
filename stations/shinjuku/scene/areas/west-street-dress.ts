@@ -1,4 +1,5 @@
 import polygonClipping from "polygon-clipping";
+import * as THREE from "three";
 import { glass, material, type Kit } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { type Block, S, WORKS } from "../../../../apps/web/src/grand/plan.ts";
@@ -14,7 +15,7 @@ import { stableHypot } from "../stable-hypot.ts";
  * new walkable surface, and no texture or download.
  */
 
-export interface DressMark { kind: "kerb" | "edge" | "dash" | "stripe" | "pave" | "taper"; a: P2; b: P2; width: number }
+export interface DressMark { kind: "kerb" | "edge" | "dash" | "stripe" | "pave" | "apron" | "taper"; a: P2; b: P2; width: number }
 export interface DressRail { a: P2; b: P2; width: number; posts: number }
 export interface WestStreetDress { marks: DressMark[]; rails: DressRail[] }
 
@@ -76,6 +77,32 @@ function roadField(paved: readonly P2[], holes: readonly (readonly P2[])[]) {
 function bar(kit: Kit, mat: ReturnType<typeof material>, color: number, a: P2, b: P2, w: number, h: number, y: number) {
   const dx = b[0] - a[0], dz = b[1] - a[1], len = stableHypot(dx, dz);
   kit.box(mat, color, (a[0] + b[0]) / 2, y, (a[1] + b[1]) / 2, w, h, len, Math.atan2(dx, dz));
+}
+
+/** A flat-topped prism cut to a world x/z ring, so the stone landing follows the stair rim and skewed slab edge. */
+function apronPrism(ring: readonly P2[], top: number, bottom: number): THREE.BufferGeometry {
+  const pos: number[] = [], index: number[] = [];
+  const add = (x: number, y: number, z: number) => { pos.push(x, y, z); return pos.length / 3 - 1; };
+  const pts = ring.map(([x, z]) => new THREE.Vector2(x, z));
+  const area = ring.reduce((s, [x, z], i) => { const [nx, nz] = ring[(i + 1) % ring.length]!; return s + x * nz - nx * z; }, 0);
+  const topId = ring.map(([x, z]) => add(x, top, z));
+  for (const tri of THREE.ShapeUtils.triangulateShape(pts, [])) {
+    const [i0, i1, i2] = tri as [number, number, number];
+    const a = ring[i0]!, b = ring[i1]!, c = ring[i2]!;
+    const ny = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]);
+    index.push(topId[i0]!, topId[ny >= 0 ? i1 : i2]!, topId[ny >= 0 ? i2 : i1]!);
+  }
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const at = add(a[0], top, a[1]), bt = add(b[0], top, b[1]), ab = add(a[0], bottom, a[1]), bb = add(b[0], bottom, b[1]);
+    if (area > 0) index.push(at, bt, ab, bt, bb, ab);
+    else index.push(at, ab, bt, bt, ab, bb);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
 }
 
 /**
@@ -215,6 +242,37 @@ export function dressWestStreet(root: { userData: Record<string, unknown> }, kit
       marks.push({ kind: "pave", a: [ax, az], b: [bx, bz], width });
     }
     wTop = wBot;
+  }
+  // Continuous stone landing across the Exit 1 mouth and the west flank between the stair and the shop frontage.
+  // It starts at the stair rim (z=-212), follows the building face and the skewed slab edge, and tucks 0.25 m under
+  // the main slabs 1 mm lower so the seam has no hairline or z-fighting. Separate from the long straight "pave" slabs.
+  {
+    const xs = exitHole.map(p => p[0]), zs = exitHole.map(p => p[1]);
+    const xStair = Math.min(...xs), zMouth = Math.min(...zs), zRear = Math.max(...zs);
+    const westFree = (z: number) => { let x = xStair; while (x > -75 && free(x - 0.01, z)) x -= 0.01; return x; };
+    const wx0 = westFree(zMouth) + 0.03, wx1 = westFree(zRear) + 0.03;
+    const bx = (wx1 - wx0) / (zRear - zMouth);
+    const zM = (walkW0 - (wx0 - bx * zMouth - S.x) * S.sin + S.z * S.cos) / (bx * S.sin + S.cos);
+    const TUCK = 0.25, uTuck = -161.4;
+    const wMouth = (zMouth - S.z + WALK_SIDE_U * S.sin) / S.cos;
+    const ring: P2[] = [
+      S.to(WALK_SIDE_U, wMouth),
+      [xStair, zMouth],
+      [xStair, zRear],
+      [wx1, zRear],
+      [wx0 + bx * (zM - zMouth), zM],
+      S.to(uTuck, walkW0),
+      S.to(uTuck, walkW0 - TUCK),
+      S.to(WALK_SIDE_U, walkW0 - TUCK),
+    ];
+    const apron = stone.clone();
+    apron.onBeforeCompile = stone.onBeforeCompile;
+    apron.customProgramCacheKey = stone.customProgramCacheKey;
+    apron.color.setHex(WALK_STONE);
+    kit.mesh(apronPrism(ring, 0.017, -0.002), apron);
+    marks.push({ kind: "apron", a: [-63.25, zRear - 0.25], b: [-63.25, zMouth + 0.25], width: 1.0 });
+    marks.push({ kind: "apron", a: [-60.4, zMouth - 0.15], b: [-58.6, zMouth - 0.15], width: 0.24 });
+    marks.push({ kind: "apron", a: [-57.5, zMouth - 0.3], b: [-53.5, zMouth - 0.55], width: 0.24 });
   }
   // Continuous white edge stripe across the kerb gap where the return walks cross.
   for (let i = 0; i + 1 < westKerbs.length; i++) {
