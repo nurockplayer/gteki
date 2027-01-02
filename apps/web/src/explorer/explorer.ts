@@ -2,7 +2,10 @@ import { goldenPixels, goldenPixelDiff } from "./goldenPixels";
 import { SceneQuery } from "./sceneQuery.ts";
 import type { InspectorHost, InspectorView } from "./sceneInspector.ts";
 import * as THREE from "three";
-import type { RenderItem } from "three/src/renderers/webgl/WebGLRenderLists.js";
+import { PMREMGenerator } from "three/webgpu";
+import { createNativeRenderer } from "./nativeGpu.ts";
+import { createNativeFilm } from "./nativeFilm.ts";
+import type { RenderItem } from "three/src/renderers/common/Renderer.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -72,7 +75,8 @@ import { TriangleBvh, segmentHitsBox, type Cull } from "./triangleBvh.ts";
 import { cacheBvh, currentBvh, prepareRayTrees } from "./meshBvh.ts";
 import { occludedLineStyle, type OccludedLineStyle } from "./occludedLine.ts";
 import { BLOOM_HEADROOM, OVERLAY_INPUT_MIN, compensate, linearToSrgb, type Vec3 } from "./toneComp.ts";
-import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { NativeSkin } from "./nativeSkin.ts";
+import { astraStationFrame } from "./astraSkin.ts";
 import { loadAstraDressers, runAstraDressers } from "./astraDressers.ts";
 import { LIFT_LEVEL_M, LiftRide, liftOffer, liftRideAxis, liftShafts, nearestStop, planLiftRide, type LiftOffer, type LiftShaft, type LiftTrip } from "./walkLift.ts";
 import { LiftPrompt } from "./walkLiftPrompt.ts";
@@ -276,19 +280,20 @@ export function clearWalkElevation(low: number, high: number, clear: (elevation:
 }
 
 export class Explorer {
-  readonly renderer: THREE.WebGLRenderer;
-  private readonly gl: WebGL2RenderingContext;
+  readonly renderer: ReturnType<typeof createNativeRenderer>;
+  readonly ready: Promise<void>;
+  private initialized = false;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(FOV.overview, 1, 0.05, CAMERA_FAR_M);
   private readonly labels = new CSS2DRenderer();
   private readonly orbit: OrbitControls;
   private composer: PostFx | null = null;
-  private astraFilm: ReturnType<typeof createAstraFilm> = null;
+  private astraFilm: ReturnType<typeof createNativeFilm> | null = null;
   /** One film per grade (night, sunset), made on first use and kept: createFilm owns render targets with no disposer. */
-  private readonly astraFilms = new Map<boolean, ReturnType<typeof createAstraFilm>>();
+  private readonly astraFilms = new Map<boolean, ReturnType<typeof createNativeFilm>>();
   private astraRestore: Array<() => void> = [];
   /** This station load's skin; its twins live until the station is cleared. */
-  private astraState: AstraSkin | null = null;
+  private astraState: NativeSkin | null = null;
   /** Subtrees added under the world since the last skin pass (approach-loaded lanes, kits, greybox, connectors). */
   private astraPending: THREE.Object3D[] = [];
   private readonly astraWatched = new WeakSet<THREE.Object3D>();
@@ -577,7 +582,6 @@ export class Explorer {
   /** Near-clip planes of the scene's handrail materials while the opening shot holds. */
   private openingClips: THREE.Plane[] = [];
   private openingOrigin: string | OpeningPose | null = null;
-  private openingFrameFence: WebGLSync | null = null;
   private cameraOpeningHold = false;
   private openingElapsed = 0;
   private openingRelease: { position: THREE.Vector3; quaternion: THREE.Quaternion; fov: number } | null = null;
@@ -709,9 +713,7 @@ export class Explorer {
         if (!this.stepsPaused) this.stationScene?.afterRender?.();
       };
     }
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    // Three's renderer requires WebGL 2, though getContext() is typed for both versions.
-    this.gl = this.renderer.getContext() as WebGL2RenderingContext;
+    this.renderer = createNativeRenderer({ antialias: true, powerPreference: "high-performance" });
     // High-tier DPR 2 measured 33 ms on M2 Pro (#42); the 1.5 cap measured 16.7 ms median.
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, options.maxPixelRatio ?? 1.5));
     // Set before any material compiles. The high tier's OutputPass reads it; the low tier tone-maps in the material shaders.
@@ -778,7 +780,6 @@ export class Explorer {
     this.avatar.add(this.avatarMarkerGroup);
     this.buildAvatar(options);
     this.defaultEnvironment();
-    this.applyLighting();
 
     // Read client sizes and update the canvas outside WebKit's resize
     // delivery, after the station header and planner have settled.
@@ -789,11 +790,17 @@ export class Explorer {
     this.viewportResize.observe(host);
     this.resize();
     this.audioUnlock = () => {
+      if (host.inert) return;
       if (this.ensureAudio()) void this.audio!.context.resume();
       this.removeAudioUnlock();
     };
     for (const type of AUDIO_UNLOCK_EVENTS) window.addEventListener(type, this.audioUnlock, { capture: true });
-    this.renderer.setAnimationLoop(this.animate);
+    this.ready = this.renderer.init().then(async () => {
+      if (this.disposed) return this.renderer.dispose();
+      this.initialized = true;
+      this.applyLighting();
+      if (!this.framesHeld) await this.renderer.setAnimationLoop(this.animate);
+    });
   }
 
   get currentMode(): ExplorerMode {
@@ -846,9 +853,9 @@ export class Explorer {
   goldenRenderState() {
     return {
       quality: this.qualityLevel, shadows: this.renderer.shadowMap.enabled,
-      shadowAutoUpdate: this.renderer.shadowMap.autoUpdate,
-      programs: this.renderer.info.programs?.length ?? 0,
-      calls: this.renderer.info.render.calls, triangles: this.renderer.info.render.triangles,
+      shadowAutoUpdate: this.sun?.shadow.autoUpdate ?? false,
+      programs: this.renderer.info.memory.programs,
+      calls: this.renderer.info.render.drawCalls, triangles: this.renderer.info.render.triangles,
     };
   }
 
@@ -864,7 +871,7 @@ export class Explorer {
 
   /** QA-only: stop automatic frames while a capture explicitly renders its camera. */
   holdFrames(hold: boolean): void {
-    this.renderer.setAnimationLoop(hold ? null : this.animate);
+    if (this.initialized) void this.renderer.setAnimationLoop(hold ? null : this.animate);
     this.framesHeld = hold;
     this.compass?.sync();
   }
@@ -1762,7 +1769,7 @@ export class Explorer {
 
   private coreEnv(): THREE.Texture {
     if (!this.coreEnvMap) {
-      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      const pmrem = new PMREMGenerator(this.renderer);
       const room = new RoomEnvironment();
       this.coreEnvMap = pmrem.fromScene(room, 0.04).texture;
       room.dispose();
@@ -1812,7 +1819,7 @@ export class Explorer {
   /** Stations with the same grade share their Astra film. Phones render without it. */
   private setupComposer(): void {
     const day = this.station?.key === "ikebukuro";
-    if (!this.astraFilms.has(day)) this.astraFilms.set(day, createAstraFilm(this.renderer, this.camera, day, this.qualityLevel === "low"));
+    if (!this.astraFilms.has(day)) this.astraFilms.set(day, createNativeFilm(this.renderer, this.camera, day, this.qualityLevel === "low"));
     this.astraFilm = this.astraFilms.get(day)!;
   }
 
@@ -2015,6 +2022,9 @@ export class Explorer {
     // A failed build still ends the scene step, so its time is not counted against later steps.
     lap("scene");
     if (dressers) await dressers;
+    // During a hidden rail build, let the cabin paint between batches of CPU work.
+    const staging = station.railArrivalNode === "jr-island-7-8" && this.host.inert;
+    if (staging) await new Promise<number>(resolve => requestAnimationFrame(resolve));
     if (generation !== this.loadGeneration || this.disposed) {
       built?.dispose();
       return false;
@@ -2066,6 +2076,10 @@ export class Explorer {
       this.world.updateMatrixWorld(true);
       const originalTargets = explorerTargets(this.walkable, this.colliders, this.cameraBlockers);
       lap("attach");
+      if (staging) {
+        await new Promise<number>(resolve => requestAnimationFrame(resolve));
+        if (generation !== this.loadGeneration || this.disposed) return false;
+      }
       prepareRayTrees(originalTargets.camera);
       lap("sceneRayTrees");
       this.sceneGroundTargets = originalTargets.ground;
@@ -2092,6 +2106,7 @@ export class Explorer {
       lap("portalCut");
       // The portal cut is the step before this one, so this lap is only the wait for the recipe.
       const recipe = await stairwellRecipe;
+      if (staging) await new Promise<number>(resolve => requestAnimationFrame(resolve));
       lap("stairwellRecipe");
       // Superseded or disposed while the recipe loaded: clearStation already released this load's scene, greybox and cuts.
       if (generation !== this.loadGeneration || this.disposed || !this.stationScene) return false;
@@ -2115,7 +2130,6 @@ export class Explorer {
       this.stationScene.styleGeneratedShell?.(this.greybox.root);
       this.sceneGroundTargets = live.sceneGroundTargets;
       this.sceneColliderTargets = live.sceneColliderTargets;
-      this.renderer.localClippingEnabled = true;
       this.world.add(this.greybox.root);
       this.walkable = live.walkable;
       this.colliders = live.colliders;
@@ -2167,6 +2181,10 @@ export class Explorer {
     lap("walls");
     this.rayTrees = prepareRayTrees(this.cameraTargets);
     lap("rayTrees");
+    if (staging) {
+      await new Promise<number>(resolve => requestAnimationFrame(resolve));
+      if (generation !== this.loadGeneration || this.disposed) return false;
+    }
     if (this.stationScene) {
       // A sign that stands, or sits under a listed group, among the walkable/collider/camera targets is never cut:
       // a mesh that is both a sign and a camera blocker stops the camera and stays solid.
@@ -2901,11 +2919,11 @@ export class Explorer {
   }
 
   async drawRailLanding(): Promise<void> {
-    this.frame();
     const { backend } = this.renderer as unknown as {
       backend: { isWebGPUBackend: boolean; device: { queue: { onSubmittedWorkDone(): Promise<void> } } };
     };
     if (!backend?.isWebGPUBackend) throw new Error("Rail landing requires WebGPU");
+    this.frame();
     await backend.device.queue.onSubmittedWorkDone();
   }
 
@@ -2939,7 +2957,6 @@ export class Explorer {
     const { camera, renderer, scene } = this;
     this.exitWarmupGeneration = generation;
     try {
-      const programs = new Set(renderer.info.programs);
       const target = renderer.getRenderTarget();
       const compiles: Promise<unknown>[] = [];
       try {
@@ -2957,8 +2974,6 @@ export class Explorer {
       }
       await Promise.all(compiles);
       if (generation !== this.loadGeneration || this.disposed) return;
-      // compileAsync links the shaders. First use still reads diagnostics and uniform locations.
-      for (const program of renderer.info.programs!) if (!programs.has(program)) program.getUniforms();
     } finally {
       if (this.exitWarmupGeneration === generation) this.exitWarmupGeneration = null;
     }
@@ -3167,7 +3182,7 @@ export class Explorer {
   // ---- Routes & POIs -------------------------------------------------------------
 
   private routeOpaqueLayer(item: RenderItem): number {
-    if (item.material.userData.routeFloorOverlay) return 1;
+    if (item.material!.userData.routeFloorOverlay) return 1;
     const player = this.avatarRig?.root;
     for (let object: THREE.Object3D | null = item.object; object; object = object.parent) {
       const role = object.userData.gteki_role;
@@ -3180,9 +3195,9 @@ export class Explorer {
     type MaterialWithId = THREE.Material & { readonly id: number };
     // Keep Three's opaque ordering within each layer.
     return this.routeOpaqueLayer(a) - this.routeOpaqueLayer(b)
-      || a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder
+      || a.groupOrder! - b.groupOrder! || a.renderOrder! - b.renderOrder!
       || (a.material as MaterialWithId).id - (b.material as MaterialWithId).id
-      || a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id;
+      || a.z! - b.z! || a.id! - b.id!;
   }
 
   private get routeRibbonRestingOpacity(): number {
@@ -4601,16 +4616,7 @@ export class Explorer {
   }
 
   private readonly animate = (): void => {
-    // Keep the phone opening view from queuing draws faster than WebGL can present them.
-    const limitOpening = this.quality === "low" && this.coldOpenStreet && this.openingState === "active";
-    const gl = this.gl;
-    if (this.openingFrameFence) {
-      if (limitOpening && gl.clientWaitSync(this.openingFrameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return;
-      gl.deleteSync(this.openingFrameFence);
-      this.openingFrameFence = null;
-    }
     this.frame();
-    if (limitOpening) this.openingFrameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
   };
 
   private frame(): void {
@@ -4667,12 +4673,11 @@ export class Explorer {
         this.astraRestore.push(...runAstraDressers({ root, camera: this.camera, station, search: location.search, previewNext: this.previewNext, highQuality: this.qualityLevel !== "low", ...(this.previewNext ? { holdLift: (piece: Promise<unknown>) => this.holdLift(piece) } : {}) }));
       }
       if (first) {
-        this.astraState = new AstraSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
-        this.astraState.applyStreet(this.street.group, station === "tokyo" || station === "shibuya");
+        this.astraState = new NativeSkin({ day: station === "ikebukuro", ...astraStationFrame(this.station.bundle) });
+        this.street.setSkyPalette(station === "tokyo" || station === "shibuya" ? null : station === "ikebukuro");
       }
       for (const subtree of skinned) this.astraState!.apply(subtree);
       for (const subtree of added) {
-        toneKeptMaterials(subtree, this.qualityLevel === "low");
         subtree.traverse((o) => {
           if (this.astraWatched.has(o)) return;
           this.astraWatched.add(o);
@@ -6637,8 +6642,9 @@ export class Explorer {
     this.disconnectStationAudio();
     void this.audio?.context.close();
     this.audio = null;
-    this.renderer.setAnimationLoop(null);
-    if (this.openingFrameFence) this.gl.deleteSync(this.openingFrameFence);
+    if (this.initialized) void this.renderer.setAnimationLoop(null);
+    for (const film of this.astraFilms.values()) film?.dispose();
+    this.astraFilms.clear();
     this.releaseStationCaches(null);
     this.clearStation(true);
     this.input.dispose();
@@ -6657,7 +6663,7 @@ export class Explorer {
     });
     this.coreEnvMap?.dispose();
     this.levelGrade?.ownerSVGElement?.remove();
-    this.renderer.dispose();
+    if (this.initialized) void this.renderer.dispose();
   }
 }
 

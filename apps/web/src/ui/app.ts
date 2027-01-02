@@ -522,11 +522,12 @@ export class App {
     };
     this.explorerOptions = { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look };
     this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, this.explorerEvents, this.explorerOptions);
+    await this.explorer.ready;
     // Both landings are indoors. Wait for the boot card to lift independently of the street backdrop.
     this.explorer.presentationDeferred = this.coldOpen;
     this.explorer.cardUp = this.coldOpen;
-    // A hidden or back-forward-cached page gives its WebGL memory back; a restored one reloads (#1392).
-    addEventListener("pagehide", () => { this.explorer.renderer.dispose(); this.explorer.renderer.forceContextLoss(); });
+    // A hidden or back-forward-cached page gives its GPU memory back; a restored one reloads (#1392).
+    addEventListener("pagehide", () => { this.dispose(); this.explorer.dispose(); });
     addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); });
     this.root.classList.toggle("next", this.explorer.previewNext);
     // The overview is framed into the part of the view the search panel leaves free (below it on a phone,
@@ -2640,6 +2641,7 @@ export class App {
     const work = prepareRailStage({
       load: async () => {
         performance.mark("ike-stage-load");
+        await explorer.ready;
         const router = createRouter(bundle, { allowUnverified: PRIVATE_BUILD });
         const loaded = await explorer.loadStation({ ...station, bundle, railArrivalNode: node }, router);
         if (!loaded || explorer.sceneError) throw new Error(explorer.sceneError || "Station interrupted");

@@ -145,7 +145,7 @@ export class OverviewLook {
 
   /** Link both station variants before the first walk. The overview drops fog
    * and changes sidedness, so the walking programs alone cannot cover it. */
-  prepareStation(renderer: THREE.WebGLRenderer, scene: THREE.Scene, station: THREE.Object3D, camera: THREE.Camera): void {
+  prepareStation(renderer: { compile(object: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene): unknown }, scene: THREE.Scene, station: THREE.Object3D, camera: THREE.Camera): void {
     // An overview can cover the entire world, including siblings of the station.
     const previous = this.activeRoot;
     try {
