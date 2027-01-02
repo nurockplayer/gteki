@@ -274,10 +274,12 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   // probe on low quality. Built only when the station becomes playable, before the bodies load (#2769).
   let envTarget: { texture: InstanceType<typeof T.Texture>; dispose(): void } | undefined, disposed = false;
   async function reflectEnv() {
-    if (!ctx.renderer) return undefined;
+    const { nativeRenderer } = await import("../../../stations/shared/nativeEnvironment.ts");
+    const native = nativeRenderer(ctx.renderer);
+    if (!native) return undefined;
     const { roomEnvironment } = await import("../../../stations/shared/plateau-city/room-env.ts");
     if (disposed) return undefined; // Left while it was loading: nothing would release the target.
-    envTarget = roomEnvironment(T, ctx.renderer);
+    envTarget = roomEnvironment(native);
     return envTarget.texture;
   }
   const shown: Record<number, number> = { 3: -1, 4: -1 };

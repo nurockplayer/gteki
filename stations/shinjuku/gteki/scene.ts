@@ -8,8 +8,8 @@ import type * as THREE from "three";
 import { fencedUrlResolver } from "../../../apps/web/src/explorer/assetFence.ts";
 import { cacheBvh, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { nativeRenderer, nativeRoomEnvironment, submittedWorkDone } from "../../shared/nativeEnvironment.ts";
 import { attachAreas } from "../scene/areas/index.ts";
 import { OEDO_MAGENTA, STREET_UNDERSIDE, buildStation, slabGeometry, soffitGeometry, type BuildOptions, type BuiltStation } from "../scene/build.ts";
 import { installLightPreset, parseLightPreset } from "../scene/lightPreset.ts";
@@ -246,7 +246,7 @@ function attachExitEpisode(ctx: Parameters<BuildScene>[0], scene: StationScene, 
 /** update/dispose of the returned scene. They live out here, not inside buildScene, on purpose: a closure
  * keeps its entire defining scope alive, and buildScene's scope holds the layout, the built station and
  * every intermediate array (#72: ~9 MB retained for the life of the scene). Pass only what they use. */
-function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt: () => void, refreshViewer: () => void, crowd: Crowd | null, meshes: THREE.Object3D[], owned: { dispose(): void }[], envTarget: THREE.WebGLRenderTarget | null, stepAudio: ((dt: number, camera?: THREE.Camera) => void) | null, disposeAudio: (() => void) | null) {
+function sceneLifecycle(stepBuilt: (dt: number, t: number) => void, disposeBuilt: () => void, refreshViewer: () => void, crowd: Crowd | null, meshes: THREE.Object3D[], owned: { dispose(): void }[], envTarget: { texture: THREE.Texture; dispose(): void } | null, stepAudio: ((dt: number, camera?: THREE.Camera) => void) | null, disposeAudio: (() => void) | null) {
   return {
     update: (dt: number, t: number, camera?: THREE.Camera) => {
       refreshViewer();
@@ -595,21 +595,12 @@ export const buildScene: BuildScene = (ctx) => {
     if (!registry) return scene;
     // SwiftShader can still be filtering the room map when the cached import resolves.
     // Let the preview setup overlap that work, but finish it before Explorer builds the shell.
-    const gl = scene.generatedMeshEnvMap ? ctx.renderer.getContext() as WebGL2RenderingContext : null;
-    const fence = gl?.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl?.flush();
-    try {
-      const { attachDepatoPreview } = await import("../scene/depato.ts");
-      const preview = registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
-      if (gl && fence) {
-        while (gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) {
-          await new Promise(resolve => setTimeout(resolve, 4));
-        }
-      }
-      return preview;
-    } finally {
-      if (fence) gl!.deleteSync(fence);
-    }
+    const native = scene.generatedMeshEnvMap ? nativeRenderer(ctx.renderer) : null;
+    const submitted = native ? submittedWorkDone(native) : null;
+    const { attachDepatoPreview } = await import("../scene/depato.ts");
+    const preview = registry.attachRailScene(ctx, attachDepatoPreview(ctx, scene));
+    await submitted;
+    return preview;
   });
 };
 
@@ -653,7 +644,7 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
     }
     return kit.apply(c);
   } };
-  let envTarget: THREE.WebGLRenderTarget | null = null;
+  let envTarget: { texture: THREE.Texture; dispose(): void } | null = null;
   const applyEnvironment = (root: THREE.Object3D, tex: THREE.Texture) => {
     root.traverse((o) => {
       for (const m of [(o as THREE.Mesh).material].flat()) {
@@ -912,11 +903,9 @@ export const assembleScene = (ctx: Parameters<BuildScene>[0], kit?: KitSwap, sho
   built.root.add(hemi);
   if (ctx.renderer) {
     markScene("pmrem-start");
-    const pmrem = new T.PMREMGenerator(ctx.renderer);
-    const room = new RoomEnvironment();
-    envTarget = pmrem.fromScene(room, 0.04);
-    pmrem.dispose();
-    room.dispose(); // the capture scene's geometry/materials are throwaway
+    const native = nativeRenderer(ctx.renderer);
+    // Headless hosts pass a stub renderer with no WebGPU backend: keep the environment slot empty, with no WebGL path.
+    envTarget = native ? nativeRoomEnvironment(native) : { texture: new T.Texture(), dispose() {} };
     markScene("pmrem-end");
     applyEnvironment(built.root, envTarget.texture);
   }

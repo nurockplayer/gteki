@@ -61,6 +61,7 @@ import { WALKER_BODY, buildWallProps, wallPropDrawRanges } from "@gteki/scene-ap
 import { cutRegions, disposePortalCuts, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import { atStreetTop } from "../../../apps/web/src/explorer/streetBackdrop.ts";
 import { contactShadow } from "../../../apps/web/src/explorer/contactShadow.ts";
+import { nativeEnvironment, nativeRenderer, nativeSignLimits, type NativeRenderer } from "../../shared/nativeEnvironment.ts";
 import wallPropPlacements from "./wall-props.ts";
 
 type ThreeNS = typeof THREE_NS;
@@ -448,8 +449,7 @@ function centralArrivals(search: string | undefined, preview: boolean | undefine
 }
 
 /**
- * The crowd's blob contact shadow (as at Shinjuku), only with a DOM canvas and a renderer. `SceneContext.renderer`
- * is the real WebGLRenderer (makeEnvironment builds its PMREM from it); headless hosts have neither.
+ * The crowd's blob contact shadow (as at Shinjuku), only with a DOM canvas and a renderer; headless hosts have neither.
  */
 function crowdContactShadow(renderer: THREE_NS.WebGLRenderer | undefined) {
   if (typeof document === "undefined" || !renderer) return undefined;
@@ -852,7 +852,7 @@ function attachSurfaceData(THREE: ThreeNS, byRole: Map<string, THREE_NS.Mesh[]>)
 }
 
 /** Small studio-like environment for reflections, built with ctx.THREE (no example imports). */
-function makeEnvironment(THREE: ThreeNS, renderer: THREE_NS.WebGLRenderer) {
+function makeEnvironment(THREE: ThreeNS, renderer: NativeRenderer) {
   const env = new THREE.Scene();
   env.background = new THREE.Color(0x2a2722);
   const panel = new THREE.MeshBasicMaterial({ color: new THREE.Color(1, 0.97, 0.92).multiplyScalar(6) });
@@ -866,13 +866,11 @@ function makeEnvironment(THREE: ThreeNS, renderer: THREE_NS.WebGLRenderer) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -1.6;
   env.add(floor);
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(env, 0.02);
+  const target = nativeEnvironment(renderer, env, 0.02);
   strip.dispose();
   panel.dispose();
   floor.geometry.dispose();
   (floor.material as THREE_NS.Material).dispose();
-  pmrem.dispose();
   return target; // caller disposes the render target (texture.dispose() alone leaks it)
 }
 
@@ -1617,10 +1615,11 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   root.add(new THREE.HemisphereLight(0xfff4e6, 0x5a544b, lightmap ? 0.06 : 1.35));
   measure("lightmapAndShell");
 
-  // Reflections for the glossy floor and stainless details.
-  const envTarget = makeEnvironment(THREE, ctx.renderer);
+  // Reflections for the glossy floor and stainless details. Native WebGPU renderers only; a headless build keeps an empty texture.
+  const native = nativeRenderer(ctx.renderer);
+  const envTarget = native ? makeEnvironment(THREE, native) : null;
   measure("environment");
-  const env = envTarget.texture;
+  const env = envTarget ? envTarget.texture : new THREE.Texture();
   // Every baked material gets its own envMap so an explorer-level scene.environment never double-lights it.
   for (const role of ["floor", "barriers", "transport", "wall", "stairs_ramps", "ceiling", "floor_elements"]) {
     const m = mats.byRole[role] as THREE_NS.MeshStandardMaterial;
@@ -1687,7 +1686,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       exits: [], gates: [gate], arrow: "right",
     });
   }
-  const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, ctx.renderer.capabilities.getMaxAnisotropy(), low ? LOW_TEXEL_SCALE : 1, ctx.renderer.capabilities.maxTextureSize,
+  const signLimits = native ? nativeSignLimits(native) : { anisotropy: 8, maxTextureDimension2D: 4096 };
+  const signs = buildSigns(THREE, centralKit ? signSpecs.filter(s => !centralKit.signs.has(s.id)) : signSpecs, toRenderer, signLimits.anisotropy, low ? LOW_TEXEL_SCALE : 1, signLimits.maxTextureDimension2D,
     signKit.facePlaneM === undefined ? undefined : { facePlaneM: signKit.facePlaneM }, (identity as { boards: IdentityBoard[] }).boards, meshesByRole.get("ceiling")!, ctx.previewNext === true);
   root.add(signs.group);
   root.add(signKit.build(THREE, env, toRenderer, signs.layouts).group);
@@ -1961,7 +1961,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       catalogKit.dispose();
       signKit.dispose();
       signs.dispose();
-      envTarget.dispose();
+      if (envTarget) envTarget.dispose(); else env.dispose();
       lightmap?.dispose();
       disposeCentralKit?.();
       disposeTicketHall?.();
