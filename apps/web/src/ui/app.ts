@@ -8,7 +8,8 @@ import { Box3, Vector3 } from "three";
 import { centralStart, planSeibuWalk, seibuAnnex, planAquarium, planCentralWalk, planPassage, planSunshineWalk, sunshineAquarium, sunshineBridge, sunshineEntry, sunshineFountain, sunshineWest, type CentralStop } from "./centralWalk.ts";
 import { westStops } from "./centralWest.ts";
 import type { Exit35Walk } from "./exit35Walk.ts";
-import { Explorer } from "../explorer/explorer.ts";
+import { prepareRailStage } from "./railStage.ts";
+import { Explorer, type ExplorerEvents, type ExplorerOptions } from "../explorer/explorer.ts";
 import { grandReturn } from "./grandReturn.ts";
 import { R } from "../explorer/geometry.ts";
 import { configureOpeningShot, OPENING_SHOTS } from "../explorer/followCamera.ts";
@@ -44,7 +45,7 @@ import { createLabelSearch, nodeLabel, poiLabel } from "./labels.ts";
 import { tenantAsOfNote, tenantCheckedDate, tenantDestinationTitle, printedFloor, tenantLabel, tenantResultTags } from "./tenantDisplay.ts";
 import { LiveRegion, freshnessReason, joinLive, routeLiveMessage, searchLiveMessage, unknownLabel } from "./live.ts";
 import { MascotSlot, type MascotEvent } from "./mascot.ts";
-import { watchReducedMotion } from "./motion.ts";
+import { REDUCED_MOTION_QUERY, watchReducedMotion } from "./motion.ts";
 import { hasRailRides, platformRide, type RailBoarding, type RailDemoLink } from "./railTravel.ts";
 import { matchingWalk, type StationWalk, WalkBook } from "./stationWalks.ts";
 import { journalLabel, openWalkJournal, walkMilestone } from "./walkJournal.ts";
@@ -341,6 +342,12 @@ export class App {
     route: null, noPath: null, filter: null, openNow: false, polyline: [], instructions: [], activeInstruction: 0,
   };
   private explorer!: Explorer;
+  private explorerEvents!: ExplorerEvents;
+  private explorerOptions!: ExplorerOptions;
+  private platformStage?: {
+    station: LoadedStation; ride: RailRideDemo; host: HTMLElement; explorer: Explorer; events: ExplorerEvents;
+    work: ReturnType<typeof prepareRailStage>;
+  };
   private readonly editingSearch = { from: false, to: false };
   private panelFold!: PanelFold;
   private readonly identityView = new StationIdentityView();
@@ -469,7 +476,7 @@ export class App {
     this.boarded = null;
     this.railRide?.dispose();
     this.railRide = null;
-    this.railLoad = null;
+    this.clearRailLoad();
     this.closeLevels({ focus: false, reframe: false });
     this.ui.minimap.dispose();
   }
@@ -489,7 +496,7 @@ export class App {
     if (this.coldOpen) this.panelFold.fold();
     this.layout(previewNext);
     const look = resolveStationLook(params);
-    this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, {
+    this.explorerEvents = {
       onMode: (mode) => this.onMode(mode),
       onWalkPosition: (x, y, z) => this.onWalkPosition(x, y, z),
       onWalkStart: () => {
@@ -512,7 +519,9 @@ export class App {
         const poi = this.s.loaded?.bundle.pois.find((p) => p.id === id);
         if (poi) this.setDestination(poi);
       },
-    }, { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look });
+    };
+    this.explorerOptions = { avatarGlbUrl: avatarGlbUrl(params, location.href), avatarKind: avatarKind(params), catGait: catGait(params), strayCamera: catCameraEnabled(params), maxPixelRatio: pixelRatioCap(params), previewNext, look };
+    this.explorer = new Explorer(this.root.querySelector(".viewport") as HTMLElement, this.explorerEvents, this.explorerOptions);
     // Both landings are indoors. Wait for the boot card to lift independently of the street backdrop.
     this.explorer.presentationDeferred = this.coldOpen;
     this.explorer.cardUp = this.coldOpen;
@@ -1172,7 +1181,7 @@ export class App {
   private approxAreas = new Map<HTMLElement, { key: string; loaded: unknown; handle: { dispose(): void } }>();
 
   private async openStation(entry: StationEntry, fromId?: string | null, toId?: string | null, fromRide: LoadedStation | false = false, jump?: "central" | "sunshine" | "rally", freshOpening = false): Promise<void> {
-    if (!fromRide) { this.railRide?.dispose(); this.railRide = null; this.railLoad = null; }
+    if (!fromRide) { this.railRide?.dispose(); this.railRide = null; this.clearRailLoad(); }
     // The directory and the level rail belong to the station they were opened on: drop them before the scene changes.
     this.closeAtlas({ focus: false, reframe: false });
     this.closeLevels({ focus: false, reframe: false });
@@ -1191,7 +1200,10 @@ export class App {
     // A later selection supersedes this one: never let a slow station overwrite the one now selected.
     const generation = ++this.openGeneration;
     const current = () => generation === this.openGeneration;
-    this.explorer.cancelPendingLoad(entry.key);
+    const stage = fromRide && fromRide.railArrivalNode === "jr-island-7-8"
+      && this.platformStage?.ride === this.railRide && this.platformStage?.station.bundle === fromRide.bundle
+      ? this.platformStage : undefined;
+    if (!stage) this.explorer.cancelPendingLoad(entry.key);
     const trialShown = this.s.entry?.trial || entry.trial;
     this.s.entry = entry;
     if (trialShown) this.renderStationSelect();
@@ -1275,7 +1287,32 @@ export class App {
       if (loaded.guideBundle) this.preview = { bundle: loaded.guideBundle,
         router: createRouter(loaded.guideBundle, { allowUnverified: PRIVATE_BUILD }), exits: new Map() };
       const guided = this.guideSource()!;
-      const ready = await this.explorer.loadStation({ ...loaded, bundle: guided.bundle }, guided.router);
+      const staged = stage && await stage.work.take();
+      if (!current()) {
+        if (staged) { stage.host.remove(); stage.explorer.dispose(); }
+        this.removeBootCard();
+        return;
+      }
+      if (staged) {
+        const previous = this.explorer;
+        this.root.querySelector(".viewport")!.remove();
+        this.explorer = stage.explorer;
+        this.platformStage = undefined;
+        Object.assign(stage.events, this.explorerEvents);
+        stage.host.inert = false;
+        stage.host.style.visibility = "";
+        this.explorer.setPanel(this.ui.panel);
+        this.explorer.setMinimap(this.ui.minimap.el);
+        this.explorer.setLegend(this.ui.greyboxLegend);
+        this.explorer.setSheet(this.ui.sheet);
+        this.explorer.setGuideTier(readGuideTier());
+        this.explorer.setReducedMotion(matchMedia(REDUCED_MOTION_QUERY).matches);
+        this.explorer.holdFrames(false);
+        this.onMode("walk");
+        previous.dispose();
+        performance.mark("ike-stage-active");
+      }
+      const ready = staged || await this.explorer.loadStation({ ...loaded, bundle: guided.bundle }, guided.router);
       if (!current()) { this.removeBootCard(); return; }
       this.identityView.hideCard();
       if (!ready) { if (this.coldOpen) { this.dismissColdOpen(); this.panelFold.open(); } return; }
@@ -2578,6 +2615,50 @@ export class App {
     if (spot) this.explorer.walkFrom(spot, spot.headingDeg, "platform");
   }
 
+  private clearRailLoad(): void {
+    this.platformStage?.work.cancel();
+    this.platformStage = undefined;
+    this.railLoad = null;
+  }
+
+  private preparePlatform(ride: RailRideDemo, station: LoadedStation): void {
+    const node = "jr-island-7-8";
+    const bundle = station.guideBundle ?? station.bundle;
+    const host = el("div", "viewport");
+    host.style.visibility = "hidden";
+    host.inert = true;
+    this.root.append(host);
+    const events: ExplorerEvents = {};
+    let explorer: Explorer;
+    try {
+      explorer = new Explorer(host, events, this.explorerOptions);
+    } catch (error) {
+      host.remove();
+      throw error;
+    }
+    explorer.holdFrames(true);
+    const work = prepareRailStage({
+      load: async () => {
+        performance.mark("ike-stage-load");
+        const router = createRouter(bundle, { allowUnverified: PRIVATE_BUILD });
+        const loaded = await explorer.loadStation({ ...station, bundle, railArrivalNode: node }, router);
+        if (!loaded || explorer.sceneError) throw new Error(explorer.sceneError || "Station interrupted");
+        performance.mark("ike-stage-built");
+      },
+      walk: async () => {
+        const heading = spawnHeading(station.bundle, { kind: "node", nodeId: node }, []);
+        if (!await explorer.walkFromTrain(station.bundle, node, heading)) throw new Error("JR arrival missing");
+        explorer.setOpeningShot(null);
+      },
+      draw: async () => {
+        await explorer.drawRailLanding();
+        performance.mark("ike-stage-gpu-ready");
+      },
+      dispose: () => { host.remove(); explorer.dispose(); },
+    });
+    this.platformStage = { ride, station, host, explorer, work, events };
+  }
+
   /** One destination load per ride and options: the same in-flight or finished load is reused on arrival. */
   private railLoadFor(ride: RailRideDemo, station: StationEntry, preload = false) {
     const previewNext = this.explorer.previewNext, look = this.explorer.requestedLook;
@@ -2596,17 +2677,17 @@ export class App {
     let held = first;
     let result = await first.promise;
     if (!result.ok) {
-      if (this.railLoad === first) this.railLoad = null;
+      if (this.railLoad === first) this.clearRailLoad();
       // Only a background preload gets a second chance here; an arrival load reports its own failure.
       if (!first.preload || this.railRide !== ride) throw result.error;
       held = this.railLoadFor(ride, station);
       result = await held.promise;
       if (!result.ok) {
-        if (this.railLoad === held) this.railLoad = null;
+        if (this.railLoad === held) this.clearRailLoad();
         throw result.error;
       }
     }
-    if (result.loaded.sceneImportError && this.railLoad === held) this.railLoad = null;
+    if (result.loaded.sceneImportError && this.railLoad === held) this.clearRailLoad();
     return result.loaded;
   }
 
@@ -2713,6 +2794,7 @@ export class App {
             if (this.railRide !== ride) return false;
             if (loaded.sceneImportError) return failed("scene import threw", loaded.sceneImportError);
             step = "openStation";
+            const stagedExplorer = this.platformStage?.explorer;
             await this.openStation(destination, undefined, undefined, arrivalNode ? { ...loaded, railArrivalNode: arrivalNode } : loaded);
             if (this.railRide !== ride) return false;
             if (!this.stationReady || this.s.entry !== destination || !this.s.loaded) return failed("loadStation returned false");
@@ -2762,7 +2844,7 @@ export class App {
             const heading = spawnHeading(bundle, { kind: "node", nodeId: node }, []);
             if (node === "jr-island-7-8") {
               step = "walkFromTrain";
-              if (!await this.explorer.walkFromTrain(bundle, node, heading)) return failed("returned false");
+              if (this.explorer !== stagedExplorer && !await this.explorer.walkFromTrain(bundle, node, heading)) return failed("returned false");
               if (this.railRide !== ride) return false;
             } else {
               step = "walkFromNode";
@@ -2784,7 +2866,7 @@ export class App {
           // The arrived sheet can outlast the stop. Start the dwell only on release.
           if (landing && this.explorer.yoyogi === landing) landing.alight();
           this.railRide = null;
-          this.railLoad = null;
+          this.clearRailLoad();
           // Leaving the automatic ride before arrival sets the rider down beside the door they used.
           if (inside && this.s.entry?.key === link.from) this.stepOffRide(inside);
           if (boardsAt(this.s.entry?.key)) this.updateBoard();
@@ -2797,15 +2879,23 @@ export class App {
         this.explorer.rideAudio?.() ?? null,
       );
       this.railRide = ride;
-      this.railLoad = null;
+      this.clearRailLoad();
       // A ride whose destination cannot be left earlier is fixed now: warm its data and scene module while riding.
       const arrival = this.s.entries.find(e => e.key === link.to);
-      if (arrival && !link.via?.some(s => s.alight)) this.railLoadFor(ride, arrival, true);
+      if (arrival && !link.via?.some(s => s.alight)) {
+        const held = this.railLoadFor(ride, arrival, true);
+        if (arrival.key === "ikebukuro" && link.arrivalNode === "jr-island-7-8") {
+          void held.promise.then(result => {
+            if (this.railRide !== ride || this.railLoad !== held || !result.ok || result.loaded.sceneImportError) return;
+            this.preparePlatform(ride, result.loaded);
+          }).catch(error => console.warn("[gteki] cannot stage platform", error));
+        }
+      }
       if (boardsAt(link.from)) this.updateBoard();
     } catch (error) {
       this.railRide?.dispose();
       this.railRide = null;
-      this.railLoad = null;
+      this.clearRailLoad();
       this.toast(String(error), 5000);
     } finally {
       this.railRideLoading = false;

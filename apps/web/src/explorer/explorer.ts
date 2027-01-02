@@ -687,6 +687,8 @@ export class Explorer {
   sceneError: string | null = null;
   private disposed = false;
 
+  private readonly viewportResize: ResizeObserver;
+
   constructor(private readonly host: HTMLElement, private readonly events: ExplorerEvents = {}, options: ExplorerOptions = {}) {
     this.quality = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700 ? "low" : "high";
 
@@ -780,10 +782,11 @@ export class Explorer {
 
     // Read client sizes and update the canvas outside WebKit's resize
     // delivery, after the station header and planner have settled.
-    new ResizeObserver(() => requestAnimationFrame(() => {
+    this.viewportResize = new ResizeObserver(() => requestAnimationFrame(() => {
       if (this.disposed) return;
       if ((host.clientWidth || 1) !== this.viewSize.w || (host.clientHeight || 1) !== this.viewSize.h) this.resize();
-    })).observe(host);
+    }));
+    this.viewportResize.observe(host);
     this.resize();
     this.audioUnlock = () => {
       if (this.ensureAudio()) void this.audio!.context.resume();
@@ -2895,6 +2898,15 @@ export class Explorer {
     // A real rail arrival is still under the ride's loading sheet here: run one full walk frame so the
     // destination is drawn before the caller lifts the sheet in this same turn (#2527).
     if (this.station?.railArrivalNode && this.railRideLoading()) this.frame();
+  }
+
+  async drawRailLanding(): Promise<void> {
+    this.frame();
+    const { backend } = this.renderer as unknown as {
+      backend: { isWebGPUBackend: boolean; device: { queue: { onSubmittedWorkDone(): Promise<void> } } };
+    };
+    if (!backend?.isWebGPUBackend) throw new Error("Rail landing requires WebGPU");
+    await backend.device.queue.onSubmittedWorkDone();
   }
 
   /** The JR island in Ikebukuro loads on approach. A passenger has no preceding walk to trigger it. */
@@ -6619,6 +6631,8 @@ export class Explorer {
     this.compass = null;
     this.occluderResize?.disconnect();
     this.occluderResize = null;
+    this.viewportResize.disconnect();
+    this.orbit.dispose();
     this.removeAudioUnlock();
     this.disconnectStationAudio();
     void this.audio?.context.close();
