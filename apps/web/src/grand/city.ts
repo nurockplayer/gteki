@@ -2,7 +2,6 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** The district: PLATEAU masses with procedural façades, the stores' LOD2 shells, streets, the Kōshū-kaidō deck and its traffic. */
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import polygonClipping from "polygon-clipping";
 import departments from "../../../../stations/shinjuku/data/department-stores.json";
 import surface from "../../../../stations/shinjuku/data/surface.json";
@@ -16,6 +15,7 @@ export { groundGeometry, groundHoles } from "./street.ts";
 import { inside, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, Y, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
 import { THEMES, type Theme } from "./themes.ts";
+import { traffic } from "./traffic.ts";
 
 export const night = { value: 0.6 };
 /** floor height, bay, window share across and up; style 0 punched 1 curtain 2 ribbon 3 ribs 4 stone piers. */
@@ -456,15 +456,6 @@ export function figure(k: Kit, x: number, y: number, z: number, color: number, t
   });
 }
 
-function traffic(): THREE.BufferGeometry {
-  const parts: THREE.BufferGeometry[] = [], add = (g: THREE.BufferGeometry, c: number, x: number, y: number, z: number) => { const q = (g.index ? g.toNonIndexed() : g).translate(x, y, z), n = q.getAttribute("position").count, a = new Float32Array(n * 3), k = new THREE.Color(c); q.deleteAttribute("uv"); for (let i = 0; i < n; i++) k.toArray(a, i * 3); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); parts.push(q); };
-  const profile = new THREE.Shape([[-2.2, 0.35], [2.2, 0.35], [2.25, 0.75], [1.35, 0.92], [0.75, 1.42], [-1, 1.46], [-1.75, 0.98], [-2.25, 0.9]].map(([x, y]) => new THREE.Vector2(x!, y!)));
-  add(new THREE.ExtrudeGeometry(profile, { depth: 1.62, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }).translate(0, 0, -0.81).rotateY(-Math.PI / 2), 0xffffff, 0, 0, 0);
-  add(new THREE.BoxGeometry(1.74, 0.36, 1.5), 0x11161a, 0, 1.18, -0.12);
-  for (const x of [-0.8, 0.8]) for (const z of [-1.4, 1.4]) add(new THREE.CylinderGeometry(0.32, 0.32, 0.2, 14).rotateZ(Math.PI / 2), 0x15171a, x, 0.32, z);
-  for (const x of [-0.6, 0.6]) { add(new THREE.BoxGeometry(0.34, 0.12, 0.05), 0xfff6dc, x, 0.7, 2.28); add(new THREE.BoxGeometry(0.34, 0.1, 0.05), 0x991414, x, 0.8, -2.28); }
-  return mergeGeometries(parts)!;
-}
 
 /** An original calico, drawn in a shader and leaning out of its frame. `light` scales its glow: Grand's day value, darker at night so it does not wash out the street. */
 export function bigScreen(w: number, light = 1.25): THREE.Object3D {

@@ -17,7 +17,8 @@ import { buildDepatoInterior } from "../../ikebukuro/scene/depato/interior.ts";
 import { createSearchIndex } from "@gteki/search";
 import { depatoPreviewBundle, layouts } from "../scene/depato.ts";
 import { inside, Nav, type P2, type Spot } from "../../../apps/web/src/grand/nav.ts";
-import { outward } from "../../../apps/web/src/grand/street.ts";
+import { buildStreet, outward } from "../../../apps/web/src/grand/street.ts";
+import polygonClipping from "polygon-clipping";
 import { B1_GATES, buildNav, CORRIDOR, deckEdge, DECK, EXIT_W, EXITS, EXPLORER_SOUTH, FLIGHTS, GATES, HALL, ISLANDS, LOBBY, PASS, places, S, SOUTH_FRONT, storeDoors, TRACKS, WELL, WORKS, Y } from "../../../apps/web/src/grand/plan.ts";
 import { southWalk } from "../../../apps/web/src/grand/southWalk.ts";
 import { MOUTH_AT } from "../../../apps/web/src/explorer/southLink.ts";
@@ -30,7 +31,7 @@ import rollout from "../data/depato-rollout.json" with { type: "json" };
 import surface from "../data/surface.json" with { type: "json" };
 import eastDistrict from "../../../apps/web/src/grand/east-district.json" with { type: "json" };
 import { DECK_RING, PAVED, STAIRS } from "../scene/areas/west-street.ts";
-import type { DressMark, WestStreetDress } from "../scene/areas/west-street-dress.ts";
+import { dressWestStreet, type DressMark, type WestStreetDress } from "../scene/areas/west-street-dress.ts";
 import { assembleScene, previewBundle } from "../gteki/scene.ts";
 import { attachDepatoPreview } from "../scene/depato.ts";
 import { attachRailScene } from "../scene/rail-registry.ts";
@@ -825,6 +826,375 @@ describe("the west side streets in the Explorer", () => {
     for (const r of dress.rails) for (const [x, z] of across(r)) for (const [c, e] of segs) expect(dseg(x, z, c, e), "rail near a walk").toBeGreaterThanOrEqual(0.3);
   });
 
+  it("makes the Exit 1 walking side legible in the first metres and keeps the opening clear", () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const exitNode = S.from(-59.9, -211.96), [, ew] = exitNode, [, nw] = exitNode;
+    const along = (m: DressMark, n = 21) => Array.from({ length: n }, (_, i) => {
+      const t = i / (n - 1);
+      return S.from(m.a[0] + (m.b[0] - m.a[0]) * t, m.a[1] + (m.b[1] - m.a[1]) * t);
+    });
+    const of = (kind: DressMark["kind"]) => dress.marks.filter(m => m.kind === kind);
+    const samples = dress.marks.flatMap(m => along(m, 5).flatMap(([u, w]) => [-m.width / 2, 0, m.width / 2].map(off => S.to(u + off, w))));
+    const nearKerb = of("kerb").map(m => along(m)).find(pts => pts.some(([u, w]) => w <= ew && w >= ew - 7.5 && u > -149 && u < -146.5));
+    expect(nearKerb, "kerb along the Exit 1 walking side within 7.5 m").toBeDefined();
+    const ku = nearKerb!.reduce((s, p) => s + p[0], 0) / nearKerb!.length;
+    const edgeAhead = (w0: number) => of("edge").map(m => along(m)).some(pts => pts.some(([u, w]) => w <= w0 && w >= w0 - 7.5 && u - ku > 0.35 && u - ku < 0.65));
+    expect(edgeAhead(ew), "white edge line on the road side within 7.5 m of Exit 1").toBe(true);
+    const p2 = S.from(-61.6, -249.4), [, w2] = p2;
+    expect(of("kerb").map(m => along(m)).some(pts => pts.some(([u, w]) => w <= w2 && w >= w2 - 7.5 && Math.abs(u - ku) < 0.4)), "kerb at the second route point").toBe(true);
+    expect(edgeAhead(w2), "edge line at the second route point").toBe(true);
+    const pave = of("pave").map(m => along(m));
+    expect(pave.some(pts => pts.some(([u, w]) => w <= nw + 0.1 && w >= nw - 1.2 && u > -160 && u < -148)), "paving from the Exit 1 mouth").toBe(true);
+    // Drawn, not just counted: kerb cap, its darker face, the white edge line and the paving are all hit by rays.
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const shot = (x: number, y: number, z: number, dx: number, dy: number, dz: number, far: number) => {
+      ray.set(new THREE.Vector3(x, y, z), new THREE.Vector3(dx, dy, dz).normalize());
+      ray.near = 0; ray.far = far;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit) return null;
+      const mesh = hit.object as THREE.InstancedMesh;
+      const col = mesh.instanceColor && hit.instanceId != null ? new THREE.Color().fromBufferAttribute(mesh.instanceColor, hit.instanceId) : null;
+      return { y: hit.point.y, hex: col?.getHexString() ?? "" };
+    };
+    const wAt = ew - 3.5, [kx, kz] = S.to(ku, wAt), [rx, rz] = S.to(ku + 1, wAt);
+    const cap = shot(kx, 0.5, kz, 0, -1, 0, 0.8);
+    expect(cap?.hex, "lit kerb top").toBe("aba79f");
+    const face = shot(rx, 0.06, rz, kx - rx, 0, kz - rz, 2);
+    expect(face?.hex, "darker kerb face").toBe("6f6b63");
+    const lum = (hex: string) => { const c = new THREE.Color(`#${hex}`); return c.r + c.g + c.b; };
+    expect(lum(face!.hex), "kerb face darker than its top").toBeLessThan(lum(cap!.hex));
+    const [ex, ez] = S.to(ku + 0.5, wAt);
+    expect(shot(ex, 0.5, ez, 0, -1, 0, 0.8)?.hex, "white edge stripe on the carriageway").toBe("d6d4cc");
+    const [px, pz] = S.to(-154.5, wAt);
+    expect(["b8b0a1", "a39b8c"], "paved walking strip").toContain(shot(px, 0.5, pz, 0, -1, 0, 0.8)?.hex);
+    // The stair opening and the crossing where the return walk meets the kerb line stay clear.
+    const hole = STAIRS[0]!;
+    expect(samples.some(([x, z]) => inside(hole, x, z)), "dress marks inside the Exit 1 stair opening").toBe(false);
+    const holeMinW = Math.min(...hole.map(p => S.from(p[0], p[1])[1]));
+    expect(Math.max(...pave.map(pts => Math.max(...pts.map(([, w]) => w)))), "paving past the stair mouth").toBeLessThanOrEqual(holeMinW - 0.1);
+    const there = spots.get("west-plaza")!;
+    const back = [...both.route(S, there, exit1)!, exit1].map(p => S.from(p.x, p.z));
+    let crossW: number | null = null;
+    for (let i = 1; i < back.length; i++) {
+      const [u0, w0] = back[i - 1]!, [u1, w1] = back[i]!;
+      if ((u0 - ku) * (u1 - ku) <= 0 && u0 !== u1) { crossW = w0 + (w1 - w0) * (ku - u0) / (u1 - u0); break; }
+    }
+    expect(crossW, "return walk crosses the kerb line").not.toBeNull();
+    for (const pts of of("kerb").concat(of("taper")).map(m => along(m))) {
+      expect(pts.some(([u, w]) => Math.abs(u - ku) < 0.6 && Math.abs(w - crossW!) < 0.5), "kerb across the return walk").toBe(false);
+    }
+  });
+
+  it("ramps each end of the walking-side kerb linearly down to the paving and keeps the level opening clear", () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const tapers = dress.marks.filter(m => m.kind === "taper"), kerbs = dress.marks.filter(m => m.kind === "kerb");
+    expect(tapers.length, "walking-side kerb tapers").toBe(4);
+    const taperMesh = root.getObjectByName("west-street-kerb-taper") as THREE.Mesh;
+    expect(taperMesh, "taper mesh").toBeDefined();
+    const over = (x: number, z: number) => {
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      return ray.intersectObject(taperMesh, false)[0];
+    };
+    const TOP0 = 0.018, TOP1 = 0.13;
+    for (const m of tapers) {
+      const dx = m.b[0] - m.a[0], dz = m.b[1] - m.a[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+      expect(l, "taper length").toBeCloseTo(1, 3);
+      for (const t of [0.05, 0.25, 0.5, 0.75, 0.95]) {
+        const expected = TOP0 + (TOP1 - TOP0) * t;
+        for (const off of [-(m.width / 2 - 0.01), 0, m.width / 2 - 0.01]) {
+          const hit = over(m.a[0] + dx * t + nx * off, m.a[1] + dz * t + nz * off);
+          expect(hit, `taper top at t ${t}, offset ${off}`).toBeDefined();
+          expect(hit!.point.y, `taper top at t ${t}, offset ${off}`).toBeCloseTo(expected, 3);
+        }
+      }
+      // Top and side share the full width: no lip, and the side face stands directly under the top's edge.
+      const t = 0.5, y = TOP0 + (TOP1 - TOP0) * t, cx = m.a[0] + dx * t, cz = m.a[1] + dz * t;
+      for (const sgn of [-1, 1]) {
+        ray.set(new THREE.Vector3(cx + nx * sgn * 0.6, y - 0.01, cz + nz * sgn * 0.6), new THREE.Vector3(-nx * sgn, 0, -nz * sgn));
+        ray.near = 0; ray.far = 1.2;
+        const side = ray.intersectObject(taperMesh, false)[0];
+        expect(side, `taper side at ${sgn}`).toBeDefined();
+        expect(Math.hypot(side!.point.x - cx, side!.point.z - cz), "taper side flush with the top edge").toBeCloseTo(m.width / 2, 2);
+        // The side face is plumb on its own: a normal touched by the sloping top would shear the stone tiles.
+        expect(side!.normal, `taper side normal at ${sgn}`).toBeDefined();
+        expect(Math.abs(side!.normal!.y), `taper side plumb at ${sgn}`).toBeLessThan(0.001);
+        expect(side!.normal!.x * nx * sgn + side!.normal!.z * nz * sgn, `taper side faces outward at ${sgn}`).toBeGreaterThan(0.999);
+      }
+      // Beyond the join the straight kerb stays level at KERB_TOP.
+      ray.set(new THREE.Vector3(m.b[0] + (dx / l) * 0.25, 0.5, m.b[1] + (dz / l) * 0.25), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      const level = ray.intersectObject(root, true)[0];
+      expect(level, "straight kerb past the join").toBeDefined();
+      expect(level!.point.y, "level kerb past the join").toBeCloseTo(TOP1, 3);
+      for (const p of [m.a, m.b]) expect(Math.abs(S.from(p[0], p[1])[0] + 147.8), "taper on the walking-side kerb line").toBeLessThan(0.05);
+    }
+    // The level opening between the two walking-side kerb pieces stays clear of kerb and taper geometry.
+    const walking = kerbs.map(m => ({ a: S.from(m.a[0], m.a[1]), b: S.from(m.b[0], m.b[1]) }))
+      .filter(({ a, b }) => Math.abs(a[0] + 147.8) < 0.05 && Math.abs(b[0] + 147.8) < 0.05)
+      .map(({ a, b }) => [Math.min(a[1], b[1]), Math.max(a[1], b[1])] as [number, number]).sort((a, b) => a[0] - b[0]);
+    expect(walking.length, "walking-side kerb pieces").toBe(2);
+    const gap0 = walking[0]![1], gap1 = walking[1]![0];
+    expect(gap1 - gap0, "level opening width").toBeGreaterThan(15);
+    for (let w = gap0 + 0.4; w <= gap1 - 0.4; w += 2) {
+      const [x, z] = S.to(-147.8, w);
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 0.6;
+      for (const hit of ray.intersectObject(root, true)) expect(hit.point.y, `geometry above the level opening at w ${w.toFixed(1)}`).toBeLessThan(0.03);
+    }
+  });
+
+  it("parks a short instanced queue on the kerb-side lane clear of every walk, stair and the kerb opening", async () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const cars = root.getObjectByName("west-street-cars");
+    expect(cars, "one instanced car queue while the area is drawn").toBeInstanceOf(THREE.InstancedMesh);
+    const queue = cars as THREE.InstancedMesh;
+    expect(queue.count, "vehicles in the queue").toBeGreaterThanOrEqual(3);
+    expect(queue.count, "vehicles in the queue").toBeLessThanOrEqual(5);
+    expect(queue.frustumCulled, "frustum-culled queue").toBe(true);
+    const mat = queue.material as THREE.MeshStandardMaterial;
+    expect(mat, "vertex-colour road material").toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(mat.vertexColors).toBe(true);
+    expect(mat.roughness).toBeCloseTo(0.28, 2);
+    expect(mat.metalness).toBeCloseTo(0.35, 2);
+    queue.geometry.computeBoundingBox();
+    const box = queue.geometry.boundingBox!;
+    expect(queue.geometry.getAttribute("color"), "vertex-coloured body").toBeDefined();
+    expect(box.max.x - box.min.x, "body width").toBeCloseTo(1.8, 1);
+    expect(box.max.z - box.min.z, "body length").toBeCloseTo(4.61, 1);
+
+    // Readable, distinct body tints, one per vehicle.
+    expect(queue.instanceColor, "per-vehicle tints").not.toBeNull();
+    const tints = new Set<string>();
+    for (let i = 0; i < queue.count; i++) {
+      const c = new THREE.Color().fromBufferAttribute(queue.instanceColor!, i);
+      tints.add(c.getHexString());
+      expect(Math.max(c.r, c.g, c.b), `tint of car ${i}`).toBeGreaterThan(0.5);
+    }
+    expect(tints.size, "distinct tints").toBeGreaterThanOrEqual(3);
+
+    // The road union the street and dress are drawn from, minus the holes cut out of it.
+    const holes = [CORRIDOR, DECK_RING, ...STAIRS];
+    type Poly = [number, number][][];
+    const P = (r: readonly P2[]): Poly => [r.map(p => [p[0], p[1]] as [number, number])];
+    const pieces: Poly[] = [];
+    for (const lane of (surface.roads as unknown as { id: string; rings: number[][][] }[]).map(r => r.rings[0]!.map((p): P2 => [p[0]!, -p[1]!]))) {
+      pieces.push(...(polygonClipping.intersection(polygonClipping.difference(P(lane), ...holes.map(h => P(h))), P(PAVED)) as unknown as Poly[]));
+    }
+    const union = (pieces.length ? polygonClipping.union(pieces[0]!, ...pieces.slice(1)) : []) as unknown as Poly[];
+    const roadOn = (x: number, z: number) => union.some(poly => inside(poly[0]! as P2[], x, z) && !poly.slice(1).some(h => inside(h as P2[], x, z)));
+    const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
+    const blocked = (x: number, z: number) => !inside(PAVED, x, z) || holes.some(h => inside(h, x, z)) || blocks.some(b => inside(b.ring, x, z)) || inside(WORKS, x, z);
+    const dist = (x: number, z: number, a: P2, b: P2) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], dd = dx * dx + dz * dz;
+      const t = dd ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / dd)) : 0;
+      return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    };
+    const paints: { kind: string; a: P2; b: P2; width: number }[] = [...dress.marks, ...dress.rails.map(r => ({ kind: "rail", a: r.a, b: r.b, width: r.width }))];
+    // Stored walks and fresh Explorer routes, the return from the plaza included.
+    const stored = JSON.parse(readFileSync(new URL("../data/west-street-walks.json", import.meta.url), "utf8")) as P2[][];
+    const there = spots.get("west-plaza")!, front = inHall(25, 160);
+    const pairs: [Spot, Spot][] = [[exit1, there], [there, exit1], [exit1, front], [front, exit1]];
+    const fresh = pairs.map(([a, b]) => [...both.route(S, a, b)!, b].map(p => [p.x, p.z] as P2));
+    const segs = [...stored, ...fresh].flatMap((r, ri) => r.slice(1).map((q, i) => ({ ri, a: r[i]!, b: q })));
+    // The level opening south edge and the Exit 1 kerb approach and return crossing.
+    const walking = dress.marks.filter(m => m.kind === "kerb").map(m => ({ a: S.from(m.a[0], m.a[1]), b: S.from(m.b[0], m.b[1]) }))
+      .filter(({ a, b }) => Math.abs(a[0] + 147.8) < 0.05 && Math.abs(b[0] + 147.8) < 0.05)
+      .map(({ a, b }) => [Math.min(a[1], b[1]), Math.max(a[1], b[1])] as [number, number]).sort((a, b) => a[0] - b[0]);
+    const gap0 = walking[0]![1];
+    const [appX, appZ] = S.to(-146.3, 181.925), [crossX, crossZ] = S.to(-147.8, 181.3);
+
+    const at = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), m4 = new THREE.Matrix4(), dir = new THREE.Vector3(), corner = new THREE.Vector3();
+    const len = box.max.z - box.min.z, wid = box.max.x - box.min.x;
+    const centres: { u: number; w: number }[] = [];
+    queue.updateMatrixWorld(true);
+    for (let i = 0; i < queue.count; i++) {
+      queue.getMatrixAt(i, m4);
+      m4.decompose(at, q, sc);
+      expect(sc.x, `car ${i} unscaled`).toBeCloseTo(1, 3);
+      expect(sc.y).toBeCloseTo(1, 3);
+      expect(sc.z).toBeCloseTo(1, 3);
+      // Wheels touch the road deck, which the street builder draws at y 0.012.
+      expect(at.y + box.min.y, `car ${i} wheels on the road`).toBeCloseTo(0.012, 2);
+      // Nose along the lane toward the plaza (-w), in the left-hand kerb lane.
+      dir.set(0, 0, 1).applyQuaternion(q);
+      const [hu0, hw0] = S.from(at.x, at.z), [hu1, hw1] = S.from(at.x + dir.x, at.z + dir.z);
+      expect(hu1 - hu0, `car ${i} along the lane`).toBeCloseTo(0, 2);
+      expect(hw1 - hw0, `car ${i} faces the plaza`).toBeCloseTo(-1, 2);
+      expect(q.x, `car ${i} upright`).toBeCloseTo(0, 4);
+      expect(q.z).toBeCloseTo(0, 4);
+      centres.push({ u: hu0, w: hw0 });
+      // Oriented body footprint from the geometry's own width and length, sampled along edges and through the body.
+      const local = (lx: number, lz: number): P2 => { corner.set(lx, 0, lz).applyMatrix4(m4); return [corner.x, corner.z]; };
+      const samples: P2[] = [];
+      for (let t = 0; t <= 1.0001; t += 0.05) {
+        for (const lx of [box.min.x, box.max.x]) samples.push(local(lx, box.min.z + len * t));
+        for (const lz of [box.min.z, box.max.z]) samples.push(local(box.min.x + wid * t, lz));
+      }
+      for (const fx of [0, 0.25, 0.5, 0.75, 1]) for (const fz of [0, 0.25, 0.5, 0.75, 1]) samples.push(local(box.min.x + wid * fx, box.min.z + len * fz));
+      for (const [x, z] of samples) {
+        const [u, w] = S.from(x, z);
+        expect(blocked(x, z), `car ${i} body blocked at S(${u.toFixed(1)},${w.toFixed(1)})`).toBe(false);
+        expect(roadOn(x, z), `car ${i} body off the asphalt at S(${u.toFixed(1)},${w.toFixed(1)})`).toBe(true);
+        expect(w, `car ${i} south of the kerb opening at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeLessThanOrEqual(gap0 - 0.5);
+        expect(Math.hypot(x - appX, z - appZ), `car ${i} at the Exit 1 kerb approach`).toBeGreaterThan(5);
+        expect(Math.hypot(x - crossX, z - crossZ), `car ${i} at the kerb return crossing`).toBeGreaterThan(5);
+        for (const p of paints) expect(dist(x, z, p.a, p.b) - p.width / 2, `car ${i} over ${p.kind} at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeGreaterThan(0.25);
+        for (const s of segs) expect(dist(x, z, s.a, s.b), `car ${i} on walk ${s.ri} at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeGreaterThan(0.8);
+      }
+    }
+    // One even line in the same lane, spaced like parked or waiting cars rather than scattered across the road.
+    centres.sort((a, b) => b.w - a.w);
+    const laneU = centres[0]!.u;
+    for (let i = 0; i < centres.length; i++) {
+      expect(Math.abs(centres[i]!.u - laneU), `car ${i} in the same lane`).toBeLessThan(0.5);
+      if (!i) continue;
+      const gap = centres[i - 1]!.w - centres[i]!.w - len;
+      expect(gap, `gap before car ${i}`).toBeGreaterThan(0.5);
+      expect(gap, `gap before car ${i}`).toBeLessThan(4);
+    }
+    // Only while the area is drawn.
+    const far = new THREE.Vector3(2000, 0, 2000);
+    await visit(far);
+    expect(drawing()).toBeUndefined();
+    expect(scene.root.getObjectByName("west-street-cars")).toBeUndefined();
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    expect(drawing()!.getObjectByName("west-street-cars")).toBeInstanceOf(THREE.InstancedMesh);
+  });
+
+  it("slopes the deck retaining wall continuously between the deck's own end heights with its base fixed", () => {
+    const wall = drawing()!.getObjectByName("west-street-deck-wall") as THREE.Mesh;
+    expect(wall, "deck retaining wall mesh").toBeDefined();
+    wall.geometry.computeBoundingBox();
+    expect(wall.geometry.boundingBox!.min.y, "retaining wall base").toBeCloseTo(-0.4, 3);
+    const topAt = (x: number, z: number, expected: number) => {
+      ray.set(new THREE.Vector3(x, expected + 1.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = 3;
+      return ray.intersectObject(wall, false)[0];
+    };
+    // Both ramps, north and south edges, at the joins between the old flat-topped ~4 m panels.
+    for (const [i, at] of [[0, [6, 14, 22]], [6, [4, 12, 20, 24]]] as const) {
+      const [p, q] = [DECK[i]!, DECK[i + 1]!], n = Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4);
+      for (const side of [deckEdge.north, deckEdge.south]) {
+        const A = side[i]!, B = side[i + 1]!;
+        for (const t of at) {
+          const f = t / n, x = A[0] + (B[0] - A[0]) * f, z = A[1] + (B[1] - A[1]) * f;
+          const expected = p[2] + (q[2] - p[2]) * f - 0.4;
+          const hit = topAt(x, z, expected);
+          expect(hit, `wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeDefined();
+          expect(Math.abs(hit!.point.y - expected), `sloping wall top on stretch ${i} at f ${f.toFixed(3)}`).toBeLessThan(0.003);
+        }
+      }
+    }
+    // Side faces stay plumb on the slopes: the stone projection keys off the surface normal, so a side
+    // normal shared with the sloping top would shear the tile joints.
+    for (const [i, f] of [[0, 0.5], [6, 0.5]] as const) {
+      const top = DECK[i]![2] + (DECK[i + 1]![2] - DECK[i]![2]) * f - 0.4;
+      for (const side of [deckEdge.north, deckEdge.south]) {
+        const A = side[i]!, B = side[i + 1]!, dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+        const x = A[0] + dx * f, z = A[1] + dz * f;
+        for (const frac of [0.25, 0.75]) {
+          ray.set(new THREE.Vector3(x + nx, -0.4 + (top + 0.4) * frac, z + nz), new THREE.Vector3(-nx, 0, -nz));
+          ray.near = 0; ray.far = 2;
+          const hit = ray.intersectObject(wall, false)[0];
+          expect(hit, `sloping wall side on stretch ${i} at frac ${frac}`).toBeDefined();
+          expect(hit!.normal, `sloping wall side normal on stretch ${i} at frac ${frac}`).toBeDefined();
+          expect(Math.abs(hit!.normal!.y), `sloping wall side plumb on stretch ${i} at frac ${frac}`).toBeLessThan(0.003);
+          expect(hit!.normal!.x * nx + hit!.normal!.z * nz, `sloping wall side faces outward on stretch ${i} at frac ${frac}`).toBeGreaterThan(0.999);
+        }
+      }
+    }
+    // Half-metre thickness centred on the deck edge on the level plateau.
+    for (const side of [deckEdge.north, deckEdge.south]) {
+      const A = side[3]!, B = side[4]!, dx = B[0] - A[0], dz = B[1] - A[1], l = Math.hypot(dx, dz), nx = -dz / l, nz = dx / l;
+      const x = A[0] + dx * 0.5, z = A[1] + dz * 0.5;
+      ray.set(new THREE.Vector3(x + nx, 3, z + nz), new THREE.Vector3(-nx, 0, -nz));
+      ray.near = 0; ray.far = 2;
+      const hit = ray.intersectObject(wall, false)[0];
+      expect(hit, "retaining wall side").toBeDefined();
+      expect(hit!.distance, "retaining wall half thickness").toBeCloseTo(0.75, 2);
+    }
+  });
+
+  it("paves the Exit 1 landing across the mouth and the west flank without covering the stair", () => {
+    const root = drawing()!;
+    const meshes: THREE.Mesh[] = [];
+    root.traverse(o => { if (o instanceof THREE.Mesh) meshes.push(o); });
+    const landing = (x: number, z: number, far: number) => {
+      ray.set(new THREE.Vector3(x, 0.5, z), new THREE.Vector3(0, -1, 0));
+      ray.near = 0; ray.far = far;
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (!hit) return null;
+      const mesh = hit.object as THREE.Mesh;
+      const mat = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
+      const col = mesh instanceof THREE.InstancedMesh && mesh.instanceColor && hit.instanceId != null
+        ? new THREE.Color().fromBufferAttribute(mesh.instanceColor, hit.instanceId)
+        : mat.color.clone();
+      return { y: hit.point.y, hex: col.getHexString() };
+    };
+    // Step-out line: first 0.3 m south of the z=-212 rim, across the stair mouth width.
+    for (const x of [-60.6, -59.5, -58.4]) for (const z of [-212.1, -212.2, -212.3]) {
+      const h = landing(x, z, 0.7);
+      expect(h?.hex, `stone landing at (${x}, ${z})`).toBe("b8b0a1");
+      expect(h!.y, `landing grade at (${x}, ${z})`).toBeGreaterThan(0.01);
+      expect(h!.y, `landing grade at (${x}, ${z})`).toBeLessThan(0.025);
+    }
+    // West flank between the stair and the shop frontage, up to the stair rear.
+    for (const [x, z] of [[-62.5, -212.1], [-63.0, -211.0], [-64.0, -209.0], [-65.0, -208.0], [-62.5, -207.4], [-65.3, -211.4]] as const) {
+      const h = landing(x, z, 0.7);
+      expect(h?.hex, `stone flank at (${x}, ${z})`).toBe("b8b0a1");
+      expect(h!.y, `flank grade at (${x}, ${z})`).toBeGreaterThan(0.01);
+      expect(h!.y, `flank grade at (${x}, ${z})`).toBeLessThan(0.025);
+    }
+    // No new geometry over the stair void.
+    for (const x of [-60.4, -59.5, -58.4]) for (const z of [-211.6, -209.5, -207.4]) {
+      const hit = landing(x, z, 0.55);
+      expect(hit, `stair void open at (${x}, ${z})`).toBeNull();
+    }
+  });
+
+  it("attributes road clipping failures to the source road and keeps the rest of the street", () => {
+    const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
+    const roads = (surface.roads as unknown as { id: string; rings: number[][][] }[]);
+    const build = (kit: Kit) => { const root = new THREE.Group(); return { root, dress: dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING) }; };
+    const base = build(new Kit("s1-base"));
+    const baseStreet = new THREE.Group();
+    buildStreet(baseStreet, new Kit("s1-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame);
+    const baseVerts = (() => { let n = 0; baseStreet.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material & { type?: string }).type === "MeshStandardMaterial" && o.geometry.getAttribute("position")) n += o.geometry.getAttribute("position").count; }); return n; })();
+    const fake = { id: "test-degenerate-road", rings: [[]] };
+    roads.push(fake);
+    try {
+      // A genuine clipping failure fails tests naming its road and cause, in both the dress and the street builder.
+      let thrown: unknown;
+      try { build(new Kit("s1-bad")); } catch (e) { thrown = e; }
+      expect(String(thrown), "clipping error names its source road").toContain(fake.id);
+      expect(String(thrown), "clipping error carries the clipping cause").toContain("Input geometry is not a valid Polygon or MultiPolygon");
+      expect((thrown as Error).cause, "clipping error keeps the cause").toBeInstanceOf(Error);
+      let thrownStreet: unknown;
+      try { buildStreet(new THREE.Group(), new Kit("s1-bad-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame); } catch (e) { thrownStreet = e; }
+      expect(String(thrownStreet), "street clipping error names its source road").toContain(fake.id);
+      expect(String(thrownStreet), "street clipping error carries the clipping cause").toContain("Input geometry is not a valid Polygon or MultiPolygon");
+      expect((thrownStreet as Error).cause, "street clipping error keeps the cause").toBeInstanceOf(Error);
+      // An unrelated programming error in a clipping call still retains its message.
+      const spy = vi.spyOn(polygonClipping, "difference").mockImplementation(() => { throw new TypeError("programming bug"); });
+      try { expect(() => build(new Kit("s1-type"))).toThrow(/programming bug/); } finally { spy.mockRestore(); }
+      // In production the failing road is reported and skipped; every other road still draws.
+      vi.stubEnv("MODE", "production");
+      const err = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        const prod = build(new Kit("s1-prod"));
+        expect(err.mock.calls.map(c => c.map(String).join(" ")).some(s => s.includes(fake.id) && s.includes("Input geometry is not a valid Polygon or MultiPolygon"))).toBe(true);
+        expect(JSON.stringify(prod.dress.marks)).toBe(JSON.stringify(base.dress.marks));
+        const prodStreet = new THREE.Group();
+        buildStreet(prodStreet, new Kit("s1-prod-street"), blocks, () => 0.5, PAVED, STAIRS, EXPLORER_SOUTH.frame);
+        let verts = 0;
+        prodStreet.traverse(o => { if (o instanceof THREE.Mesh && (o.material as THREE.Material & { type?: string }).type === "MeshStandardMaterial" && o.geometry.getAttribute("position")) verts += o.geometry.getAttribute("position").count; });
+        expect(verts, "rest of the street still draws").toBe(baseVerts);
+      } finally { vi.unstubAllEnvs(); err.mockRestore(); }
+    } finally { roads.pop(); }
+  });
+
   it("leaves nothing drawn and gives the Explorer its paving back after three visits", async () => {
     const paving = scene.root.getObjectByName("surface-ground") as THREE.Mesh;
     const material = () => paving.material as THREE.Material;
@@ -1099,6 +1469,98 @@ describe("the west side streets in the Explorer", () => {
     expect(graph(ctx.bundle)).toEqual(before);
     expect(graph(bundle)).toEqual(before);
   });
+
+  it("hides the distant exit and underground labels on the west street, slope, deck and hall, restoring them below, away and after dispose", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    for (const id of ["poi:exit:1", "poi:exit:2", "poi:gate:1", "poi:platform:oedo", "poi:exit:5"]) {
+      expect(ctx.bundle.pois.some(p => p.id === id), id).toBe(true);
+    }
+    const exit1L = label("poi:exit:1", "poi-label");
+    const exit2L = label("poi:exit:2", "poi-label", "selected");
+    const gateL = label("poi:gate:1", "poi-label", "selected", "occluded");
+    const oedoL = label("poi:platform:oedo", "poi-label", "selected", "occluded");
+    const exit5L = label("poi:exit:5", "poi-label");
+    labels.push(exit1L, exit2L, gateL, oedoL, exit5L);
+    const hidden = (l: ReturnType<typeof label>) => l.classes.has("area-hidden");
+    const camera = new THREE.PerspectiveCamera();
+    const at = (x: number, y: number, z: number) => { camera.position.set(x, y, z); scene.update!(DT, 0, camera); };
+
+    // On the street at the mouth of Exit 1: Exit 2 is 74 m behind, underground places lie below the paving.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+    expect(hidden(exit5L)).toBe(true);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("occluded")).toBe(true);
+
+    // At Exit 2's own mouth, Exit 2 is the nearby exit and Exit 1 is hidden instead.
+    at(-58.1, 2.2, -149);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(false);
+
+    // A label rebuilt while the visitor stands still is picked up on the next update.
+    const fresh = label("poi:gate:1", "poi-label", "selected");
+    labels.push(fresh);
+    at(-58.1, 2.2, -149);
+    expect(hidden(fresh)).toBe(true);
+    expect(fresh.classes.has("selected")).toBe(true);
+
+    // On the slope above the deck and on the deck, lower street exits and underground places stay hidden.
+    at(-55, 5, -184);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+    at(100, 8.5, -238);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Inside the south hall, below-ground labels do not shine through the floor.
+    const [hx, hz] = F.to(25, 140);
+    at(hx, 9, hz);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Down in JR B1, the B1 gate and the elevated same-level Exit 5 return; the Oedo platform stays hidden.
+    at(-64.3, -6.2, -182.3);
+    expect(hidden(gateL)).toBe(false);
+    expect(hidden(exit5L)).toBe(false);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Back on the street, Exit 1 returns and Exit 2 is hidden again.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+
+    // On the east plaza, outside every west footprint while the area stays resident, all labels are restored.
+    at(225, 2, -450);
+    expect(labels.some(l => l.classes.has("area-hidden"))).toBe(false);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+
+    // Re-entering the west street applies the area's labels again.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Leaving the area restores every label and leaves selection state untouched.
+    await visit(new THREE.Vector3(2000, 0, 2000));
+    expect(labels.some(l => l.classes.has("area-hidden"))).toBe(false);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+  }, 60_000);
 });
 
 describe("JR B1", () => {

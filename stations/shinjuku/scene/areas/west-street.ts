@@ -6,6 +6,7 @@ import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { deckEdge, DECK, CORRIDOR, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
+import { traffic } from "../../../../apps/web/src/grand/traffic.ts";
 import { cutRegions, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
@@ -32,6 +33,13 @@ const BUILDING = departments.buildings.find(b => b.id.startsWith("bldg_df40b0c1"
 /** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
 const ROOFS = 8;
 export const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
+/** Waiting cars in the kerb-side lane, south of the level kerb opening: Grand S frame centre and body tint. */
+const QUEUE: readonly [number, number, number][] = [
+  [-145.95, 142.8, 0xf2f3f1],
+  [-145.95, 137.0, 0xf0b323],
+  [-145.95, 131.2, 0x3f74d6],
+  [-145.95, 125.4, 0xd23a2a],
+];
 /** The transfer passage west of the hall: its width between the walls' outer faces and the top of its ceiling over its floor. */
 const PASSAGE = { w0: 136.8, w1: 143.2, top: 4.34 };
 
@@ -98,6 +106,46 @@ function rampHeight(x: number, z: number): number {
   const [ax, az, ay] = DECK[6]!, [bx, bz, by] = DECK[7]!;
   const dx = bx - ax, dz = bz - az;
   return ay + (by - ay) * ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
+}
+
+/** A label the Explorer keeps on a floor the visitor has left here: below the street, deck or hall, or a far ground exit. */
+const AREA_HIDDEN = "area-hidden";
+/** How far above or below a floor a label's node can stand and still belong to it. */
+const LEVEL_BAND = 0.5;
+
+/** Deck height at world x, z, following the nearest segment of the deck's centre line, ramps included. */
+function deckHeight(x: number, z: number): number {
+  let best = Infinity, y = 0;
+  for (let i = 0; i + 1 < DECK.length; i++) {
+    const [ax, az, ay] = DECK[i]!, [bx, bz, by] = DECK[i + 1]!;
+    const dx = bx - ax, dz = bz - az;
+    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const d = stableHypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; y = ay + (by - ay) * t; }
+  }
+  return y;
+}
+
+/** The floor the visitor stands on in the west street, its deck, the south approach and the south hall; outside them, none. */
+function standingFloor(p: THREE.Vector3): number | undefined {
+  const [u, w] = EXPLORER_SOUTH.frame.from(p.x, p.z);
+  if (p.y > Y.south - LEVEL_BAND && p.y < Y.southCeil + 2 && u > HALL.u0 - 1 && u < HALL.u1 + 1 && w > PAID - 1 && w < HALL.w1 + 12) return Y.south;
+  if (w > PASSAGE.w0 - LEVEL_BAND && w < PASSAGE.w1 + LEVEL_BAND && u >= EXPLORER_SOUTH.runs[0]!.a && u <= HALL.u0) {
+    const run = EXPLORER_SOUTH.runs.find(r => u >= r.a && u <= r.b);
+    if (run) {
+      const floor = run.low + (run.high - run.low) * (u - run.a) / (run.b - run.a || 1);
+      if (p.y > floor - LEVEL_BAND) return floor;
+    }
+  }
+  if (inside(DECK_RING, p.x, p.z)) {
+    const floor = deckHeight(p.x, p.z);
+    if (p.y > floor - LEVEL_BAND) return floor;
+  }
+  if (inside(PAVED, p.x, p.z)) {
+    if (p.y >= LEVEL_BAND && p.y <= 3) return 0;
+    return p.y - 1.62;
+  }
+  return undefined;
 }
 /** Deck height up to which the east ramp's foot is cut from the Explorer's street: above it its paving stands over 0.05 m clear of the street below. */
 const RAMP_FOOT = 0.05;
@@ -237,6 +285,23 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING);
   hall(kit);
   root.add(kit.build());
+  // A short queue of waiting cars in the kerb-side lane, right of the Exit 1 walk toward the plaza.
+  const cars = traffic(), queue = new THREE.Group(), fleet = new THREE.InstancedMesh(cars, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.35 }), QUEUE.length);
+  queue.name = "west-street-queue";
+  fleet.name = "west-street-cars";
+  cars.computeBoundingBox();
+  const lift = 0.012 - cars.boundingBox!.min.y, carAt = new THREE.Object3D(), tint = new THREE.Color();
+  QUEUE.forEach(([u, w, color], i) => {
+    const [x, z] = S.to(u, w);
+    carAt.position.set(x, lift, z);
+    carAt.rotation.set(0, Math.PI + S.angle, 0);
+    carAt.updateMatrix();
+    fleet.setMatrixAt(i, carAt.matrix);
+    fleet.setColorAt(i, tint.set(color));
+  });
+  fleet.castShadow = fleet.receiveShadow = true;
+  queue.add(fleet);
+  root.add(queue);
   const dress = (o: THREE.Object3D) => o.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.astraSkin = false;
@@ -254,12 +319,45 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   const below = ctx.bundle.pois.filter(poi => lower.has(poi.connectorNodeIds.map(id => floorOf.get(id)).find(Boolean) ?? poi.floorId ?? ""));
   const south = life(ctx.quality === "low", new Set(below.map(poi => poi.id)), dress);
   root.add(south.group);
+  const floors = new Map(ctx.bundle.floors.map(f => [f.id, f.renderElevationM]));
+  const nodes = new Map(ctx.bundle.nodes.map(n => [n.id, n]));
+  /** Each place's label anchor in renderer coordinates and its node's floor height, from the same nodes the Explorer labels. */
+  const anchors = new Map<string, { x: number; z: number; y: number; exit: boolean }>();
+  for (const poi of ctx.bundle.pois) {
+    const node = poi.connectorNodeIds.map(id => nodes.get(id)).find(n => n !== undefined);
+    if (!node) continue;
+    const y = node.position.z ?? node.renderZ ?? floors.get(node.floorId) ?? 0;
+    const x = node.position.x, z = -node.position.y;
+    anchors.set(poi.id, { x, z, y, exit: poi.category === "exit" && inside(PAVED, x, z) });
+  }
+  const localExits = [...anchors].filter(([, a]) => a.exit).map(([id, a]) => ({ id, ...a }));
+  const restoreLabels = () => {
+    for (const label of document.querySelectorAll<HTMLElement>(`.poi-label.${AREA_HIDDEN}`)) label.classList.toggle(AREA_HIDDEN, false);
+  };
+  /** Hides labels below the floor the visitor stands on here, and farther local ground exits behind the nearest. */
+  const markLabels = (camera: THREE.Camera) => {
+    const p = camera.position, floor = standingFloor(p);
+    if (floor === undefined) { restoreLabels(); return; }
+    let nearest: { id: string; d: number } | undefined;
+    for (const exit of localExits) {
+      if (Math.abs(exit.y - floor) > LEVEL_BAND) continue;
+      const d = stableHypot(exit.x - p.x, exit.z - p.z);
+      if (!nearest || d < nearest.d) nearest = { id: exit.id, d };
+    }
+    const walking = document.querySelector?.(".app")?.getAttribute?.("data-mode") !== "overview";
+    for (const label of document.querySelectorAll<HTMLElement>(".poi-label")) {
+      const id = label.dataset.poi ?? "", anchor = anchors.get(id);
+      const hide = walking && !!anchor && (anchor.y < floor - LEVEL_BAND
+        || (anchor.exit && nearest !== undefined && id !== nearest.id && Math.abs(anchor.y - floor) <= LEVEL_BAND));
+      label.classList.toggle(AREA_HIDDEN, hide);
+    }
+  };
   const own = takeOver(scene);
   const update = (dt = 0, _elapsed = 0, camera?: THREE.Camera) => {
     own.update();
     root.visible = own.root?.visible ?? true;
-    if (camera) south.update(dt, camera);
+    if (camera) { markLabels(camera); south.update(dt, camera); }
   };
   update();
-  return { root, update, dispose() { own.restore(); south.dispose(); } };
+  return { root, update, dispose() { own.restore(); south.dispose(); restoreLabels(); } };
 }

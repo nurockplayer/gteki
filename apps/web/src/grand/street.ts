@@ -10,6 +10,13 @@ import { Kit, lamp, material, text } from "./kit.ts";
 import { inside, type Frame, type P2 } from "./nav.ts";
 import { CORRIDOR, DECK, EXITS, EXIT_W, GROUND, HALL, S, WORKS, deckEdge, inCorridor, type Block, type Door } from "./plan.ts";
 
+/** A clipping failure names its source road and cause; tests fail on it, production reports it and skips only that road. */
+function reportClipError(id: string, cause: unknown): void {
+  const why = cause instanceof Error ? cause.message : String(cause);
+  if (import.meta.env?.MODE === "test") throw new Error(`street clipping failed for road ${id}: ${why}`, { cause });
+  console.error(`street clipping failed for road ${id}: ${why}`);
+}
+
 interface Region { x0: number; z0: number; W: number; H: number }
 /** The square metres around a ring. */
 function region(ring: readonly P2[]): Region {
@@ -98,7 +105,15 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
   type Poly = [number, number][][]; const cut = holes.map(h => [h.map(p => [p[0], p[1]] as [number, number])] as Poly), pieces: THREE.BufferGeometry[] = [], roads: P2[][] = [];
   for (const r of [...surface.roads, ...east.roads]) {
     const lane = r.rings[0]!.map(p => [p[0]!, -p[1]!] as [number, number]); roads.push(lane);
-    try { for (const poly of whole ? polygonClipping.difference([lane], ...cut) : polygonClipping.intersection(polygonClipping.difference([lane], ...cut), [ring.map(p => [p[0], p[1]] as [number, number])])) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012)); } catch { /* a degenerate source ring draws nothing */ }
+    let diff: ReturnType<typeof polygonClipping.difference>, clipped: ReturnType<typeof polygonClipping.intersection>;
+    try { diff = polygonClipping.difference([lane], ...cut); }
+    catch (e) { reportClipError(r.id, e); continue; }
+    if (whole) clipped = diff;
+    else {
+      try { clipped = polygonClipping.intersection(diff, [ring.map(p => [p[0], p[1]] as [number, number])]); }
+      catch (e) { reportClipError(r.id, e); continue; }
+    }
+    for (const poly of clipped) pieces.push(flat(poly[0]!.slice(0, -1), poly.slice(1).map(h => h.slice(0, -1)), 0.012));
   }
   const road = new THREE.Mesh(mergeGeometries(pieces)!, material("asphalt", { rough: 0.9 })); road.geometry.computeVertexNormals(); road.receiveShadow = true; tint(road, 0x85868a); root.add(road);
   const onRoad = (x: number, z: number) => roads.some(r => inside(r, x, z)), taken = (x: number, z: number) => holes.some(h => inside(h, x, z)) || inside(WORKS, x, z) || blocks.some(b => inside(b.ring, x, z)) || (!whole && !inside(ring, x, z));
@@ -129,7 +144,6 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
         const a = mixP(side[i]!, side[i + 1]!, f), dir = Math.atan2(side[i + 1]![0] - side[i]![0], side[i + 1]![1] - side[i]![1]), sl = Math.hypot(side[i + 1]![0] - side[i]![0], side[i + 1]![1] - side[i]![1]) / n;
         // The caller's hall: Grand's stands in S, the Explorer's in EXPLORER_SOUTH.
         const [u, w] = hallFrame.from(a[0], a[1]), hall = !d && u > HALL.u0 - 1.5 && u < HALL.u1 + 1.5 && w > 140;
-        if (y > 0.4) kit.box(M.stone, 0x8f918f, a[0], y / 2 - 0.4, a[1], 0.5, Math.max(0.3, y), sl, dir);
         if (!hall) { kit.box(M.steel, 0x7b858a, a[0], y + 1.08, a[1], 0.09, 0.07, sl, dir, pitch); for (let b = 0; b < 4; b++) { const m = mixP(side[i]!, side[i + 1]!, (t + (b + 0.5) / 4) / n); kit.box(M.steel, 0x7b858a, m[0], y + 0.55, m[1], 0.04, 1.05, 0.04, dir); } }
         if (t % 5 === 2 && !hall) { const s = mixP(a, c, 0.06); streetLamp(s[0], y, s[1], Math.atan2(c[0] - a[0], c[1] - a[1])); }
       }
@@ -137,6 +151,59 @@ export function buildStreet(root: THREE.Group, kit: Kit, blocks: readonly Block[
     }
   }
   for (const [list, mat, c] of [[deckGeo, material("asphalt", { rough: 0.9 }), 0x55575a], [walkGeo, material("granite", { rough: 0.7 }), 0xb3b0a8]] as const) { const m = new THREE.Mesh(mergeGeometries([...list])!, mat); m.geometry.computeVertexNormals(); m.receiveShadow = m.castShadow = true; tint(m, c); root.add(m); }
+
+  // The deck's retaining walls: one continuous sloping prism per deck stretch and side, its top at the deck
+  // height less 0.4 (meeting the ground where it rises above it), base at -0.4 and half width 0.25. Mitered at
+  // the deck corners so the stretches share their corners without steps, holes or cracks.
+  {
+    const hw = 0.25, base = -0.4, heights = DECK.map(d => d[2]), pos: number[] = [], idx: number[] = [];
+    const add = (x: number, y: number, z: number) => { pos.push(x, y, z); return pos.length / 3 - 1; };
+    const tri = (a: number, b: number, c: number) => idx.push(a, b, c);
+    const quad = (a: number, b: number, c: number, d: number) => { tri(a, b, c); tri(a, c, d); };
+    for (const edge of [north, south]) {
+      const cs: P2[] = [];
+      for (let i = 0; i + 1 < edge.length; i++) {
+        const dx = edge[i + 1]![0] - edge[i]![0], dz = edge[i + 1]![1] - edge[i]![1], l = Math.hypot(dx, dz);
+        cs.push([-dz / l, dx / l]);
+      }
+      const off = edge.map((_, i): P2 => {
+        const a = cs[Math.max(0, i - 1)]!, b = cs[Math.min(cs.length - 1, i)]!;
+        if (a === b) return [a[0] * hw, a[1] * hw];
+        const s = hw / (1 + a[0] * b[0] + a[1] * b[1]);
+        return [(a[0] + b[0]) * s, (a[1] + b[1]) * s];
+      });
+      for (let i = 0; i + 1 < edge.length; i++) {
+        const a = heights[i]! - 0.4, b = heights[i + 1]! - 0.4;
+        if (a <= 0 && b <= 0) continue;
+        const f0 = a <= 0 ? -a / (b - a) : 0, f1 = b <= 0 ? -a / (b - a) : 1;
+        const y0 = a + (b - a) * f0, y1 = a + (b - a) * f1;
+        const A = edge[i]!, B = edge[i + 1]!, oA = off[i]!, oB = off[i + 1]!;
+        const across = (f: number, sgn: number): P2 => [
+          A[0] + (B[0] - A[0]) * f + sgn * (oA[0] + (oB[0] - oA[0]) * f),
+          A[1] + (B[1] - A[1]) * f + sgn * (oA[1] + (oB[1] - oA[1]) * f),
+        ];
+        const L0 = across(f0, 1), R0 = across(f0, -1), L1 = across(f1, 1), R1 = across(f1, -1);
+        const L0t = add(L0[0], y0, L0[1]), R0t = add(R0[0], y0, R0[1]), L1t = add(L1[0], y1, L1[1]), R1t = add(R1[0], y1, R1[1]);
+        const L0b = add(L0[0], base, L0[1]), R0b = add(R0[0], base, R0[1]), L1b = add(L1[0], base, L1[1]), R1b = add(R1[0], base, R1[1]);
+        quad(L0t, L1t, R1t, R0t);
+        quad(L0t, L0b, L1b, L1t);
+        quad(R0t, R1t, R1b, R0b);
+        tri(L0b, R0b, R1b); tri(L0b, R1b, L1b);
+      }
+    }
+    // Non-indexed triangles give every planar face its own normal: sharing the top and underside normals with
+    // the vertical sides would lean the side normals and shear the stone tile joints on the slopes.
+    const p: number[] = [];
+    for (const vi of idx) p.push(pos[vi * 3]!, pos[vi * 3 + 1]!, pos[vi * 3 + 2]!);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    g.computeVertexNormals();
+    const wallMat = M.stone.clone();
+    wallMat.onBeforeCompile = M.stone.onBeforeCompile;
+    wallMat.customProgramCacheKey = M.stone.customProgramCacheKey;
+    wallMat.color.setHex(0x8f918f);
+    kit.mesh(g, wallMat).name = "west-street-deck-wall";
+  }
 
   function streetLamp(x: number, y: number, z: number, ry: number) { kit.in(x, y, z, ry, () => { kit.rod(M.steel, 0x3b4246, 0, 3.6, 0, 0.06, 7.2); kit.box(M.steel, 0x3b4246, 0, 7.15, 0.75, 0.07, 0.07, 1.5); kit.box(M.steel, 0x3b4246, 0, 7.12, 1.4, 0.26, 0.09, 0.7); kit.box(L, 0xffe9c8, 0, 7.06, 1.4, 0.2, 0.03, 0.6); }); }
   function tree(x: number, z: number, s: number, y = 0) {

@@ -1234,6 +1234,7 @@ sum	const	apps/web/src/grand/street.ts
 車道	asset	apps/web/src/grand/street.ts
 THEMES	const	apps/web/src/grand/themes.ts
 Theme	interface	apps/web/src/grand/themes.ts
+traffic	function	apps/web/src/grand/traffic.ts
 Consist	interface	apps/web/src/grand/trains.ts
 Traffic	class	apps/web/src/grand/trains.ts
 buildTrain	function	apps/web/src/grand/trains.ts
