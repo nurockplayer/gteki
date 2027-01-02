@@ -466,6 +466,16 @@ it.each(["high", "low"] as const)("walks through the two aligned doors only at a
   const { scene, THREE, hold } = await gateWalk(quality);
   const at = (elapsed: number) => scene.update(1 / 60, elapsed);
   try {
+    at(80);
+    expect(scene.root.getObjectByName("VIS_art_side")).toBeUndefined();
+    expect(scene.boardingAt({ x: 9, y: 4.5, z: -4 })).toBeNull();
+    expect(hold(1, 9, -5.3, 0, 1, 2.7).z).toBeLessThan(-4.2);
+    scene.startPlayablePresentation();
+    await scene.settled();
+    at(81);
+    expect(scene.boardingAt({ x: 9, y: 4.5, z: -4 })).toBeNull();
+    expect(scene.root.getObjectByName("M03 platform 2").children[0].visible).toBe(false);
+    at(119); // During the offstage interval the next service can be fitted.
     for (const t of [12, 73, 77, 95, 98]) {
       at(t);
       expect(hold(-1, -9, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);

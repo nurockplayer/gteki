@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { SceneContext, StationBoarding } from "../../../packages/scene-api/src/index.ts";
 import { buildMarunouchiRideCabin } from "../../../apps/web/src/ui/marunouchiRideCabin.ts";
-import { catalogPart } from "../../../stations/shared/catalog-placement.ts";
+import { catalogPart, disposePlacement } from "../../../stations/shared/catalog-placement.ts";
 import { platformDoorMotion, type DoorMotionOptions } from "./platform-door-motion.ts";
 import { canBoardReturnTrain, platformOpenings } from "./return-boarding.ts";
 import { bend, HEADWAY, TRACK, trainAt } from "./train.ts";
@@ -13,18 +13,16 @@ type Three = SceneContext["THREE"];
 type Position = { x: number; y: number; z: number };
 
 /** Platform 2 faces +z. The lead car points along +x and the doors face -z. */
-export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: boolean) {
-  const [lead, middle] = await Promise.all([
-    catalogPart(new URL("../gteki/assets/m2000-lead.glb", import.meta.url)),
-    catalogPart(new URL("../gteki/assets/m2000-mid.glb", import.meta.url)),
-  ]);
-  const gates = platformDoorMotion({ THREE: T, parts, ready: { [-1]: true } });
+export function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: boolean) {
+  const gates = platformDoorMotion({ THREE: T, parts });
+  let fitted = false, loaded = false, disposed = false;
+  let pending: Promise<void> | undefined;
+  let passengers: InstanceType<Three["Group"]> | null = null;
   const root = new T.Group();
   root.name = "M03 platform 2";
-  const cars = Array.from({ length: 6 }, (_, i) => {
-    const car = new T.Group(), shell = (i === 0 || i === 5 ? lead : middle).clone();
-    shell.rotation.y = i === 5 ? -Math.PI / 2 : Math.PI / 2;
-    car.add(shell);
+  const cars = Array.from({ length: 6 }, () => {
+    const car = new T.Group();
+    car.visible = false;
     root.add(car);
     return car;
   });
@@ -70,7 +68,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
   // Batch the repeated fittings and both sets of moving leaves by material within each car.
   // Per-car transforms keep the cars on the tunnel curve.
   for (const car of cars) {
-    const fittings = car.children.slice(1);
+    const fittings = [...car.children];
     const batches = new Map<string, { sign: number; mat: typeof red; transforms: InstanceType<Three["Matrix4"]>[] }>();
     for (const fitting of fittings) {
       const sign = leaves.get(fitting) ?? 0;
@@ -91,7 +89,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
     }
   }
   // Reuse the travel cabin's meshes and textures, without adding its separate scene lights to the station.
-  const ride = buildMarunouchiRideCabin(low);
+  const ride = buildMarunouchiRideCabin(low, true);
   const liningDoors: { mesh: InstanceType<Three["Mesh"]>; dir: number }[] = [];
   for (const part of [...ride.cabin.children]) {
     if (!(part instanceof T.Mesh)) continue;
@@ -159,10 +157,21 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
   let clock = 0, open = false, standing = false, service = "";
   function update(elapsed: number) {
     clock = elapsed;
-    const pose = trainAt(elapsed, -1);
+    const scheduled = trainAt(elapsed, -1);
+    // A late shell must wait offstage for the next approach, with the platform sealed.
+    if (!scheduled && fitted && !loaded) {
+      loaded = true;
+      gates.setReady(-1, true);
+    }
+    const pose = loaded ? scheduled : null;
+    // Never reveal a new group of passengers during a stop or approach.
+    if (!scheduled && passengers) {
+      cars[2]!.add(passengers);
+      passengers = null;
+    }
     gates.update(elapsed);
     const opening = openings[0]!;
-    open = canBoardReturnTrain({ elapsed, platform: 2, opening, trainLoaded: true, gate: { opening, open: gates.opened(-1) } });
+    open = canBoardReturnTrain({ elapsed, platform: 2, opening, trainLoaded: loaded, gate: { opening, open: gates.opened(-1) } });
     standing = pose?.along === 0;
     service = "M03-2-" + Math.floor((elapsed + HEADWAY / 2) / HEADWAY);
     for (const { mesh, y, when } of moving) {
@@ -182,18 +191,47 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
     for (const { mesh, dir } of liningDoors) mesh.position.x = dir * 0.71 * (pose?.open ?? 0);
     for (const { batch, sign } of sliding) batch.position.x = sign * 0.71 * (pose?.open ?? 0);
   }
+  async function load() {
+    const [lead, middle] = await Promise.all([
+      catalogPart(new URL("../gteki/assets/m2000-lead.glb", import.meta.url)),
+      catalogPart(new URL("../gteki/assets/m2000-mid.glb", import.meta.url)),
+    ]);
+    if (disposed) {
+      disposePlacement(lead);
+      disposePlacement(middle);
+      return;
+    }
+    cars.forEach((car, i) => {
+      const shell = (i === 0 || i === 5 ? lead : middle).clone();
+      shell.rotation.y = i === 5 ? -Math.PI / 2 : Math.PI / 2;
+      car.add(shell);
+    });
+    fitted = true;
+    update(clock);
+    const group = await ride.loadPassengers();
+    if (group && !disposed) {
+      group.scale.x = 0.88;
+      group.rotation.y = -Math.PI / 2;
+      group.position.y = 1.065;
+      passengers = group;
+    }
+  }
+  function start() {
+    return pending ??= load().catch(error => console.error("M03 platform 2 presentation", error));
+  }
   update(0);
   const nearest = (x: number) => Math.round((51 - x) / 6);
   function boarding(p: Position, inside: boolean) {
     const door = nearest(p.x), x = openings[door];
-    if (x === undefined || Math.abs(p.z - deck) > 0.15) return null;
+    if (!loaded || x === undefined || Math.abs(p.z - deck) > 0.15) return null;
     if (inside) {
       if (trainAt(clock, -1)?.phase !== "closed" || p.y < 1.16 || p.y > 3.86) return null;
     } else if (!open || Math.abs(p.x - x) > halfDoor || p.y < 3.86 || p.y > 4.65) return null;
     return { track: 2, door, car: Math.floor(door / 3), service };
   }
   return {
-    root, walkable, colliders, update, dispose: ride.dispose,
+    root, walkable, colliders, update, start,
+    dispose() { disposed = true; ride.dispose(); },
     boardingAt: (p: Position) => boarding(p, false),
     aboardAt: (p: Position) => boarding(p, true),
     stepOffAt(b: StationBoarding) {

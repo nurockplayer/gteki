@@ -731,12 +731,13 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   if (ctx.audio) startAudio(ctx.audio);
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
-  const train = await platformTwo(T, parts, ctx.quality === "low");
+  const train = platformTwo(T, parts, ctx.quality === "low");
   root.add(train.root, city.root);
   roles.walkable.push(...train.walkable);
   roles.colliders.push(...train.colliders);
   return {
     root, ...roles, startAudio, catStairAt,
+    startPlayablePresentation: train.start, settled: train.start,
     boardingAt: train.boardingAt, aboardAt: train.aboardAt, stepOffAt: train.stepOffAt, carryWalker: train.carryWalker,
     // On the street keep incidental labels local, so the far exit's chip never sits on this entrance.
     labelRangeAt: p => p.y > -0.65 ? 25 : null,
