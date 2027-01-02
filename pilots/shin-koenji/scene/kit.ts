@@ -148,6 +148,11 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
   }
   // Share immutable source resources within this visit only. Sections keep their own instance buffers.
   const sources = new Map<keyof typeof assets, ReturnType<typeof catalogPart>>();
+  // Cache the promise before any await so each GLB loads once per kit.
+  const load = (key: keyof typeof assets) => {
+    if (!sources.has(key)) sources.set(key, catalogPart(assets[key][quality]));
+    return sources.get(key)!;
+  };
   const rib = new T.BoxGeometry(0.032, 0.008, 0.282), stud = new T.CylinderGeometry(0.013, 0.019, 0.009, quality === "low" ? 5 : 7);
   stud.setDrawRange(0, stud.groups[2]!.start); // The bottom cap is buried in the strip.
   const strips: InstanceType<typeof T.InstancedMesh>[] = [];
@@ -159,8 +164,7 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     parts.set(part, group);
     root.add(group);
     const key = part.split(" ")[0] as keyof typeof assets;
-    if (!sources.has(key)) sources.set(key, catalogPart(assets[key][quality]));
-    const source = await sources.get(key)!;
+    const source = await load(key);
     if (key === "drink") {
       // Match the old COL_body-colonly bounds in cabinet space, independent of visibility.
       const body = new T.BoxGeometry(1, 1.83, 0.772);
@@ -174,9 +178,9 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
         root.add(volume);
       }
       if (part === "drink south") {
-        const sunset = await catalogPart(assets.sunset[quality]);
+        const sunset = await load("sunset");
         placeEquipmentBank(group, [[source, [matrices[0]!]], [sunset, [matrices[1]!]]]);
-      } else placeEquipmentBank(group, [[source, matrices]]);
+      } else placeEquipmentBank(group, [[part === "drink hall-north" ? await load("sunset") : source, matrices]]);
       return;
     }
     // Fresh paving yellow. Only whole strips on the phone palette, whose platform edge shares one material.
