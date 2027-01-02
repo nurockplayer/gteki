@@ -5,7 +5,7 @@ import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 type Three = SceneContext["THREE"];
 type Group = InstanceType<Three["Group"]>;
 type Material = InstanceType<Three["Material"]>;
-type BufferAttribute = InstanceType<Three["BufferAttribute"]>;
+type BufferAttribute = Pick<InstanceType<Three["BufferAttribute"]>, "getX" | "getY" | "getZ">;
 
 /** Metres one leaf slides sideways for a full opening of 1; 0 keeps both closed. */
 const SLIDE = 1.02;

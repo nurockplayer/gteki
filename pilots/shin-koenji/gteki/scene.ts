@@ -5,6 +5,7 @@ import { sceneFromGlbRoles, type OpeningPose, type SceneContext, type StationSce
 import { disposePlacement } from "../../../stations/shared/catalog-placement.ts";
 import { Blocks, Signs, SignSheet, text, shopfront, tree, rng, type Draw } from "../../../stations/shared/plateau-city/parts.ts";
 import { loadCityBackdrop } from "../../../stations/shared/plateau-city/city.ts";
+import { platformTwo } from "../scene/platform-two.ts";
 import { stationKit } from "../scene/kit.ts";
 import { route } from "../scene/route.ts";
 import { DOORS, TRACK, bend, heardAt, lampLit, passAt, type Lamp } from "../scene/train.ts";
@@ -416,7 +417,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       track.box(0, -0.87, 2.9, deck, 0.74, 1.4, 0x36383c);
       tunnel();
     });
-    barrier(0, -2.8, 4.15, deck, 2.4, 0.2);
+    if (south) barrier(0, -2.8, 4.15, deck, 2.4, 0.2);
     // The phone palette gives the whole coping one material, so its warning strip is laid on top.
     if (ctx.quality === "low") for (const x of [-46.5, 0, 46.5]) box(x, -3.99, 5.03, x ? 27 : 66, 0.012, 0.3, 0xf2c400);
     // Fixed cabinets close the platform edge beyond the first and last doors.
@@ -730,14 +731,19 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   if (ctx.audio) startAudio(ctx.audio);
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
-  root.add(city.root);
+  const train = await platformTwo(T, parts);
+  root.add(train.root, city.root);
+  roles.walkable.push(...train.walkable);
+  roles.colliders.push(...train.colliders);
   return {
     root, ...roles, startAudio, catStairAt,
+    boardingAt: train.boardingAt, aboardAt: train.aboardAt, stepOffAt: train.stepOffAt, carryWalker: train.carryWalker,
     // On the street keep incidental labels local, so the far exit's chip never sits on this entrance.
     labelRangeAt: p => p.y > -0.65 ? 25 : null,
     spawnPoints: [{ ...openingPose.position, headingDeg: 0, label: "新高円寺駅 出口1" }],
     environment: { lighting: "scene", envIntensity: 0.32, background: 0xbcd6e9, exposure: 1 },
     update(dt, elapsed, camera) {
+      train.update(elapsed);
       staff.update(dt);
       const pass = passAt(elapsed);
       if (pass) lamp.value.set(pass.x, pass.y, pass.z, pass.power);
