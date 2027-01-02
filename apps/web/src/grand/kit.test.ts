@@ -102,3 +102,27 @@ it("levels the escalator handrail before the loop and slims the steel base (#272
     }
   } finally { vi.unstubAllGlobals(); }
 });
+
+/** #2853: none of the five Grand South concourse stair/escalator openings contains a glass-front steel post. */
+it("clears glass-front posts out of all five South concourse openings on /grand (#2853)", async () => {
+  const ctx: unknown = new Proxy(function () {}, { get: (_, k) => (k === "then" ? undefined : ctx), apply: () => ctx, set: () => true });
+  vi.stubGlobal("document", { createElement: () => ({ getContext: () => ctx, width: 1, height: 1 }) });
+  try {
+    const { Kit } = await import("./kit.ts");
+    const box = vi.spyOn(Kit.prototype, "box");
+    const { buildArea } = await vi.importActual<typeof import("./station.ts")>("./station.ts");
+    const { ISLANDS, SOUTH, WELL, Y } = await import("./plan.ts");
+    buildArea("south");
+    const posts = box.mock.calls
+      .filter(c => c[1] === 0x6d777c && Math.abs(c[4] - SOUTH.w0) < 1e-6 && Math.abs(c[5] - 0.1) < 1e-6 && Math.abs(c[6] - (Y.southCeil - Y.south)) < 1e-6)
+      .map(c => c[2]);
+    expect(posts.length).toBeGreaterThan(20);
+    for (let i = 0; i < 5; i++) {
+      const u = ISLANDS[i]!.u;
+      const insideOpening = posts.filter(p => p > u + WELL[0] - 0.05 && p < u + WELL[1] + 0.05);
+      expect(insideOpening, `island ${i} opening [${u + WELL[0]}, ${u + WELL[1]}]`).toEqual([]);
+      expect(posts.some(p => p <= u + WELL[0] && p >= u + WELL[0] - 2.5), `west post beside island ${i}`).toBe(true);
+      expect(posts.some(p => p >= u + WELL[1] && p <= u + WELL[1] + 2.5), `east post beside island ${i}`).toBe(true);
+    }
+  } finally { vi.restoreAllMocks(); vi.unstubAllGlobals(); }
+});

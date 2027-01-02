@@ -649,7 +649,7 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   else hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
   lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); hall(() => lightPanels(k, HALL.u0, HALL.u1, SOUTH.w1, 153, c, 6, 3.4));
   // Glazed north front over the tracks.
-  for (let u = U.u0; u < U.u1; u += 2) { if (!open || !blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
+  for (let u = U.u0; u < U.u1; u += 2) { if (!blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
   const solid = (u0: number, u1: number, w: number) => { k.span(M.panel, 0xe6e2d8, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.steel, 0x535b60, u0, u1, y, y + 0.2, w - 0.12, w + 0.12); };
   const g0 = GATES[2].u0 + du, g1 = GATES[2].u1 + du;
   solid(U.u0, g0, U.w1);
