@@ -235,19 +235,15 @@ it("keeps a preview link routable only with a public source, by its evidence", a
   expect(count("walk")).toBe(0);
 });
 
-it("Ikebukuro replays both baked tiers over the default walk's extra meshes", async () => {
-  const { Explorer } = await vi.importActual<typeof import("../explorer/explorer.ts")>("../explorer/explorer.ts");
-  const explorer = Object.assign(Object.create(Explorer.prototype), { previewNext: true, astraSkin: false });
+it("Ikebukuro has both baked tiers for the default walk's wells", async () => {
   const guide = await ikebukuroPreview(ikebukuro), router = createRouter(guide);
   const wells = stairwellWells(guide, e => e.attributes?.deferredScene !== true && router.isTraversable(e, DEFAULT_PROFILE));
   for (const tier of ["high", "low"]) {
     const file = path.join(import.meta.dirname, `../../../../stations/ikebukuro/scene/stairwell-cut.${tier}.b64.txt`);
     const recipe = decodeRecipe(new Uint8Array(Buffer.from(fs.readFileSync(file, "utf8"), "base64")));
+    expect(recipe.tier).toBe(tier);
     expect(wellsSha256(wells)).toBe(recipe.wellsSha256);
   }
-  expect(explorer.replayCompatibleMeshes("ikebukuro")).toBe(true);
-  explorer.previewNext = false;
-  expect(explorer.replayCompatibleMeshes("ikebukuro")).toBe(false);
 });
 
 it.each(["ja", "en"] as const)("Ikebukuro offers the marked platform 6 trip from the rally and avatar (%s)", async lang => {

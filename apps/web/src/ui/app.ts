@@ -1107,6 +1107,7 @@ export class App {
       if (key === current) link.setAttribute("aria-current", "page");
       return link;
     }));
+    nav.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
     // The preview's JR and store floors are never verified: the control always says so, on and off.
     layer.hidden = !isLandingStation(current);
     if (isLandingStation(current)) layer.href = landingHref(current, this.s.lang, !preview, hash);

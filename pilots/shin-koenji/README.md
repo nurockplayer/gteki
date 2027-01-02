@@ -38,3 +38,7 @@ Use [platform-finish.ts](../../stations/shared/plateau-city/platform-finish.ts) 
 These are finish overlays. The catalog half gates and coping remain in place. The tactile bars and dots are flat in the library, so kit.ts instances relief on their transforms. The gate_array_4w1 supplies the cabinet and open flaps. Centre gateReader on each cabinet base, keeping the widened aisle layout. The existing wear kit supplies grilles and conduit runs, and the crowd kit supplies shop staff. Panel artwork is original. No photo texture is distributed.
 
 For each station visit load each catalog key once at the selected tier. Share its geometry and materials across the independent east, centre and west instance groups. Apply the same tint to all sections and dispose the root together. The focused shin-koenji-kit test checks resource identity and the number of supports on both tiers.
+
+### Exit 1 and the two halls · 2027-01-02 JST
+
+The [exit photograph](https://commons.wikimedia.org/wiki/File:Shin-koenji-station-Exit1.jpg) shows a photo booth and drinks beside the stairs. Keep the game's two illustrative street positions and both hall positions. Reuse the existing full and mobile drink-bank cabinets and original artwork, with the old 1 × 1.83 × 0.772 m collision boxes and independent visibility groups. The placement and product selection do not describe current services.
