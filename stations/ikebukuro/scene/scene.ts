@@ -1571,6 +1571,8 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         loaded.scene.userData.gteki_street_surface = true;
         loaded.scene.visible = false;
         contextBlockers.fill(loaded.scene);
+        const contextListeners = root.userData.onContextAttach as Array<(ctxRoot: THREE_NS.Object3D) => void> | undefined;
+        if (contextListeners) for (const fn of contextListeners) fn(loaded.scene);
         context = loaded.scene;
         contextMaterial = material;
         contextRoadMaterial = roadMaterial;
@@ -1964,7 +1966,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
         catalogKit.start();
       }
       if (!shopKitPending && nearAny(position, shopAnchors, 60)) void ensureShopKit();
-      if (!contextPending && (onExit35Flight(position) || nearAny(position, streetExitTops, 55))) void ensureContext();
+      if (!contextPending && (onExit35Flight(position) || (streetY !== null && position.y >= streetY - 4) || nearAny(position, streetExitTops, 55))) void ensureContext();
     },
     setCameraNearFade: (startM, endM) => crowd.setCameraNearFade(startM, endM, ctx.previewNext),
     setCameraFocus: (p, sign, opening, avatar) => crowd.setCameraFocus(p?.x ?? null, p?.y, p?.z, sign, opening, avatar),

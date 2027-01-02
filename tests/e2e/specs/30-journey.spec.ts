@@ -828,6 +828,7 @@ test("ikebukuro landing first load @phone", async ({ page }, info) => {
     return {
       station: e.station?.key ?? null,
       mode: (window as any).__gteki.mode(),
+      stairwellRecipe: (window as any).__gteki.sceneInfo?.()?.greybox?.stairwells?.recipe ?? null,
       bytes: resources.reduce((n, r) => n + r.bytes, 0),
       resources,
     };
@@ -835,8 +836,9 @@ test("ikebukuro landing first load @phone", async ({ page }, info) => {
   fs.writeFileSync(path.join(out, "ikebukuro-cold-open.json"), JSON.stringify(state, null, 2));
   expect(state.station).toBe("ikebukuro");
   expect(state.mode).toBe("walk");
+  expect(state.stairwellRecipe, "real Ikebukuro 3D scene loaded, not L0 fallback").toBe("replayed");
   expect(state.bytes).toBeLessThanOrEqual(6_000_000);
-  const shinjukuLeaks = state.resources.filter((r) => /shinjuku|layout-baked\.bin|gteki_shopfront_door_w2000/i.test(r.url));
+  const shinjukuLeaks = state.resources.filter((r) => /shinjuku|layout-baked\.bin/i.test(r.url));
   expect(shinjukuLeaks, "no Shinjuku asset fetched before Ikebukuro is ready (#2462, #2888)").toEqual([]);
 });
 

@@ -580,7 +580,7 @@ function buildStreetFrontage(ctx: SceneContext) {
 
 export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, detailStores: ReturnType<typeof buildDepatoInterior>[]): Promise<StationScene> {
   const { THREE } = ctx;
-  let landmarks!: Object3D;
+  let landmarks: Object3D | null = null;
   const towerVertices: number[] = [], neighbours: number[] = [];
   const triangles = (vertices: number[]) => {
     const geometry = new THREE.BufferGeometry();
@@ -608,31 +608,21 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     backing.geometry = triangles([...towerVertices, ...neighbours]);
     return loaded;
   } });
-  const merged = landmarks.getObjectByName("ctx_bldg_landmark_sunshine") as Mesh;
-  merged.geometry.dispose();
-  merged.geometry = triangles(neighbours);
-  merged.name = "ctx_bldg_sunshine_neighbours";
 
   const group = new THREE.Group();
   group.name = "sunshine-city-exteriors";
   const street = streetSurface(ctx);
   const facades: Mesh<BufferGeometry, MeshBasicMaterial>[] = [];
+  let towerShaft: Mesh | null = null;
   const overlays = stores.map(store => {
     const footprint = new THREE.Shape(store.footprint.map(([u, v]) => {
       const [x, z] = point(u, v);
       return new THREE.Vector2(x, -z);
     }));
-    let mass: BufferGeometry = new THREE.ExtrudeGeometry(footprint, { depth: store.height, bevelEnabled: false });
+    const mass: BufferGeometry = new THREE.ExtrudeGeometry(footprint, { depth: store.height, bevelEnabled: false });
     mass.rotateX(-Math.PI / 2);
     mass.translate(0, grade - 0.35, 0);
-    // Keep the PLATEAU tower and its aligned upper sign in the existing skyline view.
-    if (store.id === stores[0].id) {
-      const shaft = triangles(towerVertices);
-      const combined = mergeGeometries([mass.deleteAttribute("uv"), shaft])!;
-      mass.dispose();
-      shaft.dispose();
-      mass = combined;
-    }
+    if (store.id === stores[0].id) mass.deleteAttribute("uv");
     mass.clearGroups();
     const material = createContextMaterial(THREE, { color: new THREE.Color(store.color).getHex(), streetY: grade, facade: true });
     material.fog = false;
@@ -693,7 +683,6 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
     return overlay;
   });
   group.add(street, ...facades, ...overlays);
-  landmarks.add(group);
   group.updateWorldMatrix(true, true);
   const layouts = sunshineLayouts();
   const alpa = layouts[1]!;
@@ -761,9 +750,34 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
       p => p.y - (y - 0.05), p => y + 0.05 - p.y,
     ],
   });
-  // The street backing is visible from the upper atrium and would cover the B1 stage.
-  cutRegions(landmarks.getObjectByName("ctx_road_landmark_ring")!, [atriumCut(31)], resources);
-  cutRegions(landmarks.parent ?? landmarks, [passageCut(THREE)], resources);
+  let landmarksAttached = false;
+  const attachLandmarks = () => {
+    if (landmarksAttached || !landmarks) return;
+    landmarksAttached = true;
+    const merged = landmarks.getObjectByName("ctx_bldg_landmark_sunshine") as Mesh | undefined;
+    if (merged) {
+      merged.geometry.dispose();
+      merged.geometry = triangles(neighbours);
+      merged.name = "ctx_bldg_sunshine_neighbours";
+    }
+    // Keep the PLATEAU tower and its aligned upper sign in the existing skyline view.
+    if (towerVertices.length && !towerShaft) {
+      towerShaft = new THREE.Mesh(triangles(towerVertices), facades[0]!.material);
+      towerShaft.name = "sunshine-facade:sunshine-city-60-tower";
+      group.add(towerShaft);
+    }
+    landmarks.add(group);
+    group.updateWorldMatrix(true, true);
+    // The street backing is visible from the upper atrium and would cover the B1 stage.
+    const ring = landmarks.getObjectByName("ctx_road_landmark_ring");
+    if (ring) cutRegions(ring, [atriumCut(31)], resources);
+    cutRegions(landmarks.parent ?? landmarks, [passageCut(THREE)], resources);
+  };
+  if (landmarks) attachLandmarks();
+  else {
+    const contextListeners = (scene.root.userData.onContextAttach ??= []) as Array<(context: Object3D) => void>;
+    contextListeners.push(() => attachLandmarks());
+  }
   layouts.forEach((plan, i) => {
     const site = stores[i]!;
     const [x, z] = doorPoint(site, 0), [nx, nz] = site.outward;
@@ -878,6 +892,7 @@ export async function buildSunshineScene(ctx: SceneContext, base: BuildScene, de
         facade.geometry.dispose();
         facade.material.dispose();
       }
+      towerShaft?.geometry.dispose();
       for (const door of overlays) {
         door.geometry.dispose();
         door.material.map!.dispose();
