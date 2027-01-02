@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
+import { NpcLibrary } from "../../../../stations/shared/npc/actor.ts";
+import { createNpcCast } from "../../../../stations/shared/npc/runtime.ts";
 import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { FadeAwareGTAOPass, POSTFX_HIGH, PostFx, qaPostFxSettings } from "./postfx.ts";
 import { AVATAR_DITHER_DISCARD } from "./avatarDither.ts";
@@ -232,6 +234,57 @@ describe("FadeAwareGTAOPass depth twins", () => {
     root.add(mesh);
     return { root, mesh, twin, original: mesh.material as THREE.Material };
   };
+
+  it("uses the live NPC fade in GTAO after late load and drops retired rigs on LOD swap and exit", async () => {
+    const normal = new THREE.MeshNormalMaterial();
+    normal.allowOverride = false;
+    const cast = createNpcCast({ station: "ikebukuro", gates: new Set() }, "morning", false,
+      new THREE.MeshPhysicalMaterial(), normal);
+    const rigs: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>; colour: THREE.Material; fade: { value: number } }[] = [];
+    vi.spyOn(NpcLibrary.prototype, "actor").mockImplementation(async (_, tier, _bag, dress) => {
+      const root = new THREE.Group();
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial());
+      const fade = { value: 1 };
+      dress!(mesh, fade);
+      rigs.push({ mesh, colour: mesh.material, fade });
+      root.add(mesh);
+      return { root, tier, feet: [], fade, stride: 1, pose: vi.fn(), dispose: () => root.removeFromParent() };
+    });
+    const pass = makePass();
+    pass.setDepthTwins(cast.group);
+    const tick = async (distance: number, fade = 1) => {
+      cast.consider(0, { id: "walk", from: "a", to: "b" }, distance ** 2, new THREE.Vector3(), 0, 1, 1, fade);
+      cast.finish(1, () => {}, () => {});
+    };
+    let live = 0;
+    vi.spyOn(GTAOPass.prototype, "render").mockImplementation(() => {
+      rigs.forEach(({ mesh, colour, fade }, i) => {
+        if (i !== live) return expect(mesh.material).toBe(colour);
+        expect(mesh.material).toBeInstanceOf(THREE.MeshNormalMaterial);
+        expect(mesh.material.allowOverride).toBe(false);
+        const shader = { uniforms: {}, vertexShader: "" } as Parameters<THREE.Material["onBeforeCompile"]>[0];
+        mesh.material.onBeforeCompile(shader, null!);
+        expect(shader.uniforms.openingFade).toBe(fade);
+        expect(fade.value).toBe(0);
+      });
+    });
+    await tick(3);
+    await tick(3, 0);
+    expect(rigs).toHaveLength(1);
+    pass.render(...args);
+    pass.setDepthTwins(cast.group); // composer rebuilt with a live rig
+    await tick(7);
+    await tick(7, 0);
+    expect(rigs).toHaveLength(2);
+    live = 1;
+    pass.render(...args);
+    expect(rigs[1]!.mesh.material).toBe(rigs[1]!.colour);
+    await tick(100);
+    live = -1;
+    pass.render(...args);
+    cast.dispose();
+    pass.dispose();
+  });
 
   it("draws a registered depth-faded mesh with its twin inside GTAO and restores it after", () => {
     const { root, mesh, twin, original } = makeFading();
