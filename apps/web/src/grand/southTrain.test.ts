@@ -251,3 +251,25 @@ it("paints the closed car doors after leaving a station that freed the shared do
   expect(canvas.width).toBeGreaterThan(0);
   expect(canvas.height).toBeGreaterThan(0);
 });
+
+it("loads E235 and E233 independently so a failed E233 fetch never blocks E235 (#2869)", async () => {
+  vi.resetModules();
+  const { southBodies: freshBodies, southWalk: freshWalk } = await import("./southWalk.ts");
+  answer = async name => {
+    if (name.startsWith("e233-")) throw new Error("e233 offline");
+    return glb(name);
+  };
+  expect(await freshBodies()).toBe(false);
+  const leg = freshWalk(1, false).build(), p = spot(15, 2.6, southFlight(15).doors.findLast(w => w < southFlight(15).flight.w0 - 1)!);
+  leg.update(p, 0, true);
+  expect(leg.group.getObjectByName("south-e235")).toBeDefined();
+  expect(old(leg)).toEqual([]);
+  // Let leg.update's own failed E233 retry settle, then verify the next retry fetches only E233 and succeeds.
+  await settle();
+  files.length = 0;
+  answer = glb;
+  expect(await freshBodies()).toBe(true);
+  expect(files.some(f => f.startsWith("e233-"))).toBe(true);
+  expect(files.some(f => f.startsWith("e235-"))).toBe(false);
+  leg.dispose();
+});
