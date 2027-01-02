@@ -17,7 +17,6 @@ export function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: bo
   const gates = platformDoorMotion({ THREE: T, parts });
   let fitted = false, loaded = false, disposed = false;
   let pending: Promise<void> | undefined;
-  let passengers: InstanceType<Three["Group"]> | null = null;
   const root = new T.Group();
   root.name = "M03 platform 2";
   const cars = Array.from({ length: 6 }, () => {
@@ -164,11 +163,6 @@ export function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: bo
       gates.setReady(-1, true);
     }
     const pose = loaded ? scheduled : null;
-    // Never reveal a new group of passengers during a stop or approach.
-    if (!scheduled && passengers) {
-      cars[2]!.add(passengers);
-      passengers = null;
-    }
     gates.update(elapsed);
     const opening = openings[0]!;
     open = canBoardReturnTrain({ elapsed, platform: 2, opening, trainLoaded: loaded, gate: { opening, open: gates.opened(-1) } });
@@ -208,13 +202,6 @@ export function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: bo
     });
     fitted = true;
     update(clock);
-    const group = await ride.loadPassengers();
-    if (group && !disposed) {
-      group.scale.x = 0.88;
-      group.rotation.y = -Math.PI / 2;
-      group.position.y = 1.065;
-      passengers = group;
-    }
   }
   function start() {
     return pending ??= load().catch(error => console.error("M03 platform 2 presentation", error));
