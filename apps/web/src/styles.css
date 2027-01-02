@@ -740,17 +740,12 @@ button.on { border-color: var(--accent); color: var(--accent); }
   color: #c4d0d7; font-size: 12px; letter-spacing: .02em; text-decoration: none; white-space: nowrap; transition: color .15s, border-color .15s;
 }
 .layer-preview[hidden] { display: none; }
-.layer-preview:hover { color: #fff; border-color: #ebeef447; }
 .layer-preview .hud-icon { width: 16px; height: 16px; }
 .layer-preview-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .layer-preview-label > span { overflow: hidden; text-overflow: ellipsis; }
-.layer-preview-state { position: relative; flex: none; width: 22px; height: 12px; border-radius: 999px; border: 1px solid #ebeef452; }
-.layer-preview-state::after { content: ""; position: absolute; top: 2px; left: 2px; width: 6px; height: 6px; border-radius: 50%; background: currentColor; transition: transform .15s; }
-/* On, it keeps the unverified amber of the greybox badge: the preview's floors are never verified. */
+/* Unverified JR and store floors keep the amber notice. */
 .layer-preview[data-on="1"] { color: #ffe2b0; border-color: #ffb34766; }
-.layer-preview[data-on="1"] .layer-preview-state { background: #ffb34733; border-color: #ffb347aa; }
-.layer-preview[data-on="1"] .layer-preview-state::after { transform: translateX(10px); background: var(--warn); }
-.station-switch-link:focus-visible, .layer-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.station-switch-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .app[data-mode="guide"] .station-switch, .app[data-mode="guide"] .layer-preview { display: none; }
 /* Utilities match the 40 px switch: quiet 13 px pills, so the brand stays the loudest thing up here.
    (The coverage button shares the dialog's .coverage class; these rules undo its dialog padding.) */
@@ -790,9 +785,6 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .station-switch-line { height: 12px; }
   .layer-preview { gap: 5px; min-height: 36px; padding: 0 8px 0 9px; font-size: 11px; letter-spacing: .01em; }
   .layer-preview .hud-icon { width: 14px; height: 14px; }
-  .layer-preview-state { width: 18px; height: 10px; }
-  .layer-preview-state::after { width: 4px; height: 4px; }
-  .layer-preview[data-on="1"] .layer-preview-state::after { transform: translateX(8px); }
   .topbar .top-actions { gap: 5px; }
   .topbar .top-actions > button, .topbar .top-more-button { min-height: 36px; padding: 0 10px; font-size: 12px; }
   .topbar .top-more-button { min-width: 36px; padding: 0 8px; }

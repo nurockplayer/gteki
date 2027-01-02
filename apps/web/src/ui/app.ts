@@ -74,7 +74,7 @@ import { shortStationLabel } from "./shortStationLabel.ts";
 import { stationCrossing, crossingRequest } from "./stationCrossing.ts";
 import { createGateNotice, jrGateText } from "../explorer/gateNotice.ts";
 import { canonicalizeWalk, nextRequested, walkParams } from "../next.ts";
-import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, landingHref, stationHref, SWITCH_STATIONS, SWITCH_TRIAL_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
+import { directoryHref, hasGameContext, homeHref, isLandingStation, landingFor, stationHref, SWITCH_STATIONS, SWITCH_TRIAL_STATIONS, type LandingStation, type SwitchStation } from "./stationLinks.ts";
 import { hudIcon, type HudIcon } from "./hudIcons.ts";
 import { feedbackStrings, type FeedbackLang } from "../i18n.ts";
 import { approxArea, mountApproxArea } from "./searchPosition.ts";
@@ -627,13 +627,13 @@ export class App {
     });
     // Each landing is a full page load: the same clean start as a fresh visit, and Back returns to the last one.
     const switcher = el("nav", "station-switch");
-    const layer = el("a", "layer-preview");
-    const knob = el("span", "layer-preview-state");
-    knob.setAttribute("aria-hidden", "true");
+    const layer = el("span", "layer-preview");
+    layer.setAttribute("role", "note");
+    layer.dataset.on = "1";
     // Name, separator and tag: one line on wide screens, two short lines on phones (the separator hides).
     const layerLabel = el("span", "layer-preview-label");
     layerLabel.append(el("span", "layer-preview-name"), el("span", "layer-preview-sep"), el("span", "layer-preview-tag"));
-    layer.append(hudIcon("layers"), layerLabel, knob);
+    layer.append(hudIcon("layers"), layerLabel);
     this.ui.langBtn.addEventListener("click", () => {
       this.s.lang = this.s.lang === "ja" ? "en" : "ja";
       const url = new URL(location.href);
@@ -1081,11 +1081,11 @@ export class App {
     this.renderStationSwitch();
   }
 
-  /** The station switch and the preview layer: both are landings, so language, preview and stamps carry over. */
+  /** Keep the preview notice in sync with the station and language. */
   private renderStationSwitch(): void {
     const t = this.t;
     const nav = this.root.querySelector<HTMLElement>(".station-switch");
-    const layer = this.root.querySelector<HTMLAnchorElement>(".layer-preview");
+    const layer = this.root.querySelector<HTMLElement>(".layer-preview");
     if (!nav || !layer) return;
     const params = new URLSearchParams(location.search);
     const preview = nextRequested(params);
@@ -1107,15 +1107,12 @@ export class App {
       if (key === current) link.setAttribute("aria-current", "page");
       return link;
     }));
-    // The preview's JR and store floors are never verified: the control always says so, on and off.
+    // JR and store floors are unverified on both landings.
     layer.hidden = !isLandingStation(current);
-    if (isLandingStation(current)) layer.href = landingHref(current, this.s.lang, !preview, hash);
-    layer.dataset.on = preview ? "1" : "0";
     layer.querySelector<HTMLElement>(".layer-preview-name")!.textContent = t.layerPreview.name;
     layer.querySelector<HTMLElement>(".layer-preview-sep")!.textContent = t.layerPreview.sep;
     layer.querySelector<HTMLElement>(".layer-preview-tag")!.textContent = t.layerPreview.tag;
-    // The name never depends on how the label wraps: always the whole label, plus the way back when on.
-    layer.setAttribute("aria-label", preview ? `${t.layerPreview.label} — ${t.layerPreview.leave}` : t.layerPreview.label);
+    layer.setAttribute("aria-label", t.layerPreview.label);
   }
 
   private renderStationSelect(): void {

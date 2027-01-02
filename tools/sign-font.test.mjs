@@ -89,24 +89,23 @@ describe("pinned sign font", () => {
     expect(() => plugin.generateBundle.call(context, {}, output(path.join(dir, "undeclared.woff2")))).toThrow(/refusing to publish undeclared files/);
   });
 
-  it("preloads only the sign font selected by the page mode", () => {
+  it("preloads only the preview sign font, including for old walk bookmarks", () => {
     const bundle = Object.fromEntries([fontFile, previewFontFile].map((file) => {
       const fileName = `assets/${path.basename(file)}`;
       return [fileName, { type: "asset", fileName, originalFileNames: [file] }];
     }));
-    const script = gtekiStations([]).transformIndexHtml.handler('document.documentElement.dataset.coldOpen = "1";', {
-      filename: "index.html", bundle,
-    });
-    const run = new Function("params", "next", "document", "matchMedia", "screen", "coldStation", script);
-    // index.html decides `next` once, above the injected script.
-    const next = new Function("params", /const next = .*;/.exec(fs.readFileSync(path.join(repoRoot, "apps/web/index.html"), "utf8"))[0] + "return next;");
-    for (const [query, file] of [["", previewFontFile], ["next=0", fontFile], ["next=1", previewFontFile]]) {
+    const html = fs.readFileSync(path.join(repoRoot, "apps/web/index.html"), "utf8");
+    const head = /<script>([\s\S]*?)<\/script>/.exec(html)[1];
+    const script = gtekiStations([]).transformIndexHtml.handler(head, { filename: "index.html", bundle });
+    expect(script).not.toContain(path.basename(fontFile));
+    const run = new Function("location", "document", "matchMedia", "screen", "history", script);
+    for (const query of ["", "next=0", "next=1"]) {
       const preloads = [];
-      const params = new URLSearchParams(query);
-      run(params, next(params), {
-        documentElement: { dataset: {} }, createElement: () => ({}), head: { append: (link) => preloads.push(link) },
-      }, () => ({ matches: false }), { width: 1600, height: 900 }, "shinjuku");
-      expect(preloads.map((link) => link.href)).toEqual([`./assets/${path.basename(file)}`]);
+      run(new URL(`https://example.com/?station=shinjuku&${query}`), {
+        documentElement: { dataset: {}, style: { setProperty() {} } },
+        createElement: () => ({}), head: { append: (link) => preloads.push(link) },
+      }, () => ({ matches: false }), { width: 1600, height: 900 }, { replaceState() {} });
+      expect(preloads.map((link) => link.href)).toEqual([`./assets/${path.basename(previewFontFile)}`]);
     }
   });
 });
