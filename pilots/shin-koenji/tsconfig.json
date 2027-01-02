@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["node"] },
-  "include": ["gteki", "scene", "pipeline", "../../tools/qa/shin-koenji.test.ts"]
+  "include": ["../../apps/web/src/env.d.ts", "gteki", "scene", "pipeline", "../../tools/qa/shin-koenji.test.ts"]
 }

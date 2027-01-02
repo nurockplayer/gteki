@@ -32,7 +32,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
   const material = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.14 });
   const red = material(0xc21b32), band = material(0xffffff), trim = material(0x343537);
   band.emissive.setHex(0x676460);
-  const glass = new T.MeshStandardMaterial({ color: 0x405a67, transparent: true, opacity: 0.52, roughness: 0.19, depthWrite: false });
+  const glass = new T.MeshStandardMaterial({ color: 0x274855, transparent: true, opacity: 0.72, roughness: 0.19, depthWrite: false });
   function slab(parent: InstanceType<Three["Group"]>, mat: typeof red, x: number, y: number, z: number, w: number, h: number, d: number) {
     const mesh = new T.Mesh(box, mat);
     mesh.scale.set(w, h, d);
@@ -100,7 +100,12 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], l
     for (let i = 0; i < positions.count; i++) {
       // Match the exterior's 1.90 m lintel and keep the crown inside the shell.
       const y = positions.getY(i);
-      if (y > 1.66) positions.setY(i, y <= 1.86 ? 1.66 + (y - 1.66) * 1.2 : 1.9 + (y - 1.86) * 0.72);
+      if (y > 1.66) positions.setY(i, y <= 1.86 ? 1.66 + (y - 1.66) * 1.2 : 1.9 + (y - 1.86) * 0.61);
+      if (y > 1.86) {
+        const x = positions.getX(i);
+        const limit = 1.47 - (y - 1.86) * 0.92;
+        positions.setX(i, Math.sign(x) * Math.min(Math.abs(x), limit));
+      }
     }
     const layouts = new Map<number, typeof part.geometry>();
     for (const [i, car] of cars.entries()) {
