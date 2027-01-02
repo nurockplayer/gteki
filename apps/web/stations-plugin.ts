@@ -567,9 +567,8 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
 document.documentElement.dataset.coldOpen = "1";
 if (coldStation === "shinjuku") {
   const low = matchMedia("(pointer: coarse)").matches || Math.min(screen.width, screen.height) < 700;
-  const v2 = !next && params.get("look") !== "legacy";
   const recipeTier = low ? "low" : "high";
-  const recipePrefix = "stairwell-recipe-" + (v2 ? "v2-" : "") + recipeTier + "-";
+  const recipePrefix = "stairwell-recipe-" + (next ? "" : "v2-") + recipeTier + "-";
   for (const href of ${JSON.stringify([...modules])}) {
     if (href.startsWith("assets/stairwell-recipe-") && !href.startsWith("assets/" + recipePrefix)) continue;
     const link = document.createElement("link");

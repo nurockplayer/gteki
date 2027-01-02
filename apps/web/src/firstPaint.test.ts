@@ -73,8 +73,11 @@ describe("first-paint landing poster", () => {
     expect(paint(search)).toMatchObject({ station: null, desktop: null, phone: null });
   });
 
-  it("keeps the legacy Shinjuku look without a poster image, but not at Ikebukuro", () => {
-    expect(paint("?look=legacy&next=0")).toMatchObject({ station: "shinjuku", desktop: null });
+  it("uses the normal day and night posters for old look bookmarks", () => {
+    expect(paint("?look=legacy&next=0")).toMatchObject({ station: "shinjuku", desktop: file("poster-desktop"), phone: file("poster-phone") });
+    expect(paint("?look=legacy&next=0&qaTimeBand=night")).toMatchObject({
+      desktop: file("poster-desktop-night"), phone: file("poster-phone-night"),
+    });
     expect(paint("?look=legacy").desktop).toBe(file("poster-desktop-next"));
     expect(paint("?station=ikebukuro&look=legacy&next=0").desktop).toBe(file("poster-ikebukuro-desktop"));
   });
@@ -96,6 +99,10 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
   const script = transform.handler(head!, {
     filename: "index.html",
     bundle: {
+      ...Object.fromEntries(["high", "v2-high"].map((tier) => [tier, {
+        type: "chunk", fileName: `assets/stairwell-recipe-${tier}-test.js`, imports: [],
+        modules: { [`/stations/shinjuku/scene/stairwell-recipe-${tier}.ts`]: {} },
+      }])),
       layout: { type: "asset", fileName: "layout.bin", originalFileNames: ["stations/shinjuku/data/layout-baked.bin"] },
       current: { type: "asset", fileName: "current.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-preview.woff2"] },
       old: { type: "asset", fileName: "old.woff2", originalFileNames: ["src/fonts/GTEkiSignJP-subset.woff2"] },
@@ -116,6 +123,10 @@ it("preloads Shinjuku's baked layout only on its own landing", () => {
   expect(preloads("shinjuku")).toContain("./layout.bin");
   expect(preloads("shinjuku")).toContain("./current.woff2");
   expect(preloads("shinjuku&next=0")).toContain("./old.woff2");
+  expect(preloads("shinjuku&look=legacy")).toContain("./assets/stairwell-recipe-high-test.js");
+  const oldWalk = preloads("shinjuku&next=0&look=legacy");
+  expect(oldWalk).toContain("./assets/stairwell-recipe-v2-high-test.js");
+  expect(oldWalk).not.toContain("./assets/stairwell-recipe-high-test.js");
   for (const station of ["tokyo", "shibuya"]) {
     expect(preloads(station)).toEqual([]);
     expect(preloads(station + "&next=1")).toEqual([]);

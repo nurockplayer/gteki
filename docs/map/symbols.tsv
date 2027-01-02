@@ -299,7 +299,6 @@ AstraFinish	type	apps/web/src/explorer/astraSkin.ts
 AstraSkin	class	apps/web/src/explorer/astraSkin.ts
 astraFinishFor	function	apps/web/src/explorer/astraSkin.ts
 astraNoiseGLSL	const	apps/web/src/explorer/astraSkin.ts
-astraSkinRequested	function	apps/web/src/explorer/astraSkin.ts
 astraStationFrame	function	apps/web/src/explorer/astraSkin.ts
 astraSteelGLSL	const	apps/web/src/explorer/astraSkin.ts
 bindHallLights	function	apps/web/src/explorer/astraSkin.ts
