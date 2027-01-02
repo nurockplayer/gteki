@@ -95,7 +95,7 @@ One line per area: what it owns · where it lives · its note. "no note yet" mea
 - Shinjuku rail preview (`?next=1`, 2026-11-26 JST): graph registry and approach-loaded lane scene modules in `stations/shinjuku/scene/rail-registry.ts` · [[web-explorer]]
 - Shinjuku episode preview (`?next=1`, 2026-12-01 JST): the Exit 1 commuter and mat in `stations/shinjuku/gteki/shinjuku-episode.ts` load after first control · [[web-explorer]]
 - Hero-zone lightmaps (2026-12-03 JST): approach-loaded preview GLBs and UV1 lightmaps · [streaming contract](../assets/hero-zone-streaming.md) · [[pkg-scene-api]]
-- Shinjuku V2 look (2026-11-29 JST): default presentation from Exit 1 to the Oedo platform in `stations/shinjuku/scene/exit-look.ts`, with `?look=legacy` as the opt-out · [[shinjuku-kit]]
+- Shinjuku V2 look (2027-01-02 JST) for `?next=0` from Exit 1 to the Oedo platform in `stations/shinjuku/scene/exit-look.ts` · [[shinjuku-kit]]
 - StationLookV2 (2026-12-03 JST): station-coordinate fixture fill and wall contact fields, crease sampling and satin sheen in `stations/shared/station-look-v2.ts` · [[shinjuku-kit]]. Ikebukuro Central B1 derives its preview fill and contact from the lit GLB, fitted signs and column footprints in `stations/ikebukuro/scene/central-look.ts`.
 - Shared cat camera (2026-12-06 JST): opt-in low-angle follow rig, spring damping, reduced-motion framing and obstacle pull-in · `stations/shared/cat-camera-rig.ts`.
 - Shared texture streaming (2026-12-06 JST) · desktop and phone VRAM budgets, prioritized KTX2 and image fallbacks, and asset audits in `stations/shared/ktx2-budget.ts`.

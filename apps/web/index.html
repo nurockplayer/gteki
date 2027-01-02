@@ -37,14 +37,11 @@
         const night = next || coldStation === "ikebukuro" ? evening
           : ["night", "dusk"].includes(look) || (!["day", "anime"].includes(look) &&
             (["night", "dusk", "evening"].includes(band) || (!["morning", "midday", "day", "afternoon"].includes(band) && (hour < 6 || hour >= 18))));
-        // ?look=legacy only changes Shinjuku's default look, which no poster matches.
-        if (next || look !== "legacy" || coldStation === "ikebukuro") {
-          const prefix = coldStation === "ikebukuro" ? "poster-ikebukuro-" : "poster-";
-          for (const device of ["desktop", "phone"]) {
-            const variant = next ? "-next" : "";
-            const light = night ? "-night" : "";
-            document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}${variant}${light}.webp")`);
-          }
+        const prefix = coldStation === "ikebukuro" ? "poster-ikebukuro-" : "poster-";
+        for (const device of ["desktop", "phone"]) {
+          const variant = next ? "-next" : "";
+          const light = night ? "-night" : "";
+          document.documentElement.style.setProperty(`--boot-${device}`, `url("./cold-open/${prefix}${device}${variant}${light}.webp")`);
         }
       }
     </script>
