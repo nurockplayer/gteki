@@ -6,6 +6,7 @@ import { Kit, seeded } from "../../../../apps/web/src/grand/kit.ts";
 import { inside, Nav, type P2 } from "../../../../apps/web/src/grand/nav.ts";
 import { deckEdge, DECK, CORRIDOR, EXIT_W, EXITS, EXPLORER_SOUTH, HALL, S, storeDoors, streetNav, Y } from "../../../../apps/web/src/grand/plan.ts";
 import { buildStreet } from "../../../../apps/web/src/grand/street.ts";
+import { traffic } from "../../../../apps/web/src/grand/traffic.ts";
 import { cutRegions, type CutRegion, type PortalCutResources } from "../../../../apps/web/src/explorer/portalCut.ts";
 import departments from "../../data/department-stores.json" with { type: "json" };
 import rollout from "../../data/depato-rollout.json" with { type: "json" };
@@ -32,6 +33,13 @@ const BUILDING = departments.buildings.find(b => b.id.startsWith("bldg_df40b0c1"
 /** Above every lamp and wire of the Explorer's street: only roof lights and signs. */
 const ROOFS = 8;
 export const DECK_RING: P2[] = [...deckEdge.north, ...[...deckEdge.south].reverse()];
+/** Waiting cars in the kerb-side lane, south of the level kerb opening: Grand S frame centre and body tint. */
+const QUEUE: readonly [number, number, number][] = [
+  [-145.95, 142.8, 0xf2f3f1],
+  [-145.95, 137.0, 0xf0b323],
+  [-145.95, 131.2, 0x3f74d6],
+  [-145.95, 125.4, 0xd23a2a],
+];
 /** The transfer passage west of the hall: its width between the walls' outer faces and the top of its ceiling over its floor. */
 const PASSAGE = { w0: 136.8, w1: 143.2, top: 4.34 };
 
@@ -277,6 +285,23 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   dressWestStreet(root, kit, blocks, PAVED, STAIRS, CORRIDOR, DECK_RING);
   hall(kit);
   root.add(kit.build());
+  // A short queue of waiting cars in the kerb-side lane, right of the Exit 1 walk toward the plaza.
+  const cars = traffic(), queue = new THREE.Group(), fleet = new THREE.InstancedMesh(cars, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.28, metalness: 0.35 }), QUEUE.length);
+  queue.name = "west-street-queue";
+  fleet.name = "west-street-cars";
+  cars.computeBoundingBox();
+  const lift = 0.012 - cars.boundingBox!.min.y, carAt = new THREE.Object3D(), tint = new THREE.Color();
+  QUEUE.forEach(([u, w, color], i) => {
+    const [x, z] = S.to(u, w);
+    carAt.position.set(x, lift, z);
+    carAt.rotation.set(0, Math.PI + S.angle, 0);
+    carAt.updateMatrix();
+    fleet.setMatrixAt(i, carAt.matrix);
+    fleet.setColorAt(i, tint.set(color));
+  });
+  fleet.castShadow = fleet.receiveShadow = true;
+  queue.add(fleet);
+  root.add(queue);
   const dress = (o: THREE.Object3D) => o.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     object.userData.astraSkin = false;

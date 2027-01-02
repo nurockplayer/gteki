@@ -941,6 +941,124 @@ describe("the west side streets in the Explorer", () => {
     }
   });
 
+  it("parks a short instanced queue on the kerb-side lane clear of every walk, stair and the kerb opening", async () => {
+    const root = drawing()!, dress = root.userData.westStreetDress as WestStreetDress;
+    const cars = root.getObjectByName("west-street-cars");
+    expect(cars, "one instanced car queue while the area is drawn").toBeInstanceOf(THREE.InstancedMesh);
+    const queue = cars as THREE.InstancedMesh;
+    expect(queue.count, "vehicles in the queue").toBeGreaterThanOrEqual(3);
+    expect(queue.count, "vehicles in the queue").toBeLessThanOrEqual(5);
+    expect(queue.frustumCulled, "frustum-culled queue").toBe(true);
+    const mat = queue.material as THREE.MeshStandardMaterial;
+    expect(mat, "vertex-colour road material").toBeInstanceOf(THREE.MeshStandardMaterial);
+    expect(mat.vertexColors).toBe(true);
+    expect(mat.roughness).toBeCloseTo(0.28, 2);
+    expect(mat.metalness).toBeCloseTo(0.35, 2);
+    queue.geometry.computeBoundingBox();
+    const box = queue.geometry.boundingBox!;
+    expect(queue.geometry.getAttribute("color"), "vertex-coloured body").toBeDefined();
+    expect(box.max.x - box.min.x, "body width").toBeCloseTo(1.8, 1);
+    expect(box.max.z - box.min.z, "body length").toBeCloseTo(4.61, 1);
+
+    // Readable, distinct body tints, one per vehicle.
+    expect(queue.instanceColor, "per-vehicle tints").not.toBeNull();
+    const tints = new Set<string>();
+    for (let i = 0; i < queue.count; i++) {
+      const c = new THREE.Color().fromBufferAttribute(queue.instanceColor!, i);
+      tints.add(c.getHexString());
+      expect(Math.max(c.r, c.g, c.b), `tint of car ${i}`).toBeGreaterThan(0.5);
+    }
+    expect(tints.size, "distinct tints").toBeGreaterThanOrEqual(3);
+
+    // The road union the street and dress are drawn from, minus the holes cut out of it.
+    const holes = [CORRIDOR, DECK_RING, ...STAIRS];
+    type Poly = [number, number][][];
+    const P = (r: readonly P2[]): Poly => [r.map(p => [p[0], p[1]] as [number, number])];
+    const pieces: Poly[] = [];
+    for (const lane of (surface.roads as unknown as { id: string; rings: number[][][] }[]).map(r => r.rings[0]!.map((p): P2 => [p[0]!, -p[1]!]))) {
+      pieces.push(...(polygonClipping.intersection(polygonClipping.difference(P(lane), ...holes.map(h => P(h))), P(PAVED)) as unknown as Poly[]));
+    }
+    const union = (pieces.length ? polygonClipping.union(pieces[0]!, ...pieces.slice(1)) : []) as unknown as Poly[];
+    const roadOn = (x: number, z: number) => union.some(poly => inside(poly[0]! as P2[], x, z) && !poly.slice(1).some(h => inside(h as P2[], x, z)));
+    const blocks = blocksFrom(departments.buildings, surface.buildings, [], [], []);
+    const blocked = (x: number, z: number) => !inside(PAVED, x, z) || holes.some(h => inside(h, x, z)) || blocks.some(b => inside(b.ring, x, z)) || inside(WORKS, x, z);
+    const dist = (x: number, z: number, a: P2, b: P2) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], dd = dx * dx + dz * dz;
+      const t = dd ? Math.max(0, Math.min(1, ((x - a[0]) * dx + (z - a[1]) * dz) / dd)) : 0;
+      return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t);
+    };
+    const paints: { kind: string; a: P2; b: P2; width: number }[] = [...dress.marks, ...dress.rails.map(r => ({ kind: "rail", a: r.a, b: r.b, width: r.width }))];
+    // Stored walks and fresh Explorer routes, the return from the plaza included.
+    const stored = JSON.parse(readFileSync(new URL("../data/west-street-walks.json", import.meta.url), "utf8")) as P2[][];
+    const there = spots.get("west-plaza")!, front = inHall(25, 160);
+    const pairs: [Spot, Spot][] = [[exit1, there], [there, exit1], [exit1, front], [front, exit1]];
+    const fresh = pairs.map(([a, b]) => [...both.route(S, a, b)!, b].map(p => [p.x, p.z] as P2));
+    const segs = [...stored, ...fresh].flatMap((r, ri) => r.slice(1).map((q, i) => ({ ri, a: r[i]!, b: q })));
+    // The level opening south edge and the Exit 1 kerb approach and return crossing.
+    const walking = dress.marks.filter(m => m.kind === "kerb").map(m => ({ a: S.from(m.a[0], m.a[1]), b: S.from(m.b[0], m.b[1]) }))
+      .filter(({ a, b }) => Math.abs(a[0] + 147.8) < 0.05 && Math.abs(b[0] + 147.8) < 0.05)
+      .map(({ a, b }) => [Math.min(a[1], b[1]), Math.max(a[1], b[1])] as [number, number]).sort((a, b) => a[0] - b[0]);
+    const gap0 = walking[0]![1];
+    const [appX, appZ] = S.to(-146.3, 181.925), [crossX, crossZ] = S.to(-147.8, 181.3);
+
+    const at = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), m4 = new THREE.Matrix4(), dir = new THREE.Vector3(), corner = new THREE.Vector3();
+    const len = box.max.z - box.min.z, wid = box.max.x - box.min.x;
+    const centres: { u: number; w: number }[] = [];
+    queue.updateMatrixWorld(true);
+    for (let i = 0; i < queue.count; i++) {
+      queue.getMatrixAt(i, m4);
+      m4.decompose(at, q, sc);
+      expect(sc.x, `car ${i} unscaled`).toBeCloseTo(1, 3);
+      expect(sc.y).toBeCloseTo(1, 3);
+      expect(sc.z).toBeCloseTo(1, 3);
+      // Wheels touch the road deck, which the street builder draws at y 0.012.
+      expect(at.y + box.min.y, `car ${i} wheels on the road`).toBeCloseTo(0.012, 2);
+      // Nose along the lane toward the plaza (-w), in the left-hand kerb lane.
+      dir.set(0, 0, 1).applyQuaternion(q);
+      const [hu0, hw0] = S.from(at.x, at.z), [hu1, hw1] = S.from(at.x + dir.x, at.z + dir.z);
+      expect(hu1 - hu0, `car ${i} along the lane`).toBeCloseTo(0, 2);
+      expect(hw1 - hw0, `car ${i} faces the plaza`).toBeCloseTo(-1, 2);
+      expect(q.x, `car ${i} upright`).toBeCloseTo(0, 4);
+      expect(q.z).toBeCloseTo(0, 4);
+      centres.push({ u: hu0, w: hw0 });
+      // Oriented body footprint from the geometry's own width and length, sampled along edges and through the body.
+      const local = (lx: number, lz: number): P2 => { corner.set(lx, 0, lz).applyMatrix4(m4); return [corner.x, corner.z]; };
+      const samples: P2[] = [];
+      for (let t = 0; t <= 1.0001; t += 0.05) {
+        for (const lx of [box.min.x, box.max.x]) samples.push(local(lx, box.min.z + len * t));
+        for (const lz of [box.min.z, box.max.z]) samples.push(local(box.min.x + wid * t, lz));
+      }
+      for (const fx of [0, 0.25, 0.5, 0.75, 1]) for (const fz of [0, 0.25, 0.5, 0.75, 1]) samples.push(local(box.min.x + wid * fx, box.min.z + len * fz));
+      for (const [x, z] of samples) {
+        const [u, w] = S.from(x, z);
+        expect(blocked(x, z), `car ${i} body blocked at S(${u.toFixed(1)},${w.toFixed(1)})`).toBe(false);
+        expect(roadOn(x, z), `car ${i} body off the asphalt at S(${u.toFixed(1)},${w.toFixed(1)})`).toBe(true);
+        expect(w, `car ${i} south of the kerb opening at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeLessThanOrEqual(gap0 - 0.5);
+        expect(Math.hypot(x - appX, z - appZ), `car ${i} at the Exit 1 kerb approach`).toBeGreaterThan(5);
+        expect(Math.hypot(x - crossX, z - crossZ), `car ${i} at the kerb return crossing`).toBeGreaterThan(5);
+        for (const p of paints) expect(dist(x, z, p.a, p.b) - p.width / 2, `car ${i} over ${p.kind} at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeGreaterThan(0.25);
+        for (const s of segs) expect(dist(x, z, s.a, s.b), `car ${i} on walk ${s.ri} at S(${u.toFixed(1)},${w.toFixed(1)})`).toBeGreaterThan(0.8);
+      }
+    }
+    // One even line in the same lane, spaced like parked or waiting cars rather than scattered across the road.
+    centres.sort((a, b) => b.w - a.w);
+    const laneU = centres[0]!.u;
+    for (let i = 0; i < centres.length; i++) {
+      expect(Math.abs(centres[i]!.u - laneU), `car ${i} in the same lane`).toBeLessThan(0.5);
+      if (!i) continue;
+      const gap = centres[i - 1]!.w - centres[i]!.w - len;
+      expect(gap, `gap before car ${i}`).toBeGreaterThan(0.5);
+      expect(gap, `gap before car ${i}`).toBeLessThan(4);
+    }
+    // Only while the area is drawn.
+    const far = new THREE.Vector3(2000, 0, 2000);
+    await visit(far);
+    expect(drawing()).toBeUndefined();
+    expect(scene.root.getObjectByName("west-street-cars")).toBeUndefined();
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    expect(drawing()!.getObjectByName("west-street-cars")).toBeInstanceOf(THREE.InstancedMesh);
+  });
+
   it("slopes the deck retaining wall continuously between the deck's own end heights with its base fixed", () => {
     const wall = drawing()!.getObjectByName("west-street-deck-wall") as THREE.Mesh;
     expect(wall, "deck retaining wall mesh").toBeDefined();
