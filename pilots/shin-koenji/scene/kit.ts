@@ -1,4 +1,5 @@
 import { catalogPart, placeCatalogPart, landingStairs } from "../../../stations/shared/catalog-placement.ts";
+import { placeEquipmentBank } from "../../../stations/shared/equipment-bank.ts";
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { DOORS } from "./train.ts";
 
@@ -36,8 +37,12 @@ const assets = {
     low: new URL("../../../assets/library/mobile/glb/gteki_poster_lightbox_04.glb", import.meta.url),
   },
   drink: {
-    high: new URL("../../../assets/library/glb/gteki_vending_machine.glb", import.meta.url),
-    low: new URL("../../../assets/library/mobile/glb/gteki_vending_machine.glb", import.meta.url),
+    high: new URL("../../../assets/library/drink-bank/full/drink-bank.glb", import.meta.url),
+    low: new URL("../../../assets/library/drink-bank/mobile/drink-bank.glb", import.meta.url),
+  },
+  sunset: {
+    high: new URL("../../../assets/library/drink-bank/full/sunset/drink-bank.glb", import.meta.url),
+    low: new URL("../../../assets/library/drink-bank/mobile/sunset/drink-bank.glb", import.meta.url),
   },
   fence: {
     high: new URL("../../../assets/library/glb/gteki_fare_fence_glass_h1150.glb", import.meta.url),
@@ -156,6 +161,24 @@ export async function stationKit({ THREE: T, quality }: SceneContext) {
     const key = part.split(" ")[0] as keyof typeof assets;
     if (!sources.has(key)) sources.set(key, catalogPart(assets[key][quality]));
     const source = await sources.get(key)!;
+    if (key === "drink") {
+      // Match the old COL_body-colonly bounds in cabinet space, independent of visibility.
+      const body = new T.BoxGeometry(1, 1.83, 0.772);
+      const hidden = new T.MeshBasicMaterial({ side: T.DoubleSide });
+      for (const matrix of matrices) {
+        const volume = new T.Mesh(body, hidden);
+        volume.userData.gteki_role = "collider";
+        volume.visible = false;
+        volume.matrixAutoUpdate = false;
+        volume.matrix.copy(matrix).multiply(new T.Matrix4().makeTranslation(0, 0.915, 0.386));
+        root.add(volume);
+      }
+      if (part === "drink south") {
+        const sunset = await catalogPart(assets.sunset[quality]);
+        placeEquipmentBank(group, [[source, [matrices[0]!]], [sunset, [matrices[1]!]]]);
+      } else placeEquipmentBank(group, [[source, matrices]]);
+      return;
+    }
     // Fresh paving yellow. Only whole strips on the phone palette, whose platform edge shares one material.
     source.traverse(node => {
       if (!(node instanceof T.Mesh) || !(node.material instanceof T.MeshStandardMaterial)) return;
