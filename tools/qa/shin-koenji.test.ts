@@ -409,7 +409,8 @@ it("publishes exactly the two Koenji trials and isolates them from private routi
   expect(shipped.filter((s: any) => s.trial).map((s: any) => s.dir)).toEqual(pilots);
   // The station files and the PLATEAU shells pass the same publication rules as every other station.
   const published = publishableAssets(shipped);
-  for (const id of pilots) expect([...published.get(id)]).toEqual(["assets/city.glb"]);
+  expect([...published.get("koenji")]).toEqual(["assets/city.glb"]);
+  expect([...published.get("shin-koenji")]).toEqual(["assets/city.glb", "assets/m2000-lead.glb", "assets/m2000-mid.glb"]);
   const code = (roots: string[], options: object) => {
     const plugin = gtekiStations(roots, options);
     plugin.configResolved({ command: "serve", root: root("apps/web") });
@@ -459,4 +460,53 @@ it("keeps street labels local to the exit beside the player", async () => {
   } finally {
     scene.dispose();
   }
+});
+
+it.each(["high", "low"] as const)("walks through the two aligned doors only at a full platform 2 stop (%s)", async quality => {
+  const { scene, THREE, hold } = await gateWalk(quality);
+  const at = (elapsed: number) => scene.update(1 / 60, elapsed);
+  try {
+    at(80);
+    expect(scene.root.getObjectByName("VIS_art_side")).toBeUndefined();
+    expect(scene.boardingAt({ x: 9, y: 4.5, z: -4 })).toBeNull();
+    expect(hold(1, 9, -5.3, 0, 1, 2.7).z).toBeLessThan(-4.2);
+    scene.startPlayablePresentation();
+    await scene.settled();
+    at(81);
+    expect(scene.boardingAt({ x: 9, y: 4.5, z: -4 })).toBeNull();
+    expect(scene.root.getObjectByName("M03 platform 2").children[0].visible).toBe(false);
+    at(119); // During the offstage interval the next service can be fitted.
+    for (const t of [12, 73, 77, 95, 98]) {
+      at(t);
+      expect(hold(-1, -9, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
+    }
+    at(80);
+    const train = scene.root.getObjectByName("M03 platform 2");
+    const artwork: any[] = [];
+    train.traverse((mesh: any) => { if (mesh.name === "VIS_art_side") artwork.push(mesh); });
+    expect(artwork).toHaveLength(6);
+    for (const side of artwork) {
+      expect(side.material.map?.isTexture).toBe(true);
+      expect(side.geometry.attributes.uv.count).toBe(side.geometry.attributes.position.count);
+      side.geometry.computeBoundingBox();
+      expect(side.geometry.boundingBox.min.z).toBeLessThan(-7);
+      expect(side.geometry.boundingBox.max.z).toBeGreaterThan(7);
+    }
+    expect(hold(1, -9, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
+    expect(hold(-1, -10.5, 5.3, 0, -1, 2.7).z).toBeGreaterThan(4.2);
+    expect(hold(-1, -9, 5.3, 0, -1, 2.7).z).toBeLessThan(3);
+    expect(hold(-1, -9, 2.6, 0, 1, 2.7).z).toBeGreaterThan(5);
+    const cabin = { x: 9, y: 2.6, z: -4 };
+    expect(scene.aboardAt(cabin)).toBeNull();
+    at(95);
+    for (const z of [-4.1, -3.8]) {
+      const p = new THREE.Vector3(9, -4, z);
+      scene.carryWalker(p, 1 / 60);
+      expect(z < -4 ? p.z < -4.55 : p.z > -3.55).toBe(true);
+    }
+    at(98);
+    expect(scene.aboardAt(cabin)).toMatchObject({ track: 2 });
+    expect(scene.aboardAt({ ...cabin, y: 4.6 })).toBeNull();
+    expect(hold(-1, -9, 2.6, 0, 1, 2.7).z).toBeLessThan(3.9);
+  } finally { scene.dispose(); }
 });

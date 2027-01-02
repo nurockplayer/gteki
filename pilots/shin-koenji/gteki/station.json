@@ -78,6 +78,21 @@
    "datasetDate": "2026-12-27"
   },
   {
+   "id": "m03-2000",
+   "title": "GTEki Marunouchi 2000 series",
+   "publisher": "GTEki",
+   "url": "https://github.com/nurockplayer/gteki",
+   "license": {
+    "name": "CC BY 4.0",
+    "url": "https://creativecommons.org/licenses/by/4.0/"
+   },
+   "rights": "REUSABLE_WITH_CONDITIONS",
+   "attribution": "GTEki contributors",
+   "modified": true,
+   "retrievedAt": null,
+   "datasetDate": "2027-01-02"
+  },
+  {
    "publisher": "国土交通省 Project PLATEAU",
    "url": "https://www.geospatial.jp/ckan/dataset/plateau-13115-suginami-ku-2025",
    "license": {
@@ -419,6 +434,32 @@
     {
      "lang": "en",
      "text": "Processed Suginami building shells"
+    }
+   ]
+  },
+  {
+   "id": "m03-train",
+   "uri": "assets/m2000-lead.glb",
+   "files": [
+    "assets/m2000-mid.glb"
+   ],
+   "format": "glb",
+   "floorIds": [
+    "b1"
+   ],
+   "role": "visual",
+   "sourceIds": [
+    "m03-2000"
+   ],
+   "derivation": "GTEki 2000 series under-1 shell with reshaped skirt and cheeks. Middle car repeats the passenger end.",
+   "derivationSummary": [
+    {
+     "lang": "ja",
+     "text": "丸ノ内線2000系を模式的に再現"
+    },
+    {
+     "lang": "en",
+     "text": "Illustrative Marunouchi 2000 series cars"
     }
    ]
   }

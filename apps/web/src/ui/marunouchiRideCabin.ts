@@ -41,6 +41,7 @@ export interface MarunouchiRideCabin {
   readonly cabin: THREE.Scene;
   /** Set how far one side's doors are open: 0 closed, 1 fully open. The other side keeps its state. */
   setDoors(side: RideSide, open: number): void;
+  loadPassengers(): Promise<THREE.Group | null>;
   /** Release every geometry, material and texture this cabin built. */
   dispose(): void;
 }
@@ -458,7 +459,7 @@ function addEndWall(p: Parts, end: number, low: boolean): void {
 }
 
 /** Build the 2000-series middle car; `low` cuts curve segments and strap roundness for the low tier. */
-export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
+export function buildMarunouchiRideCabin(low = false, deferPassengers = false): MarunouchiRideCabin {
   const cabin = new THREE.Scene();
   const p: Parts = {
     paint: new Batch(low), steel: new Batch(low), matte: new Batch(low),
@@ -554,16 +555,26 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
   };
 
   // Grand's existing commuter GLBs load asynchronously, possibly after the ride ends.
-  const people = typeof document === "undefined" ? null : new People(MARUNOUCHI_PASSENGERS
-    .map(({ x, z }) => ({ x, y: 0, z, ry: Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
-  if (people) cabin.add(people.group);
+  let people: People | undefined;
+  const loadPassengers = async () => {
+    if (typeof document === "undefined") return null;
+    people ??= new People(MARUNOUCHI_PASSENGERS
+      .map(({ x, z }) => ({ x, y: 0, z, ry: Math.sign(x) * Math.PI / 2, pose: POSE.sit, speed: 0 })), low);
+    await people.ready;
+    return people.group;
+  };
+  if (!deferPassengers) {
+    void loadPassengers();
+    if (people) cabin.add(people.group);
+  }
 
   const dispose = (): void => {
-    if (people) {
-      cabin.remove(people.group);
-      void people.ready.then(() => {
-        (people.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose();
-        people.dispose();
+    const riders = people;
+    if (riders) {
+      riders.group.removeFromParent();
+      void riders.ready.then(() => {
+        (riders.group.children[0] as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material.dispose();
+        riders.dispose();
       });
     }
     const held = new Set<{ dispose(): void }>();
@@ -581,5 +592,5 @@ export function buildMarunouchiRideCabin(low = false): MarunouchiRideCabin {
     cabin.clear();
   };
 
-  return { cabin, setDoors, dispose };
+  return { cabin, setDoors, loadPassengers, dispose };
 }
