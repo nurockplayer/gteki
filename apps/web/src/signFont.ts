@@ -11,6 +11,8 @@ let pendingPreview: Promise<void> | undefined;
 export function loadSignFont(preview = false): Promise<void> {
   if (typeof document === "undefined") return Promise.resolve();
   if (preview) return pendingPreview ??= register(previewFontUrl);
+  // GTEkiSignJP-preview.woff2 is a strict superset of GTEkiSignJP-subset.woff2: never fetch both.
+  if (pendingPreview) return pendingPreview;
   return pending ??= register(fontUrl);
 }
 

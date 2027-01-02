@@ -1,6 +1,7 @@
 import type * as Three from "three";
 import { markAstraShell, type SceneContext } from "@gteki/scene-api";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { fetchGlb } from "../../../apps/web/src/explorer/fetchGlb.ts";
 import { cutRegions, disposePortalCuts, type CutRegion, type PortalCutResources } from "../../../apps/web/src/explorer/portalCut.ts";
 import { prepareRayTrees, raycastObject } from "../../../apps/web/src/explorer/meshBvh.ts";
 import { lightboxFaces, pieceUrl, washMaterial } from "../../../apps/web/src/kit-sheet/pieces.ts";
@@ -63,8 +64,12 @@ async function install(
   const pose = (position: Three.Vector3, rotation = yaw(0), sx = 1, sy = 1, sz = 1) =>
     new THREE.Matrix4().compose(position, rotation, new THREE.Vector3(sx, sy, sz));
   const translate = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z);
+  const pieceSrc = (name: (typeof names)[number]) => {
+    const url = pieceUrl(quality, name);
+    return (import.meta as { env?: { PROD?: boolean } }).env?.PROD && url.endsWith(".glb") ? `${url}.gz` : url;
+  };
   const [assets, faces] = await Promise.all([
-    Promise.all(names.map(name => loader.loadAsync(pieceUrl(quality, name)))),
+    Promise.all(names.map(name => fetchGlb(loader, pieceSrc(name)))),
     lightboxFaces(THREE, signFaces),
   ]);
   const owned = new Set<{ dispose(): void }>([faces.material, faces.texture]);

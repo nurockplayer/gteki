@@ -45,6 +45,15 @@ describe("shared sign font loader", () => {
     expect(api.warn).not.toHaveBeenCalled();
   });
 
+  it("reuses the superset preview font when default is requested afterwards", async () => {
+    const api = await setup(() => Promise.resolve());
+    const preview = api.loadSignFont(true);
+    expect(api.loadSignFont()).toBe(preview);
+    await preview;
+    expect(api.constructor).toHaveBeenCalledTimes(1);
+    expect(api.fonts.add).toHaveBeenCalledOnce();
+  });
+
   it("resolves failed loads and warns once across subsequent station switches", async () => {
     const api = await setup(() => Promise.reject(new Error("network")));
     await api.loadSignFont();

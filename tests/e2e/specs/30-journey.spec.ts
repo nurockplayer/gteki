@@ -810,3 +810,35 @@ test("guided walk escalator dissolve @phone", async ({ page }) => {
   expect(ride!.error).toBeLessThan(0.1);
   await expect(page.locator(".ride-dissolve")).toHaveCount(0);
 });
+
+test("ikebukuro landing first load @phone", async ({ page }, info) => {
+  test.skip(reelMode !== "next", "Ikebukuro landing cap covers the current walk (#2888)");
+  test.setTimeout(180_000);
+  const out = outDir(info.project.name);
+  fs.mkdirSync(out, { recursive: true });
+  await page.addInitScript(PROBE_SCRIPT);
+  await page.goto("/?qaTimeBand=morning", { waitUntil: "commit" });
+  await page.waitForFunction(() => (window as any).__gteki?.phase() === "ready", null, { timeout: 120_000, polling: 250 });
+  await expect(page.locator(".cold-open")).toBeVisible({ timeout: 60_000 });
+  const state = await page.evaluate(() => {
+    const e = (window as any).__gteki.scanProbe().explorer;
+    const resources = performance.getEntriesByType("resource")
+      .map((r) => ({ url: r.name.replace(location.origin, ""), bytes: (r as PerformanceResourceTiming).transferSize }))
+      .sort((a, b) => b.bytes - a.bytes);
+    return {
+      station: e.station?.key ?? null,
+      mode: (window as any).__gteki.mode(),
+      stairwellRecipe: (window as any).__gteki.sceneInfo?.()?.greybox?.stairwells?.recipe ?? null,
+      bytes: resources.reduce((n, r) => n + r.bytes, 0),
+      resources,
+    };
+  });
+  fs.writeFileSync(path.join(out, "ikebukuro-cold-open.json"), JSON.stringify(state, null, 2));
+  expect(state.station).toBe("ikebukuro");
+  expect(state.mode).toBe("walk");
+  expect(state.stairwellRecipe, "real Ikebukuro 3D scene loaded, not L0 fallback").toBe("replayed");
+  expect(state.bytes).toBeLessThanOrEqual(6_000_000);
+  const shinjukuLeaks = state.resources.filter((r) => /shinjuku|layout-baked\.bin/i.test(r.url));
+  expect(shinjukuLeaks, "no Shinjuku asset fetched before Ikebukuro is ready (#2462, #2888)").toEqual([]);
+});
+

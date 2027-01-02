@@ -487,8 +487,17 @@ export function gtekiStations(roots: string[], opts: { overlay?: string | null; 
      * byte-identical. Dev and headless tools keep reading the raw file.
      */
     transform(_code, id) {
-      if (serve || !STAIRWELL_RECIPE_RAW.test(id)) return null;
-      const bytes = Buffer.from(fs.readFileSync(modulePath(id), "utf8"), "base64");
+      if (serve) return null;
+      const file = modulePath(id);
+      if (/\/stations\/ikebukuro\/scene\/columns\.json$/.test(file)) {
+        const parsed = JSON.parse(fs.readFileSync(file, "utf8")) as { columns?: Array<Record<string, unknown>> };
+        if (Array.isArray(parsed.columns)) {
+          const stripped = { ...parsed, columns: parsed.columns.map(({ source: _source, ...rest }) => rest) };
+          return { code: `export default ${JSON.stringify(stripped)};`, map: null };
+        }
+      }
+      if (!STAIRWELL_RECIPE_RAW.test(id)) return null;
+      const bytes = Buffer.from(fs.readFileSync(file, "utf8"), "base64");
       // node:zlib writes no filename and a zero mtime, so the chunk stays deterministic.
       return { code: `export default ${JSON.stringify(gzipSync(bytes, { level: 9 }).toString("base64"))};`, map: null };
     },
