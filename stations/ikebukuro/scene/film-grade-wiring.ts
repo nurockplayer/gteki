@@ -46,6 +46,9 @@ export function wireIkebukuroFilmGrade(
   function attach(host: Scene) {
     const before = host.onBeforeRender;
     const after = host.onAfterRender;
+    // WebGPU keys every render pipeline on the fog node. Keep the walk fog
+    // separate from the host's overview fog and update only its uniforms.
+    let walkFog: Scene["fog"] = null;
     let previousFog: Scene["fog"] | undefined;
     host.onBeforeRender = function (...args) {
       before.apply(this, args);
@@ -57,8 +60,10 @@ export function wireIkebukuroFilmGrade(
         renderer.toneMapping = toneMapping;
         if (renderer.toneMappingExposure === gradeExposure) renderer.toneMappingExposure = toneMappingExposure;
       };
-      previousFog = host.fog;
-      applyFogToScene(host, profile, { renderer });
+      // compileAsync invokes this hook before the draw without an after hook.
+      if (previousFog === undefined) previousFog = host.fog;
+      applyFogToScene(host, profile, { renderer, reuse: walkFog });
+      walkFog = host.fog;
     };
     host.onAfterRender = function (...args) {
       if (previousFog !== undefined) {
@@ -68,6 +73,7 @@ export function wireIkebukuroFilmGrade(
       after.apply(this, args);
     };
     return () => {
+      if (previousFog !== undefined) host.fog = previousFog;
       host.onBeforeRender = before;
       host.onAfterRender = after;
     };

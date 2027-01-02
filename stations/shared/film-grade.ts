@@ -111,17 +111,25 @@ export function resolveZoneFilmGrade(from: FilmGradeMood, to: FilmGradeMood, t: 
 export function applyFogToScene(
   scene: THREE.Scene,
   profile: FilmGradeProfile,
-  { enabled = true, renderer }: {
+  { enabled = true, renderer, reuse }: {
+    reuse?: THREE.Scene["fog"];
     enabled?: boolean;
     renderer?: { toneMapping: THREE.ToneMapping; toneMappingExposure: number };
   } = {},
 ): void {
   if (!enabled) return;
   const { fog } = profile;
-  const color = new THREE.Color(...fog.color);
-  scene.fog = fog.type === "linear"
-    ? new THREE.Fog(color, fog.near, fog.far)
-    : new THREE.FogExp2(color, fog.density);
+  if (fog.type === "linear") {
+    const linear = reuse instanceof THREE.Fog ? reuse : new THREE.Fog(0);
+    linear.near = fog.near;
+    linear.far = fog.far;
+    scene.fog = linear;
+  } else {
+    const exponential = reuse instanceof THREE.FogExp2 ? reuse : new THREE.FogExp2(0);
+    exponential.density = fog.density;
+    scene.fog = exponential;
+  }
+  scene.fog.color.setRGB(...fog.color);
   if (renderer) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = profile.toneMappingExposure;

@@ -21,14 +21,16 @@ function walk(previewNext: boolean, initialExposure: number) {
     x < 10 ? "concourse" : x < 20 ? "retail" : "plaza");
   const geometry = new THREE.BufferGeometry();
   const material = new THREE.MeshBasicMaterial();
-  return (x: number, dt = 1) => {
+  return (x: number, dt = 1, precompile = false) => {
     wired.approach?.(new THREE.Vector3(x, 0, 0));
     wired.update?.(dt, dt, camera);
+    // Three r186 compileAsync calls onBeforeRender without onAfterRender.
+    if (precompile) scene.onBeforeRender(renderer, scene, camera, geometry, material, root);
     scene.onBeforeRender(renderer, scene, camera, geometry, material, root);
     const fog = scene.fog;
     const rendered = { fog, exposure: renderer.toneMappingExposure, toneMapping: renderer.toneMapping };
     scene.onAfterRender(renderer, scene, camera, geometry, material, root);
-    return { ...rendered, originalFog };
+    return { ...rendered, originalFog, restoredFog: scene.fog };
   };
 }
 
@@ -60,4 +62,22 @@ it("leaves the host fog, tone mapping and exposure alone without next", () => {
   expect(result.fog).toBe(result.originalFog);
   expect(result.toneMapping).toBe(THREE.AgXToneMapping);
   expect(result.exposure).toBe(1.15);
+});
+
+it("keeps WebGPU fog bindings stable across frames and same-kind mood changes", () => {
+  const frame = walk(true, 1.265);
+  const { fog, originalFog } = frame(0);
+  expect(fog).not.toBe(originalFog);
+  expect(frame(0).fog).toBe(fog);
+  expect(frame(10, 0.25).fog).toBe(fog);
+  expect(frame(10).fog).toBe(fog);
+  expect(fog).toMatchObject({ density: 0.00325 });
+  const plaza = frame(20).fog;
+  expect(plaza).not.toBe(fog);
+  expect(frame(20).fog).toBe(plaza);
+});
+
+it("restores the host fog after a precompile followed by the landing draw", () => {
+  const frame = walk(true, 1.265)(0, 0, true);
+  expect(frame.restoredFog).toBe(frame.originalFog);
 });
