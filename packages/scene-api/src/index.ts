@@ -56,7 +56,7 @@ export interface AstraShellMark {
 const astraLamps = new WeakMap<THREE.Material, AstraLampField>();
 
 /**
- * Explorer Astra skin (the default look; `?skin=legacy` opts out): declare that the shader hook just installed
+ * Explorer Astra skin: declare that the shader hook just installed
  * on `material` only draws the station's previous look, so the skin may replace the material with the Yamanote
  * rally finish. Materials without the mark keep their own shader (rider animation, sign glow, cloth, route art).
  * The mark records the program key, so a later wrapper (camera cut, post-FX emitter, a dresser's clone) opts the

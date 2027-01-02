@@ -1,3 +1,6 @@
+import * as THREE from "three";
+import type { SceneContext } from "@gteki/scene-api";
+import { withCanvasStub } from "./helpers/scene-digest.ts";
 import { createRouter, DEFAULT_PROFILE, routeBetween } from "@gteki/navigation";
 import { discoverRailLanes } from "@gteki/scene-api/rail-registry";
 import { expect, it, vi } from "vitest";
@@ -13,6 +16,23 @@ it("discovers only Shinjuku railway lanes", async () => {
   await import("../scene/rail-registry.ts");
   const lanes: ReturnType<typeof discoverRailLanes> = vi.mocked(discoverRailLanes).mock.results[0]!.value;
   expect(lanes.map(({ prefix }) => prefix).sort()).toEqual(["metro-m08", "odakyu"]);
+});
+
+it("keeps the walkable Odakyu preview on bookmarked legacy URLs", async () => {
+  const { attachRailScene } = await import("../scene/rail-registry.ts");
+  const ctx = { THREE, enuToRenderer: ({ x, y, z }) => [x, z, -y] } as SceneContext;
+  vi.stubGlobal("location", { search: "?skin=legacy" });
+  try {
+    const scene = withCanvasStub(() => attachRailScene(ctx, { root: new THREE.Group(), walkable: [], dispose() {} }));
+    try {
+      expect(scene.root.getObjectByName("rail-preview:OH")).toBeDefined();
+      expect(scene.walkable.length).toBeGreaterThan(0);
+    } finally {
+      scene.dispose();
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 const rail = (id: string) => id.startsWith("rail:");
