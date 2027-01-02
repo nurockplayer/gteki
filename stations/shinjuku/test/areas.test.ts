@@ -918,8 +918,9 @@ describe("the west side streets in the Explorer", () => {
         expect(side, `taper side at ${sgn}`).toBeDefined();
         expect(Math.hypot(side!.point.x - cx, side!.point.z - cz), "taper side flush with the top edge").toBeCloseTo(m.width / 2, 2);
         // The side face is plumb on its own: a normal touched by the sloping top would shear the stone tiles.
-        expect(Math.abs(side!.normal.y), `taper side plumb at ${sgn}`).toBeLessThan(0.001);
-        expect(side!.normal.x * nx * sgn + side!.normal.z * nz * sgn, `taper side faces outward at ${sgn}`).toBeGreaterThan(0.999);
+        expect(side!.normal, `taper side normal at ${sgn}`).toBeDefined();
+        expect(Math.abs(side!.normal!.y), `taper side plumb at ${sgn}`).toBeLessThan(0.001);
+        expect(side!.normal!.x * nx * sgn + side!.normal!.z * nz * sgn, `taper side faces outward at ${sgn}`).toBeGreaterThan(0.999);
       }
       // Beyond the join the straight kerb stays level at KERB_TOP.
       ray.set(new THREE.Vector3(m.b[0] + (dx / l) * 0.25, 0.5, m.b[1] + (dz / l) * 0.25), new THREE.Vector3(0, -1, 0));
@@ -1098,8 +1099,9 @@ describe("the west side streets in the Explorer", () => {
           ray.near = 0; ray.far = 2;
           const hit = ray.intersectObject(wall, false)[0];
           expect(hit, `sloping wall side on stretch ${i} at frac ${frac}`).toBeDefined();
-          expect(Math.abs(hit!.normal.y), `sloping wall side plumb on stretch ${i} at frac ${frac}`).toBeLessThan(0.003);
-          expect(hit!.normal.x * nx + hit!.normal.z * nz, `sloping wall side faces outward on stretch ${i} at frac ${frac}`).toBeGreaterThan(0.999);
+          expect(hit!.normal, `sloping wall side normal on stretch ${i} at frac ${frac}`).toBeDefined();
+          expect(Math.abs(hit!.normal!.y), `sloping wall side plumb on stretch ${i} at frac ${frac}`).toBeLessThan(0.003);
+          expect(hit!.normal!.x * nx + hit!.normal!.z * nz, `sloping wall side faces outward on stretch ${i} at frac ${frac}`).toBeGreaterThan(0.999);
         }
       }
     }
