@@ -198,10 +198,7 @@ export class RailRideDemo {
     let pmrem: PMREMGenerator | null = null;
     try {
       await this.renderer.init();
-      if (this.closed) {
-        void this.renderer.dispose();
-        return;
-      }
+      if (this.closed) return;
       // Soft reflections for the poles, racks and glass, once the WebGPU backend exists.
       pmrem = new PMREMGenerator(this.renderer);
       room = new RoomEnvironment();
@@ -624,7 +621,8 @@ const ok = this.boarded
     this.previousInert.clear();
     this.ride.dispose();
     this.environment?.dispose();
-    void this.renderer.dispose();
+    // Renderer.dispose() itself starts initialization when called too early.
+    void this.ready.then(() => { if (this.renderer.initialized) return this.renderer.dispose(); });
     this.root.remove();
     // Restoring the ride button on arrival would send the next walking keys to that button.
     if (this.stage !== "arrived" && this.focusBefore?.isConnected && !this.focusBefore.inert) this.focusBefore.focus();

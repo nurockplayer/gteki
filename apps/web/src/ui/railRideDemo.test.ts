@@ -24,8 +24,10 @@ vi.mock("three/webgpu", () => {
     autoClear = true;
     setPixelRatio() {}
     setSize() {}
+    initialized = false;
     async init() {
       if (gpu.init) await gpu.init();
+      this.initialized = true;
       return this;
     }
     clear() { gpu.clears++; }
@@ -87,12 +89,12 @@ it("does not touch the renderer after disposal during initialization, and releas
   try {
     demo.dispose();
     expect(host.querySelector(".rail-ride")).toBeNull();
-    expect(gpu.dispose).toBe(before.dispose + 1);
+    expect(gpu.dispose).toBe(before.dispose);
     release();
     await demo.ready;
     expect(gpu.pmrem).toBe(before.pmrem);
     expect(gpu.renders).toBe(before.renders);
-    expect(gpu.dispose).toBe(before.dispose + 2);
+    expect(gpu.dispose).toBe(before.dispose + 1);
     expect(close).not.toHaveBeenCalled();
   } finally {
     demo.dispose();
@@ -208,10 +210,10 @@ it("returns focus to the launcher on cancellation or error, but leaves walking k
     root.append(exit);
     document.body.append(root);
     exit.focus();
-    // Exercise the real modal teardown without constructing the train's WebGL renderer.
+    // Exercise the real modal teardown without constructing the train's WebGPU renderer.
     const demo: RailRideDemo = Object.assign(Object.create(RailRideDemo.prototype), {
       stage, root, focusBefore: launcher, previousInert: new Map([[launcher, false]]),
-      ride: { dispose: vi.fn() }, renderer: { dispose: vi.fn() },
+      ready: Promise.resolve(), ride: { dispose: vi.fn() }, renderer: { initialized: true, dispose: vi.fn() },
     });
     demo.dispose();
     expect(document.activeElement, stage).toBe(stage === "arrived" ? document.body : launcher);
