@@ -321,6 +321,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .app[data-mode="overview"] .poi-label.occluded { opacity: 1; }
 /* A selected place under the floor of a hall the visitor stands in. */
 .poi-label.occluded.under-hall { visibility: hidden; }
+/* A place below the floor the visitor stands on in the Shinjuku west street, deck or south hall, or a farther ground exit behind the nearest one. */
+.app:is([data-mode="walk"], [data-mode="guide"]) .poi-label.area-hidden { visibility: hidden; pointer-events: none; }
 
 /* ---- joystick ---- */
 .joystick { position: absolute; z-index: 6; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.06); display: none; pointer-events: none; }

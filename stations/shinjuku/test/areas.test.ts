@@ -1329,6 +1329,84 @@ describe("the west side streets in the Explorer", () => {
     expect(graph(ctx.bundle)).toEqual(before);
     expect(graph(bundle)).toEqual(before);
   });
+
+  it("hides the distant exit and underground labels on the west street, slope, deck and hall, restoring them below, away and after dispose", async () => {
+    await visit(new THREE.Vector3(exit1.x, exit1.y, exit1.z));
+    for (const id of ["poi:exit:1", "poi:exit:2", "poi:gate:1", "poi:platform:oedo", "poi:exit:5"]) {
+      expect(ctx.bundle.pois.some(p => p.id === id), id).toBe(true);
+    }
+    const exit1L = label("poi:exit:1", "poi-label");
+    const exit2L = label("poi:exit:2", "poi-label", "selected");
+    const gateL = label("poi:gate:1", "poi-label", "selected", "occluded");
+    const oedoL = label("poi:platform:oedo", "poi-label", "selected", "occluded");
+    const exit5L = label("poi:exit:5", "poi-label");
+    labels.push(exit1L, exit2L, gateL, oedoL, exit5L);
+    const hidden = (l: ReturnType<typeof label>) => l.classes.has("area-hidden");
+    const camera = new THREE.PerspectiveCamera();
+    const at = (x: number, y: number, z: number) => { camera.position.set(x, y, z); scene.update!(DT, 0, camera); };
+
+    // On the street at the mouth of Exit 1: Exit 2 is 74 m behind, underground places lie below the paving.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+    expect(hidden(exit5L)).toBe(true);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("occluded")).toBe(true);
+
+    // At Exit 2's own mouth, Exit 2 is the nearby exit and Exit 1 is hidden instead.
+    at(-58.1, 2.2, -149);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(false);
+
+    // A label rebuilt while the visitor stands still is picked up on the next update.
+    const fresh = label("poi:gate:1", "poi-label", "selected");
+    labels.push(fresh);
+    at(-58.1, 2.2, -149);
+    expect(hidden(fresh)).toBe(true);
+    expect(fresh.classes.has("selected")).toBe(true);
+
+    // On the slope above the deck and on the deck, lower street exits and underground places stay hidden.
+    at(-55, 5, -184);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+    at(100, 8.5, -238);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Inside the south hall, below-ground labels do not shine through the floor.
+    const [hx, hz] = F.to(25, 140);
+    at(hx, 9, hz);
+    expect(hidden(exit1L)).toBe(true);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Down in JR B1, the B1 gate and the elevated same-level Exit 5 return; the Oedo platform stays hidden.
+    at(-64.3, -6.2, -182.3);
+    expect(hidden(gateL)).toBe(false);
+    expect(hidden(exit5L)).toBe(false);
+    expect(hidden(oedoL)).toBe(true);
+
+    // Back on the street, Exit 1 returns and Exit 2 is hidden again.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+
+    // Leaving the area restores every label and leaves selection state untouched.
+    await visit(new THREE.Vector3(2000, 0, 2000));
+    expect(labels.some(l => l.classes.has("area-hidden"))).toBe(false);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+  }, 60_000);
 });
 
 describe("JR B1", () => {

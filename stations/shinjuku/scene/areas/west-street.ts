@@ -99,6 +99,43 @@ function rampHeight(x: number, z: number): number {
   const dx = bx - ax, dz = bz - az;
   return ay + (by - ay) * ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz);
 }
+
+/** A label the Explorer keeps on a floor the visitor has left here: below the street, deck or hall, or a far ground exit. */
+const AREA_HIDDEN = "area-hidden";
+/** How far above or below a floor a label's node can stand and still belong to it. */
+const LEVEL_BAND = 0.5;
+
+/** Deck height at world x, z, following the nearest segment of the deck's centre line, ramps included. */
+function deckHeight(x: number, z: number): number {
+  let best = Infinity, y = 0;
+  for (let i = 0; i + 1 < DECK.length; i++) {
+    const [ax, az, ay] = DECK[i]!, [bx, bz, by] = DECK[i + 1]!;
+    const dx = bx - ax, dz = bz - az;
+    const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const d = stableHypot(x - ax - dx * t, z - az - dz * t);
+    if (d < best) { best = d; y = ay + (by - ay) * t; }
+  }
+  return y;
+}
+
+/** The floor the visitor stands on in the west street, its deck, the south approach and the south hall. */
+function standingFloor(p: THREE.Vector3): number {
+  const [u, w] = EXPLORER_SOUTH.frame.from(p.x, p.z);
+  if (p.y > Y.south - LEVEL_BAND && p.y < Y.southCeil + 2 && u > HALL.u0 - 1 && u < HALL.u1 + 1 && w > PAID - 1 && w < HALL.w1 + 12) return Y.south;
+  if (w > PASSAGE.w0 - LEVEL_BAND && w < PASSAGE.w1 + LEVEL_BAND && u >= EXPLORER_SOUTH.runs[0]!.a && u <= HALL.u0) {
+    const run = EXPLORER_SOUTH.runs.find(r => u >= r.a && u <= r.b);
+    if (run) {
+      const floor = run.low + (run.high - run.low) * (u - run.a) / (run.b - run.a || 1);
+      if (p.y > floor - LEVEL_BAND) return floor;
+    }
+  }
+  if (inside(DECK_RING, p.x, p.z)) {
+    const floor = deckHeight(p.x, p.z);
+    if (p.y > floor - LEVEL_BAND) return floor;
+  }
+  if (p.y >= LEVEL_BAND && p.y <= 3) return 0;
+  return p.y - 1.62;
+}
 /** Deck height up to which the east ramp's foot is cut from the Explorer's street: above it its paving stands over 0.05 m clear of the street below. */
 const RAMP_FOOT = 0.05;
 /**
@@ -254,12 +291,44 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   const below = ctx.bundle.pois.filter(poi => lower.has(poi.connectorNodeIds.map(id => floorOf.get(id)).find(Boolean) ?? poi.floorId ?? ""));
   const south = life(ctx.quality === "low", new Set(below.map(poi => poi.id)), dress);
   root.add(south.group);
+  const floors = new Map(ctx.bundle.floors.map(f => [f.id, f.renderElevationM]));
+  const nodes = new Map(ctx.bundle.nodes.map(n => [n.id, n]));
+  /** Each place's label anchor in renderer coordinates and its node's floor height, from the same nodes the Explorer labels. */
+  const anchors = new Map<string, { x: number; z: number; y: number; exit: boolean }>();
+  for (const poi of ctx.bundle.pois) {
+    const node = poi.connectorNodeIds.map(id => nodes.get(id)).find(n => n !== undefined);
+    if (!node) continue;
+    const y = node.position.z ?? node.renderZ ?? floors.get(node.floorId) ?? 0;
+    const x = node.position.x, z = -node.position.y;
+    anchors.set(poi.id, { x, z, y, exit: poi.category === "exit" && inside(PAVED, x, z) });
+  }
+  const localExits = [...anchors].filter(([, a]) => a.exit).map(([id, a]) => ({ id, ...a }));
+  /** Hides labels below the floor the visitor stands on here, and farther local ground exits behind the nearest. */
+  const markLabels = (camera: THREE.Camera) => {
+    const p = camera.position, floor = standingFloor(p);
+    let nearest: { id: string; d: number } | undefined;
+    for (const exit of localExits) {
+      if (Math.abs(exit.y - floor) > LEVEL_BAND) continue;
+      const d = stableHypot(exit.x - p.x, exit.z - p.z);
+      if (!nearest || d < nearest.d) nearest = { id: exit.id, d };
+    }
+    const walking = document.querySelector?.(".app")?.getAttribute?.("data-mode") !== "overview";
+    for (const label of document.querySelectorAll<HTMLElement>(".poi-label")) {
+      const id = label.dataset.poi ?? "", anchor = anchors.get(id);
+      const hide = walking && !!anchor && (anchor.y < floor - LEVEL_BAND
+        || (anchor.exit && nearest !== undefined && id !== nearest.id && Math.abs(anchor.y - floor) <= LEVEL_BAND));
+      label.classList.toggle(AREA_HIDDEN, hide);
+    }
+  };
+  const restoreLabels = () => {
+    for (const label of document.querySelectorAll<HTMLElement>(`.poi-label.${AREA_HIDDEN}`)) label.classList.toggle(AREA_HIDDEN, false);
+  };
   const own = takeOver(scene);
   const update = (dt = 0, _elapsed = 0, camera?: THREE.Camera) => {
     own.update();
     root.visible = own.root?.visible ?? true;
-    if (camera) south.update(dt, camera);
+    if (camera) { markLabels(camera); south.update(dt, camera); }
   };
   update();
-  return { root, update, dispose() { own.restore(); south.dispose(); } };
+  return { root, update, dispose() { own.restore(); south.dispose(); restoreLabels(); } };
 }
