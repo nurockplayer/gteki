@@ -160,7 +160,7 @@ describe("N02 loader", () => {
     expect(sceneCode).toContain("const n02Overlay = ctx.previewNext ? null : loadN02Overlay(THREE, ctx, root)");
     expect(sceneCode).toContain("n02Overlay?.setVisible(show && context !== null)");
     expect(sceneCode).toContain("const streetGate = createStreetContextGate(root, streetPoints.filter((_, i) => streetNodes[i]!.kind === \"exit\"), cameraTrack)");
-    expect(sceneCode).toContain("approach: streetGate.approach");
+    expect(sceneCode).toContain("streetGate.approach(position)");
     expect(sceneCode).toContain("const showStreet = streetGate.visible(camera, grade)");
     expect(sceneCode).toContain("if (context) setContext(showStreet)");
     expect(sceneCode).toContain("n02Overlay?.dispose()");
