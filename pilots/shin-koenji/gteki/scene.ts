@@ -731,7 +731,7 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
   if (ctx.audio) startAudio(ctx.audio);
   root.updateMatrixWorld(true);
   const roles = sceneFromGlbRoles(root);
-  const train = await platformTwo(T, parts);
+  const train = await platformTwo(T, parts, ctx.quality === "low");
   root.add(train.root, city.root);
   roles.walkable.push(...train.walkable);
   roles.colliders.push(...train.colliders);
@@ -781,6 +781,6 @@ export async function buildScene(ctx: SceneContext): Promise<StationScene> {
       for (const part of link) part.visible = high || along < 29;
       for (const part of platformEnds) part.visible = high || !passage && along < 21.5;
     },
-    dispose() { trainSound?.dispose(); ears?.dispose(); city.dispose(); disposePlacement(root); },
+    dispose() { train.dispose(); trainSound?.dispose(); ears?.dispose(); city.dispose(); disposePlacement(root); },
   };
 }

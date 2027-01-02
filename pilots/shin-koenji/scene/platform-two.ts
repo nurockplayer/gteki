@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import type { SceneContext, StationBoarding } from "../../../packages/scene-api/src/index.ts";
+import { buildMarunouchiRideCabin } from "../../../apps/web/src/ui/marunouchiRideCabin.ts";
 import { catalogPart } from "../../../stations/shared/catalog-placement.ts";
 import { platformDoorMotion, type DoorMotionOptions } from "./platform-door-motion.ts";
 import { canBoardReturnTrain, platformOpenings } from "./return-boarding.ts";
@@ -12,7 +13,7 @@ type Three = SceneContext["THREE"];
 type Position = { x: number; y: number; z: number };
 
 /** Platform 2 faces +z. The lead car points along +x and the doors face -z. */
-export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
+export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"], low: boolean) {
   const [lead, middle] = await Promise.all([
     catalogPart(new URL("../gteki/assets/m2000-lead.glb", import.meta.url)),
     catalogPart(new URL("../gteki/assets/m2000-mid.glb", import.meta.url)),
@@ -29,8 +30,9 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
   });
   const box = new T.BoxGeometry();
   const material = (color: number) => new T.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.14 });
-  const red = material(0xc21b32), band = material(0xf7f4ec), glass = material(0x28353e);
-  const floor = material(0x79787a), lining = material(0xd5d1c8), trim = material(0x343537);
+  const red = material(0xc21b32), band = material(0xffffff), trim = material(0x343537);
+  band.emissive.setHex(0x676460);
+  const glass = new T.MeshStandardMaterial({ color: 0x405a67, transparent: true, opacity: 0.52, roughness: 0.19, depthWrite: false });
   function slab(parent: InstanceType<Three["Group"]>, mat: typeof red, x: number, y: number, z: number, w: number, h: number, d: number) {
     const mesh = new T.Mesh(box, mat);
     mesh.scale.set(w, h, d);
@@ -38,27 +40,28 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     parent.add(mesh);
     return mesh;
   }
-  const leaves: { node: InstanceType<Three["Group"]>; x: number; sign: number }[] = [];
+  const leaves = new Map<InstanceType<Three["Object3D"]>, number>();
   for (const [i, car] of cars.entries()) {
     // Keep the interior clear of the curved nose and the windscreen.
     const cab = i === 0 ? 1 : i === 5 ? -1 : 0;
-    slab(car, floor, -cab * 0.48, 1.015, 0, cab ? 16.42 : 17.36, 0.1, 2.68);
-    slab(car, lining, -cab * 0.48, 3.22, 0, cab ? 16.42 : 17.36, 0.06, 2.36);
     for (const side of [-1, 1]) {
-      slab(car, lining, side * (side === cab ? 7.71 : 8.26), 2.1, 0, 0.05, 2.06, 2.28);
+      for (const bay of [-3, 3]) slab(car, glass, bay, 2.39, side * 1.365, 2.94, 1.03, 0.008);
+      for (const end of [-1, 1]) if (end !== cab) slab(car, glass, end * 7.82, 2.39, side * 1.365, 1.48, 1.04, 0.008);
       for (const centre of [-6, 0, 6]) {
-        // Only the upper part of the stripe is fixed. The lower 85 mm travels with the leaves.
-        slab(car, band, centre, 3.0575, side * 1.38, 1.4, 0.185, 0.027);
+        const stripe = centre === cab * 6 && cab ? red : band;
+        slab(car, stripe, centre, 3.0575, side * 1.385, 1.406, 0.185, 0.026);
         for (const sign of [-1, 1]) {
-          const node = new T.Group(), x = centre + sign * 0.35;
-          node.position.set(x, 1.065, side * 1.345);
+          const node = new T.Group();
+          node.position.set(centre + sign * 0.35, 1.065, side * 1.345);
           car.add(node);
-          slab(node, red, 0, 0.908, 0, 0.699, 1.815, 0.046);
-          slab(node, band, 0, 1.8575, 0, 0.699, 0.085, 0.046);
-          slab(node, trim, -sign * 0.339, 0.905, 0, 0.02, 1.81, 0.049);
-          slab(node, trim, 0, 1.22, 0, 0.46, 0.82, 0.05);
-          slab(node, glass, 0, 1.22, 0, 0.417, 0.777, 0.052);
-          if (side === -1) leaves.push({ node, x, sign });
+          // Red outside, pale interior door liner inside. The pane is clear through both.
+          slab(node, red, 0, 0.4, 0, 0.701, 0.8, 0.042);
+          slab(node, red, 0, 1.7375, 0, 0.701, 0.155, 0.042);
+          for (const jamb of [-1, 1]) slab(node, red, jamb * 0.275, 1.23, 0, 0.151, 0.86, 0.042);
+          slab(node, stripe, 0, 1.8575, 0, 0.701, 0.085, 0.043);
+          slab(node, trim, -sign * 0.342, 0.905, 0, 0.019, 1.81, 0.049);
+          slab(node, glass, 0, 1.23, 0, 0.405, 0.866, 0.008);
+          if (side === -1) leaves.set(node, sign);
         }
       }
     }
@@ -70,7 +73,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     const fittings = car.children.slice(1);
     const batches = new Map<string, { sign: number; mat: typeof red; transforms: InstanceType<Three["Matrix4"]>[] }>();
     for (const fitting of fittings) {
-      const sign = leaves.find(l => l.node === fitting)?.sign ?? 0;
+      const sign = leaves.get(fitting) ?? 0;
       fitting.updateMatrixWorld(true);
       fitting.traverse(item => {
         if (!(item instanceof T.Mesh)) return;
@@ -85,6 +88,41 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
       transforms.forEach((m, i) => batch.setMatrixAt(i, m));
       car.add(batch);
       if (sign) sliding.push({ batch, sign });
+    }
+  }
+  // Reuse the travel cabin's meshes and textures, without adding its separate scene lights to the station.
+  const ride = buildMarunouchiRideCabin(low);
+  const liningDoors: { mesh: InstanceType<Three["Mesh"]>; dir: number }[] = [];
+  for (const part of [...ride.cabin.children]) {
+    if (!(part instanceof T.Mesh)) continue;
+    part.removeFromParent();
+    const positions = part.geometry.getAttribute("position");
+    for (let i = 0; i < positions.count; i++) {
+      // Match the exterior's 1.90 m lintel and keep the crown inside the shell.
+      const y = positions.getY(i);
+      if (y > 1.66) positions.setY(i, y <= 1.86 ? 1.66 + (y - 1.66) * 1.2 : 1.9 + (y - 1.86) * 0.72);
+    }
+    const layouts = new Map<number, typeof part.geometry>();
+    for (const [i, car] of cars.entries()) {
+      const mesh = part.clone();
+      const cab = i === 0 ? -1 : i === 5 ? 1 : 0;
+      // Compress only the end bay past the last doorway, leaving all six door centres fixed.
+      if (layouts.has(cab)) mesh.geometry = layouts.get(cab)!;
+      else if (!part.name.startsWith("door-")) {
+        // The last cab can take the source geometry once both other layouts exist.
+        mesh.geometry = cab === 1 ? part.geometry : part.geometry.clone();
+        layouts.set(cab, mesh.geometry);
+        const v = mesh.geometry.getAttribute("position");
+        for (let j = 0; j < v.count; j++) {
+          const z = v.getZ(j), end = Math.sign(z);
+          if (Math.abs(z) > 6.7) v.setZ(j, end * (6.7 + (Math.abs(z) - 6.7) * (end === cab ? 0.42 : 0.79)));
+        }
+      }
+      mesh.scale.x = 0.88;
+      mesh.rotation.y = -Math.PI / 2;
+      mesh.position.y = 1.065;
+      car.add(mesh);
+      if (mesh.name.startsWith("door-left")) liningDoors.push({ mesh, dir: mesh.name.endsWith("-a") ? 1 : -1 });
     }
   }
   // As in the JR walk-in, park inactive collision volumes below all station floors.
@@ -110,6 +148,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     const x = 45 - i * 18;
     volume(x, carZ, 17.5, 2.78, "car", true);
     volume(x, -1.16, 17.5, 0.1, "car");
+    for (const bay of [-3, 3]) for (const side of [-1, 1]) volume(x + bay, carZ + side * 1.02, 4.14, 0.54, "car");
     for (const sign of [-1, 1]) volume(x + sign * ((i === 0 && sign === 1) || (i === 5 && sign === -1) ? 7.71 : 8.26), carZ, 0.1, 2.78, "car");
   }
   let clock = 0, open = false, standing = false, service = "";
@@ -135,6 +174,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
       car.position.set(x, TRACK.railTop, carZ - bend(x));
       car.rotation.y = Math.atan2(bend(x + 9) - bend(x - 9), 18);
     });
+    for (const { mesh, dir } of liningDoors) mesh.position.x = dir * 0.71 * (pose?.open ?? 0);
     for (const { batch, sign } of sliding) batch.position.x = sign * 0.71 * (pose?.open ?? 0);
   }
   update(0);
@@ -148,7 +188,7 @@ export async function platformTwo(T: Three, parts: DoorMotionOptions["parts"]) {
     return { track: 2, door, car: Math.floor(door / 3), service };
   }
   return {
-    root, walkable, colliders, update,
+    root, walkable, colliders, update, dispose: ride.dispose,
     boardingAt: (p: Position) => boarding(p, false),
     aboardAt: (p: Position) => boarding(p, true),
     stepOffAt(b: StationBoarding) {
