@@ -1,215 +1,225 @@
 {
   "version": 1,
-  "assetBase": "avatars/jp01/",
+  "assetBase": "avatars/jp02/",
   "people": [
     {
       "id": "sora",
       "avatar": "Business_Male_02",
-      "outfit": "濃紺スーツ",
+      "outfit": "濃紺のスーツ・えんじのタイ",
       "height": 1.76,
       "motion": "commute-a",
       "wardrobe": "Business_Male_02",
       "head": "Business_Male_02",
+      "eyewear": false,
       "full": {
         "file": "sora-full.glb",
         "triangles": 7448,
-        "bytes": 701252,
-        "sha256": "3f982ef81999b03803b03f89378a881ec8d97decf3c150bcd4ce61d97bfc52a2"
+        "bytes": 692096,
+        "sha256": "de1b28ae70f479cf2abc7fcb1bcdf1c826204c95317d8488e1b44da82c2a9484"
       },
       "mobile": {
         "file": "sora-mobile.glb",
         "triangles": 2876,
-        "bytes": 217176,
-        "sha256": "1209ecf2a5a39d30b3421312b377dbb8b7662ddaaae445a29b0f6f8d56e0747f"
+        "bytes": 217352,
+        "sha256": "a691751a0c7ab8c4d3f8ad6191efac706d66dfbdbb8a092a08353a7c7840f7f5"
       }
     },
     {
       "id": "mio",
       "avatar": "Female_Adult_03",
-      "outfit": "紺のジャケット・パンツ",
+      "outfit": "セージのベルトニット・細身のパンツ",
       "height": 1.62,
       "motion": "commute-b",
-      "wardrobe": "Business_Female_04",
+      "wardrobe": "Female_Adult_14",
       "head": "Female_Adult_03",
+      "eyewear": false,
       "full": {
         "file": "mio-full.glb",
-        "triangles": 8316,
-        "bytes": 978568,
-        "sha256": "f8bc54beadf9dd4c9f77d36c118f03d0d9ac0e29ec430672b8f60817238f4412"
+        "triangles": 8692,
+        "bytes": 895512,
+        "sha256": "1b3c08fe6cc724e995ce2b662e5fd59a699ed1a4d327c4a3afea077ae9906bfc"
       },
       "mobile": {
         "file": "mio-mobile.glb",
-        "triangles": 3698,
-        "bytes": 375612,
-        "sha256": "8a5647a3d9d24ba41132e18a1131d71b0e6a1a49e53ef933cb3329bb70aa62af"
+        "triangles": 3872,
+        "bytes": 320480,
+        "sha256": "870af9cc2c49f35aed6c47631e15ccb69526fb41dd75e2f2035f4d6a44f3537c"
       }
     },
     {
       "id": "naoto",
       "avatar": "Business_Male_06",
-      "outfit": "白シャツ・革靴",
+      "outfit": "サックスの縞シャツ・細縁眼鏡",
       "height": 1.73,
       "motion": "commute-a",
       "wardrobe": "Business_Male_06",
       "head": "Male_Adult_09",
+      "eyewear": true,
       "full": {
         "file": "naoto-full.glb",
-        "triangles": 7532,
-        "bytes": 816424,
-        "sha256": "cc069fd2a7002b4a56559de777432f2166560f11cba3f9bf475dd0b357841949"
+        "triangles": 7968,
+        "bytes": 811900,
+        "sha256": "8613a4072c2d9014c5db2b19ad114fae6942c5028880ba65adf61866a5a11d6a"
       },
       "mobile": {
         "file": "naoto-mobile.glb",
-        "triangles": 2894,
-        "bytes": 263460,
-        "sha256": "a515bed1f44f286cc3098a9ae5dc66ccfa3bd1af202518cd72c457017266c199"
+        "triangles": 3331,
+        "bytes": 292584,
+        "sha256": "82eacd19b39990f2166888d2c02fe1ef7e9a483d45eac4ffe5ebc796933a1561"
       }
     },
     {
       "id": "kaede",
       "avatar": "Female_Adult_05",
-      "outfit": "グレージュのジャケット",
+      "outfit": "桜色のツイード・白ブラウス",
       "height": 1.64,
       "motion": "commute-b",
       "wardrobe": "Female_Adult_05",
       "head": "Female_Adult_11",
+      "eyewear": false,
       "full": {
         "file": "kaede-full.glb",
         "triangles": 8610,
-        "bytes": 1021276,
-        "sha256": "94f60b689635b77837c9c81219e836384a40180964105931cba8be379ffcb4f5"
+        "bytes": 860284,
+        "sha256": "d379fc3a34c26b602b3dcab0596047a099430650eb483b6f759cc2f8adeb611d"
       },
       "mobile": {
         "file": "kaede-mobile.glb",
         "triangles": 3447,
-        "bytes": 345064,
-        "sha256": "eed485d56370f454d62137f635927aefa0883d4813df4cbf0b87354be6bf3274"
+        "bytes": 274752,
+        "sha256": "e61ae3988333837d943c5784c0e17ee7ef8bb806190272ba9cc2eb15203b3504"
       }
     },
     {
       "id": "haru",
       "avatar": "Male_Adult_08",
-      "outfit": "ブルーシャツ",
+      "outfit": "白のロールアップシャツ・チノパン",
       "height": 1.79,
       "motion": "commute-a",
       "wardrobe": "Male_Adult_08",
       "head": "Male_Adult_10",
+      "eyewear": false,
       "full": {
         "file": "haru-full.glb",
         "triangles": 7254,
-        "bytes": 747660,
-        "sha256": "7fe69132ac7d33f71f1c9fbb8dd58b2f0cee70809b0544109908b0671c790e50"
+        "bytes": 747096,
+        "sha256": "844ad1772f5e75953b5c5d243154c0b9731372a6711ccb8a12c71ddcda774526"
       },
       "mobile": {
         "file": "haru-mobile.glb",
         "triangles": 2776,
-        "bytes": 230664,
-        "sha256": "99932de0905048f871388b592f56ffdaf3c0ee681263c0858de1edff4aade572"
+        "bytes": 234084,
+        "sha256": "d8996019d86def1f5d304e30c190037270a778baf703f7c1198f0bc8cdd6abf3"
       }
     },
     {
       "id": "rin",
       "avatar": "Business_Female_04",
-      "outfit": "ストライプスーツ",
+      "outfit": "砂色のロングジャケット・白シャツ",
       "height": 1.68,
       "motion": "commute-b",
-      "wardrobe": "Business_Female_04",
-      "head": "Female_Adult_12",
+      "wardrobe": "Female_Adult_09",
+      "head": "Female_Adult_02",
+      "eyewear": false,
       "full": {
         "file": "rin-full.glb",
-        "triangles": 8372,
-        "bytes": 898188,
-        "sha256": "29a7ef00583b63e737755a16f1d0cdca3e10e866f4d7089abaf6932c669ce701"
+        "triangles": 9352,
+        "bytes": 772536,
+        "sha256": "d3f12438b1c2e78981248fcbda03da949d086e3337e617815d9595f906e1548a"
       },
       "mobile": {
         "file": "rin-mobile.glb",
-        "triangles": 3290,
-        "bytes": 304336,
-        "sha256": "4dfd2ea62a5a3d807d4b770bc8323f854b60e596917d69ca97c266c7d18dd043"
+        "triangles": 3888,
+        "bytes": 253828,
+        "sha256": "539d50aeb83651cc6d3c4b631fe943c2dd5080e78eb0f96eec0d8e96a53bc775"
       }
     },
     {
       "id": "kei",
       "avatar": "Male_Adult_02",
-      "outfit": "グレーのニット",
+      "outfit": "青緑のリブニット・濃色デニム",
       "height": 1.7,
       "motion": "commute-a",
       "wardrobe": "Male_Adult_02",
-      "head": "Male_Adult_02",
+      "head": "Male_Adult_08",
+      "eyewear": false,
       "full": {
         "file": "kei-full.glb",
-        "triangles": 7312,
-        "bytes": 809240,
-        "sha256": "757cba5c41a443b28a72726c00dac8bc98f5bf00910585cb33d849f27628b515"
+        "triangles": 6868,
+        "bytes": 696536,
+        "sha256": "b668c28c2bb9ef85df2c4774c1161b409cca5cbdbb32eb773b9ac4bb09333d5e"
       },
       "mobile": {
         "file": "kei-mobile.glb",
-        "triangles": 2945,
-        "bytes": 270500,
-        "sha256": "5fda50a2c0e748dcc73d005605e6f8459566e3d2342b576c43014b782ff5f339"
+        "triangles": 2634,
+        "bytes": 215316,
+        "sha256": "72df58c717c0742c086635ce5116cef1c39c867008c39b8f3d0827ffd122252b"
       }
     },
     {
       "id": "yui",
       "avatar": "Female_Adult_17",
-      "outfit": "チャコールジャケット",
+      "outfit": "ミストブルーのニット・紺のミディスカート",
       "height": 1.59,
       "motion": "commute-b",
-      "wardrobe": "Business_Female_01",
-      "head": "Female_Party_02",
+      "wardrobe": "Female_Adult_02",
+      "head": "Female_Adult_05",
+      "eyewear": false,
       "full": {
         "file": "yui-full.glb",
-        "triangles": 10204,
-        "bytes": 1142188,
-        "sha256": "8745aad058bec27547e4a19f4cfaf6c59f254d1eadf2ec624411b4284ecf4347"
+        "triangles": 8502,
+        "bytes": 714132,
+        "sha256": "edd61cb75a55ee072210b925a45458b8909b41158fc1af15a4c9abd7f534c6f0"
       },
       "mobile": {
         "file": "yui-mobile.glb",
-        "triangles": 4739,
-        "bytes": 450064,
-        "sha256": "9ec361606d83b8b3c39592974b751c6f32fb722aa6c4d0aff14e64a41698dce1"
+        "triangles": 3812,
+        "bytes": 257788,
+        "sha256": "162b2b14cb847bd8a4e165ebe7cee741ec8351c4a8259fbd97cbc93378b25e72"
       }
     },
     {
       "id": "takumi",
       "avatar": "Business_Male_01",
-      "outfit": "チャコールスーツ",
+      "outfit": "グレーのジャケット・斜め縞のタイ",
       "height": 1.75,
       "motion": "commute-a",
       "wardrobe": "Business_Male_01",
-      "head": "Business_Male_03",
+      "head": "Business_Male_01",
+      "eyewear": true,
       "full": {
         "file": "takumi-full.glb",
-        "triangles": 7518,
-        "bytes": 714424,
-        "sha256": "650a8e01af45ae05922f218966330780defc4120dda30a9b727938b9becbd07c"
+        "triangles": 7871,
+        "bytes": 804016,
+        "sha256": "1fb46344a658a747f000cd362d88da8c6faf65b95368162418064aecd4c94118"
       },
       "mobile": {
         "file": "takumi-mobile.glb",
-        "triangles": 2957,
-        "bytes": 227432,
-        "sha256": "96d3d2f6b49ee411645c69b384f30554c97943146d2fdfc6c6dd2ab7d1832c9d"
+        "triangles": 3369,
+        "bytes": 296904,
+        "sha256": "5d33058223f61ce7f882ef30fc859192bcc09dd5ba1c61e141f77cd4095b9184"
       }
     },
     {
       "id": "aki",
       "avatar": "Female_Adult_15",
-      "outfit": "ブラウス・スカート",
+      "outfit": "深緑のブラウス・モカのスカート",
       "height": 1.66,
       "motion": "commute-b",
       "wardrobe": "Female_Adult_15",
       "head": "Sports_Female_02",
+      "eyewear": true,
       "full": {
         "file": "aki-full.glb",
-        "triangles": 8492,
-        "bytes": 914576,
-        "sha256": "5d3a31b8519e431de8debb01d06013c0a79f5a9686110a5da790fe038ba82a63"
+        "triangles": 8928,
+        "bytes": 849248,
+        "sha256": "cccab7495f6d7373b7b92c6e502698d1150afd2e57d95ffabbfb6fd394d1dd72"
       },
       "mobile": {
         "file": "aki-mobile.glb",
-        "triangles": 3380,
-        "bytes": 314644,
-        "sha256": "a4c0bef3061ffcde9349eb8149f830e77e700c797cde3a73caf1c106eeea446f"
+        "triangles": 3816,
+        "bytes": 314792,
+        "sha256": "14cf84adf918be3334259b7f06b2f0069fa1e402373f9ffbcfa85c50d0ef7b71"
       }
     }
   ],
@@ -218,15 +228,15 @@
       "id": "commute-a",
       "file": "commute-a.glb",
       "triangles": 0,
-      "bytes": 219620,
-      "sha256": "218d37b23e34148e5541ef4414c82c77373dfc7f2352725e0f4839a97e123fc1"
+      "bytes": 220316,
+      "sha256": "db3a31c6d7ec82f17db309936b22f4c9c45e1c0ca1c64fe61ec4630ab2368406"
     },
     {
       "id": "commute-b",
       "file": "commute-b.glb",
       "triangles": 0,
-      "bytes": 287580,
-      "sha256": "fe48efc3ff93b2d09df83ef00722c77863e420663095b962a9430d6aa428871e"
+      "bytes": 288280,
+      "sha256": "b1dad21d7edea33b48e688633a94bbefc9e9101647776f24043b98448605e7c4"
     }
   ],
   "accessories": [
@@ -234,15 +244,22 @@
       "id": "briefcase",
       "file": "briefcase.glb",
       "triangles": 1000,
-      "bytes": 48824,
-      "sha256": "5e40443523905826261fd89a037f35b97a58c670337ad6ca6420661fb9ae8152"
+      "bytes": 48936,
+      "sha256": "d58985e684a560c217838b306f5381951433885bd29fc92c562f7cdb182345e7"
     },
     {
       "id": "tote",
       "file": "tote.glb",
       "triangles": 644,
-      "bytes": 29748,
-      "sha256": "27bd44c414222f2f34b645ec51a9a88b2695010c71bc84a39bda919b21bf7985"
+      "bytes": 29860,
+      "sha256": "a3e94b0942662069e7607180d80abb0e298beb234350af543294cd7a588a0e64"
+    },
+    {
+      "id": "backpack",
+      "file": "backpack.glb",
+      "triangles": 920,
+      "bytes": 42272,
+      "sha256": "481b13308e727dc8e2b4ce03db69a47ad6124e7faaf0019315805b609d24de86"
     }
   ]
 }

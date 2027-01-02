@@ -10,7 +10,7 @@ import { checkSettings } from '../../../../stations/shared/npc/profiles.ts';
 export function modelDir(library) {
   const original = path.resolve(fileURLToPath(new URL('../../../../assets/library/', import.meta.url)));
   if (path.resolve(library) !== original) return path.resolve(library, 'npc/glb');
-  return fileURLToPath(new URL('../../../../apps/web/public/avatars/jp01', import.meta.url));
+  return fileURLToPath(new URL('../../../../apps/web/public/avatars/jp02', import.meta.url));
 }
 
 export function update(npc, draft, before) {

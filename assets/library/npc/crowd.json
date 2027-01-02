@@ -34,7 +34,7 @@
       "name": "陽",
       "enabled": true,
       "style": "casual",
-      "accessory": "none"
+      "accessory": "backpack"
     },
     {
       "id": "rin",
@@ -48,14 +48,14 @@
       "name": "圭",
       "enabled": true,
       "style": "casual",
-      "accessory": "tote"
+      "accessory": "backpack"
     },
     {
       "id": "yui",
       "name": "結衣",
       "enabled": true,
       "style": "formal",
-      "accessory": "none"
+      "accessory": "backpack"
     },
     {
       "id": "takumi",

@@ -682,15 +682,41 @@ precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
-# Japanese commuter pack. The two hand props are original Sculta solids.
+# JP-02 combines MIT rigs with CC0 face materials. The bags and frames are original Sculta solids.
 [[annotations]]
-path = ["apps/web/public/avatars/jp01/briefcase.glb", "apps/web/public/avatars/jp01/tote.glb"]
+path = "assets/library/source/jp02/**"
+precedence = "override"
+SPDX-FileCopyrightText = "GTEki contributors (AI-generated, see provenance.json)"
+SPDX-License-Identifier = "CC0-1.0"
+
+[[annotations]]
+path = ["apps/web/public/avatars/jp02/briefcase.glb", "apps/web/public/avatars/jp02/tote.glb", "apps/web/public/avatars/jp02/backpack.glb"]
 precedence = "override"
 SPDX-FileCopyrightText = "GTEki contributors"
 SPDX-License-Identifier = "CC-BY-4.0"
 
 [[annotations]]
-path = ["apps/web/public/avatars/jp01/*-full.glb", "apps/web/public/avatars/jp01/*-mobile.glb", "apps/web/public/avatars/jp01/commute-*.glb", "assets/library/npc/portraits/*.jpg", "apps/web/public/avatars/jp01/LICENSES.txt"]
+path = ["apps/web/public/avatars/jp02/commute-*.glb", "apps/web/public/avatars/jp02/LICENSES.txt"]
 precedence = "override"
 SPDX-FileCopyrightText = ["2020 Microsoft", "2026 Rohit Biradar", "GTEki contributors"]
 SPDX-License-Identifier = "MIT"
+
+[[annotations]]
+path = ["apps/web/public/avatars/jp02/*-full.glb", "apps/web/public/avatars/jp02/*-mobile.glb", "assets/library/npc/portraits/*.jpg"]
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 Microsoft", "2026 Rohit Biradar", "GTEki contributors"]
+SPDX-License-Identifier = "MIT AND CC0-1.0"
+
+[[annotations]]
+path = [
+  "apps/web/public/avatars/jp02/naoto-*.glb",
+  "apps/web/public/avatars/jp02/takumi-*.glb",
+  "apps/web/public/avatars/jp02/aki-*.glb",
+  "assets/library/npc/portraits/naoto.jpg",
+  "assets/library/npc/portraits/takumi.jpg",
+  "assets/library/npc/portraits/aki.jpg",
+  "docs/assets/img/jp02-*.jpg",
+]
+precedence = "override"
+SPDX-FileCopyrightText = ["2020 Microsoft", "2026 Rohit Biradar", "GTEki contributors"]
+SPDX-License-Identifier = "MIT AND CC0-1.0 AND CC-BY-4.0"

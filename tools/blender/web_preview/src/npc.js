@@ -6,7 +6,7 @@ import { studio } from './npc-stage.js';
 const el = id => document.getElementById(id);
 const assetUrl = window.npcFile ?? (file => '/library/npc/' + file);
 const styles = { formal: '商務正裝', smart: '辦公便服', casual: '日常休閒' };
-const bags = { none: '不攜帶', briefcase: '深藍公事包', tote: '帆布托特包' };
+const bags = { none: '不攜帶', briefcase: '深藍公事包', tote: '帆布托特包', backpack: '通勤雙肩包' };
 const stations = { '*': '所有車站', ikebukuro: '池袋', shinjuku: '新宿' };
 const areas = { '*': '所有區域', gate: '改札口', concourse: '站內通道', street: '站外街道' };
 const bands = { '*': '全時段', morning: '早晨', midday: '白天', evening: '晚間' };
@@ -116,7 +116,7 @@ async function start() {
     for (const [label, value] of [
       ['身高', Math.round(model.height * 100) + ' cm'], ['穿搭', model.outfit],
       ['精細面數', number(model.full.triangles)], ['輕量面數', number(model.mobile.triangles)],
-      ['服裝來源', model.wardrobe], ['頭部來源', model.head], ['骨架', 'Rocketbox · 80 關節'],
+      ['服裝來源', model.wardrobe], ['頭部來源', model.head], ['眼鏡', model.eyewear ? '全框眼鏡' : '無'], ['骨架', 'Rocketbox · 80 關節'],
       ['動作組', model.motion + ' · Walk / Idle'],
     ]) {
       const k = document.createElement('dt'), v = document.createElement('dd');

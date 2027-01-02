@@ -36,6 +36,7 @@ if __name__ == "__main__":
     sizes = []
     for recipe in json.loads(Path(__file__).with_name("recipes.json").read_text()):
         sizes.append(fetch(args.studio, STUDIO, recipe["file"], recipe["sha256"]))
-        for name, digest in recipe.get("head", {}).items():
-            sizes.append(fetch(args.avatars, ROCKETBOX, name, digest))
+        for part in ("head", "garment"):
+            for name, digest in recipe.get(part, {}).items():
+                sizes.append(fetch(args.avatars, ROCKETBOX, name, digest))
     print(f"Verified {len(sizes)} inputs ({sum(sizes):,} bytes)")

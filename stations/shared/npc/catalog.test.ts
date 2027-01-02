@@ -50,12 +50,20 @@ it("pairs every enabled look and prop with the catalog, a compatible skeleton an
     expect(model.mobile.triangles).toBeLessThan(model.full.triangles);
     expect(model.mobile.bytes).toBeLessThan(model.full.bytes);
     expect(readFileSync(new URL("portraits/" + model.id + ".jpg", assets)).readUInt16BE(0)).toBe(0xffd8);
+    let mount: number[] | undefined;
     for (const tier of ["full", "mobile"] as const) {
       const { doc } = inspect(model[tier]);
       expect(doc.asset.copyright).toBe(notices);
       expect(doc.asset.extras).toMatchObject({ id: model.id, tier, motion: model.motion });
       const names = new Set(doc.skins[0].joints.map((j: number) => doc.nodes[j].name));
       expect(names.size).toBe(80);
+      const spine = doc.nodes.find((node: { name: string }) => node.name === "mixamorig:Spine2");
+      const socket = doc.nodes.findIndex((node: { name: string }) => node.name === "npcBack");
+      expect(spine.children).toContain(socket);
+      const matrix = doc.nodes[socket].matrix;
+      expect(matrix).toHaveLength(16);
+      if (tier === "full") mount = matrix;
+      else expect(matrix).toEqual(mount);
       expect(names.has("mixamorig:RightHandMiddle1")).toBe(true);
       expect([...banks.get(model.motion)!].filter(name => !names.has(name))).toEqual([]);
       for (const mesh of doc.meshes) for (const p of mesh.primitives) {
@@ -64,5 +72,9 @@ it("pairs every enabled look and prop with the catalog, a compatible skeleton an
       }
     }
   }
-  for (const bag of catalog.accessories) expect(inspect(bag).doc.meshes).toHaveLength(1);
+  for (const bag of catalog.accessories) {
+    const { doc } = inspect(bag);
+    expect(doc.meshes).toHaveLength(1);
+    expect(doc.asset.extras.grip).toBe(bag.id === "backpack" ? "back" : "right");
+  }
 });

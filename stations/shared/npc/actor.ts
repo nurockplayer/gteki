@@ -76,13 +76,18 @@ export class NpcLibrary {
     const walk = mixer.clipAction(T.AnimationClip.findByName(motion.animations, "Walk")!).play();
     const idle = mixer.clipAction(T.AnimationClip.findByName(motion.animations, "Idle")!).play();
     const fade = { value: 1 };
-    const grip = rig.getObjectByName("mixamorigRightHandMiddle1")!;
-    const carried = prop?.scene.clone();
-    if (carried) {
-      carried.name = "carry";
-      carried.rotation.y = -Math.PI / 2;
-      root.add(carried);
+    const propModel = prop?.scene.clone();
+    const carried = prop?.parser.json.asset.extras.grip === "back" ? undefined : propModel;
+    if (propModel) {
+      propModel.name = "carry";
+      if (carried) {
+        carried.rotation.y = -Math.PI / 2;
+        root.add(carried);
+      } else {
+        rig.getObjectByName("npcBack")!.add(propModel);
+      }
     }
+    const grip = carried && rig.getObjectByName("mixamorigRightHandMiddle1")!;
     const bends = carried ? [
       ["Arm", -.10] as const,
       ...["Index", "Middle", "Ring", "Pinky"].flatMap(finger =>
@@ -124,7 +129,7 @@ export class NpcLibrary {
         idle.setEffectiveWeight(1 - walking);
         for (const { joint, original } of bends) joint.quaternion.copy(original);
         mixer.update(0);
-        if (carried) {
+        if (carried && grip) {
           // A rigid handle follows the knuckle. Gravity keeps the case upright as the wrist rotates.
           // Open the upper arm slightly to clear the hip, then wrap the fingers round the grip.
           // Express these bends in the walker's frame, regardless of the source bone rolls.

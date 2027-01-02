@@ -19,6 +19,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
 MIT License
 
 Copyright (c) 2026 Rohit Biradar
@@ -40,3 +41,18 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+JP-02 · GTEki contributors
+The original rigged meshes, attire, hair and motions are adapted from Microsoft
+Rocketbox and Avatar Studio under the two notices above.
+https://github.com/microsoft/Microsoft-Rocketbox
+https://github.com/memoriesrohit/avatar-studio
+
+The fictional face materials are AI-generated and dedicated under CC0 1.0.
+Source sheets, prompts and hashes are in assets/library/source/jp02/provenance.json.
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Prescription frames on Naoto, Takumi and Aki, and the three separate bags
+are original GTEki contributions licensed under CC BY 4.0. Credit GTEki contributors.
+https://creativecommons.org/licenses/by/4.0/

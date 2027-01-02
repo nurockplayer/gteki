@@ -57,7 +57,7 @@ must separately serve the library at that URL.
 
 Open the **NPC Workbench** link in the library or visit `/npc.html` on the local development server. Use Node 24 and the pnpm version in package.json. Install the root workspace dependencies as well as this viewer's dependencies. Both use `pnpm install --frozen-lockfile`.
 
-- **人物** edits the display name, inclusion, outfit class and right-hand bag. Assigning a class affects casting. The actual clothes are built in [Blender](../character/npc/README.md). Drag to orbit, zoom, pause, or compare face, body and group poses.
+- **人物** edits the display name, inclusion, outfit class and accessory. Choose a tote or briefcase in the right hand, a backpack on both shoulders or no bag. Fixed glasses are part of the head mesh. Assigning a class affects casting. The actual clothes are built in [Blender](../character/npc/README.md). Drag to orbit, zoom, pause, or compare face, body and group poses.
 - **人群組成** selects a station, area and time. The origin label shows which profile is inherited. Moving a slider creates a local override and balances the other weights to 100%. Remove that override to inherit again. Every class with non-zero weight needs an enabled person.
 - **LOD** sets the full and mobile distances and the simultaneous rig limit independently for desktop and phone. The distance slider reports when the station returns to instanced walkers.
 

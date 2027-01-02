@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: GTEki contributors
+# SPDX-License-Identifier: Apache-2.0
+# Prescription frames. The origin sits at the midpoint of the pupils.
+units("mm")
+def lens(w,h,r) = rect2d(w,h,r=r,segs=3)
+def rim(x) = (extrude2d(lens(56,35,10),-2,2,plane="xz") | cut(extrude2d(lens(51.6,30.6,8),-5,5,plane="xz"))) | move(x,0,0)
+def acetate(p) = mat(p,"smoke",color=(0.22,0.17,0.14),roughness=0.29)
+right = rim(34.5) | acetate()
+left = rim(-34.5) | acetate()
+bridge = sweep(rect2d(3.7,2.6),[(-8,0,5),(-5,0,7),(0,-1,8),(5,0,7),(8,0,5)],up=(0,1,0)) | acetate()
+def temple(s) = sweep(rect2d(3,4.6),[(60*s,0,9),(66*s,0,9),(69*s,4,9),(70*s,28,8),(72*s,103,6),(72*s,116,4),(71*s,126,0),(69*s,138,-12)],up=(0,0,1))
+right_arm = temple(1) | acetate()
+left_arm = temple(-1) | acetate()
+_pin = box(3,1,1.4) | mat("hinge",color=(0.76,0.67,0.56),metallic=0.75,roughness=0.21)
+rivets = inst(_pin,at=[(x,-2,9) for x in [-64,64]])

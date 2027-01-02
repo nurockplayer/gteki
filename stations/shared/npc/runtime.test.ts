@@ -114,3 +114,28 @@ it("keeps one warm material per source across departures but never shares a live
   library.dispose();
   expect(released).toHaveBeenCalledTimes(4);
 });
+
+it("keeps a backpack on the wearer's chest socket without engaging the hand grip", async () => {
+  const body = new T.Group(), socket = new T.Object3D();
+  socket.name = "npcBack";
+  socket.position.set(0, 1.5, -.02);
+  body.add(socket);
+  vi.spyOn(GLTFLoader.prototype, "loadAsync").mockImplementation(async file => ({
+    scene: file === "body.glb" ? body : new T.Group(),
+    animations: ["Walk", "Idle"].map(name => new T.AnimationClip(name, 1, [])),
+    parser: { json: { asset: { extras: { scale: 1, stride: 1, grip: "back" } } } },
+  } as unknown as GLTF));
+  const library = new NpcLibrary(file => file);
+  const file = { file: "body.glb" };
+  const model = { id: "test", motion: "bank", full: file, mobile: file };
+  const actor = (await library.actor(model, "mobile", "backpack.glb"))!;
+  const mount = actor.root.getObjectByName("npcBack")!;
+  const bag = actor.root.getObjectByName("carry")!;
+  expect(bag.parent).toBe(mount);
+  mount.rotation.y = .2;
+  actor.pose(.5, .5, 1);
+  actor.root.updateMatrixWorld(true);
+  expect(bag.matrixWorld.elements).toEqual(mount.matrixWorld.elements);
+  actor.dispose();
+  library.dispose();
+});

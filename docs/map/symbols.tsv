@@ -1814,11 +1814,15 @@ IC gate	asset	assets/library/jp-station/silver-green.glb
 改札機	asset	assets/library/jp-station/silver-green.glb
 NPC	asset	assets/library/npc/catalog.json
 Rocketbox	asset	assets/library/npc/catalog.json
+backpack	asset	assets/library/npc/catalog.json
 briefcase	asset	assets/library/npc/catalog.json
 commuter	asset	assets/library/npc/catalog.json
 crowd	asset	assets/library/npc/catalog.json
+glasses	asset	assets/library/npc/catalog.json
 tote	asset	assets/library/npc/catalog.json
+リュック	asset	assets/library/npc/catalog.json
 乗客	asset	assets/library/npc/catalog.json
+眼鏡	asset	assets/library/npc/catalog.json
 群衆	asset	assets/library/npc/catalog.json
 通勤者	asset	assets/library/npc/catalog.json
 Street retail	asset	assets/library/pub-noren/full/manifest.json
@@ -3014,12 +3018,16 @@ styles	const	stations/shared/npc/profiles.ts
 NPC	asset	stations/shared/npc/runtime.ts
 NpcStation	interface	stations/shared/npc/runtime.ts
 Rocketbox	asset	stations/shared/npc/runtime.ts
+backpack	asset	stations/shared/npc/runtime.ts
 briefcase	asset	stations/shared/npc/runtime.ts
 commuter	asset	stations/shared/npc/runtime.ts
 createNpcCast	function	stations/shared/npc/runtime.ts
 crowd	asset	stations/shared/npc/runtime.ts
+glasses	asset	stations/shared/npc/runtime.ts
 tote	asset	stations/shared/npc/runtime.ts
+リュック	asset	stations/shared/npc/runtime.ts
 乗客	asset	stations/shared/npc/runtime.ts
+眼鏡	asset	stations/shared/npc/runtime.ts
 群衆	asset	stations/shared/npc/runtime.ts
 通勤者	asset	stations/shared/npc/runtime.ts
 shopChunks	function	stations/shared/plateau-city/chunks.ts
@@ -4052,11 +4060,15 @@ ticket machine	asset	tools/blender/catalog/kit_v0_1.json
 改札機	asset	tools/blender/catalog/kit_v0_1.json
 NPC	asset	tools/blender/character/npc/README.md
 Rocketbox	asset	tools/blender/character/npc/README.md
+backpack	asset	tools/blender/character/npc/README.md
 briefcase	asset	tools/blender/character/npc/README.md
 commuter	asset	tools/blender/character/npc/README.md
 crowd	asset	tools/blender/character/npc/README.md
+glasses	asset	tools/blender/character/npc/README.md
 tote	asset	tools/blender/character/npc/README.md
+リュック	asset	tools/blender/character/npc/README.md
 乗客	asset	tools/blender/character/npc/README.md
+眼鏡	asset	tools/blender/character/npc/README.md
 群衆	asset	tools/blender/character/npc/README.md
 通勤者	asset	tools/blender/character/npc/README.md
 Fare control	asset	tools/blender/gteki_assets/families/props.py
