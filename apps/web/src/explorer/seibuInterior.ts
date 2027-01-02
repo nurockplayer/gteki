@@ -5,7 +5,7 @@ import * as THREE from "three";
 import type { MountInterior, Viewpoint } from "../ui/storeInteriorDialog.ts";
 import type { SeibuWing } from "../ui/seibuAnnex.ts";
 import { bindStoreLook } from "./storeLook.ts";
-import { createNativeRenderer } from "./nativeGpu.ts";
+import type { NativeRenderer } from "./nativeGpu.ts";
 
 export async function buildSeibuRoom(wing: SeibuWing, level: string, low: boolean, signal: AbortSignal) {
   if (wing === "books" || level === "B1") {
@@ -53,7 +53,7 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
     if (station !== "ikebukuro" || store !== "seibu-ikebukuro") throw new Error("Unknown building");
     const low = Math.min(host.clientWidth, host.clientHeight) < 600;
     const room = await buildSeibuRoom(wing, level, low, signal);
-    let renderer: ReturnType<typeof createNativeRenderer> | undefined, observer: ResizeObserver | undefined;
+    let renderer: NativeRenderer | undefined, observer: ResizeObserver | undefined;
     let frame = 0, disposed = false, ready = false, lost = false, unbind: (() => void) | undefined;
     const dispose = () => {
       if (disposed) return;
@@ -74,6 +74,8 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
       scene.add(room.group, new THREE.HemisphereLight(0xfff5e4, 0xc9c4ba, 1.95), light);
       const camera = new THREE.PerspectiveCamera(58, 1, .045, 180);
       camera.rotation.order = "YXZ";
+      const { createNativeRenderer } = await import("./nativeGpu.ts");
+      signal.throwIfAborted();
       const gl = renderer = createNativeRenderer({ antialias: !low });
       gl.onDeviceLost = () => { lost = true; };
       gl.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2));
