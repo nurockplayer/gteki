@@ -31,6 +31,7 @@ interface Slot {
   actor?: NpcActor;
   requested?: Tier;
   pending?: NpcActor;
+  failed?: boolean;
 }
 
 /** Use the station's probe and sightline dither, not the procedural face/garment shaders. */
@@ -119,6 +120,7 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
 
   function request(slot: Slot, index: number, tier: Tier) {
     slot.requested = tier;
+    slot.failed = false;
     slot.pending?.dispose();
     slot.pending = undefined;
     if (slot.actor?.tier === tier) return;
@@ -128,7 +130,10 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
       if (active.get(index) !== slot || slot.requested !== tier) { actor.dispose(); return; }
       slot.pending?.dispose();
       slot.pending = actor;
-    }).catch(error => console.warn("[gteki] NPC asset unavailable", id, tier, error));
+    }).catch(error => {
+      if (slot.requested === tier) slot.failed = true;
+      console.warn("[gteki] NPC asset unavailable", id, tier, error);
+    });
   }
 
   return {
@@ -148,8 +153,13 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
       c.area = area; c.distance = distance; c.heading = heading; c.metres = metres; c.pace = pace; c.fade = fade;
       nearby.push(c);
     },
-    finish(time: number, hideProxy: (index: number, actor: NpcActor) => void) {
+    finish(time: number, hideProxy: (index: number, actor: NpcActor) => void, hideWaiting: (index: number) => void) {
       nearby.sort((a, b) => +b.inView - +a.inView || a.distance - b.distance || a.index - b.index);
+      // Inside the full-detail radius even a single frame of the proxy changes the person's identity.
+      for (let i = lod.limit; i < nearby.length; i++) {
+        const c = nearby[i]!;
+        if (c.distance <= config.lod.desktop.full) hideWaiting(c.index);
+      }
       nearby.length = Math.min(nearby.length, lod.limit);
       wanted.clear();
       for (const c of nearby) wanted.add(c.index);
@@ -175,7 +185,10 @@ export function createNpcCast(site: NpcStation, band: Band, phone: boolean, surf
           group.add(slot.actor.root);
         }
         const a = slot.actor;
-        if (!a) continue; // Keep the instanced person visible while the first GLB is in flight.
+        if (!a) {
+          if (!slot.failed && c.distance <= config.lod.desktop.full) hideWaiting(c.index);
+          continue;
+        }
         a.root.position.copy(c.position);
         a.root.rotation.y = c.heading;
         a.root.visible = true;

@@ -22,14 +22,46 @@ function scene(phone = false) {
   const site = { station: "ikebukuro", gates: new Set(["gate"]) };
   const cast = createNpcCast(site, "morning", phone, new T.MeshPhysicalMaterial());
   const hidden = new Set<number>();
+  const waiting = new Set<number>();
   function tick(distances: number[], from = "a") {
     hidden.clear();
+    waiting.clear();
     distances.forEach((distance, i) => cast.consider(i, { id: "route", from, to: "b" }, distance ** 2,
       new T.Vector3(3, 28, distance), .4, 2.5, .75, .8));
-    cast.finish(3, i => hidden.add(i));
+    cast.finish(3, i => hidden.add(i), i => waiting.add(i));
   }
-  return { cast, tick, jobs, hidden };
+  return { cast, tick, jobs, hidden, waiting };
 }
+
+it.each([false, true])("only reveals the same posed commuter up close while the first rig loads (phone=%s)", async phone => {
+  const { cast, tick, jobs, hidden, waiting } = scene(phone);
+  tick([3, 8], "gate");
+  expect([...waiting]).toEqual([0]);
+  const first = jobs[0]!;
+  tick([2.8, 8]);
+  expect([...waiting]).toEqual([0]);
+  expect(jobs).toHaveLength(2);
+  expect(cast.group.children).toHaveLength(0);
+  await first.deliver();
+  tick([2.6, 8]);
+  expect(waiting.size).toBe(0);
+  expect([...hidden]).toEqual([0]);
+  expect(cast.group.children[0]).toBe(first.actor.root);
+  cast.dispose();
+});
+
+it("restores the nearby proxy when the first rig fails", async () => {
+  const { cast, tick, waiting, hidden } = scene();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.mocked(NpcLibrary.prototype.actor).mockRejectedValueOnce(new Error("missing rig"));
+  tick([3]);
+  expect(waiting.has(0)).toBe(true);
+  await Promise.resolve();
+  await Promise.resolve();
+  tick([3]);
+  expect(waiting.size + hidden.size).toBe(0);
+  cast.dispose();
+});
 
 it("retains the proxy until a posed rig is ready and changes LOD without a missing frame", async () => {
   const { tick, jobs, cast, hidden } = scene();

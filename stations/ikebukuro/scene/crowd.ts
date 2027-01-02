@@ -2801,7 +2801,7 @@ export function buildCrowd(
         shadows.setMatrixAt(slot++, mT.makeRotationY(actor.root.rotation.y)
           .scale(vsc.set(.32 * contact, 1, .61 * contact)).setPosition(pos.x, y + .017, pos.z));
       }
-    });
+    }, hide);
     if (shadows) shadows.count = slot;
     slewFrom = null;
     if (lowMesh) {
