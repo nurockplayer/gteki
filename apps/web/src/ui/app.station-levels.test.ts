@@ -1976,4 +1976,48 @@ describe("preview-only underground survey section", () => {
       expect(a.s.loaded?.key).toBe("shinjuku");
     });
   });
+
+  describe("Shinjuku quick-start chips (#2841)", () => {
+    it("sets the Oedo platform POI origin for its quick-start chip while keeping other quick-start chips as node origins", () => {
+      const a = app();
+      a.s.entry = { key: "shinjuku", label: "新宿駅", synthetic: false, load: async () => shinjuku, loadDirectory: async () => shinjuku.bundle };
+      const raw = a as unknown as {
+        ui: { spawnChips: HTMLElement; sheet: HTMLElement };
+        renderSpawnChips: (b: StationBundle | undefined) => void;
+        updateUrl: () => void;
+      };
+      vi.mocked(raw.renderSpawnChips).mockRestore();
+      vi.mocked(raw.updateUrl).mockRestore();
+      history.replaceState(null, "", "/?station=shinjuku&lang=ja&to=poi:jreast-gate:7");
+
+      const southGate = shinjuku.bundle.pois.find((p) => p.id === "poi:jreast-gate:7")!;
+      const oedo = shinjuku.bundle.pois.find((p) => p.id === "poi:platform:oedo")!;
+      a.setDestination(southGate);
+      raw.renderSpawnChips(shinjuku.bundle);
+
+      const chips = [...raw.ui.spawnChips.querySelectorAll<HTMLButtonElement>("button.chip")];
+      const oedoChip = chips.find((c) => c.textContent?.includes("ホーム"));
+      const gateChip = chips.find((c) => c.textContent?.includes("改札"));
+      expect(oedoChip).toBeDefined();
+      expect(gateChip).toBeDefined();
+
+      // Clicking Oedo quick-start gives the exact same origin, URL `from`, first directions, and south walk button as picking Oedo.
+      oedoChip!.click();
+      expect(a.s.origin).toEqual({ kind: "poi", poi: oedo });
+      expect(new URLSearchParams(location.search).get("from")).toBe("poi:platform:oedo");
+      const chipSheetHtml = raw.ui.sheet.innerHTML;
+      expect(raw.ui.sheet.querySelector(".card.first-direction")).not.toBeNull();
+      expect(raw.ui.sheet.querySelector(".south-through")).not.toBeNull();
+      expect(chipSheetHtml).toContain("B1北西側の改札まで案内");
+
+      // Compare against picking the Oedo platform POI directly.
+      a.setOrigin({ kind: "poi", poi: oedo });
+      expect(raw.ui.sheet.innerHTML).toBe(chipSheetHtml);
+
+      // Other quick-start buttons still use a node origin and keep no `from` parameter in the URL.
+      gateChip!.click();
+      expect(a.s.origin?.kind).toBe("node");
+      expect(new URLSearchParams(location.search).get("from")).toBeNull();
+    });
+  });
 });

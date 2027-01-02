@@ -229,4 +229,14 @@ describe("shared-explorer scene hook: camera caps", () => {
     }
     expect(hits).toEqual([]);
   }, 60_000);
+
+  it("loads all 262 navmesh guide paths without a JSON import attribute that Vite dev rejects (#2722)", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { navmeshPaths } = await import("../gteki/scene.ts");
+    const source = readFileSync(new URL("../gteki/scene.ts", import.meta.url), "utf8");
+    expect(source).not.toMatch(/import\(["']\.\.\/navmesh-paths\.json["'],\s*\{\s*with:/);
+    const paths = await navmeshPaths();
+    expect(paths?.station).toBe("shinjuku");
+    expect(Object.keys(paths!.edges)).toHaveLength(262);
+  });
 });

@@ -589,6 +589,27 @@ export function buildSouthHall(speed: number, place = GRAND_SOUTH, stand: readon
     if (place !== EXPLORER_SOUTH) kit.in(du, 0, dw, 0, () => kit.span(M.panel, 0xe6e2d8, HALL.u0, HALL.u1, Y.south, Y.southCeil, 153, 153.2));
   });
   const group = kit.build(false);
+  // Non-rendered unit-plane anchors for the Track 15 transfer boards, matching Ikebukuro's protectOnly panels (#2861, #2869).
+  const panels = new THREE.Group();
+  panels.name = "south-platform-panels";
+  panels.position.set(S.x, 0, S.z);
+  panels.rotation.y = A;
+  const addBoardPanel = (u: number, y: number, wPos: number, width: number, height: number, ry: number) => {
+    for (const [off, turn] of [[0.074, 0], [-0.074, Math.PI]] as const) {
+      const face = new THREE.Object3D();
+      face.position.set(u + Math.sin(ry) * off, y, wPos + Math.cos(ry) * off);
+      face.rotation.y = ry + turn;
+      face.scale.set(width, height, 1);
+      face.userData.gteki_identity = { protectOnly: true };
+      panels.add(face);
+    }
+  };
+  for (const no of [8, 12] as const) {
+    const u = southFlight(no).island.u + (STAIR[0] + STAIR[1]) / 2;
+    addBoardPanel(u, 9.9, 92, 5.2, 0.64, Math.PI);
+  }
+  for (const u of [22, 6, -10] as const) addBoardPanel(u, 9.9, 98, 4.4, 0.64, Math.PI / 2);
+  group.add(panels);
   const trains = new THREE.Group();
   trains.name = "south-trains";
   trains.position.set(S.x,0,S.z);
@@ -647,7 +668,7 @@ function southHall(k: Kit, open = false, place = GRAND_SOUTH) {
   else hall(() => k.span(M.wood, 0xb48c62, HALL.u0, HALL.u1, c, c + 0.3, SOUTH.w1, 153));
   lightPanels(k, U.u0, U.u1, U.w0, U.w1, c, 6, 3); hall(() => lightPanels(k, HALL.u0, HALL.u1, SOUTH.w1, 153, c, 6, 3.4));
   // Glazed north front over the tracks.
-  for (let u = U.u0; u < U.u1; u += 2) { if (!open || !blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
+  for (let u = U.u0; u < U.u1; u += 2) { if (!blocked(u,.05)) k.box(M.steel, 0x6d777c, u, (y + c) / 2, U.w0, 0.1, c - y, 0.16); if (!blocked(u + 1,.95)) { k.box(glass(), 0xc6dce0, u + 1, (y + c) / 2 + 0.3, U.w0, 1.9, c - y - 0.8, 0.03); k.box(M.panel, 0x8d9698, u + 1, y + 0.4, U.w0, 1.9, 0.8, 0.12); } }
   const solid = (u0: number, u1: number, w: number) => { k.span(M.panel, 0xe6e2d8, u0, u1, y, c, w - 0.1, w + 0.1); k.span(M.steel, 0x535b60, u0, u1, y, y + 0.2, w - 0.12, w + 0.12); };
   const g0 = GATES[2].u0 + du, g1 = GATES[2].u1 + du;
   solid(U.u0, g0, U.w1);

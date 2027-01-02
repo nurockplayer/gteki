@@ -281,4 +281,13 @@ describe("the platform's place in the ground", () => {
       expect(Math.abs(w)).toBeLessThan(0.1);
     }
   });
+
+  it("names M08's own floors with hideSelected on the platform and yields null off M08 (#2775)", () => {
+    const onPlatform = scene.labelFloorsAt!(start(0, 3));
+    expect(onPlatform).not.toBeNull();
+    expect(onPlatform!.hideSelected).toBe(true);
+    expect(onPlatform!.has("toei-nwd-m6")).toBe(false);
+    expect(onPlatform!.has("toei-nwd-m1")).toBe(false);
+    expect(scene.labelFloorsAt!(new THREE.Vector3(-48, -7.8, -220))).toBeNull();
+  });
 });

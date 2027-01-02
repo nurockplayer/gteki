@@ -29,9 +29,20 @@ const deptIds = new Set(departments.buildings.map(b => b.id));
 const surfaceIds = new Set(surface.buildings.map(b => b.id));
 const IN_CORRIDOR = ([x, z]: P2) => { const [u, w] = S.from(x, z); return u >= 121 && u <= 391 && w >= -112 && w <= 5; };
 
+let cachedCorridor: Block[] | undefined;
 /** Every block in the corridor from the survey and east districts, deduplicated against the department stores and surface the Explorer draws itself. */
 function corridorBlocks(): Block[] {
-  return blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, []).filter(b => b.ring.some(IN_CORRIDOR));
+  return cachedCorridor ??= blocksFrom(departments.buildings, surface.buildings, survey.buildings, east.buildings, []).filter(b => b.ring.some(IN_CORRIDOR));
+}
+
+let cachedScreenSite: ReturnType<typeof screenSite> | undefined;
+let screenSiteResolved = false;
+function catScreenSite(all: readonly Block[], blocks: readonly Block[]): ReturnType<typeof screenSite> {
+  if (!screenSiteResolved) {
+    cachedScreenSite = screenSite(blocks, undefined, { eyes: streetEyes(all), blocks: cityBlocks(), range: [15, 60], rise: 35, clear: 3.3 });
+    screenSiteResolved = true;
+  }
+  return cachedScreenSite ?? null;
 }
 
 const EYE_CLEAR = 0.3;
@@ -121,7 +132,7 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
   for (const b of blocks) buildingSigns(signKit, b);
   signs.add(signKit.build());
   root.add(signs);
-  const site = screenSite(blocks, undefined, { eyes: streetEyes(all), blocks: cityBlocks(), range: [15, 60], rise: 35, clear: 3.3 });
+  const site = catScreenSite(all, blocks);
   if (site) {
     const screen = bigScreen(site.w, 0.8);
     screen.position.set(site.m[0] + site.n[0] * 0.7, 9.4, site.m[1] + site.n[1] * 0.7);

@@ -22,9 +22,12 @@ export function southHallNear(x: number, y: number, z: number): boolean {
   return u > HALL.u0 - 30 && u < HALL.u1 + 30 && w > 100 && w < 200;
 }
 
-let bodies: Promise<boolean> | undefined, loaded = false;
-/** Fetch the E235 and the Chūō Rapid E233 for the South tracks. False when their files cannot be loaded; the next approach tries again. */
-export const southBodies = () => bodies ??= loadShells({}, undefined, ["e235", "e233"]).then(() => loaded = true, () => { bodies = undefined; return false; });
+let e235Body: Promise<boolean> | undefined, e233Body: Promise<boolean> | undefined;
+let e235Loaded = false, e233Loaded = false;
+const loadE235 = () => e235Body ??= loadShells({}, undefined, ["e235"]).then(() => e235Loaded = true, () => { e235Body = undefined; return false; });
+const loadE233 = () => e233Body ??= loadShells({}, undefined, ["e233"]).then(() => e233Loaded = true, () => { e233Body = undefined; return false; });
+/** Fetch the E235 and the Chūō Rapid E233 independently for the South tracks; a failed series retries on the next approach without blocking the other. */
+export const southBodies = (): Promise<boolean> => Promise.all([loadE235(), loadE233()]).then(([jy, chuo]) => jy && chuo);
 
 /** The passage and south hall at their recorded place. Local to the 3D walk, never an edge of the public station graph. */
 export function southWalk(index: number, ja: boolean) {
@@ -113,17 +116,22 @@ export function southWalk(index: number, ja: boolean) {
     service = null;
     fence();
     // A ride back from Yoyogi lands on the platform with the files already here.
-    let e235: boolean | undefined = loaded || undefined, asked = loaded;
+    let e235: boolean | undefined = e235Loaded || undefined, e233: boolean | undefined = e233Loaded || undefined;
+    let asked = e235Loaded && e233Loaded;
     let jy: SouthTrain | null = null, rapid: "simple" | "body" | null = null;
     /** The E235 stands from the moment it is loaded, but never replaces a train in view; the shared JY train fills in.
      * The E233 likewise keeps the simple stand-in while in view until its body is loaded. */
     function stand(inView: boolean) {
       if (!trains) return;
-      if (!asked) { asked = true; void southBodies().then(ok => { e235 = ok; }); }
+      if (!asked) {
+        asked = true;
+        if (!e235Loaded) void loadE235().then(ok => { e235 = ok; });
+        if (!e233Loaded) void loadE233().then(ok => { e233 = ok; });
+      }
       const jyNext: SouthTrain | null = e235 && !(inView && jy === "classic") ? "e235"
         : jy ?? (e235 === false || inView ? "classic" : null);
       const rapidNext: "simple" | "body" | null = rapid === "simple" && inView ? "simple"
-        : shell("chuo") ? "body" : rapid || inView ? "simple" : null;
+        : e233 && shell("chuo") ? "body" : rapid ?? (e233 === false || inView ? "simple" : null);
       if (jyNext === jy && rapidNext === rapid) return;
       if (jyNext !== jy) { jy = jyNext; service = jy ? Symbol(jy) : null; }
       rapid = rapidNext;
