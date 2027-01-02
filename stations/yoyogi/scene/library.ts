@@ -2,16 +2,33 @@
 // SPDX-FileCopyrightText: GTEki contributors
 import type { SceneContext } from "../../../packages/scene-api/src/index.ts";
 import { catalogPart, landingStairs, placeCatalogPart } from "../../shared/catalog-placement.ts";
+import { placeEquipmentBank } from "../../shared/equipment-bank.ts";
 import { slitCabinets } from "../../shared/plateau-city/slit-gate.ts";
 
 const parts = {
+  paper: {
+    high: new URL("../../../assets/library/fare-gate/full/fare-gate.glb", import.meta.url),
+    low: new URL("../../../assets/library/fare-gate/mobile/fare-gate.glb", import.meta.url),
+  },
+  ic: {
+    high: new URL("../../../assets/library/fare-gate/full/ic/fare-gate.glb", import.meta.url),
+    low: new URL("../../../assets/library/fare-gate/mobile/ic/fare-gate.glb", import.meta.url),
+  },
+  ticket: {
+    high: new URL("../../../assets/library/local-ticket/full/local-ticket.glb", import.meta.url),
+    low: new URL("../../../assets/library/local-ticket/mobile/local-ticket.glb", import.meta.url),
+  },
+  charge: {
+    high: new URL("../../../assets/library/local-ticket/full/charge/local-ticket.glb", import.meta.url),
+    low: new URL("../../../assets/library/local-ticket/mobile/charge/local-ticket.glb", import.meta.url),
+  },
+  window: {
+    high: new URL("../../../assets/library/staff-window/full/staff-window.glb", import.meta.url),
+    low: new URL("../../../assets/library/staff-window/mobile/staff-window.glb", import.meta.url),
+  },
   stair: {
     high: new URL("../../../assets/library/glb/gteki_stairs_landing_w2400_r4000.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_stairs_landing_w2400_r4000.glb", import.meta.url),
-  },
-  gate: {
-    high: new URL("../../../assets/library/glb/gteki_gate_array_4w1.glb", import.meta.url),
-    low: new URL("../../../assets/library/mobile/glb/gteki_gate_array_4w1.glb", import.meta.url),
   },
   cabinet: {
     high: new URL("../../../assets/library/platform-half/full/glb/gteki_platform_half_gate_l6000.glb", import.meta.url),
@@ -24,10 +41,6 @@ const parts = {
   line: {
     high: new URL("../../../assets/library/glb/gteki_tactile_strip_bars_3m.glb", import.meta.url),
     low: new URL("../../../assets/library/mobile/glb/gteki_tactile_strip_bars_3m.glb", import.meta.url),
-  },
-  kiosk: {
-    high: new URL("../../../assets/library/glb/gteki_ticket_kiosk.glb", import.meta.url),
-    low: new URL("../../../assets/library/mobile/glb/gteki_ticket_kiosk.glb", import.meta.url),
   },
   rail: {
     high: new URL("../../../assets/library/glb/gteki_street_guard_rail_3000.glb", import.meta.url),
@@ -52,11 +65,15 @@ export function library({ THREE: T, quality }: SceneContext) {
     placements.set(key, list);
   }
   async function build() {
+    const equipment: Parameters<typeof placeEquipmentBank>[1] = [];
     for (const [key, matrices] of placements) {
       const part = await catalogPart(parts[key][quality]);
       if (key === "cabinet") slitCabinets(part);
-      placeCatalogPart(root, part, matrices);
+      if (key === "paper" || key === "ic" || key === "ticket" || key === "charge" || key === "window")
+        equipment.push([part, matrices]);
+      else placeCatalogPart(root, part, matrices);
     }
+    placeEquipmentBank(root, equipment);
     return landingStairs(placements.get("stair")!.map(m => m.clone().premultiply(root.matrixWorld)));
   }
   return { root, put, build };
