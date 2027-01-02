@@ -23,15 +23,10 @@ export interface NativeSignLimits {
   maxTextureDimension2D: number;
 }
 
-/**
- * The one boundary from `SceneContext.renderer` (still typed WebGLRenderer until the host migrates) to the
- * native three/webgpu Renderer. Null for a headless host or any WebGL renderer: callers have no WebGL path.
- */
-export function nativeRenderer(renderer: THREE.WebGLRenderer | undefined): NativeRenderer | null {
-  const candidate = renderer as unknown as { backend?: { isWebGPUBackend?: unknown; device?: NativeGpuDevice | null } } | undefined;
-  const backend = candidate?.backend;
-  if (backend?.isWebGPUBackend !== true || !backend.device) return null;
-  return candidate as unknown as NativeRenderer;
+/** Headless exports supply a stub without a GPU device. */
+export function nativeRenderer(renderer: Renderer | undefined): NativeRenderer | null {
+  const backend = renderer?.backend as Partial<NativeGpuBackend> | undefined;
+  return backend?.isWebGPUBackend && backend.device ? renderer as NativeRenderer : null;
 }
 
 /** Render a scene's PMREM environment with the native WebGPU generator. The caller disposes the target. */

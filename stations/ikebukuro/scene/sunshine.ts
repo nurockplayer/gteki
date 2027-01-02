@@ -282,7 +282,7 @@ function buildStreetDressing(ctx: SceneContext, env: StationScene["generatedMesh
   const paving = new THREE.CanvasTexture(canvas);
   paving.colorSpace = THREE.SRGBColorSpace;
   paving.wrapS = paving.wrapT = THREE.RepeatWrapping;
-  paving.anisotropy = Math.min(4, ctx.renderer.capabilities.getMaxAnisotropy());
+  paving.anisotropy = Math.min(4, ctx.renderer.getMaxAnisotropy());
   const pavingMaterial = new THREE.MeshBasicMaterial({ map: paving, vertexColors: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
   const furnitureParts: BufferGeometry[] = [], pavingParts: BufferGeometry[] = [];
   const tint = (part: BufferGeometry, colour: number) => {

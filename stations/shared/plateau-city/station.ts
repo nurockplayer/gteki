@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: GTEki contributors
 /** The parts every station scene on a PLATEAU city shares: halls, gates, boarding stairs, street doors, people and lifecycle. */
 import type * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { nativeRenderer, nativeRoomEnvironment } from "../nativeEnvironment.ts";
 import type { SceneContext, StationScene, WallSegment } from "../../../packages/scene-api/src/index.ts";
 import { buildCrowd } from "../../ikebukuro/scene/crowd.ts";
 import { shopChunks } from "./chunks.ts";
@@ -20,7 +20,7 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
   const shells = await loadCity(ctx, cityOptions(f));
   const root = new T.Group(); root.name = name; root.add(shells.root);
   const g = f.group(); g.name = `${name}-station`; root.add(g);
-  const sheet = new SignSheet(T, low ? 1024 : 2048, Math.min(8, ctx.renderer.capabilities?.getMaxAnisotropy?.() ?? 1));
+  const sheet = new SignSheet(T, low ? 1024 : 2048, Math.min(8, ctx.renderer.getMaxAnisotropy?.() ?? 1));
   const b = new Blocks(T, `${name}-structure`), signs = new Signs(sheet, b);
   // Overhead pieces: the sun of the Explorer stands in for the hall lights, so these must not shade the floor.
   const over = new Blocks(T, `${name}-overhead`); over.root.userData.gteki_shadow = "none";
@@ -131,8 +131,8 @@ export async function startStation(ctx: SceneContext, name: string, frame: { axi
     finish(people: number): StationScene {
       root.add(street.build(), streetSigns.build()); g.add(b.build(), over.build(), signs.build());
       // People on the authored passages.
-      const pmrem = typeof document === "undefined" ? null : new T.PMREMGenerator(ctx.renderer), room = pmrem && new RoomEnvironment(), env = pmrem && room ? pmrem.fromScene(room, 0.04) : null;
-      room?.dispose(); pmrem?.dispose();
+      const native = nativeRenderer(ctx.renderer);
+      const env = native ? nativeRoomEnvironment(native) : null;
       const paths = ctx.bundle.edges.filter(e => e.mode === "walk" && e.geometry?.every(p => p.z !== null)).map(e => ({ id: e.id, from: e.from, to: e.to, verification: "verified", mode: e.mode, steps: false, geometry: e.geometry!.map(p => ({ x: p.x, y: p.y, z: p.z! })) }));
       const crowd = env ? buildCrowd(T, paths, (x, y, z) => new T.Vector3(...ctx.enuToRenderer({ x, y, z })), low ? Math.round(people * 0.4) : people, env.texture, {}, "midday") : null;
       if (crowd) root.add(crowd.group);

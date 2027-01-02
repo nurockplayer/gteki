@@ -319,7 +319,7 @@ export interface SceneContext {
    */
   loadTexture(uri: string, opts?: { colorSpace?: "srgb" | "linear"; flipY?: boolean }): Promise<THREE.Texture>;
   quality: "low" | "high";
-  renderer: THREE.WebGLRenderer;
+  renderer: import("three/webgpu").Renderer;
   /**
    * Optional host-owned audio. The explorer creates the context (resumed on the first user gesture)
    * and a master gain with a mute toggle; connect station sound to `destination`, never to

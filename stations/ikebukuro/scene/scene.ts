@@ -451,7 +451,7 @@ function centralArrivals(search: string | undefined, preview: boolean | undefine
 /**
  * The crowd's blob contact shadow (as at Shinjuku), only with a DOM canvas and a renderer; headless hosts have neither.
  */
-function crowdContactShadow(renderer: THREE_NS.WebGLRenderer | undefined) {
+function crowdContactShadow(renderer: SceneContext["renderer"] | undefined) {
   if (typeof document === "undefined" || !renderer) return undefined;
   try {
     return contactShadow(0.44, 0.36);

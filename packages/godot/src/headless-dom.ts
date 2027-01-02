@@ -134,8 +134,8 @@ export function installHeadlessDom(usage: ShimUsage): void {
 }
 
 /** A renderer exposing only the capability reads station scenes make (`getMaxAnisotropy`, `maxTextureSize`). */
-export function stubRenderer(): THREE.WebGLRenderer {
-  return { capabilities: { getMaxAnisotropy: () => 8, maxTextureSize: 4096, isWebGL2: true } } as unknown as THREE.WebGLRenderer;
+export function stubRenderer(): import("three/webgpu").Renderer {
+  return { getMaxAnisotropy: () => 8, backend: { device: { limits: { maxTextureDimension2D: 4096 } } } } as unknown as import("three/webgpu").Renderer;
 }
 
 /** `ctx.THREE` with PMREM stubbed (it needs a GPU). The environment texture is empty and never exported. */

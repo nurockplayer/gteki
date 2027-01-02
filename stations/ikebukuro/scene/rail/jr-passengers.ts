@@ -1,6 +1,6 @@
 import type { SceneContext, SpawnPoint, StationScene } from "@gteki/scene-api";
 import type { Edge, Node } from "@gteki/schema";
-import type { Camera, Group, Vector3, WebGLRenderer } from "three";
+import type { Camera, Group, Vector3 } from "three";
 import { contactShadow } from "../../../../apps/web/src/explorer/contactShadow.ts";
 import { CAT_NPC_FADE } from "../../../../apps/web/src/explorer/followCamera.ts";
 import { buildCrowd } from "../crowd.ts";
@@ -128,7 +128,7 @@ const RIDER_DECK_FLOOR = "jr-1f";
  * The riders' contact shadow, as the concourse crowd's (scene.ts), only with a DOM canvas and a renderer; headless
  * hosts have neither. The crowd owns and disposes it.
  */
-function riderContactShadow(renderer: WebGLRenderer | undefined) {
+function riderContactShadow(renderer: SceneContext["renderer"] | undefined) {
   if (typeof document === "undefined" || !renderer) return undefined;
   try {
     return contactShadow(RIDER_CONTACT.radiusM, RIDER_CONTACT.opacity);

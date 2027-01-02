@@ -54,7 +54,7 @@ export class NativeSkin {
     const twin = this.library.fromMaterial(source);
     const kind = { paint: 0, alloy: 1, lit: 2, glass: 3 }[finish];
     const params = uniform(new THREE.Vector4(Number(this.frame.day), this.frame.streetY, kind, 0));
-    twin.outputNode = vec4(shade({ base: diffuseColor, lit: output, p: positionWorld, normal: normalWorld, eye: cameraPosition, params }));
+    twin.outputNode = vec4(shade({ base: diffuseColor, lit: output, p: positionWorld, normal: normalWorld, eye: cameraPosition, params }) as import("three/webgpu").Node<"vec4">);
     if (finish === "glass") {
       twin.transparent = true;
       twin.depthWrite = false;

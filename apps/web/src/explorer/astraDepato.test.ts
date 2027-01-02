@@ -31,7 +31,7 @@ it.each([["keio-shinjuku", "1F"], ["odakyu-shinjuku", "1F"], ["keio-shinjuku", "
     assetUrl: uri => uri,
     loadGlb: async () => { throw new Error("no GLBs"); },
     loadTexture: async () => new THREE.Texture(),
-    renderer: {} as THREE.WebGLRenderer,
+    renderer: {} as SceneContext["renderer"],
   };
   // A 2D context with every call the real sign painters make (tenant plates and keio-arrival.ts's directory sheet).
   const painted: string[] = [];

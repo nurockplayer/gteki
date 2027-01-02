@@ -126,7 +126,7 @@ function skyMaterial() {
   const h = positionLocal.normalize().y.clamp(-1, 1);
   const sky = mix(horizon, zenith, h.max(0).pow(0.55));
   material.colorNode = mix(horizon.mul(0.92), sky, smoothstep(-0.2, 0, h));
-  const clip = modelViewProjection;
+  const clip = modelViewProjection as import("three/webgpu").Node<"vec4">;
   material.vertexNode = vec4(clip.xy, clip.w, clip.w);
   return { material, zenith, horizon };
 }
