@@ -6,7 +6,7 @@
  * The floor is the station's own preview interior (`buildShinjukuInterior`, `buildDepatoInterior` or `buildTobuInterior`) built
  * from the station's exact layout provider (`ikebukuroDepatoLayouts`, Shinjuku `layouts`) against a private clone
  * of the station bundle with the preview store nodes composed in. Nothing here touches the live explorer: not its
- * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `AstraSkin`,
+ * bundle, scene, avatar, renderer or route. Dressing reuses the explorer's Astra kit (`dressDepato`, `NativeSkin`,
  * the film pass) so the room reads like the shipped stores (2026-12-16 JST: plaster ceiling, limestone floor with
  * per-floor contact occlusion, lacquer counters with undercase glow, framed joinery backs; all in astraDepato.ts,
  * look only); small product vignettes and contact shadows are added
@@ -31,7 +31,8 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { enuToRenderer } from "@gteki/geo";
 import type { SceneContext } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
-import { AstraSkin, astraStationFrame, toneKeptMaterials } from "./astraSkin.ts";
+import { NativeSkin } from "./nativeSkin.ts";
+import { astraStationFrame, toneKeptMaterials } from "./astraSkin.ts";
 import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
 import { EYE_HEIGHT, planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewProbe, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
@@ -212,7 +213,7 @@ export async function mountStoreInterior(
 
     const ctx: SceneContext = {
       THREE, bundle: previewed, baseBundle: base, previewNext: true, quality: low ? "low" : "high",
-      renderer: renderer as unknown as SceneContext["renderer"],
+      renderer,
       enuToRenderer: p => enuToRenderer(p),
       assetUrl: () => null,
       loadGlb: () => Promise.reject(new Error("store interior: no station assets")),
@@ -269,7 +270,7 @@ export async function mountStoreInterior(
       if (signal.aborted) throw error;
       console.warn("store interior: depato dressing unavailable", error);
     }
-    const skin = new AstraSkin({ day: source.day, ...astraStationFrame(previewed) });
+    const skin = new NativeSkin({ day: source.day, ...astraStationFrame(previewed) });
     skin.apply(holder);
     cleanups.push(() => skin.restore());
     holder.updateMatrixWorld(true);

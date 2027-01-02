@@ -892,12 +892,12 @@ export class Explorer {
   async goldenProbe(overview: boolean, features: { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number }[] = [], options: { hideBeforeShown?: string[] } = {}) {
     const root = this.stationScene?.root;
     if (!root) throw new Error("Station scene is not loaded");
-    const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
+    const renderer = this.renderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const width = Math.min(320, size.x), height = Math.min(200, size.y);
     const shown = new Uint8Array(width * height * 4), hidden = new Uint8Array(shown.length);
     const oldTarget = renderer.getRenderTarget(), oldOutput = renderer.getOutputRenderTarget(), background = this.scene.background;
-    const autoUpdate = this.renderer.shadowMap.autoUpdate;
+    const shadow = this.sun?.shadow, autoUpdate = shadow?.autoUpdate;
     const visible = root.visible;
     const target = new THREE.RenderTarget(width, height);
     const renders: { label: string; before: ReturnType<Explorer["goldenRenderState"]>; after: ReturnType<Explorer["goldenRenderState"]>; ms: number }[] = [];
@@ -961,7 +961,7 @@ export class Explorer {
     if (features.length) this.scene.traverse((object) => { if (object.visible && object.userData.gteki_role === "ambient_crowd") crowd.push(object); });
     try {
       this.scene.background = new THREE.Color(0xff00ff);
-      this.renderer.shadowMap.autoUpdate = false;
+      if (shadow) shadow.autoUpdate = false;
       renderer.setOutputRenderTarget(target);
       features.forEach((feature, i) => {
         if (options.hideBeforeShown?.includes(feature.name)) for (const mesh of matches[i]!) mesh.visible = false;
@@ -1007,7 +1007,7 @@ export class Explorer {
       for (const [mesh, wasVisible] of visibility) mesh.visible = wasVisible;
       for (const object of crowd) object.visible = true;
       this.scene.background = background;
-      this.renderer.shadowMap.autoUpdate = autoUpdate;
+      if (shadow && autoUpdate !== undefined) shadow.autoUpdate = autoUpdate;
       renderer.setOutputRenderTarget(oldOutput);
       renderer.setRenderTarget(oldTarget);
       target.dispose();
@@ -3032,7 +3032,7 @@ export class Explorer {
       const positions = darkSampleDistances(total, stops ?? guideStopsM);
       const cameraPosition = this.camera.position.clone(), cameraRotation = this.camera.quaternion.clone(), cameraFov = this.camera.fov;
       const avatarPosition = this.avatar.position.clone(), avatarVisible = this.avatar.visible;
-      const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
+      const renderer = this.renderer;
       const size = renderer.getDrawingBufferSize(new THREE.Vector2());
       const width = size.x, height = size.y;
       const x = Math.floor(width * 0.2), y = Math.floor(height * 0.2), w = Math.max(1, Math.floor(width * 0.6)), h = Math.max(1, Math.floor(height * 0.6));
@@ -3090,7 +3090,7 @@ export class Explorer {
 
   /** Sample the opening and render its intersecting scene meshes as an ID mask. */
   async portalView(): Promise<{ throughShare: number; meanLuminance: number }[]> {
-    const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
+    const renderer = this.renderer;
     const camera = this.camera;
     const target = new THREE.RenderTarget(512, 512);
     const oldTarget = renderer.getRenderTarget();
