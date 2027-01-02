@@ -78,13 +78,14 @@ describe("Yoyogi west exit", () => {
 });
 
 function checkStops(scene: Awaited<ReturnType<typeof import("../gteki/scene.ts").buildScene>>, landing: { x: number; y: number; z: number }) {
-  const { boardingAt, alight } = scene.yoyogi;
+  const { boardingAt, waitingAt, alight } = scene.yoyogi;
   const enu = (x: number, z: number, height = 4) => {
     const p = at(x, height, z);
     return { x: p.x, y: -p.z, z: p.y };
   };
   const initial = boardingAt(landing);
   expect(initial).toMatchObject({ platform: 2, door: 5 });
+  expect(waitingAt(landing)).toBeNull();
   const services = new Set<symbol>();
   for (let time = 0; time <= 74; time += 0.25) {
     scene.update!(time ? 0.25 : 0, time);
@@ -98,7 +99,12 @@ function checkStops(scene: Awaited<ReturnType<typeof import("../gteki/scene.ts")
       if (phase > 46 && phase < 58) expect(travel).toBeLessThan(0);
       if (phase > 44 && phase < 46) expect(train.visible).toBe(false);
       const here = enu(5.1 * s, -10);
-      if (phase > 30) expect(boardingAt(here)).toBeNull();
+      if (phase > 30) {
+        expect(boardingAt(here)).toBeNull();
+        expect(waitingAt(here)).toEqual({ platform, door: platform === 2 ? 5 : 8 });
+      } else {
+        expect(waitingAt(here)).toBeNull();
+      }
       if (![0, 30, 30.75, 32, 45, 59.25].includes(phase)) continue;
       // Cast across the actual gates and coach at shin height, excluding invisible safety volumes.
       const meshes: InstanceType<typeof T.Mesh>[] = [];
@@ -111,6 +117,8 @@ function checkStops(scene: Awaited<ReturnType<typeof import("../gteki/scene.ts")
         const hits = across(-10 + (phase === 30.75 || phase === 59.25 ? 0.5 : 0.1));
         expect(hits.some(d => d < 1.1)).toBe(true);
         expect(hits.some(d => d > 1.2 && d < 1.5)).toBe(phase !== 45);
+        for (const p of [enu(5.1 * s, -7.6), enu(3.9 * s, -10), enu(7 * s, -10), enu(5.1 * s, -10, 0), enu(5.1 * s, 14)])
+          expect(waitingAt(p)).toBeNull();
         continue;
       }
       expect(travel).toBeCloseTo(0);
@@ -135,9 +143,11 @@ function checkStops(scene: Awaited<ReturnType<typeof import("../gteki/scene.ts")
   expect(services.size).toBe(4);
   scene.update!(26, 100);
   expect(boardingAt(landing)).toBeNull();
+  expect(waitingAt(landing)).toEqual({ platform: 2, door: 5 });
   alight();
   scene.update!(1, 101);
   expect(boardingAt(landing)).toMatchObject({ platform: 2, door: 5 });
+  expect(waitingAt(landing)).toBeNull();
   expect(services.has(boardingAt(landing)!.service)).toBe(false);
   expect(scene.root.getObjectByName("JY18 · 2")!.position.z).toBeCloseTo(11.7);
 }

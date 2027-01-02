@@ -88,13 +88,21 @@ function stop({ T, root }: Drawing, platform: 1 | 2) {
       cycle = Math.floor(elapsed / 60);
     }
   }
-  function boardingAt(x: number, z: number) {
+  function doorwayAt(x: number, z: number): number | null {
     const index = Math.round(s * (first - z) / pitch);
-    if (!service || !(s * x >= 4.23 && s * x <= 5.5) || index < 0 || index >= 12 ||
+    if (!(s * x >= 4.23 && s * x <= 5.5) || index < 0 || index >= 12 ||
         Math.abs(z - (first - s * index * pitch)) > 0.65) return null;
-    return { platform, door: index + 1, service };
+    return index + 1;
   }
-  return { update, boardingAt, alight(time: number) { start = time; cycle = -1; update(time); } };
+  function boardingAt(x: number, z: number) {
+    const door = service ? doorwayAt(x, z) : null;
+    return door === null ? null : { platform, door, service: service! };
+  }
+  function waitingAt(x: number, z: number) {
+    const door = service ? null : doorwayAt(x, z);
+    return door === null ? null : { platform, door };
+  }
+  return { update, boardingAt, waitingAt, alight(time: number) { start = time; cycle = -1; update(time); } };
 }
 
 export function railway(stage: Drawing) {
@@ -200,6 +208,11 @@ export function railway(stage: Drawing) {
       if (disposed || Math.abs(z - 4) > 0.1) return null;
       const across = (x + y) * Math.SQRT1_2, along = (x - y) * Math.SQRT1_2;
       return one.boardingAt(across, along) ?? two.boardingAt(across, along);
+    },
+    waitingAt({ x, y, z }: { x: number; y: number; z: number }) {
+      if (disposed || Math.abs(z - 4) > 0.1) return null;
+      const across = (x + y) * Math.SQRT1_2, along = (x - y) * Math.SQRT1_2;
+      return one.waitingAt(across, along) ?? two.waitingAt(across, along);
     },
     alight() { if (!disposed) two.alight(time); },
   };

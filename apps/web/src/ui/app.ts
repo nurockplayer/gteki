@@ -83,11 +83,23 @@ import { approxArea, mountApproxArea } from "./searchPosition.ts";
 const SOUTH_PASSAGE = "n:c01041e096fe4f6c8ed23520375ef2fd";
 
 /** The station each boardable track's train is bound for, and the train button's wording for it. */
-type BoardOffer = { to: string; ja: string; en: string };
+type BoardOffer = { to: string; ja: string; en: string; waitJa?: string; waitEn?: string };
 const BOARDINGS: Partial<Record<string, Record<number, BoardOffer>>> = {
   yoyogi: {
-    1: { to: "shinjuku", ja: "1番線 新宿・池袋方面に乗る", en: "Board 1 · Shinjuku & Ikebukuro" },
-    2: { to: "tokyo", ja: "2番線 渋谷・品川方面に乗る", en: "Board 2 · Shibuya & Shinagawa" },
+    1: {
+      to: "shinjuku",
+      ja: "1番線 新宿・池袋方面に乗る",
+      en: "Board 1 · Shinjuku & Ikebukuro",
+      waitJa: "1番線 新宿・池袋方面 · 次の電車をお待ちください",
+      waitEn: "Track 1 · Wait for the next train",
+    },
+    2: {
+      to: "tokyo",
+      ja: "2番線 渋谷・品川方面に乗る",
+      en: "Board 2 · Shibuya & Shinagawa",
+      waitJa: "2番線 渋谷・品川方面 · 次の電車をお待ちください",
+      waitEn: "Track 2 · Wait for the next train",
+    },
   },
   koenji: {
     4: { to: "shinjuku", ja: "4番線 新宿方面に乗る", en: "Board 4 · Shinjuku" },
@@ -389,6 +401,7 @@ export class App {
     feedbackBtn: el("button", "ghost feedback"),
     coverageBtn: el("button", "ghost coverage"),
     railBtn: el("button", "ghost rail-launch"),
+    railWait: el("p", "rail-wait"),
     hint: el("div", "hint"),
     credit: el("footer", "credit-line"),
     greyboxLegend: el("div", "greybox-legend"),
@@ -659,6 +672,9 @@ export class App {
     this.ui.coverageBtn.addEventListener("click", () => this.openCoverage());
     this.ui.railBtn.hidden = true;
     this.ui.railBtn.addEventListener("click", () => void this.chooseRailRide());
+    this.ui.railWait.hidden = true;
+    this.ui.railWait.setAttribute("role", "status");
+    this.ui.railWait.setAttribute("aria-live", "polite");
     this.southBoard.addEventListener("click", () => {
       const no = this.explorer.southBoardingTrack;
       if (no) void this.startRailRide(undefined, undefined, no);
@@ -1164,6 +1180,8 @@ export class App {
     this.closeLevels({ focus: false, reframe: false });
     if (!this.coldOpen) this.panelFold.open();
     this.ui.railBtn.hidden = true;
+    this.ui.railWait.hidden = true;
+    this.ui.railWait.textContent = "";
     if (boardsAt(this.s.entry?.key)) {
       this.boardPrompt = null;
       this.boarded = null;
@@ -2519,6 +2537,13 @@ export class App {
     }
     if (next && offer) this.labelRailButton(offer);
     if (this.ui.railBtn.hidden === !!next) this.ui.railBtn.hidden = !next;
+    const wait = !next && idle ? this.explorer.boardingWait?.(this.explorer.avatarEnu) : null;
+    const waitOffer = wait ? boardOffer(station, wait.track) : undefined;
+    const waitText = waitOffer && this.s.entries.some(e => e.key === waitOffer.to)
+      ? (this.s.lang === "ja" ? waitOffer.waitJa : waitOffer.waitEn) ?? ""
+      : "";
+    if (this.ui.railWait.textContent !== waitText) this.ui.railWait.textContent = waitText;
+    if (this.ui.railWait.hidden === Boolean(waitText)) this.ui.railWait.hidden = !waitText;
     return this.boardPrompt;
   }
 
@@ -3954,8 +3979,8 @@ export class App {
     const no = this.explorer.southBoardingTrack;
     this.southBoard.hidden = !no || !this.s.entries.some(e => e.key === (no === 14 ? "tokyo" : "ikebukuro"));
     if (this.southBoard.hidden) return;
-    const label = this.s.lang === "ja" ? no === 14 ? "14番線から東京まで乗る" : "15番線から池袋まで乗る"
-      : no === 14 ? "Ride to Tokyo · 14" : "Ride to Ikebukuro · 15";
+    const label = this.s.lang === "ja" ? no === 14 ? "14番線 代々木・東京方面に乗る" : "15番線から池袋まで乗る"
+      : no === 14 ? "Ride via Yoyogi to Tokyo · 14" : "Ride to Ikebukuro · 15";
     if (this.southBoard.textContent !== label) this.southBoard.textContent = label;
   }
 
@@ -4426,7 +4451,7 @@ export class App {
     // keyboard user who had focused it gets the focus back.
     const rideFocused = document.activeElement === this.ui.railBtn;
     const placeRide = (host: HTMLElement): void => {
-      host.append(this.ui.railBtn);
+      host.append(this.ui.railBtn, this.ui.railWait);
       if (rideFocused && !this.ui.railBtn.hidden) this.ui.railBtn.focus({ preventScroll: true });
     };
     this.root.classList.toggle("arrival", this.explorer.currentMode === "guide" && this.arrived);

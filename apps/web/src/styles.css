@@ -365,8 +365,8 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .minimap { --minimap-size: 104px; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) :is(.minimap-label, .minimap-route-label) { display: none; }
   .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hint { max-width: 144px; }
-  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud > :is(.rail-launch, .hud-row) { justify-self: end; }
-  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .rail-launch { max-width: 200px; padding: 4px 8px; font-size: 12px; }
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) .hud > :is(.rail-launch, .rail-wait, .hud-row) { justify-self: end; }
+  .app[data-mode="walk"]:has(.cat-verbs:not([hidden])) :is(.rail-launch, .rail-wait) { max-width: 200px; padding: 4px 8px; font-size: 12px; }
 }
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 720px) {
   .app:is([data-mode="walk"], [data-mode="guide"]):has(.cat-verbs:not([hidden])) .minimap { left: max(16px, env(safe-area-inset-left)); right: auto; }
@@ -614,6 +614,14 @@ button.on { border-color: var(--accent); color: var(--accent); }
   backdrop-filter: blur(12px);
 }
 .rail-launch:hover { background: #114858; }
+.rail-wait {
+  margin: 0; max-width: calc(100vw - 32px); padding: 9px 14px;
+  border-radius: 999px; border: 1px solid rgba(185, 198, 204, .45);
+  background: rgba(8, 18, 28, .88); color: #d6e6eb;
+  font-size: 13px; font-weight: 600; line-height: 1.35; text-align: center;
+  box-shadow: 0 7px 24px rgba(4, 16, 26, .45);
+  backdrop-filter: blur(12px); pointer-events: none;
+}
 .south-options { flex: 1 0 100%; display: flex; flex-wrap: wrap; gap: 6px; }
 .south-options button, .south-board { flex: 1 1 auto; min-height: 44px; font-size: 14px; }
 .rail-ride {
@@ -1108,7 +1116,7 @@ button.ghost:hover { background: #ffffff1c; }
 .rail-ride-sheet { background: linear-gradient(115deg, #18242df2, #08121cf0); border-color: #ebeef429; border-radius: 22px; }
 .app.low-quality .rail-ride-sheet { background: var(--glass-strong); }
 /* The ride button is also a ghost button, whose transparent background wins over .rail-launch. */
-.app.low-quality button.rail-launch { background: #08121c; }
+.app.low-quality button.rail-launch, .app.low-quality .rail-wait { background: #08121c; }
 .app.low-quality button.rail-launch:hover { background: #394a54; }
 .rail-ride-route { color: #baf468; }
 .rail-ride-progress { background: linear-gradient(90deg, #8ed737, #baf468); }
@@ -1155,7 +1163,7 @@ button.ghost:hover { background: #ffffff1c; }
   }
 }
 /* While the directory is open it owns the overview: walk, planner and ride controls and POI labels other than exits step aside. */
-.app.atlas-open :is(.panel-entry, .store-atlas-entry, .rail-launch, .hud, .hint, .minimap, .cold-open, .sheet, .station-identity-card, .cat-verbs) { display: none !important; }
+.app.atlas-open :is(.panel-entry, .store-atlas-entry, .rail-launch, .rail-wait, .hud, .hint, .minimap, .cold-open, .sheet, .station-identity-card, .cat-verbs) { display: none !important; }
 .app.atlas-open .gteki-labels .poi-label:not(.cat-exit) { visibility: hidden !important; }
 /* The selected store's mapped exit stands out on its own label; the other exits stay readable but step back.
    Colour, border and glow only: the label's box (which the declutter pass measures) does not change. */
