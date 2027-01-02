@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-FileCopyrightText: GTEki contributors
 import * as THREE from "three";
+import { createNativeRenderer } from "../explorer/nativeGpu.ts";
 import { platformPassengers } from "./platformPassengers.ts";
 import type { Lang } from "../i18n.ts";
 import { buildTerminal } from "../explorer/ikebukuroTerminals.ts";
@@ -25,7 +26,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   note.textContent = t("駅・車両の参考模型 · 経路未確認・乗車不可", "Illustration · Access unverified · No boarding");
   const close = document.createElement("button");
   close.textContent = t("戻る", "Back");
-  // Native close events run in a later frame. A busy WebGL frame must not
+  // Native close events run in a later frame. A busy GPU frame must not
   // keep the previous room attached while the picker is already interactive.
   function dismiss() {
     dialog.close();
@@ -40,7 +41,7 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   hint.className = "platform-hint";
   hint.textContent = t("ドラッグで見回す · 矢印を長押しして移動", "Drag to look · Hold arrows or WASD to walk");
   dialog.append(stage, head, hint, control);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "low-power" });
+  const renderer = createNativeRenderer({ antialias: true, powerPreference: "low-power" });
   const canvas = renderer.domElement;
   stage.append(canvas);
   const scene = new THREE.Scene();
@@ -72,9 +73,11 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
   }
   motion.onclick = () => setMotion(!moving);
   const preference = () => setMotion(!reduced.matches);
-  let frame = 0, last = 0;
+  let frame = 0, last = 0, ready = false, released = false;
   const stop = () => { held.clear(); touches.clear(); };
   const release = () => {
+    if (released) return;
+    released = true;
     dialog.onclose = null;
     dialog.oncancel = null;
     close.onclick = null;
@@ -86,11 +89,12 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     passengers?.dispose();
     train?.dispose();
     model?.dispose();
-    renderer.dispose();
-    renderer.forceContextLoss();
+    if (ready) void renderer.dispose();
   };
   function draw() {
+    if (!ready || released) return;
     renderer.render(scene, camera);
+    canvas.dataset.rendered = code;
   }
   const resize = new ResizeObserver(() => {
     const w = stage.clientWidth, h = stage.clientHeight;
@@ -100,7 +104,6 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     draw();
-    canvas.dataset.rendered = code;
   });
   function tick(now: number) {
     frame = 0;
@@ -182,6 +185,15 @@ export function platformRoom(parent: HTMLDialogElement, code: Code, line: string
     resize.observe(stage);
     reduced.addEventListener("change", preference);
     preference();
+    renderer.init().then(() => {
+      if (released) { void renderer.dispose(); return; }
+      ready = true;
+      draw();
+    }, error => {
+      if (released) return;
+      release();
+      console.warn("Platform model unavailable", error);
+    });
   } catch (e) {
     release();
     throw e;

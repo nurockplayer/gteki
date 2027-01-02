@@ -23,12 +23,15 @@
  * `loadExhibitPlan` accepts it over the given preview bundle; it is one standalone room with no door, flight or route.
  */
 import { bindStoreLook } from "./storeLook.ts";
+import { createNativeRenderer } from "./nativeGpu.ts";
+import { createNativeFilm } from "./nativeFilm.ts";
 import * as THREE from "three";
+import { PMREMGenerator } from "three/webgpu";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { enuToRenderer } from "@gteki/geo";
 import type { SceneContext } from "@gteki/scene-api";
 import type { StationBundle } from "@gteki/schema";
-import { AstraSkin, astraStationFrame, createAstraFilm, toneKeptMaterials } from "./astraSkin.ts";
+import { AstraSkin, astraStationFrame, toneKeptMaterials } from "./astraSkin.ts";
 import { AMBIENT_FPS, activeCrowd, createFrameLoop, findCrowd, type CrowdNode, type MotionMode } from "./storeInteriorMotion.ts";
 import { EYE_HEIGHT, planViewpoints, yawOf, type CounterBox, type FlightBox, type PieceBox, type ViewPose, type ViewProbe, type ViewpointId, type Vec3 } from "./storeInteriorViews.ts";
 import { buildContactShadows, buildGoods, goodsFor, planGoods, scanCounterTops } from "./storeInteriorGoods.ts";
@@ -169,8 +172,12 @@ export async function mountStoreInterior(
 
     // Renderer: one per mount, capped pixel ratio, its own canvas filling the host.
     const low = lowTier();
-    const renderer = new THREE.WebGLRenderer({ antialias: !low, powerPreference: "high-performance", alpha: false, stencil: false });
-    cleanups.push(() => { renderer.dispose(); renderer.forceContextLoss(); renderer.domElement.remove(); });
+    const renderer = createNativeRenderer({ antialias: !low, powerPreference: "high-performance" });
+    let rendererReady = false;
+    cleanups.push(() => {
+      renderer.domElement.remove();
+      if (rendererReady) void renderer.dispose();
+    });
     renderer.setPixelRatio(Math.min(typeof devicePixelRatio === "number" ? devicePixelRatio : 1, low ? 1.25 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     // The Astra finishes carry their own tone; lit materials get the soft shoulder from toneKeptMaterials.
@@ -183,6 +190,9 @@ export async function mountStoreInterior(
     canvas.dataset.level = level;
     if (exhibit) canvas.dataset.exhibit = "true";
     host.append(canvas);
+    await renderer.init();
+    rendererReady = true;
+    checkpoint();
 
     const scene = new THREE.Scene();
     // Beyond the room (well openings, unbuilt plate edges): a deep warm neutral close to the plaster ceiling's
@@ -191,7 +201,7 @@ export async function mountStoreInterior(
     const camera = new THREE.PerspectiveCamera(60, 1, 0.08, 260);
     camera.rotation.order = "YXZ";
 
-    const pmrem = new THREE.PMREMGenerator(renderer);
+    const pmrem = new PMREMGenerator(renderer);
     const room = new RoomEnvironment();
     const envTarget = pmrem.fromScene(room, 0.04);
     pmrem.dispose();
@@ -201,7 +211,8 @@ export async function mountStoreInterior(
     scene.environmentIntensity = 0.55;
 
     const ctx: SceneContext = {
-      THREE, bundle: previewed, baseBundle: base, previewNext: true, quality: low ? "low" : "high", renderer,
+      THREE, bundle: previewed, baseBundle: base, previewNext: true, quality: low ? "low" : "high",
+      renderer: renderer as unknown as SceneContext["renderer"],
       enuToRenderer: p => enuToRenderer(p),
       assetUrl: () => null,
       loadGlb: () => Promise.reject(new Error("store interior: no station assets")),
@@ -460,7 +471,8 @@ export async function mountStoreInterior(
       fill.position.set(eye[0] - 6, y + 3, eye[2] - 6); fill.target.position.set(eye[0], y + 1, eye[2]);
     };
 
-    const film = createAstraFilm(renderer, camera, source.day, low);
+    const film = createNativeFilm(renderer, camera, source.day, low);
+    cleanups.push(() => film?.dispose());
 
     // Camera state: position, yaw, pitch and a zoom factor over the viewpoint's lens.
     const motionQuery = typeof matchMedia === "function" ? matchMedia("(prefers-reduced-motion: reduce)") : null;
@@ -538,7 +550,7 @@ export async function mountStoreInterior(
       frames++;
       if (frames === 1 || frames % 15 === 0 || mode() === "idle") {
         canvas.dataset.frames = String(frames);
-        canvas.dataset.drawCalls = String(renderer.info.render.calls);
+        canvas.dataset.drawCalls = String(renderer.info.render.drawCalls);
         canvas.dataset.triangles = String(renderer.info.render.triangles);
       }
     };
@@ -580,14 +592,7 @@ export async function mountStoreInterior(
     const zoomBy = (factor: number) => { state.zoom = THREE.MathUtils.clamp(state.zoom * factor, 0.42, 1.2); tween = null; invalidate(); };
     cleanups.push(bindStoreLook(canvas, turn, zoomBy, active => { dragging = active; invalidate(); },
       () => look(current.id), () => 4 * Math.max(1, height) / camera.fov));
-    const onLost = (e: Event) => { e.preventDefault(); lost = true; loop.cancel(); };
-    const onRestored = () => { lost = false; findCrowdNow(); invalidate(); };
-    canvas.addEventListener("webglcontextlost", onLost);
-    canvas.addEventListener("webglcontextrestored", onRestored);
-    cleanups.push(() => {
-      canvas.removeEventListener("webglcontextlost", onLost);
-      canvas.removeEventListener("webglcontextrestored", onRestored);
-    });
+    renderer.onDeviceLost = () => { lost = true; loop.cancel(); };
 
     // A close-up replaces only its own stock. The slot index may differ
     // from the directory index when a camera has been ruled out.

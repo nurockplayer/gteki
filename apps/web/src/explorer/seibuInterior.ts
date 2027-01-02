@@ -5,6 +5,7 @@ import * as THREE from "three";
 import type { MountInterior, Viewpoint } from "../ui/storeInteriorDialog.ts";
 import type { SeibuWing } from "../ui/seibuAnnex.ts";
 import { bindStoreLook } from "./storeLook.ts";
+import { createNativeRenderer } from "./nativeGpu.ts";
 
 export async function buildSeibuRoom(wing: SeibuWing, level: string, low: boolean, signal: AbortSignal) {
   if (wing === "books" || level === "B1") {
@@ -52,8 +53,8 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
     if (station !== "ikebukuro" || store !== "seibu-ikebukuro") throw new Error("Unknown building");
     const low = Math.min(host.clientWidth, host.clientHeight) < 600;
     const room = await buildSeibuRoom(wing, level, low, signal);
-    let renderer: THREE.WebGLRenderer | undefined, observer: ResizeObserver | undefined;
-    let frame = 0, disposed = false, unbind: (() => void) | undefined;
+    let renderer: ReturnType<typeof createNativeRenderer> | undefined, observer: ResizeObserver | undefined;
+    let frame = 0, disposed = false, ready = false, lost = false, unbind: (() => void) | undefined;
     const dispose = () => {
       if (disposed) return;
       disposed = true;
@@ -61,9 +62,8 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
       observer?.disconnect();
       unbind?.();
       disposeSeibuRoom(room.group);
-      renderer?.dispose();
-      renderer?.forceContextLoss();
       renderer?.domElement.remove();
+      if (ready) void renderer?.dispose();
     };
     try {
       signal.throwIfAborted();
@@ -74,24 +74,29 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
       scene.add(room.group, new THREE.HemisphereLight(0xfff5e4, 0xc9c4ba, 1.95), light);
       const camera = new THREE.PerspectiveCamera(58, 1, .045, 180);
       camera.rotation.order = "YXZ";
-      const gl = renderer = new THREE.WebGLRenderer({ antialias: !low });
+      const gl = renderer = createNativeRenderer({ antialias: !low });
+      gl.onDeviceLost = () => { lost = true; };
       gl.setPixelRatio(Math.min(devicePixelRatio, low ? 1.5 : 2));
       const canvas = gl.domElement;
       canvas.tabIndex = 0;
       Object.assign(canvas.style, { width: "100%", height: "100%", display: "block", touchAction: "none" });
       Object.assign(canvas.dataset, { store, level, wing, viewpoints: "aisle,display" });
       host.append(canvas);
+      await gl.init();
+      ready = true;
+      signal.throwIfAborted();
       let current: "aisle" | "display" = "aisle", zoom = 1, frames = 0;
       const draw = () => {
         frame = 0;
         const { clientWidth: w, clientHeight: h } = host;
-        if (!w || !h || disposed || gl.getContext().isContextLost()) return;
+        if (!w || !h || disposed || lost) return;
         if (gl.getSize(size).x !== w || size.y !== h) gl.setSize(w, h, false);
         camera.aspect = w / h;
         camera.fov = (w < h ? 75 : 58) * zoom;
         camera.updateProjectionMatrix();
+        gl.info.reset();
         gl.render(scene, camera);
-        Object.assign(canvas.dataset, { frames: ++frames, drawCalls: gl.info.render.calls,
+        Object.assign(canvas.dataset, { frames: ++frames, drawCalls: gl.info.render.drawCalls,
           triangles: gl.info.render.triangles, viewpoint: current });
       };
       const size = new THREE.Vector2();
@@ -114,7 +119,6 @@ export function seibuRenderer(wing: SeibuWing): MountInterior {
         zoom = THREE.MathUtils.clamp(zoom * factor, .42, 1.2);
         invalidate();
       }, invalidate, () => look(current), () => 4 * host.clientHeight / camera.fov);
-      canvas.addEventListener("webglcontextrestored", invalidate, { signal });
       observer = new ResizeObserver(invalidate);
       observer.observe(host);
       look("aisle");
