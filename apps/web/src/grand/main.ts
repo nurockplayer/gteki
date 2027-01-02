@@ -66,15 +66,20 @@ async function buildShinjuku() {
   await progress(0.1); const { buildCity, cityBlocks } = await import("./city.ts"); await progress(0.3);
   const root = new THREE.Group(), blocks = cityBlocks(); nav = new Nav(); buildNav(nav, blocks); await progress(0.45);
   station = buildStation();
-  const locker = await catalogPart(low
-    ? new URL("../../../../assets/library/coin-locker/mobile/coin-locker.glb", import.meta.url)
-    : new URL("../../../../assets/library/coin-locker/full/coin-locker.glb", import.meta.url));
+  const [locker, lockerB] = await Promise.all([
+    catalogPart(low
+      ? new URL("../../../../assets/library/coin-locker/mobile/coin-locker.glb", import.meta.url)
+      : new URL("../../../../assets/library/coin-locker/full/coin-locker.glb", import.meta.url)),
+    catalogPart(low
+      ? new URL("../../../../assets/library/coin-locker/mobile/bank-b/coin-locker.glb", import.meta.url)
+      : new URL("../../../../assets/library/coin-locker/full/bank-b/coin-locker.glb", import.meta.url)),
+  ]);
   const { first, width, count, back } = WEST_LOCKERS;
   const bays = Array.from({ length: count }, (_, i) => {
     const [x, z] = S.to(first + i * width, back);
     return new THREE.Matrix4().makeRotationY(S.angle + Math.PI).setPosition(x, Y.b1, z);
   });
-  placeEquipmentBank(station.b1, [[locker, bays]]);
+  placeEquipmentBank(station.b1, [[locker, bays.filter((_, i) => i % 2 === 0)], [lockerB, bays.filter((_, i) => i % 2 === 1)]]);
   await progress(0.62);
   // `?train=classic` keeps the built-in trains; `?livery=keihin` dresses the Saikyō trains in another line's colours.
   const livery = q.get("livery");
