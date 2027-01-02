@@ -1,4 +1,5 @@
 import { goldenPixels, goldenPixelDiff } from "./goldenPixels";
+import { readNativePixels } from "./nativeRead.ts";
 import { SceneQuery } from "./sceneQuery.ts";
 import type { InspectorHost, InspectorView } from "./sceneInspector.ts";
 import * as THREE from "three";
@@ -887,23 +888,24 @@ export class Explorer {
     return { before, after: this.goldenRenderState(), ms: performance.now() - started };
   }
 
-  /** QA-only: reuse displayed-frame programs by probing the default framebuffer. */
-  goldenProbe(overview: boolean, features: { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number }[] = [], options: { hideBeforeShown?: string[] } = {}) {
+  /** QA-only: reuse displayed-frame programs by probing an offscreen output target. */
+  async goldenProbe(overview: boolean, features: { name: string; match: { namePrefix?: string; contains?: string; role?: string; withinM?: number }; minPixels: number }[] = [], options: { hideBeforeShown?: string[] } = {}) {
     const root = this.stationScene?.root;
     if (!root) throw new Error("Station scene is not loaded");
-    const renderer = this.renderer, gl = renderer.getContext();
+    const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
     const size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const width = Math.min(320, size.x), height = Math.min(200, size.y);
     const shown = new Uint8Array(width * height * 4), hidden = new Uint8Array(shown.length);
-    const oldTarget = renderer.getRenderTarget(), background = this.scene.background;
-    const viewport = renderer.getViewport(new THREE.Vector4()), scissor = renderer.getScissor(new THREE.Vector4());
-    const scissorTest = renderer.getScissorTest(), autoUpdate = renderer.shadowMap.autoUpdate;
+    const oldTarget = renderer.getRenderTarget(), oldOutput = renderer.getOutputRenderTarget(), background = this.scene.background;
+    const autoUpdate = this.renderer.shadowMap.autoUpdate;
     const visible = root.visible;
+    const target = new THREE.RenderTarget(width, height);
     const renders: { label: string; before: ReturnType<Explorer["goldenRenderState"]>; after: ReturnType<Explorer["goldenRenderState"]>; ms: number }[] = [];
-    const capture = (label: string, pixels: Uint8Array) => {
+    const capture = async (label: string, pixels: Uint8Array) => {
       const before = this.goldenRenderState(), started = performance.now();
+      renderer.setRenderTarget(null);
       renderer.render(this.scene, this.camera);
-      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      pixels.set(await readNativePixels(renderer, target, 0, 0, width, height));
       const after = this.goldenRenderState(), ms = performance.now() - started;
       renders.push({ label, before, after, ms });
       console.log(`[golden] probe ${label}: ${JSON.stringify({ before, after, ms })}`);
@@ -959,33 +961,30 @@ export class Explorer {
     if (features.length) this.scene.traverse((object) => { if (object.visible && object.userData.gteki_role === "ambient_crowd") crowd.push(object); });
     try {
       this.scene.background = new THREE.Color(0xff00ff);
-      renderer.shadowMap.autoUpdate = false;
-      renderer.setRenderTarget(null);
-      const ratio = renderer.getPixelRatio();
-      renderer.setViewport(0, 0, width / ratio, height / ratio);
-      renderer.setScissor(0, 0, width / ratio, height / ratio);
-      renderer.setScissorTest(true);
+      this.renderer.shadowMap.autoUpdate = false;
+      renderer.setOutputRenderTarget(target);
       features.forEach((feature, i) => {
         if (options.hideBeforeShown?.includes(feature.name)) for (const mesh of matches[i]!) mesh.visible = false;
       });
-      capture("shown", shown);
+      await capture("shown", shown);
       if (overview) {
         root.visible = false;
-        capture("hidden", hidden);
+        await capture("hidden", hidden);
       }
       root.visible = visible;
       // People walking in front of a sign are not breakage: feature pixels are counted without the crowd.
       const clear = crowd.length ? new Uint8Array(shown.length) : shown;
       if (crowd.length) {
         for (const object of crowd) object.visible = false;
-        capture("shown:no-crowd", clear);
+        await capture("shown:no-crowd", clear);
       }
-      const featureResults = features.map((feature, i) => {
-        const meshes = matches[i]!;
+      const featureResults = [];
+      for (let i = 0; i < features.length; i++) {
+        const feature = features[i]!, meshes = matches[i]!;
         const before = meshes.map(mesh => mesh.visible);
         for (const mesh of meshes) mesh.visible = false;
         try {
-          if (meshes.length) capture(`feature:${feature.name}`, hidden);
+          if (meshes.length) await capture(`feature:${feature.name}`, hidden);
           const sign = signRects[i];
           let pixels = meshes.length ? goldenPixelDiff(clear, hidden) : 0;
           if (sign) {
@@ -995,9 +994,9 @@ export class Explorer {
               if (Math.abs(clear[offset]! - hidden[offset]!) > 3 || Math.abs(clear[offset + 1]! - hidden[offset + 1]!) > 3 || Math.abs(clear[offset + 2]! - hidden[offset + 2]!) > 3) pixels++;
             }
           }
-          return { name: feature.name, pixels, meshes: sign ? (sign.faces ? meshes.length : 0) : meshes.length };
+          featureResults.push({ name: feature.name, pixels, meshes: sign ? (sign.faces ? meshes.length : 0) : meshes.length });
         } finally { meshes.forEach((mesh, j) => { mesh.visible = before[j]!; }); }
-      });
+      }
       let black = 0;
       for (let i = 0; i < shown.length; i += 4) {
         if (0.2126 * shown[i]! + 0.7152 * shown[i + 1]! + 0.0722 * shown[i + 2]! <= 12) black++;
@@ -1008,11 +1007,10 @@ export class Explorer {
       for (const [mesh, wasVisible] of visibility) mesh.visible = wasVisible;
       for (const object of crowd) object.visible = true;
       this.scene.background = background;
-      renderer.shadowMap.autoUpdate = autoUpdate;
+      this.renderer.shadowMap.autoUpdate = autoUpdate;
+      renderer.setOutputRenderTarget(oldOutput);
       renderer.setRenderTarget(oldTarget);
-      renderer.setViewport(viewport);
-      renderer.setScissor(scissor);
-      renderer.setScissorTest(scissorTest);
+      target.dispose();
     }
   }
 
@@ -1369,7 +1367,7 @@ export class Explorer {
   sceneQuery(routeSteps: () => readonly RouteStep[]) {
     const query = new SceneQuery(this.scene, this.camera, this.avatar, () => this.renderer.domElement.getBoundingClientRect());
     const target = this.qaSceneTarget = new THREE.Vector3();
-    const player = (sample?: { nearClip: number; voidRatio: number; nearBlack: number }) => {
+    const player = async (sample?: { nearClip: number; voidRatio: number; nearBlack: number }) => {
       const bundle = this.station?.bundle;
       if (!bundle || this.phase !== "ready") return null;
       const g = this.mode === "guide" ? this.guide : null;
@@ -1389,7 +1387,7 @@ export class Explorer {
       const cameraTarget = this.openingRelease && this.mode !== "overview"
         ? this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(camera.distanceTo(look)).add(camera)
         : look;
-      const metrics = sample ?? { nearClip: query.nearClip().ratio, ...this.goldenProbe(false) };
+      const metrics = sample ?? { nearClip: query.nearClip().ratio, ...(await this.goldenProbe(false)) };
       return {
         position: this.pos.toArray(), stationId: bundle.station.id, zoneId: this.zone, floorId: node?.floorId ?? null,
         nodeId: node?.id ?? null, leg: leg && { ...leg, index: stepIndex, distanceM: g!.s },
@@ -3034,9 +3032,12 @@ export class Explorer {
       const positions = darkSampleDistances(total, stops ?? guideStopsM);
       const cameraPosition = this.camera.position.clone(), cameraRotation = this.camera.quaternion.clone(), cameraFov = this.camera.fov;
       const avatarPosition = this.avatar.position.clone(), avatarVisible = this.avatar.visible;
-      const gl = this.renderer.getContext(), width = gl.drawingBufferWidth, height = gl.drawingBufferHeight;
+      const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
+      const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+      const width = size.x, height = size.y;
       const x = Math.floor(width * 0.2), y = Math.floor(height * 0.2), w = Math.max(1, Math.floor(width * 0.6)), h = Math.max(1, Math.floor(height * 0.6));
-      const pixels = new Uint8Array(w * h * 4);
+      const target = new THREE.RenderTarget(width, height);
+      const oldTarget = renderer.getRenderTarget(), oldOutput = renderer.getOutputRenderTarget();
       let dark = 0, count = 0;
       const overview = this.mode === "overview";
       const xray = this.routeGroup.getObjectByName("route-xray");
@@ -3049,6 +3050,7 @@ export class Explorer {
         }
         this.avatar.visible = true;
         this.camera.fov = FOV.follow; this.camera.updateProjectionMatrix();
+        renderer.setOutputRenderTarget(target);
         for (const distance of positions) {
           const p = samplePolyline(points, cum, distance);
           const head = new THREE.Vector3(p.x, p.y + EYE, p.z);
@@ -3060,8 +3062,9 @@ export class Explorer {
           const hit = castCamera(this.ray, this.cameraTargets, this.cameraSides)[0];
           this.camera.position.copy(head).addScaledVector(cameraOffset, hit ? Math.max(0, hit.distance - FOLLOW.clearance) / length : 1);
           this.camera.lookAt(head.clone().add(direction)); this.camera.updateMatrixWorld();
-          if (this.composer) this.composer.render(0); else this.renderer.render(this.scene, this.camera);
-          gl.readPixels(x, y, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+          renderer.setRenderTarget(null);
+          if (this.composer) this.composer.render(0); else renderer.render(this.scene, this.camera);
+          const pixels = await readNativePixels(renderer, target, x, height - y - h, w, h);
           for (let i = 0; i < pixels.length; i += 4) {
             if ((0.2126 * pixels[i]! + 0.7152 * pixels[i + 1]! + 0.0722 * pixels[i + 2]!) / 255 < 0.06) dark++;
             count++;
@@ -3076,16 +3079,20 @@ export class Explorer {
         this.avatar.position.copy(avatarPosition); this.avatar.visible = avatarVisible;
         this.camera.position.copy(cameraPosition); this.camera.quaternion.copy(cameraRotation); this.camera.fov = cameraFov;
         this.camera.updateProjectionMatrix(); this.camera.updateMatrixWorld();
-        if (this.composer) this.composer.render(0); else this.renderer.render(this.scene, this.camera);
+        renderer.setOutputRenderTarget(oldOutput);
+        renderer.setRenderTarget(oldTarget);
+        target.dispose();
+        if (this.composer) this.composer.render(0); else renderer.render(this.scene, this.camera);
       }
       return count ? dark / count : 0;
     } };
   }
 
   /** Sample the opening and render its intersecting scene meshes as an ID mask. */
-  portalView(): { throughShare: number; meanLuminance: number }[] {
-    const renderer = this.renderer, camera = this.camera;
-    const target = new THREE.WebGLRenderTarget(512, 512);
+  async portalView(): Promise<{ throughShare: number; meanLuminance: number }[]> {
+    const renderer = this.renderer as unknown as import("three/webgpu").Renderer;
+    const camera = this.camera;
+    const target = new THREE.RenderTarget(512, 512);
     const oldTarget = renderer.getRenderTarget();
     const position = camera.position.clone(), rotation = camera.quaternion.clone();
     const fov = camera.fov, aspect = camera.aspect, avatarVisible = this.avatar.visible;
@@ -3100,7 +3107,7 @@ export class Explorer {
         camera.position.copy(midpoint).addScaledVector(box.along, -2);
         camera.lookAt(midpoint); camera.updateMatrixWorld();
         renderer.render(this.scene, camera);
-        renderer.readRenderTargetPixels(target, 0, 0, 512, 512, pixels);
+        pixels.set(await readNativePixels(renderer, target, 0, 0, 512, 512));
         const corners = [-0.4, 0.4].flatMap(x => [0.1, 0.9].map(y => box.center.clone().addScaledVector(portalWidthAxis(box), x * box.width).add(new THREE.Vector3(0, y * box.height, 0)).project(camera)));
         const minX = Math.max(0, Math.floor((Math.min(...corners.map(p => p.x)) + 1) * 256));
         const maxX = Math.min(512, Math.ceil((Math.max(...corners.map(p => p.x)) + 1) * 256));
@@ -3120,7 +3127,7 @@ export class Explorer {
           idScene.add(clone);
         }
         renderer.render(idScene, camera);
-        renderer.readRenderTargetPixels(target, 0, 0, 512, 512, mask);
+        mask.set(await readNativePixels(renderer, target, 0, 0, 512, 512));
         idMaterials.forEach(material => material.dispose());
         let count = 0, through = 0, luminance = 0;
         for (let y = minY; y < maxY; y++) for (let x = minX; x < maxX; x++) {

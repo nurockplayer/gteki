@@ -658,6 +658,9 @@ insideCameraCut	function	apps/web/src/explorer/minimapYield.ts
 minimapYield	function	apps/web/src/explorer/minimapYield.ts
 overlapSamples	function	apps/web/src/explorer/minimapYield.ts
 rayOnQuad	function	apps/web/src/explorer/minimapYield.ts
+nativeReadbackStride	function	apps/web/src/explorer/nativeRead.ts
+readNativePixels	function	apps/web/src/explorer/nativeRead.ts
+unpackNativeReadback	function	apps/web/src/explorer/nativeRead.ts
 OccludedLineStyle	interface	apps/web/src/explorer/occludedLine.ts
 occludedLineStyle	function	apps/web/src/explorer/occludedLine.ts
 COMPASS_DIAL_PX	const	apps/web/src/explorer/overviewCompass.ts
@@ -1499,6 +1502,7 @@ railRides	function	apps/web/src/ui/railRoutes.ts
 southPlatformRide	function	apps/web/src/ui/railRoutes.ts
 yoyogiOnwardRide	function	apps/web/src/ui/railRoutes.ts
 yoyogiReturnRide	function	apps/web/src/ui/railRoutes.ts
+prepareRailStage	function	apps/web/src/ui/railStage.ts
 LINKS	const	apps/web/src/ui/railTravel.ts
 NAMES	const	apps/web/src/ui/railTravel.ts
 RailAlight	type	apps/web/src/ui/railTravel.ts
