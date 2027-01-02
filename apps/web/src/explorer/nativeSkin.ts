@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { StandardNodeLibrary, type NodeMaterial } from "three/webgpu";
+import { MeshBasicNodeMaterial, StandardNodeLibrary, type NodeMaterial } from "three/webgpu";
 import { cameraPosition, diffuseColor, normalWorld, output, positionWorld, uniform, vec4, wgslFn } from "three/tsl";
 import { astraFinishFor } from "./astraSkin.ts";
 
@@ -49,9 +49,10 @@ export class NativeSkin {
   private material(source: THREE.Material): THREE.Material {
     const cached = this.twins.get(source);
     if (cached) return cached;
-    const finish = astraFinishFor(source);
+    const jr = source instanceof THREE.ShaderMaterial && source.userData.jrFinish;
+    const finish: ReturnType<typeof astraFinishFor> = jr === "asphalt" ? "paint" : jr || astraFinishFor(source);
     if (!finish) return source;
-    const twin = this.library.fromMaterial(source);
+    const twin = jr ? new MeshBasicNodeMaterial() : this.library.fromMaterial(source);
     const kind = { paint: 0, alloy: 1, lit: 2, glass: 3 }[finish];
     const params = uniform(new THREE.Vector4(Number(this.frame.day), this.frame.streetY, kind, 0));
     twin.outputNode = vec4(shade({ base: diffuseColor, lit: output, p: positionWorld, normal: normalWorld, eye: cameraPosition, params }) as import("three/webgpu").Node<"vec4">);
@@ -68,8 +69,10 @@ export class NativeSkin {
   apply(root: THREE.Object3D): void {
     root.traverse(mesh => {
       if (!(mesh instanceof THREE.Mesh) || mesh instanceof THREE.SkinnedMesh || this.originals.has(mesh)
-        || mesh.userData.astraSkin === false || mesh.geometry.morphAttributes.position) return;
+        || mesh.geometry.morphAttributes.position) return;
       const source = mesh.material;
+      // JR keeps its original per-instance palette, including the shared paving batch.
+      if (mesh.userData.astraSkin === false && !(source instanceof THREE.ShaderMaterial && source.userData.jrFinish)) return;
       const next = Array.isArray(source) ? source.map(m => this.material(m)) : this.material(source);
       if (source === next) return;
       this.originals.set(mesh, source);

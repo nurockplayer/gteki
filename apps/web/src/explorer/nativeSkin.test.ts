@@ -15,3 +15,18 @@ it("reuses native station finishes and restores the original materials on releas
   skin.restore();
   expect(mesh.material[0]).toBe(source);
 });
+
+import { Kit } from "../../../../stations/shared/yamanote/kit.ts";
+
+it("renders JR platform instanced paving and glass with native materials", () => {
+  const kit = new Kit({ station: "ikebukuro", number: 7, width: 9, length: 220 });
+  kit.box(0, 0, 0, 1, 1, 1, 0x998877);
+  kit.box(1, 0, 0, 1, 1, 1, 0x889999, "glass");
+  const root = kit.build();
+  root.traverse(o => { o.userData.astraSkin = false; });
+  const skin = new NativeSkin({ day: true, streetY: 32, floors: [32] });
+  skin.apply(root);
+  expect((root.children[0] as Mesh).material).toMatchObject({ isNodeMaterial: true, transparent: false });
+  expect((root.children[1] as Mesh).material).toMatchObject({ isNodeMaterial: true, transparent: true, depthWrite: false });
+  skin.restore();
+});

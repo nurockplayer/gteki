@@ -56,6 +56,7 @@ function finishMaterial(finish: Finish, day: boolean, half: number, indoor: bool
   const glass = finish === "glass",
     lit = finish === "lit";
   return new T.ShaderMaterial({
+    userData: { jrFinish: finish },
     transparent: glass,
     depthWrite: !glass,
     side: glass ? T.DoubleSide : T.FrontSide,
