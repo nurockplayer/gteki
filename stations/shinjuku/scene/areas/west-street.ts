@@ -118,8 +118,8 @@ function deckHeight(x: number, z: number): number {
   return y;
 }
 
-/** The floor the visitor stands on in the west street, its deck, the south approach and the south hall. */
-function standingFloor(p: THREE.Vector3): number {
+/** The floor the visitor stands on in the west street, its deck, the south approach and the south hall; outside them, none. */
+function standingFloor(p: THREE.Vector3): number | undefined {
   const [u, w] = EXPLORER_SOUTH.frame.from(p.x, p.z);
   if (p.y > Y.south - LEVEL_BAND && p.y < Y.southCeil + 2 && u > HALL.u0 - 1 && u < HALL.u1 + 1 && w > PAID - 1 && w < HALL.w1 + 12) return Y.south;
   if (w > PASSAGE.w0 - LEVEL_BAND && w < PASSAGE.w1 + LEVEL_BAND && u >= EXPLORER_SOUTH.runs[0]!.a && u <= HALL.u0) {
@@ -133,8 +133,11 @@ function standingFloor(p: THREE.Vector3): number {
     const floor = deckHeight(p.x, p.z);
     if (p.y > floor - LEVEL_BAND) return floor;
   }
-  if (p.y >= LEVEL_BAND && p.y <= 3) return 0;
-  return p.y - 1.62;
+  if (inside(PAVED, p.x, p.z)) {
+    if (p.y >= LEVEL_BAND && p.y <= 3) return 0;
+    return p.y - 1.62;
+  }
+  return undefined;
 }
 /** Deck height up to which the east ramp's foot is cut from the Explorer's street: above it its paving stands over 0.05 m clear of the street below. */
 const RAMP_FOOT = 0.05;
@@ -303,9 +306,13 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
     anchors.set(poi.id, { x, z, y, exit: poi.category === "exit" && inside(PAVED, x, z) });
   }
   const localExits = [...anchors].filter(([, a]) => a.exit).map(([id, a]) => ({ id, ...a }));
+  const restoreLabels = () => {
+    for (const label of document.querySelectorAll<HTMLElement>(`.poi-label.${AREA_HIDDEN}`)) label.classList.toggle(AREA_HIDDEN, false);
+  };
   /** Hides labels below the floor the visitor stands on here, and farther local ground exits behind the nearest. */
   const markLabels = (camera: THREE.Camera) => {
     const p = camera.position, floor = standingFloor(p);
+    if (floor === undefined) { restoreLabels(); return; }
     let nearest: { id: string; d: number } | undefined;
     for (const exit of localExits) {
       if (Math.abs(exit.y - floor) > LEVEL_BAND) continue;
@@ -319,9 +326,6 @@ export async function draw(ctx: SceneContext, scene: StationScene): Promise<Area
         || (anchor.exit && nearest !== undefined && id !== nearest.id && Math.abs(anchor.y - floor) <= LEVEL_BAND));
       label.classList.toggle(AREA_HIDDEN, hide);
     }
-  };
-  const restoreLabels = () => {
-    for (const label of document.querySelectorAll<HTMLElement>(`.poi-label.${AREA_HIDDEN}`)) label.classList.toggle(AREA_HIDDEN, false);
   };
   const own = takeOver(scene);
   const update = (dt = 0, _elapsed = 0, camera?: THREE.Camera) => {

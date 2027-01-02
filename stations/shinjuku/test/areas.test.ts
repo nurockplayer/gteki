@@ -1400,6 +1400,20 @@ describe("the west side streets in the Explorer", () => {
     expect(hidden(exit2L)).toBe(true);
     expect(hidden(gateL)).toBe(true);
 
+    // On the east plaza, outside every west footprint while the area stays resident, all labels are restored.
+    at(225, 2, -450);
+    expect(labels.some(l => l.classes.has("area-hidden"))).toBe(false);
+    expect(exit2L.classes.has("selected")).toBe(true);
+    expect(gateL.classes.has("selected")).toBe(true);
+    expect(oedoL.classes.has("selected")).toBe(true);
+
+    // Re-entering the west street applies the area's labels again.
+    at(-59, 2, -220.5);
+    expect(hidden(exit1L)).toBe(false);
+    expect(hidden(exit2L)).toBe(true);
+    expect(hidden(gateL)).toBe(true);
+    expect(hidden(oedoL)).toBe(true);
+
     // Leaving the area restores every label and leaves selection state untouched.
     await visit(new THREE.Vector3(2000, 0, 2000));
     expect(labels.some(l => l.classes.has("area-hidden"))).toBe(false);
