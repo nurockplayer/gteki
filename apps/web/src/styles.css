@@ -798,15 +798,17 @@ button.on { border-color: var(--accent); color: var(--accent); }
   .topbar .top-more-button { min-width: 36px; padding: 0 8px; }
 }
 /* Two self-contained rows on portrait and narrow screens: "brand … utilities" over "switch layer".
-   The ::after item is the line break; each row wraps on its own, so neither can widen the other. */
+   The ::after item is the line break; the station switch scrolls horizontally when needed so the preview toggle
+   stays on row 2 and never wraps onto a third row over the station hanging sign (#2881). */
 @media (max-width: 639px), (max-width: 850px) and (orientation: portrait) {
   .topbar { flex-wrap: wrap; }
   .top-actions { order: 1; }
   .topbar::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
   .topbar:has(.trial-note)::after { order: 2; }
   .trial-note { flex: 0 0 100%; max-width: none; box-sizing: border-box; font-size: 11px; }
-  .station-switch { order: 3; margin-top: 6px; }
-  .layer-preview { order: 4; margin-top: 6px; }
+  .station-switch { order: 3; flex: 1 1 0; min-width: 0; margin-top: 6px; overflow-x: auto; scrollbar-width: none; }
+  .station-switch::-webkit-scrollbar { display: none; }
+  .layer-preview { order: 4; flex: 0 0 auto; margin-top: 6px; }
   .app[data-mode="walk"].cold-opening .layer-preview { margin-inline-start: auto; }
   .app[data-mode="guide"] .topbar::after { display: none; }
   /* The minimap and the controls hint start under the second row. */
